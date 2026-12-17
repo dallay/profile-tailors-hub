@@ -6,6 +6,7 @@ if (
     url.hostname !== '127.0.0.1' ||
     !url.port ||
     !process.env.SAAS_SMOKE_LOG ||
+    !process.env.SAAS_QUEUE_LOG ||
     !process.env.SAAS_SMOKE_BIN
 ) {
     throw new Error('Use pnpm test:e2e to start an isolated smoke-test environment.');

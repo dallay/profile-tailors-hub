@@ -26,7 +26,6 @@ Direct inline. Extender el paquete Rust existente `media-dedup` con almacenamien
 - `cargo clippy -p media-dedup --all-targets -- -D warnings` — aprobado.
 - `cargo fmt --check` — aprobado.
 - `cargo check -p profile-tailors-hub --lib` — aprobado.
-- Validación fresca desde `origin/main`: 10 tests de `media-dedup`, Clippy, `cargo fmt --check` y `cargo check -p laravel-rust-template --lib` — aprobados.
 
 ## Estado
 

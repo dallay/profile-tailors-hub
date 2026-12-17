@@ -11,6 +11,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
+import { t } from '@/lib/locale';
 
 type Workspace = { id: number; name: string; role: string };
 defineProps<{ active?: Workspace | null; workspaces: Workspace[]; busy: boolean }>();
@@ -25,18 +26,22 @@ const { isMobile } = useSidebar();
                 <DropdownMenuTrigger as-child>
                     <SidebarMenuButton
                         size="lg"
-                        aria-label="Switch workspace"
                         :disabled="busy"
                         class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                     >
+                        <span class="sr-only">{{ t('Switch workspace', 'Cambiar de espacio') }}</span>
                         <div
                             class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
                         >
                             <Building2 aria-hidden="true" />
                         </div>
                         <div class="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                            <span class="truncate font-medium">{{ active?.name ?? 'Workspaces' }}</span>
-                            <span class="truncate text-xs capitalize">{{ active?.role ?? 'Choose a workspace' }}</span>
+                            <span class="truncate font-medium">{{
+                                active?.name ?? t('Workspaces', 'Espacios de trabajo')
+                            }}</span>
+                            <span class="truncate text-xs capitalize">{{
+                                active?.role ?? t('Choose a workspace', 'Elige un espacio')
+                            }}</span>
                         </div>
                         <ChevronsUpDown class="ml-auto" aria-hidden="true" />
                     </SidebarMenuButton>
@@ -47,7 +52,9 @@ const { isMobile } = useSidebar();
                     :side="isMobile ? 'bottom' : 'right'"
                     :side-offset="4"
                 >
-                    <DropdownMenuLabel class="text-xs text-muted-foreground">Workspaces</DropdownMenuLabel>
+                    <DropdownMenuLabel class="text-xs text-muted-foreground">{{
+                        t('Workspaces', 'Espacios de trabajo')
+                    }}</DropdownMenuLabel>
                     <DropdownMenuGroup>
                         <DropdownMenuItem
                             v-for="space in workspaces"
@@ -69,7 +76,9 @@ const { isMobile } = useSidebar();
                             <div class="flex size-6 items-center justify-center rounded-md border">
                                 <Plus aria-hidden="true" />
                             </div>
-                            <span class="font-medium text-muted-foreground">Add workspace</span>
+                            <span class="font-medium text-muted-foreground">{{
+                                t('Add workspace', 'Añadir espacio')
+                            }}</span>
                         </DropdownMenuItem>
                     </DropdownMenuGroup>
                 </DropdownMenuContent>

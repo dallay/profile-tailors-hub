@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronsUpDown, LayoutDashboard, LogOut, Settings2, UsersRound } from '@lucide/vue';
+import {
+    ChevronsUpDown,
+    Languages,
+    Link2,
+    LayoutDashboard,
+    LogOut,
+    Moon,
+    Send,
+    Settings2,
+    Sun,
+    UsersRound,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -27,6 +38,8 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { message, post } from '@/lib/workspace-requests';
+import { changeLanguage, t } from '@/lib/locale';
+import { dark, toggleTheme } from '@/lib/theme';
 
 type Workspace = { id: number; name: string; role: string };
 const page = usePage<{
@@ -83,21 +96,51 @@ async function selectWorkspace(id: number) {
             />
             <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent role="navigation" :aria-label="t('Workspace navigation', 'Navegación del espacio')">
             <SidebarGroup>
-                <SidebarGroupLabel>Platform</SidebarGroupLabel>
+                <SidebarGroupLabel>{{ t('Platform', 'Plataforma') }}</SidebarGroupLabel>
                 <SidebarMenu>
                     <SidebarMenuItem>
-                        <SidebarMenuButton as-child tooltip="Overview" :is-active="current === '/'">
+                        <SidebarMenuButton as-child :tooltip="t('Overview', 'Resumen')" :is-active="current === '/'">
                             <Link href="/" :on-success="() => setOpenMobile(false)"
-                                ><LayoutDashboard /><span>Overview</span></Link
+                                ><LayoutDashboard /><span>{{ t('Overview', 'Resumen') }}</span></Link
+                            >
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem v-if="page.props.activeWorkspace">
+                        <SidebarMenuButton
+                            as-child
+                            :tooltip="t('Publishing', 'Publicaciones')"
+                            :is-active="current.startsWith('/w/' + page.props.activeWorkspace.id + '/publishing')"
+                        >
+                            <Link
+                                :href="'/w/' + page.props.activeWorkspace.id + '/publishing'"
+                                :on-success="() => setOpenMobile(false)"
+                                ><Send /><span>{{ t('Publishing', 'Publicaciones') }}</span></Link
+                            >
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem v-if="page.props.activeWorkspace">
+                        <SidebarMenuButton
+                            as-child
+                            :tooltip="t('Links', 'Enlaces')"
+                            :is-active="current.endsWith('/links')"
+                        >
+                            <Link
+                                :href="'/w/' + page.props.activeWorkspace.id + '/links'"
+                                :on-success="() => setOpenMobile(false)"
+                                ><Link2 /><span>{{ t('Links', 'Enlaces') }}</span></Link
                             >
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>
-                        <SidebarMenuButton as-child tooltip="Workspaces" :is-active="current !== '/'">
+                        <SidebarMenuButton
+                            as-child
+                            :tooltip="t('Workspaces', 'Espacios de trabajo')"
+                            :is-active="current.startsWith('/workspaces')"
+                        >
                             <Link href="/workspaces" :on-success="() => setOpenMobile(false)"
-                                ><UsersRound /><span>Workspaces</span></Link
+                                ><UsersRound /><span>{{ t('Workspaces', 'Espacios de trabajo') }}</span></Link
                             >
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -109,11 +152,8 @@ async function selectWorkspace(id: number) {
                 <SidebarMenuItem>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <SidebarMenuButton
-                                size="lg"
-                                aria-label="Open account menu"
-                                class="data-[state=open]:bg-sidebar-accent"
-                            >
+                            <SidebarMenuButton size="lg" class="data-[state=open]:bg-sidebar-accent">
+                                <span class="sr-only">{{ t('Open account menu', 'Abrir menú de cuenta') }}</span>
                                 <Avatar class="size-8 rounded-lg"
                                     ><AvatarFallback>{{ initials }}</AvatarFallback></Avatar
                                 >
@@ -130,10 +170,38 @@ async function selectWorkspace(id: number) {
                                         :href="'/workspaces/' + page.props.activeWorkspace.id"
                                         :on-success="() => setOpenMobile(false)"
                                     >
-                                        <Settings2 />Workspace settings
+                                        <Settings2 />{{ t('Workspace settings', 'Configuración del espacio') }}
                                     </Link>
                                 </DropdownMenuItem>
-                                <DropdownMenuItem @select="router.post('/logout')"><LogOut />Sign out</DropdownMenuItem>
+                                <DropdownMenuItem
+                                    :aria-label="
+                                        t('Español. Switch language to Spanish', 'English. Cambiar idioma a inglés')
+                                    "
+                                    @select="changeLanguage"
+                                >
+                                    <Languages aria-hidden="true" />{{ t('Español', 'English') }}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    :aria-label="
+                                        dark
+                                            ? t(
+                                                  'Light theme. Switch to light theme',
+                                                  'Tema claro. Cambiar al tema claro',
+                                              )
+                                            : t(
+                                                  'Dark theme. Switch to dark theme',
+                                                  'Tema oscuro. Cambiar al tema oscuro',
+                                              )
+                                    "
+                                    @select="toggleTheme"
+                                >
+                                    <Sun v-if="dark" aria-hidden="true" />
+                                    <Moon v-else aria-hidden="true" />
+                                    {{ dark ? t('Light theme', 'Tema claro') : t('Dark theme', 'Tema oscuro') }}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem @select="router.post('/logout')">
+                                    <LogOut />{{ t('Sign out', 'Cerrar sesión') }}
+                                </DropdownMenuItem>
                             </DropdownMenuGroup>
                         </DropdownMenuContent>
                     </DropdownMenu>

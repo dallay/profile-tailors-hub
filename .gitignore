@@ -13,11 +13,17 @@
 /.zed
 /bootstrap/ssr
 /node_modules
+**/node_modules/
+apps/web/marketing/dist/
+apps/web/marketing/.astro/
 /public/build
 /public/hot
 /storage/framework/sessions/
 /target
 Thumbs.db
+!/.agents/rpi/
+
+/.playwright-smoke/
 # START AI Agent Symlinks
 .agents/skills/*.bak
 .claude/commands
@@ -60,6 +66,3 @@ Thumbs.db
 /GEMINI.md.bak
 /opencode.json
 # END AI Agent Symlinks
-!/.agents/rpi/
-
-/.playwright-smoke/

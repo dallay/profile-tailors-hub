@@ -7,6 +7,7 @@ use laravel::schedule::{self, Schedule};
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.command("outbox:dispatch").every_minute();
+    schedule.command("publishing:dispatch").every_minute();
     schedule.command("workspaces:purge-expired").hourly();
 }
 
@@ -23,9 +24,40 @@ async fn dispatch_outbox() -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::console::command("publishing:dispatch")]
+async fn dispatch_publications() -> laravel::Result<()> {
+    crate::publishing::worker::dispatch_due().await
+}
+
 #[laravel::console::command("workspaces:purge-expired")]
 async fn purge_expired_workspaces(console: &mut laravel::console::Console) -> laravel::Result<()> {
     let count = crate::workspaces::laravel_adapter::purge_expired().await?;
     console.info(format!("Purged {count} expired workspace(s)."));
     Ok(())
+}
+
+#[laravel::console::command("platform:grant-admin")]
+async fn grant_platform_admin(console: &mut laravel::console::Console) -> laravel::Result<u8> {
+    let email = console
+        .ask("Verified account email")
+        .required(true)
+        .await?
+        .trim()
+        .to_ascii_lowercase();
+    let granted = laravel::db::transaction(async move |tx| {
+        let Some(row) = tx.query("SELECT id FROM users WHERE lower(email)=$1 AND email_verified_at IS NOT NULL FOR UPDATE").bind(email).select_one().await? else { return Ok(false) };
+        let id:u64=row.try_get("id")?;
+        let created=tx.query("INSERT INTO platform_administrators(user_id) VALUES($1) ON CONFLICT DO NOTHING RETURNING user_id").bind(id).select_one().await?;
+        if created.is_some() {
+            tx.query("INSERT INTO platform_audit(actor_id,action,subject_id,occurred_at) VALUES(NULL,'administrator.granted',$1,$2)").bind(id).bind(laravel::now().timestamp().as_second()).statement().await?;
+        }
+        Ok(true)
+    }).await?;
+    if granted {
+        console.success("Platform administrator granted or already present.");
+        Ok(0)
+    } else {
+        console.error("Verified account not found.");
+        Ok(1)
+    }
 }

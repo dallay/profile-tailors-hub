@@ -4,6 +4,7 @@ import DashboardSidebar from '@/components/dashboard/DashboardSidebar.vue';
 import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { escapeHeadText } from '@/lib/head-text';
+import { t } from '@/lib/locale';
 
 defineProps<{ title: string; section?: string }>();
 </script>
@@ -14,7 +15,7 @@ defineProps<{ title: string; section?: string }>();
         <DashboardSidebar />
         <SidebarInset class="min-w-0">
             <header class="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
-                <SidebarTrigger aria-label="Toggle navigation" />
+                <SidebarTrigger :aria-label="t('Toggle navigation', 'Alternar navegación')" />
                 <Separator orientation="vertical" class="data-[orientation=vertical]:h-4" />
                 <span class="truncate text-sm font-medium">{{ section ?? title }}</span>
                 <div v-if="$slots.toolbar" class="ml-auto"><slot name="toolbar" /></div>
