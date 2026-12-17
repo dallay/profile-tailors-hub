@@ -7,6 +7,7 @@ use laravel::schedule::{self, Schedule};
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.command("outbox:dispatch").every_minute();
+    schedule.command("publishing:dispatch").every_minute();
     schedule.command("workspaces:purge-expired").hourly();
 }
 
@@ -21,6 +22,11 @@ async fn dispatch_outbox() -> laravel::Result<()> {
         }
     }
     Ok(())
+}
+
+#[laravel::console::command("publishing:dispatch")]
+async fn dispatch_publications() -> laravel::Result<()> {
+    crate::publishing::worker::dispatch_due().await
 }
 
 #[laravel::console::command("workspaces:purge-expired")]

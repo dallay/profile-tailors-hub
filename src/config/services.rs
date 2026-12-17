@@ -5,3 +5,27 @@ pub struct Sentry {
     #[env("SENTRY_DSN")]
     pub dsn: Option<String>,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Publishing {
+    #[env("PUBLISHING_DRIVER")]
+    pub driver: Option<String>,
+    #[env("LINKEDIN_CLIENT_ID")]
+    pub client_id: Option<String>,
+    #[env("LINKEDIN_CLIENT_SECRET")]
+    pub secret: Option<String>,
+    #[env("LINKEDIN_REDIRECT_URI")]
+    pub redirect: Option<String>,
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct Threads {
+    #[env("THREADS_DRIVER")]
+    pub driver: Option<String>,
+    #[env("THREADS_CLIENT_ID")]
+    pub client_id: Option<String>,
+    #[env("THREADS_CLIENT_SECRET")]
+    pub secret: Option<String>,
+    #[env("THREADS_REDIRECT_URI")]
+    pub redirect: Option<String>,
+}

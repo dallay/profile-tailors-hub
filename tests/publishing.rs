@@ -1,0 +1,163 @@
+use app::{models::User, publishing::worker};
+use laravel::{
+    db::{self, col},
+    testing::prelude::*,
+};
+
+#[laravel::test]
+async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let stranger = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Studio"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Studio"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    let posts = format!("{root}/posts");
+    app.get(&root).await.assert_redirect();
+    app.get(&root).acting_as(&stranger).await.assert_not_found();
+    app.post(format!("{root}/connect"))
+        .acting_as(&stranger)
+        .json(json!({}))
+        .await
+        .assert_not_found();
+    app.get(&root)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Publishing")
+        .has("posts");
+    app.post(&posts)
+        .acting_as(&owner)
+        .json(json!({"request_key":"one","action":"save","body":" "}))
+        .await
+        .assert_status(422);
+    app.post(&posts)
+        .acting_as(&owner)
+        .json(json!({"request_key":"one","action":"save","body":"One"}))
+        .await
+        .assert_ok();
+    app.post(&posts)
+        .acting_as(&owner)
+        .json(json!({"request_key":"one","action":"save","body":"One"}))
+        .await
+        .assert_status(409);
+    let post = db::table("posts").filter(col("workspace_id").eq(workspace));
+    let id = post.clone().value::<u64>("id").await?.unwrap();
+    let revision = post.value::<i64>("revision").await?.unwrap();
+    let due = laravel::now().timestamp().as_second() + 300;
+    let input = json!({"driver":"simulated","action":"schedule","id":id,"revision":revision,"body":"One","due":due,"zone":"Europe/Madrid"});
+    app.post(&posts)
+        .acting_as(&stranger)
+        .json(input.clone())
+        .await
+        .assert_not_found();
+    app.post(&posts)
+        .acting_as(&owner)
+        .json(input.clone())
+        .await
+        .assert_status(409);
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    app.post(&posts).acting_as(&owner).json(input.clone()).await.assert_ok();
+    app.post(&posts).acting_as(&owner).json(input).await.assert_status(409);
+    worker::process(id).await?;
+    app.assert_database_count("publication_attempts", 0).await;
+    app.travel(6.minutes());
+    worker::dispatch_due().await?;
+    worker::process(id).await?;
+    app.assert_database_count("publication_attempts", 1).await;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":id,"state":"published","external_id":format!("simulated:{id}")}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Private"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Private"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let due = laravel::now().timestamp().as_second() + 300;
+    for key in ["cancel", "interrupt", "disconnect"] {
+        let input = json!({"driver":"simulated","action":"schedule","body":key,"due":due,"request_key":key});
+        app.post(format!("{root}/posts"))
+            .acting_as(&owner)
+            .json(input)
+            .await
+            .assert_ok();
+        let post = db::table("posts").filter(col("request_key").eq(key));
+        let id = post.clone().value::<u64>("id").await?.unwrap();
+        let revision = post.value::<i64>("revision").await?.unwrap();
+        match key {
+            "cancel" => {
+                app.post(format!("{root}/posts"))
+                    .acting_as(&owner)
+                    .json(json!({"action":"cancel","id":id,"revision":revision}))
+                    .await
+                    .assert_ok();
+            }
+            "interrupt" => {
+                db::transaction(async move |tx| {
+                    tx.query("UPDATE publications SET state='publishing',attempts=1,claimed_at=$1 WHERE post_id=$2")
+                        .bind(due)
+                        .bind(id)
+                        .statement()
+                        .await?;
+                    tx.query("INSERT INTO publication_attempts VALUES($1,1,$2,'publishing')")
+                        .bind(id)
+                        .bind(due)
+                        .statement()
+                        .await?;
+                    Ok(())
+                })
+                .await?;
+            }
+            _ => {
+                app.post(format!("{root}/disconnect"))
+                    .acting_as(&owner)
+                    .json(json!({}))
+                    .await
+                    .assert_ok();
+            }
+        }
+        if key != "interrupt" {
+            app.assert_database_has("publications", json!({"state":"cancelled","post_id":id}))
+                .await;
+        }
+    }
+    app.travel(12.minutes());
+    worker::dispatch_due().await?;
+    app.assert_database_count("social_connections", 0).await;
+    app.assert_database_count("publication_attempts", 1).await;
+    app.assert_database_has("publication_attempts", json!({"outcome":"uncertain"}))
+        .await;
+    app.assert_database_has("publications", json!({"state":"uncertain"}))
+        .await;
+    Ok(())
+}

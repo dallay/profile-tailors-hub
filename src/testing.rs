@@ -19,11 +19,13 @@ pub fn configure() -> ApplicationBuilder {
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
+            ("PUBLISHING_DRIVER", "simulated"),
             ("QUEUE_CONNECTION", "sync"),
             ("REGISTRATION_OPEN", "false"),
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("THREADS_DRIVER", "simulated"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

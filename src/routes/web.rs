@@ -2,10 +2,11 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, welcome, workspaces};
+use crate::http::handlers::{auth, media, publishing, welcome, workspaces};
 
 pub fn routes(route: &mut Router) {
     route.get("/register", auth::show_register);
+    route.get("/delivery/images/{grant}", media::fetch);
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
         route
@@ -25,6 +26,7 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).group(|route| {
+        route.get("/oauth/{provider}/callback", publishing::callback);
         route.get("/verify-email", auth::verification_notice);
         route
             .get("/verify-email/{id}/{hash}", auth::verify_email)
@@ -36,6 +38,13 @@ pub fn routes(route: &mut Router) {
 
         route.middleware(RequireVerifiedEmail).group(|route| {
             route.get("/", welcome::show);
+            route.get("/w/{workspace}/publishing", publishing::index);
+            route.post("/w/{workspace}/publishing/posts", publishing::edit);
+            route.post("/w/{workspace}/publishing/connect", publishing::connect);
+            route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);
+            route.post("/w/{workspace}/media", media::upload);
+            route.get("/w/{workspace}/media/{file}", media::show);
+            route.post("/w/{workspace}/media/{file}/delete", media::remove);
             route.get("/workspaces", workspaces::index);
             route.get("/workspaces/archived", workspaces::archived);
             route
