@@ -2,9 +2,21 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, links, media, platform, publishing, welcome, workspaces};
+use crate::http::handlers::{auth, feedback, links, media, newsletters, platform, publishing, welcome, workspaces};
 
 pub fn routes(route: &mut Router) {
+    route.get("/newsletters/subscribe/{workspace}", newsletters::subscribe_form);
+    route
+        .post("/newsletters/subscribe/{workspace}", newsletters::public_subscribe)
+        .middleware(Throttle::per_minute(5).bucket("newsletter-signup"));
+    route.get("/newsletters/confirm/{token}", newsletters::confirm_form);
+    route
+        .post("/newsletters/confirm/{token}", newsletters::confirm)
+        .middleware(Throttle::per_minute(20).bucket("newsletter-confirm"));
+    route.get("/newsletters/unsubscribe/{token}", newsletters::unsubscribe_form);
+    route
+        .post("/newsletters/unsubscribe/{token}", newsletters::unsubscribe)
+        .middleware(Throttle::per_minute(20).bucket("newsletter-unsubscribe"));
     route.get("/register", auth::show_register);
     route.get("/delivery/images/{grant}", media::fetch);
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -47,6 +59,18 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/w/{workspace}/links/{link}", links::update)
                 .middleware(Throttle::per_minute(30).bucket("links"));
+            route.get("/w/{workspace}/feedback", feedback::index);
+            route.get("/w/{workspace}/newsletters", newsletters::index);
+            route
+                .post("/w/{workspace}/newsletters/subscribers", newsletters::subscribe)
+                .middleware(Throttle::per_minute(30).bucket("newsletter-subscribers"));
+            route.post(
+                "/w/{workspace}/newsletters/subscribers/{id}/unsubscribe",
+                newsletters::suppress,
+            );
+            route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
+            route.post("/w/{workspace}/newsletters/campaigns/{id}", newsletters::update);
+            route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
             route.get("/w/{workspace}/publishing", publishing::index);
             route.post("/w/{workspace}/publishing/posts", publishing::edit);
             route.post("/w/{workspace}/publishing/connect", publishing::connect);

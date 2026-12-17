@@ -4,6 +4,8 @@ import {
     ChevronsUpDown,
     Languages,
     Link2,
+    Mail,
+    MessageCircle,
     LayoutDashboard,
     LogOut,
     Moon,
@@ -117,6 +119,28 @@ async function selectWorkspace(id: number) {
                                 :href="'/w/' + page.props.activeWorkspace.id + '/publishing'"
                                 :on-success="() => setOpenMobile(false)"
                                 ><Send /><span>{{ t('Publishing', 'Publicaciones') }}</span></Link
+                            >
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem v-if="page.props.activeWorkspace">
+                        <SidebarMenuButton
+                            as-child
+                            :tooltip="t('Newsletters', 'Boletines')"
+                            :is-active="current.endsWith('/newsletters')"
+                        >
+                            <Link
+                                :href="'/w/' + page.props.activeWorkspace.id + '/newsletters'"
+                                :on-success="() => setOpenMobile(false)"
+                                ><Mail /><span>{{ t('Newsletters', 'Boletines') }}</span></Link
+                            >
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem v-if="page.props.activeWorkspace">
+                        <SidebarMenuButton as-child :tooltip="'Margindrop'" :is-active="current.endsWith('/feedback')">
+                            <Link
+                                :href="'/w/' + page.props.activeWorkspace.id + '/feedback'"
+                                :on-success="() => setOpenMobile(false)"
+                                ><MessageCircle /><span>Margindrop</span></Link
                             >
                         </SidebarMenuButton>
                     </SidebarMenuItem>

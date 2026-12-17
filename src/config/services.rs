@@ -35,3 +35,15 @@ pub struct Threads {
     #[env("THREADS_REDIRECT_URI")]
     pub redirect: Option<String>,
 }
+
+#[derive(Clone, Section)]
+pub struct Margindrop {
+    #[env("MARGINDROP_APP_URL")]
+    pub app_url: Option<String>,
+}
+
+#[derive(Clone, Section)]
+pub struct ResendWebhook {
+    #[env("RESEND_WEBHOOK_SECRET")]
+    pub secret: Option<String>,
+}

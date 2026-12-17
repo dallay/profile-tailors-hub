@@ -19,3 +19,5 @@ pub mod workspaces;
 pub use app::{configure, create};
 
 mod platform;
+
+pub mod newsletters;

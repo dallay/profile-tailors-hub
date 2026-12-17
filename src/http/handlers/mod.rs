@@ -8,3 +8,6 @@ pub(crate) mod publishing;
 pub(crate) mod workspaces;
 
 pub(crate) mod platform;
+
+pub(crate) mod feedback;
+pub(crate) mod newsletters;

@@ -8,5 +8,9 @@ pub fn routes(route: &mut Router) {
             crate::http::handlers::platform::signup,
         )
         .middleware(laravel::http::middleware::Throttle::per_minute(5).bucket("waitlist"));
+    route.post(
+        "/webhooks/resend",
+        crate::newsletters::infrastructure::resend_webhook::receive,
+    );
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
 }

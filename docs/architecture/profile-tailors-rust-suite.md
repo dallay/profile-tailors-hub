@@ -94,7 +94,7 @@ and encrypted credentials. Reconcile outstanding claims before restarting delive
 2. Expand Links with pagination and operational measurements as usage grows.
 3. Bring over Astro content, consent, waitlist and platform administration.
 4. Integrate Margindrop through explicit contracts. Keep existing embeds on their current origin.
-   Add Newsletters with its own subscribers, consent and suppression rules.
+   Keep Newsletters as a separate consent and delivery module; expand it after the pilot.
 5. Measure build and operational isolation before extracting independent services. Rehearse restore,
    monitor delivery failures and verify rollbacks before a production rollout.
 
@@ -135,4 +135,63 @@ is read-only. Configure real mail and a separate invitation process before conta
 The imported legal pages, changelog, analytics configuration, sender promises, and claims about
 providers and retention describe the previous site. They require review against the actual
 operator, infrastructure, product state and privacy practices before publishing or enabling
-signup. No external recipients are contacted by this implementation.
+signup. Waitlist submissions do not contact recipients; configured Newsletter campaigns can send
+mail after a workspace operator queues them.
+
+## Margindrop and newsletters
+
+The console links to Margindrop from `/w/{workspace}/feedback`. Set `MARGINDROP_APP_URL`
+to the HTTPS URL of the existing back office to expose the link. This is a separate browser
+navigation. Margindrop continues to authenticate users, authorize workspace access and serve
+its own widgets. The Hub does not infer a workspace mapping, share sessions or access its data.
+
+The first newsletter slice is at `/w/{workspace}/newsletters`. Verified workspace members can
+create and edit drafts, add subscribers with a statement of consent and record an unsubscribe.
+Subscriber and campaign records are scoped to the workspace and deleted with it. An
+unsubscribed address remains suppressed and duplicate insertion cannot reactivate it. The
+latest 200 records are shown. Workspace membership grants access to the full subscriber list,
+so review membership before adding personal data.
+
+Permanent Resend bounces and complaints create a second, Hub-global suppression for the
+normalized address because all workspaces use the same Resend account. The Hub marks matching
+subscribers as unsubscribed, suppresses their pending deliveries and blocks later manual and
+public signups. This record has no automatic expiry and survives deletion of the source workspace.
+The address is not sent to Inertia props, activity events or logs. There is no application release
+flow; an operator must coordinate removal from both the Hub record and the Resend team suppression.
+
+The public subscription page is `/newsletters/subscribe/{workspace}`. It sends a 24-hour
+confirmation link through the configured queue and mail transport. The recipient confirms with
+an explicit POST. Repeated public requests issue a fresh token and never subscribe without
+confirmation. A globally suppressed address receives the same public acknowledgement but no
+confirmation message; a token issued before suppression cannot reactivate the address. Each
+campaign freezes its draft and snapshots the current subscribers when queued. The scheduler runs
+`newsletters:dispatch` every minute, claiming up to 100 deliveries per run. Before each claim,
+it checks consent, workspace state and both workspace and global provider suppressions. Claims
+already in progress may complete after a later unsubscribe. Provider errors and stale claims
+become `uncertain` and are never automatically resent. The counts in the console show transport
+acceptance, not proof of inbox delivery. A campaign with no subscribers has no deliveries.
+
+Each message includes a subscriber-specific unsubscribe link. Visiting the link displays a
+confirmation page and a POST records the unsubscribe. Confirmation and unsubscribe URLs are
+credentials. Exclude these paths from proxy and analytics logs. Configure a stable application
+key, a canonical HTTPS `APP_URL`, a real `MAIL_MAILER`, sender identity, queue worker and
+scheduler before using live mail. The default `log` mailer writes messages to logs and does not
+deliver them. Test with controlled recipients first. The Resend webhook verifies Svix signatures
+and timestamps, deduplicates by `svix-id`, and correlates outcomes by the delivery tag or provider
+message ID. Permanent bounces and complaints create global suppression; temporary, transient,
+undetermined and unknown bounce types mark only the matching delivery `failed`, with no automatic
+retry or global suppression. Signed delivery events can reconcile `uncertain` rows, and a later
+event cannot downgrade a stronger outcome. The campaign summary distinguishes failed and
+suppressed deliveries. The Hub does not poll Resend or provide a suppression-release action.
+
+Newsletter application code defines outbound `Mailer` and inbound `WebhookDecoder` ports in
+`src/newsletters/ports.rs`. `src/newsletters/infrastructure/laravel_mail.rs` maps normalized
+messages to Laravel Mail; `src/newsletters/infrastructure/resend_webhook.rs` verifies Svix
+signatures and maps Resend payloads to internal delivery events. `src/newsletters/webhook.rs`
+owns correlation, idempotency, delivery-state precedence and suppression rules. A provider change
+replaces the corresponding infrastructure adapter and its configuration or route wiring; it
+does not change campaign, consent, suppression or reconciliation rules. A new provider must
+support equivalent recipient correlation and authenticated delivery outcomes.
+
+Provider-specific rate management is not implemented. Existing waitlist entries are not imported
+into newsletters and do not imply newsletter consent.

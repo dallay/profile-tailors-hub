@@ -8,6 +8,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.command("outbox:dispatch").every_minute();
     schedule.command("publishing:dispatch").every_minute();
+    schedule.command("newsletters:dispatch").every_minute();
     schedule.command("workspaces:purge-expired").hourly();
 }
 
@@ -60,4 +61,9 @@ async fn grant_platform_admin(console: &mut laravel::console::Console) -> larave
         console.error("Verified account not found.");
         Ok(1)
     }
+}
+
+#[laravel::console::command("newsletters:dispatch")]
+async fn dispatch_newsletters() -> laravel::Result<()> {
+    crate::newsletters::infrastructure::dispatch().await
 }
