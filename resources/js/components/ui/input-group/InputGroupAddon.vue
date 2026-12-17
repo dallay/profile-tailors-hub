@@ -14,25 +14,36 @@ const props = withDefaults(
     },
 );
 
+function focusInput(currentTarget: EventTarget | null) {
+    const element = currentTarget as HTMLElement | null;
+    element?.parentElement?.querySelector<HTMLElement>('input, textarea')?.focus();
+}
+
 function handleInputGroupAddonClick(e: MouseEvent) {
-    const currentTarget = e.currentTarget as HTMLElement | null;
     const target = e.target as HTMLElement | null;
     if (target && target.closest('button')) {
         return;
     }
-    if (currentTarget && currentTarget?.parentElement) {
-        currentTarget.parentElement?.querySelector<HTMLElement>('input, textarea')?.focus();
-    }
+    focusInput(e.currentTarget);
+}
+
+function handleInputGroupAddonKeydown(e: KeyboardEvent) {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button')) return;
+    e.preventDefault();
+    focusInput(e.currentTarget);
 }
 </script>
 
 <template>
     <div
         role="group"
+        tabindex="0"
         data-slot="input-group-addon"
         :data-align="props.align"
         :class="cn(inputGroupAddonVariants({ align: props.align }), props.class)"
         @click="handleInputGroupAddonClick"
+        @keydown.enter.space="handleInputGroupAddonKeydown"
     >
         <slot />
     </div>

@@ -2,14 +2,18 @@
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 import { Input } from '@/components/ui/input';
+import { useId } from 'vue';
 
 const props = defineProps<{
+    id?: string;
     class?: HTMLAttributes['class'];
 }>();
+const fallbackId = useId();
 </script>
 
 <template>
     <Input
+        :id="props.id ?? fallbackId"
         data-slot="input-group-control"
         :class="
             cn(

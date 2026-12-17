@@ -9,6 +9,7 @@ import { CalendarRoot, useDateFormatter, useForwardPropsEmits, useLocale } from 
 import { createYear, createYearRange, toDate } from 'reka-ui/date';
 import { computed, toRaw, toRef, watch } from 'vue';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { t } from '@/lib/locale';
 import {
     CalendarCell,
     CalendarCellTrigger,
@@ -75,6 +76,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                 </div>
                 <NativeSelect
                     class="text-xs h-8 pr-6 pl-2 text-transparent relative"
+                    :aria-label="t('Month', 'Mes')"
                     @change="
                         (e: Event) => {
                             placeholder = placeholder.set({
@@ -104,6 +106,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                 </div>
                 <NativeSelect
                     class="text-xs h-8 pr-6 pl-2 text-transparent relative"
+                    :aria-label="t('Year', 'Año')"
                     @change="
                         (e: Event) => {
                             placeholder = placeholder.set({

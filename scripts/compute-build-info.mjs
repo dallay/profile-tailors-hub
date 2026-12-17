@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -13,7 +13,7 @@ function gitShortSha() {
     return suppliedSha.slice(0, 7);
   }
   try {
-    return execSync("git rev-parse --short HEAD", { cwd: root }).toString().trim();
+    return execFileSync("/usr/bin/git", ["rev-parse", "--short", "HEAD"], { cwd: root }).toString().trim();
   } catch {
     return "local";
   }

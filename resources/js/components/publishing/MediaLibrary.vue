@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, useId } from 'vue';
 import { ImagePlus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
@@ -12,6 +12,7 @@ const emit = defineEmits<{ choose: [id: number] }>();
 const busy = ref(false),
     message = ref('');
 const input = ref<HTMLInputElement>();
+const uploadInputId = useId();
 async function upload() {
     const file = input.value?.files?.[0];
     if (!file || busy.value) return;
@@ -65,7 +66,8 @@ async function remove(file: MediaFile) {
     <section class="min-w-0 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-semibold">{{ t('Image library', 'Biblioteca de imágenes') }}</h2>
-            <input ref="input" type="file" accept="image/jpeg,image/png" hidden @change="upload" />
+            <label :for="uploadInputId" class="sr-only">{{ t('Upload image', 'Subir imagen') }}</label>
+            <input :id="uploadInputId" ref="input" type="file" accept="image/jpeg,image/png" hidden @change="upload" />
             <Button size="sm" variant="outline" :disabled="busy" @click="input?.click()"
                 ><ImagePlus />{{ t('Upload image', 'Subir imagen') }}</Button
             >

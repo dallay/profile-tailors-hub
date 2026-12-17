@@ -2,12 +2,15 @@
 import type { HTMLAttributes } from 'vue';
 import { useVModel } from '@vueuse/core';
 import { cn } from 'cn';
+import { useId } from 'vue';
 
 const props = defineProps<{
+    id?: string;
     class?: HTMLAttributes['class'];
     defaultValue?: string | number;
     modelValue?: string | number;
 }>();
+const fallbackId = useId();
 
 const emits = defineEmits<{
     (e: 'update:modelValue', payload: string | number): void;
@@ -21,6 +24,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 
 <template>
     <textarea
+        :id="props.id ?? fallbackId"
         v-model="modelValue"
         data-slot="textarea"
         :class="

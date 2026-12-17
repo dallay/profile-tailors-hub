@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
+import { useId } from 'vue';
 import { Textarea } from '@/components/ui/textarea';
 
 const props = defineProps<{
+    id?: string;
     class?: HTMLAttributes['class'];
 }>();
+const fallbackId = useId();
 </script>
 
 <template>
     <Textarea
+        :id="props.id ?? fallbackId"
         data-slot="input-group-control"
         :class="
             cn(

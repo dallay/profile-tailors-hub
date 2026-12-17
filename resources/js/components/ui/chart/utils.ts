@@ -7,8 +7,11 @@ import { h, render } from 'vue';
 const cache = new Map<string, string>();
 
 // Convert object to a consistent string key
-function serializeKey(key: Record<string, any>): string {
-    return JSON.stringify(key, Object.keys(key).sort());
+export function serializeKey(key: Record<string, any>): string {
+    return JSON.stringify(
+        key,
+        Object.keys(key).sort((left, right) => left.localeCompare(right)),
+    );
 }
 
 interface Constructor<P = any> {
