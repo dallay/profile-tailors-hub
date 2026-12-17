@@ -82,18 +82,6 @@ a real mail transport, a canonical HTTPS `APP_URL`, and an application key in pr
 See [Identity and workspaces](docs/architecture/identity-and-workspaces.md) for boundaries,
 tenant rules, and the transactional outbox.
 
-## Bootstrap project documentation
-
-Run `pnpm docs:bootstrap` from the repository root to create the missing Markdown
-guides, ADR template and index, C4 outline, product brief, contracts, development and
-testing guides, and operations runbook. Existing files are never overwritten.
-The generated guides are drafts, not verification of the deployed system.
-
-- Preview without writing: `pnpm docs:bootstrap --dry-run`.
-- Print the reusable prompt for a coding agent: `pnpm --silent docs:bootstrap --prompt`.
-- Reuse in another repository: copy `scripts/bootstrap-docs.mjs`, then run
-  `node path/to/bootstrap-docs.mjs` from that project's root. No install or API key needed.
-
 ## Git hooks
 
 Install project dependencies, then enable the local Git hooks:
