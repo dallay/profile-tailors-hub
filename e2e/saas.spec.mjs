@@ -1,7 +1,7 @@
+import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { enroll, makeWorkspace, password } from './fixtures/saas.mjs';
+import { enroll, logOffsets, logSince, makeWorkspace, password } from './fixtures/saas.mjs';
 
 const base = new URL(process.env.SAAS_SMOKE_URL);
 
@@ -10,7 +10,20 @@ async function signOut(page) {
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
 }
 
+async function localDateTime(page, offsetMinutes) {
+    return page.evaluate((offset) => {
+        const date = new Date();
+        date.setMinutes(date.getMinutes() + offset, 0, 0);
+        const pad = (value) => String(value).padStart(2, '0');
+        return {
+            value: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`,
+            epoch: date.getTime(),
+        };
+    }, offsetMinutes);
+}
+
 test('two accounts share an invited workspace without leaking the owner’s private space', async ({ browser }) => {
+    test.setTimeout(150_000);
     const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     try {
@@ -56,6 +69,69 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         await expect(member.getByText('Invitation accepted', { exact: true })).toBeVisible();
         await expect(member.getByText('Open invitations', { exact: true })).toHaveCount(0);
 
+        await member.setViewportSize({ width: 1280, height: 900 });
+        await member.getByRole('link', { name: 'Publishing', exact: true }).click();
+        await expect(member.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
+        await expect(member.getByRole('heading', { name: 'No posts yet' })).toBeVisible();
+        await expect(member.getByText('Save a draft before connecting your profile.')).toBeVisible();
+        const lightA11y = await new AxeBuilder({ page: member }).analyze();
+        expect(lightA11y.violations).toEqual([]);
+
+        await member.getByRole('button', { name: 'Open account menu' }).click();
+        await member.getByRole('menuitem', { name: 'Switch language to Spanish' }).click();
+        await expect(member.locator('html')).toHaveAttribute('lang', 'es');
+        await expect(member.getByRole('heading', { name: 'Aún no hay publicaciones' })).toBeVisible();
+        await member.getByRole('button', { name: 'Abrir menú de cuenta' }).click();
+        await member.getByRole('menuitem', { name: 'Cambiar al tema oscuro' }).click();
+        await expect(member.locator('html')).toHaveClass(/dark/);
+        await expect(member.getByRole('menu')).toBeHidden();
+        const darkA11y = await new AxeBuilder({ page: member }).analyze();
+        expect(darkA11y.violations).toEqual([]);
+
+        await member.getByRole('button', { name: 'Conectar simulador' }).click();
+        await expect(member.getByRole('button', { name: 'Desconectar' })).toBeVisible();
+        await member.getByRole('button', { name: 'Nueva publicación' }).click();
+        await member.getByLabel('Texto', { exact: true }).fill('Borrador inicial');
+        await member.getByRole('button', { name: 'Guardar borrador' }).click();
+        const draft = member.getByRole('button', { name: /Borrador inicial/ });
+        await expect(draft).toBeVisible();
+        await draft.click();
+        await member.getByLabel('Texto', { exact: true }).fill('Publicación editada para LinkedIn');
+        const past = await localDateTime(member, -2);
+        await member.getByLabel('Programar para').fill(past.value);
+        await member.getByRole('button', { name: 'Programar', exact: true }).click();
+        await expect(member.getByRole('alert')).toContainText('Elige una hora futura sin ambigüedad.');
+
+        const scheduled = await localDateTime(member, 1);
+        await member.getByLabel('Programar para').fill(scheduled.value);
+        await member.getByRole('button', { name: 'Programar', exact: true }).click();
+        const calendarEntry = member.getByRole('button', { name: /Publicación editada para LinkedIn/ });
+        await expect(calendarEntry).toBeVisible();
+        await member.getByRole('button', { name: 'Semana', exact: true }).click();
+        await expect(member.getByRole('button', { name: /Publicación editada para LinkedIn/ })).toBeVisible();
+        await expect(member.getByRole('button', { name: 'Nueva publicación' })).toBeVisible();
+        expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+
+        await member.waitForTimeout(Math.max(0, scheduled.epoch - Date.now() + 1000));
+        await expect
+            .poll(
+                async () => {
+                    await member.reload();
+                    return member.getByText(/simulated:\d+/).count();
+                },
+                { timeout: 65_000, intervals: [1000] },
+            )
+            .toBeGreaterThan(0);
+        await expect(member.getByText('Publicada', { exact: true })).toBeVisible();
+        await expect(member.getByText(/simulated:\d+/)).toBeVisible();
+
+        await member.getByRole('button', { name: 'Abrir menú de cuenta' }).click();
+        await member.getByRole('menuitem', { name: 'Cambiar idioma a inglés' }).click();
+        await member.getByRole('button', { name: 'Open account menu' }).click();
+        await member.getByRole('menuitem', { name: 'Switch to light theme' }).click();
+        await member.setViewportSize({ width: 390, height: 844 });
+        await member.goto('/');
+
         await member.getByRole('button', { name: 'Toggle navigation' }).click();
         await member.getByRole('link', { name: 'Workspaces', exact: true }).click();
         await expect(member).toHaveURL(/\/workspaces$/);
@@ -82,7 +158,7 @@ test('password recovery changes the credential and refuses a second use of the r
     await signOut(page);
     await expect(page).toHaveURL(/\/login$/);
 
-    const logStart = readFileSync(process.env.SAAS_SMOKE_LOG).length;
+    const logStart = logOffsets();
     await page.getByRole('link', { name: 'Forgot your password?' }).click();
     await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
     await page.getByLabel('Email', { exact: true }).fill(email);
@@ -93,10 +169,7 @@ test('password recovery changes the credential and refuses a second use of the r
     await expect
         .poll(
             () => {
-                const log = readFileSync(process.env.SAAS_SMOKE_LOG)
-                    .subarray(logStart)
-                    .toString()
-                    .replaceAll('&amp;', '&');
+                const log = logSince(logStart);
                 const candidates =
                     log.match(/http:\/\/127\.0\.0\.1:\d+\/reset-password\/[\w-]+\?email=[\w.%@+-]+/g) ?? [];
                 resetLink = candidates.find((candidate) => {
@@ -183,6 +256,54 @@ test('official sidebar switches context and sample dashboard stays separate from
         });
     await page.getByRole('button', { name: 'Back to workspace overview' }).click();
     await expect(page.getByText('Total Revenue')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Links', exact: true }).click();
+    await page.getByRole('button', { name: 'Create link' }).click();
+    await page.getByLabel('Short name').fill('Testing Link');
+    await page.getByLabel('Destination URL').fill('https://example.com/hello');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('https://example.com/hello')).toBeVisible();
+    await page.getByRole('button', { name: 'Create link' }).click();
+    await page.getByLabel('Short name').fill('Testing Link');
+    await page.getByLabel('Destination URL').fill('https://example.com/hello');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText('This short name is already in use. Choose another.');
+    await page.getByRole('button', { name: 'Close' }).click();
+    const shortUrl = process.env.LINKS_PUBLIC_URL + '/testing-link';
+    const response = await page.request.get(shortUrl, { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    expect(response.headers().location).toBe('https://example.com/hello');
+    await page.reload();
+    await expect(page.getByText(/1 visit/)).toBeVisible();
+    await page.getByRole('button', { name: 'Edit testing-link' }).click();
+    await page.getByRole('button', { name: 'Archive' }).click();
+    await expect(page.getByText(/Archived/)).toBeVisible();
+    expect((await page.request.get(shortUrl, { maxRedirects: 0 })).status()).toBe(404);
+    await page.goto('/');
+
+    const personalPublishingLink = page.getByRole('link', { name: 'Publishing', exact: true });
+    const personalPublishingPath = await personalPublishingLink.getAttribute('href');
+    expect(personalPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
+    await expect(page.getByRole('link', { name: 'Create a publication' })).toHaveAttribute(
+        'href',
+        personalPublishingPath,
+    );
+    await personalPublishingLink.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new URL(personalPublishingPath, base).href);
+    await expect(page.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Publishing', exact: true })).toHaveAttribute('data-active', 'true');
+    await expect(page.getByRole('link', { name: 'Threads', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ideas', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Media', exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(base.origin + '/');
+    await page.goto(personalPublishingPath);
+    await expect(page.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(base.origin + '/');
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Toggle navigation' }).click();
     const mobileSidebar = page.getByRole('dialog', { name: 'Sidebar' });
@@ -191,5 +312,53 @@ test('official sidebar switches context and sample dashboard stays separate from
     await page.getByRole('menuitem', { name: 'Sidebar Studio' }).click();
     await expect(page.getByRole('heading', { name: 'Sidebar Studio' })).toBeVisible();
     await expect(mobileSidebar).toHaveCount(0);
+    await page.getByRole('button', { name: 'Toggle navigation' }).click();
+    const studioPublishingLink = mobileSidebar.getByRole('link', { name: 'Publishing', exact: true });
+    const studioPublishingPath = await studioPublishingLink.getAttribute('href');
+    expect(studioPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
+    expect(studioPublishingPath).not.toBe(personalPublishingPath);
+    await studioPublishingLink.click();
+    await expect(mobileSidebar).toHaveCount(0);
+    await expect(page).toHaveURL(new URL(studioPublishingPath, base).href);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.goto('/workspaces');
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    const accountMenu = page.getByRole('button', { name: 'Open account menu' });
+    await accountMenu.focus();
+    await page.keyboard.press('Enter');
+    const spanish = page.getByRole('menuitem', { name: 'Switch language to Spanish' });
+    await page.keyboard.press('ArrowDown');
+    await expect(spanish).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Abrir menú de cuenta' }).click();
+    await page.getByRole('menuitem', { name: 'Cambiar al tema oscuro' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+
+    const contrast = await page.getByRole('button', { name: 'Nuevo espacio de trabajo' }).evaluate((element) => {
+        const rgb = (value) =>
+            value
+                .match(/[\d.]+/g)
+                .slice(0, 3)
+                .map(Number);
+        const luminance = (value) => {
+            const channels = rgb(value).map((channel) => {
+                const normalized = channel / 255;
+                return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+            });
+            return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+        };
+        const style = getComputedStyle(element);
+        const colors = [luminance(style.backgroundColor), luminance(style.color)].sort((a, b) => b - a);
+        return (colors[0] + 0.05) / (colors[1] + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
 });

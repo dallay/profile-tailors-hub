@@ -2,14 +2,20 @@
 import { Form } from '@inertiajs/vue3';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/locale';
 
 defineProps<{ status?: string }>();
 </script>
 
 <template>
     <AuthCard
-        title="Verify your email"
-        description="Follow the link in your inbox to verify your email address and continue."
+        :title="t('Verify your email', 'Verifica tu correo electrónico')"
+        :description="
+            t(
+                'Follow the link in your inbox to verify your email address and continue.',
+                'Abre el enlace de tu correo para verificar tu dirección y continuar.',
+            )
+        "
         :status="status"
     >
         <div class="grid gap-3">
@@ -20,10 +26,14 @@ defineProps<{ status?: string }>();
                 class="grid gap-2"
             >
                 <p v-if="errors.email" role="alert" class="text-sm text-destructive">{{ errors.email }}</p>
-                <Button type="submit" class="w-full" :disabled="processing">Resend verification email</Button>
+                <Button type="submit" class="w-full" :disabled="processing">{{
+                    t('Resend verification email', 'Reenviar correo de verificación')
+                }}</Button>
             </Form>
             <Form action="/logout" method="post" v-slot="{ processing }">
-                <Button type="submit" class="w-full" variant="outline" :disabled="processing">Sign out</Button>
+                <Button type="submit" class="w-full" variant="outline" :disabled="processing">{{
+                    t('Sign out', 'Cerrar sesión')
+                }}</Button>
             </Form>
         </div>
     </AuthCard>

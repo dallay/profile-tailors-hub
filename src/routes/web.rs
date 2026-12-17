@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, media, publishing, welcome, workspaces};
+use crate::http::handlers::{auth, links, media, platform, publishing, welcome, workspaces};
 
 pub fn routes(route: &mut Router) {
     route.get("/register", auth::show_register);
@@ -38,6 +38,15 @@ pub fn routes(route: &mut Router) {
 
         route.middleware(RequireVerifiedEmail).group(|route| {
             route.get("/", welcome::show);
+            route.get("/platform", platform::index);
+            route.post("/platform/waitlist/{id}", platform::update);
+            route.get("/w/{workspace}/links", links::index);
+            route
+                .post("/w/{workspace}/links", links::store)
+                .middleware(Throttle::per_minute(30).bucket("links"));
+            route
+                .post("/w/{workspace}/links/{link}", links::update)
+                .middleware(Throttle::per_minute(30).bucket("links"));
             route.get("/w/{workspace}/publishing", publishing::index);
             route.post("/w/{workspace}/publishing/posts", publishing::edit);
             route.post("/w/{workspace}/publishing/connect", publishing::connect);

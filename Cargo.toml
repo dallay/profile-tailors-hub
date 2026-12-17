@@ -1,5 +1,6 @@
 [package]
-name = "laravel-rust-template"
+name = "profile-tailors-hub"
+default-run = "profile-tailors-hub"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
@@ -34,5 +35,5 @@ debug = false
 
 [workspace]
 resolver = "3"
-members = [".", "crates/media-dedup"]
-default-members = [".", "crates/media-dedup"]
+members = [".", "crates/media-dedup", "crates/links-redirect"]
+default-members = [".", "crates/media-dedup", "crates/links-redirect"]

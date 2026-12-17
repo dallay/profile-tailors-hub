@@ -4,8 +4,23 @@ import { expect } from '@playwright/test';
 const base = new URL(process.env.SAAS_SMOKE_URL);
 export const password = 'smoke-test-only-password';
 
+function logFiles() {
+    return [process.env.SAAS_SMOKE_LOG, process.env.SAAS_QUEUE_LOG].filter(Boolean);
+}
+
+export function logOffsets() {
+    return logFiles().map((path) => readFileSync(path).length);
+}
+
+export function logSince(offsets) {
+    return logFiles()
+        .map((path, index) => readFileSync(path).subarray(offsets[index]).toString())
+        .join('\n')
+        .replaceAll('&amp;', '&');
+}
+
 export async function enroll(page, { name, email, invite }) {
-    const logStart = readFileSync(process.env.SAAS_SMOKE_LOG).length;
+    const logStart = logOffsets();
     await page.goto(invite ?? '/register');
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Email', { exact: true }).fill(email);
@@ -21,10 +36,7 @@ export async function enroll(page, { name, email, invite }) {
     await expect
         .poll(
             () => {
-                const log = readFileSync(process.env.SAAS_SMOKE_LOG)
-                    .subarray(logStart)
-                    .toString()
-                    .replaceAll('&amp;', '&');
+                const log = logSince(logStart);
                 const candidates =
                     log.match(
                         /http:\/\/127\.0\.0\.1:\d+\/verify-email\/\d+\/[a-f0-9]+\?expires=\d+&signature=[a-f0-9]+/g,

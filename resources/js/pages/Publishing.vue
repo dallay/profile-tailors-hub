@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
-import { Link, router } from '@inertiajs/vue3';
+import type { MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import { router } from '@inertiajs/vue3';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { computed, ref, onUnmounted, onMounted } from 'vue';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,6 @@ const props = defineProps<{
     driver: string;
 }>();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
-const mediaPath = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaId = ref<number>();
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
 const limit = computed(() => (props.network === 'threads' ? 500 : 3000));
@@ -47,8 +46,8 @@ const selected = ref<Entry>();
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
-const view = ref('list');
-const entries = computed(() => props.posts.filter((p) => p.idea === (view.value === 'ideas')));
+const view = ref<'list' | 'week' | 'month'>('list');
+const entries = computed(() => props.posts.filter((p) => !p.idea));
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
 const cursor = ref(today());
 const editable = computed(
@@ -64,7 +63,7 @@ const dates = computed(() => {
 const calendar = computed(() => {
     const days = new Map<string, Entry[]>();
     for (const entry of props.posts) {
-        if (!entry.due_at || entry.state === 'cancelled') continue;
+        if (!entry.due_at || entry.state === 'cancelled' || entry.idea) continue;
         const day = wallTime(entry.due_at, zone.value).slice(0, 10);
         if (!days.has(day)) days.set(day, []);
         days.get(day)?.push(entry);
@@ -78,22 +77,23 @@ function move(n: number) {
     cursor.value = date.toISOString().slice(0, 10);
 }
 function label(state: string) {
-    const labels: Record<string, string> = {
-        ideas: 'Ideas',
-        media: 'Imágenes',
-        draft: 'Borrador',
-        scheduled: 'Programada',
-        published: 'Publicada',
-        queued: 'En cola',
-        publishing: 'Enviando',
-        failed: 'Fallida',
-        uncertain: 'Revisar en la red',
-        cancelled: 'Cancelada',
-        list: 'Lista',
-        week: 'Semana',
-        month: 'Mes',
+    const labels: Record<string, [string, string]> = {
+        ideas: ['Ideas', 'Ideas'],
+        media: ['Media', 'Imágenes'],
+        draft: ['Draft', 'Borrador'],
+        scheduled: ['Scheduled', 'Programada'],
+        published: ['Published', 'Publicada'],
+        queued: ['Queued', 'En cola'],
+        publishing: ['Publishing', 'Enviando'],
+        failed: ['Failed', 'Fallida'],
+        uncertain: ['Check network', 'Revisar en la red'],
+        cancelled: ['Cancelled', 'Cancelada'],
+        list: ['List', 'Lista'],
+        week: ['Week', 'Semana'],
+        month: ['Month', 'Mes'],
     };
-    return t(state.charAt(0).toUpperCase() + state.slice(1), labels[state] ?? state);
+    const translation = labels[state];
+    return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
 }
 function editor(entry?: Entry, day?: string) {
     selected.value = entry;
@@ -157,9 +157,7 @@ async function submit(action: string) {
             return;
         }
         if (action === 'schedule') cursor.value = local.value.slice(0, 10);
-        if (action === 'idea') view.value = 'ideas';
-        else if (action === 'save' || view.value === 'media' || (view.value === 'ideas' && action !== 'delete'))
-            view.value = 'list';
+        if (action === 'save') view.value = 'list';
         open.value = false;
         refresh();
     } catch {
@@ -175,27 +173,8 @@ async function submit(action: string) {
 <template>
     <WorkspaceShell :title="t('Publishing', 'Publicaciones')">
         <template #toolbar
-            ><Button size="sm" @click="editor()"
-                ><Plus />{{
-                    view === 'ideas' ? t('New idea', 'Nueva idea') : t('New post', 'Nueva publicación')
-                }}</Button
-            ></template
+            ><Button size="sm" @click="editor()"><Plus />{{ t('New post', 'Nueva publicación') }}</Button></template
         >
-        <nav class="flex gap-2" :aria-label="t('Network', 'Red social')">
-            <Button
-                v-for="channel in ['linkedin', 'threads']"
-                :key="channel"
-                as-child
-                size="sm"
-                :variant="network === channel ? 'default' : 'outline'"
-            >
-                <Link
-                    :href="'/w/' + activeWorkspace.id + '/publishing?network=' + channel"
-                    :aria-current="network === channel ? 'page' : undefined"
-                    >{{ channel === 'linkedin' ? 'LinkedIn' : 'Threads' }}</Link
-                >
-            </Button>
-        </nav>
         <section class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-semibold tracking-tight">
@@ -228,9 +207,9 @@ async function submit(action: string) {
         </section>
         <p v-if="error && !open" role="alert">{{ error }}</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap rounded-lg bg-muted p-1">
+            <div class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground">
                 <Button
-                    v-for="mode in ['list', 'week', 'month', 'ideas', 'media']"
+                    v-for="mode in ['list', 'week', 'month']"
                     :key="mode"
                     :variant="view === mode ? 'outline' : 'ghost'"
                     size="sm"
@@ -240,7 +219,6 @@ async function submit(action: string) {
                 >
             </div>
             <select
-                v-if="view !== 'media'"
                 v-model="zone"
                 class="max-w-full rounded-md border bg-background p-2 text-sm"
                 :aria-label="t('Time zone', 'Zona horaria')"
@@ -248,29 +226,13 @@ async function submit(action: string) {
                 <option v-for="item in zones" :key="item">{{ item }}</option>
             </select>
         </div>
-        <MediaLibrary
-            v-if="view === 'media'"
-            :files="media"
-            :path="mediaPath"
-            :csrf="csrfToken"
-            @choose="
-                editor();
-                mediaId = $event;
-            "
-        />
-        <div v-else-if="view === 'list' || view === 'ideas'" class="divide-y rounded-xl border">
+        <div v-if="view === 'list'" class="divide-y rounded-xl border">
             <button
                 v-for="entry in entries"
                 :key="entry.id"
                 class="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-muted/50"
                 @click="editor(entry)"
             >
-                <img
-                    v-if="entry.media_id"
-                    :src="mediaPath + '/' + entry.media_id"
-                    class="size-12 rounded-md object-cover"
-                    alt=""
-                />
                 <span class="min-w-0 flex-1"
                     ><span class="block truncate font-medium">{{ entry.body }}</span>
                     <span class="text-xs text-muted-foreground"
@@ -286,11 +248,7 @@ async function submit(action: string) {
             <div v-if="!entries.length" class="flex flex-col items-center gap-3 px-5 py-16 text-center">
                 <CalendarDays class="size-8 text-primary" />
                 <h2 class="font-semibold">
-                    {{
-                        view === 'ideas'
-                            ? t('Capture your first idea', 'Guarda tu primera idea')
-                            : t('No posts yet', 'Aún no hay publicaciones')
-                    }}
+                    {{ t('No posts yet', 'Aún no hay publicaciones') }}
                 </h2>
                 <p class="text-sm text-muted-foreground">
                     {{
@@ -346,11 +304,7 @@ async function submit(action: string) {
             ><DialogContent class="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader
                     ><DialogTitle>{{
-                        view === 'ideas'
-                            ? 'Idea'
-                            : selected
-                              ? label(selected.state)
-                              : t('New post', 'Nueva publicación')
+                        selected ? label(selected.state) : t('New post', 'Nueva publicación')
                     }}</DialogTitle>
                     <DialogDescription
                         >{{
@@ -371,24 +325,6 @@ async function submit(action: string) {
                     :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
                 />
                 <div class="text-right text-xs text-muted-foreground">{{ body.length }} / {{ limit }}</div>
-                <div v-if="mediaId" class="space-y-2">
-                    <img
-                        :src="mediaPath + '/' + mediaId"
-                        class="max-h-48 w-full rounded-md object-contain"
-                        :alt="media.find((file) => file.id === mediaId)?.name"
-                    />
-                    <Button v-if="editable" size="sm" variant="outline" @click="mediaId = undefined">{{
-                        t('Detach image', 'Quitar imagen')
-                    }}</Button>
-                </div>
-                <MediaLibrary
-                    v-else-if="editable"
-                    picker
-                    :files="media"
-                    :path="mediaPath"
-                    :csrf="csrfToken"
-                    @choose="mediaId = $event"
-                />
                 <p v-if="selected?.error" role="status">{{ selected.error }}</p>
                 <p v-if="error" role="alert">{{ error }}</p>
                 <template v-if="editable">
@@ -400,13 +336,6 @@ async function submit(action: string) {
                         {{ t('Connect a profile to publish.', 'Conecta un perfil para publicar.') }}
                     </p>
                     <div class="flex flex-wrap gap-2">
-                        <Button
-                            v-if="!selected || selected.state === 'draft'"
-                            variant="secondary"
-                            :disabled="busy || !body.trim()"
-                            @click="submit('idea')"
-                            >{{ t('Save idea', 'Guardar idea') }}</Button
-                        >
                         <Button variant="outline" :disabled="busy || !body.trim()" @click="submit('save')">{{
                             t('Save draft', 'Guardar borrador')
                         }}</Button>

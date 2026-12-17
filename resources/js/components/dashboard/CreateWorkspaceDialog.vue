@@ -13,6 +13,7 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input as TextInput } from '@/components/ui/input';
 import { message, post } from '@/lib/workspace-requests';
+import { t } from '@/lib/locale';
 
 const props = defineProps<{ csrfToken: string; inputId: string }>();
 const open = defineModel<boolean>('open', { required: true });
@@ -48,16 +49,22 @@ async function create() {
         <slot />
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>Create workspace</DialogTitle>
-                <DialogDescription>Start a new workspace for your team.</DialogDescription>
+                <DialogTitle>{{ t('Create workspace', 'Crear espacio de trabajo') }}</DialogTitle>
+                <DialogDescription>{{
+                    t('Start a new workspace for your team.', 'Crea un espacio de trabajo para tu equipo.')
+                }}</DialogDescription>
             </DialogHeader>
             <form class="flex flex-col gap-5" @submit.prevent="create">
                 <Field :data-invalid="Boolean(error)">
-                    <FieldLabel :for="inputId" text="New workspace name" />
+                    <FieldLabel :for="inputId" :text="t('New workspace name', 'Nombre del espacio')" />
                     <TextInput :id="inputId" v-model="name" required :maxlength="120" :aria-invalid="Boolean(error)" />
                     <FieldError v-if="error" role="alert">{{ error }}</FieldError>
                 </Field>
-                <DialogFooter><Button :disabled="busy">Create workspace</Button></DialogFooter>
+                <DialogFooter
+                    ><Button :disabled="busy">{{
+                        t('Create workspace', 'Crear espacio de trabajo')
+                    }}</Button></DialogFooter
+                >
             </form>
         </DialogContent>
     </Dialog>

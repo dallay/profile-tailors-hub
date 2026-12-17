@@ -6,6 +6,12 @@ pub struct Sentry {
     pub dsn: Option<String>,
 }
 
+#[derive(Clone, Section)]
+pub struct Links {
+    #[env("LINKS_PUBLIC_URL")]
+    pub public_url: Option<String>,
+}
+
 #[derive(Debug, Clone, Section)]
 pub struct Publishing {
     #[env("PUBLISHING_DRIVER")]

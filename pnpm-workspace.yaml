@@ -6,7 +6,16 @@ blockExoticSubdeps: true
 strictDepBuilds: true
 trustPolicy: no-downgrade
 overrides:
+    css-what@>=2.0.0 <8.1.0: ^8.1.0
+    glob@<=14.0.5: ^14.0.6
+    minimatch@>=7.0.0 <11.0.1: ^11.0.1
+    minimatch@>=7.4.0 <=11.0.7: ^11.0.8
     undici-types: 8.14.1
+    zod@<4.6.6: ^4.6.6
 allowBuilds:
     fsevents@2.3.3: true
     lefthook: false
+
+packages:
+    - apps/web/*
+    - shared/web

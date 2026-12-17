@@ -3,19 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1" name="viewport">
-  <meta content="light dark" name="color-scheme">
-  <link href="https://fonts.bunny.net" rel="preconnect">
-  <link
-      href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i"
-      rel="stylesheet">
+  <meta content="light" name="color-scheme">
 
   <script>
-    const colorScheme = window.matchMedia('(prefers-color-scheme: dark)')
-    const syncColorScheme = () => document.documentElement.classList.toggle('dark',
-        colorScheme.matches)
-
-    syncColorScheme()
-    colorScheme.addEventListener('change', syncColorScheme)
+    try {
+      const root = document.documentElement
+      const dark = localStorage.getItem('theme') === 'dark'
+      root.classList.toggle('dark', dark)
+      root.style.colorScheme = dark ? 'dark' : 'light'
+      root.lang = localStorage.getItem('language') === 'es' ? 'es' : 'en'
+    } catch {}
   </script>
 
   {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}

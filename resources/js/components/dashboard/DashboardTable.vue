@@ -13,6 +13,7 @@ import {
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { t } from '@/lib/locale';
 
 type DocumentStatus = 'Done' | 'In Process';
 
@@ -35,6 +36,79 @@ const tableViews: { label: TableView; count?: number }[] = [
     { label: 'Key Personnel', count: 3 },
     { label: 'Focus Documents', count: 2 },
 ];
+
+const textLabels: Record<string, [string, string]> = {
+    Accessibility: ['Accessibility', 'Accesibilidad'],
+    'Advanced Algorithms and Machine Learning': [
+        'Advanced Algorithms and Machine Learning',
+        'Algoritmos avanzados y aprendizaje automático',
+    ],
+    Appendix: ['Appendix', 'Apéndice'],
+    'Appendix A': ['Appendix A', 'Apéndice A'],
+    'Appendix B': ['Appendix B', 'Apéndice B'],
+    'Assign reviewer': ['Assign reviewer', 'Asignar revisor'],
+    'Add Section': ['Add Section', 'Añadir sección'],
+    'Cover page': ['Cover page', 'Portada'],
+    'Cost Proposal': ['Cost Proposal', 'Propuesta de costos'],
+    Capabilities: ['Capabilities', 'Capacidades'],
+    Conclusion: ['Conclusion', 'Conclusión'],
+    'Data Migration': ['Data Migration', 'Migración de datos'],
+    'Deployment Plan': ['Deployment Plan', 'Plan de despliegue'],
+    Design: ['Design', 'Diseño'],
+    Done: ['Done', 'Completado'],
+    'Document sections table. Scroll horizontally to view all columns.': [
+        'Document sections table. Scroll horizontally to view all columns.',
+        'Tabla de secciones del documento. Desplázate horizontalmente para ver todas las columnas.',
+    ],
+    'Document sections, their status, targets, limits, and reviewers': [
+        'Document sections, their status, targets, limits, and reviewers',
+        'Secciones del documento, estado, objetivos, límites y revisores',
+    ],
+    'Duplicate section': ['Duplicate section', 'Duplicar sección'],
+    'Executive summary': ['Executive summary', 'Resumen ejecutivo'],
+    'Focus Documents': ['Focus Documents', 'Documentos prioritarios'],
+    Glossary: ['Glossary', 'Glosario'],
+    Header: ['Header', 'Encabezado'],
+    'In Process': ['In Process', 'En proceso'],
+    'Innovation and Advantages': ['Innovation and Advantages', 'Innovación y ventajas'],
+    'Integration with existing systems': ['Integration with existing systems', 'Integración con sistemas existentes'],
+    'Key Personnel': ['Key Personnel', 'Personal clave'],
+    Limit: ['Limit', 'Límite'],
+    'New section': ['New section', 'Nueva sección'],
+    Narrative: ['Narrative', 'Narrativa'],
+    'No document sections found.': ['No document sections found.', 'No se encontraron secciones del documento.'],
+    Outline: ['Outline', 'Esquema'],
+    'Past Performance': ['Past Performance', 'Experiencia previa'],
+    'Product Roadmap': ['Product Roadmap', 'Hoja de ruta del producto'],
+    'Quality Assurance Plan': ['Quality Assurance Plan', 'Plan de garantía de calidad'],
+    References: ['References', 'Referencias'],
+    Reviewer: ['Reviewer', 'Revisor'],
+    'Risk Management': ['Risk Management', 'Gestión de riesgos'],
+    'Section Type': ['Section Type', 'Tipo de sección'],
+    'Security and Compliance': ['Security and Compliance', 'Seguridad y cumplimiento'],
+    'Service Level Agreement': ['Service Level Agreement', 'Acuerdo de nivel de servicio'],
+    Status: ['Status', 'Estado'],
+    'Table of contents': ['Table of contents', 'Tabla de contenido'],
+    Target: ['Target', 'Objetivo'],
+    'Technical approach': ['Technical approach', 'Enfoque técnico'],
+    'Technical content': ['Technical content', 'Contenido técnico'],
+    'Testing Strategy': ['Testing Strategy', 'Estrategia de pruebas'],
+    'Training and Support': ['Training and Support', 'Capacitación y soporte'],
+    'Evaluation Criteria': ['Evaluation Criteria', 'Criterios de evaluación'],
+    'Implementation Schedule': ['Implementation Schedule', 'Cronograma de implementación'],
+    "Overview of EMR's Innovative Solutions": [
+        "Overview of EMR's Innovative Solutions",
+        'Resumen de las soluciones innovadoras de EMR',
+    ],
+};
+
+function localizedText(value: string) {
+    const copy = value.endsWith(' copy');
+    const base = copy ? value.slice(0, -5) : value;
+    const translation = textLabels[base];
+    if (!translation) return value;
+    return copy ? t(`${translation[0]} copy`, `${translation[1]} copia`) : t(...translation);
+}
 
 const columns: { key: ColumnKey; label: string }[] = [
     { key: 'header', label: 'Header' },
@@ -350,7 +424,12 @@ const allPageRowsSelected = computed(
     () => pageRows.value.length > 0 && pageSelectedCount.value === pageRows.value.length,
 );
 const somePageRowsSelected = computed(() => pageSelectedCount.value > 0 && !allPageRowsSelected.value);
-const selectionSummary = computed(() => `${selectedIds.value.length} of ${rows.value.length} row(s) selected.`);
+const selectionSummary = computed(() =>
+    t(
+        `${selectedIds.value.length} of ${rows.value.length} row(s) selected.`,
+        `${selectedIds.value.length} de ${rows.value.length} filas seleccionadas.`,
+    ),
+);
 const columnSpan = computed(() => visibleColumns.value.length + 3);
 
 watch([activeView, pageSize], () => {
@@ -441,7 +520,7 @@ defineExpose({ addSection });
                         :aria-pressed="activeView === view.label"
                         @click="activeView = view.label"
                     >
-                        {{ view.label }}
+                        {{ localizedText(view.label) }}
                         <span
                             v-if="view.count"
                             class="ml-1 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
@@ -461,7 +540,7 @@ defineExpose({ addSection });
                             @click="customizeOpen = !customizeOpen"
                         >
                             <SlidersHorizontalIcon data-icon="inline-start" aria-hidden="true" />
-                            Customize Columns
+                            {{ t('Customize Columns', 'Personalizar columnas') }}
                             <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
                         </Button>
 
@@ -470,7 +549,9 @@ defineExpose({ addSection });
                             id="column-visibility"
                             class="absolute right-0 z-20 mt-2 grid w-56 gap-2 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg"
                         >
-                            <legend class="px-1 text-sm font-medium">Visible columns</legend>
+                            <legend class="px-1 text-sm font-medium">
+                                {{ t('Visible columns', 'Columnas visibles') }}
+                            </legend>
                             <label
                                 v-for="column in columns"
                                 :key="column.key"
@@ -479,18 +560,20 @@ defineExpose({ addSection });
                                 <input
                                     type="checkbox"
                                     :checked="visibleColumns.includes(column.key)"
-                                    :aria-label="`Show ${column.label} column`"
+                                    :aria-label="
+                                        t('Show ', 'Mostrar ') + localizedText(column.label) + t(' column', ' columna')
+                                    "
                                     class="size-4 accent-primary"
                                     @change="toggleColumn(column.key)"
                                 />
-                                {{ column.label }}
+                                {{ localizedText(column.label) }}
                             </label>
                         </fieldset>
                     </div>
 
                     <Button variant="outline" size="sm" @click="addSection">
                         <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                        Add Section
+                        {{ t('Add Section', 'Añadir sección') }}
                     </Button>
                 </div>
             </div>
@@ -500,69 +583,75 @@ defineExpose({ addSection });
             <div
                 tabindex="0"
                 role="region"
-                aria-label="Document sections table. Scroll horizontally to view all columns."
+                :aria-label="localizedText('Document sections table. Scroll horizontally to view all columns.')"
                 class="max-w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
                 <table class="w-full min-w-[820px] border-collapse text-sm">
                     <caption class="sr-only">
-                        Document sections, their status, targets, limits, and reviewers
+                        {{ localizedText('Document sections, their status, targets, limits, and reviewers') }}
                     </caption>
                     <thead class="bg-muted/40 text-left text-xs text-muted-foreground">
                         <tr class="border-y border-border">
                             <th scope="col" class="w-10 px-4 py-2.5">
                                 <input
                                     type="checkbox"
-                                    aria-label="Select all rows on this page"
+                                    :aria-label="
+                                        t('Select all rows on this page', 'Seleccionar todas las filas de esta página')
+                                    "
                                     :checked="allPageRowsSelected"
                                     :indeterminate="somePageRowsSelected"
                                     class="size-4 accent-primary"
                                     @change="togglePageRows"
                                 />
                             </th>
-                            <th scope="col" class="w-8 px-1 py-2.5"><span class="sr-only">Reorder</span></th>
+                            <th scope="col" class="w-8 px-1 py-2.5">
+                                <span class="sr-only">{{ t('Reorder', 'Reordenar') }}</span>
+                            </th>
                             <th
                                 v-if="visibleColumns.includes('header')"
                                 scope="col"
                                 class="min-w-64 px-3 py-2.5 font-medium"
                             >
-                                Header
+                                {{ localizedText('Header') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('sectionType')"
                                 scope="col"
                                 class="min-w-40 px-3 py-2.5 font-medium"
                             >
-                                Section Type
+                                {{ localizedText('Section Type') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('status')"
                                 scope="col"
                                 class="min-w-32 px-3 py-2.5 font-medium"
                             >
-                                Status
+                                {{ localizedText('Status') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('target')"
                                 scope="col"
                                 class="w-24 px-3 py-2.5 text-right font-medium"
                             >
-                                Target
+                                {{ localizedText('Target') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('limit')"
                                 scope="col"
                                 class="w-24 px-3 py-2.5 text-right font-medium"
                             >
-                                Limit
+                                {{ localizedText('Limit') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('reviewer')"
                                 scope="col"
                                 class="min-w-48 px-3 py-2.5 font-medium"
                             >
-                                Reviewer
+                                {{ localizedText('Reviewer') }}
                             </th>
-                            <th scope="col" class="w-12 px-3 py-2.5"><span class="sr-only">Actions</span></th>
+                            <th scope="col" class="w-12 px-3 py-2.5">
+                                <span class="sr-only">{{ t('Actions', 'Acciones') }}</span>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -575,7 +664,7 @@ defineExpose({ addSection });
                                 <input
                                     type="checkbox"
                                     :checked="selectedIds.includes(row.id)"
-                                    :aria-label="`Select ${row.header}`"
+                                    :aria-label="t('Select ', 'Seleccionar ') + localizedText(row.header)"
                                     class="size-4 accent-primary"
                                     @change="toggleRow(row.id)"
                                 />
@@ -588,10 +677,10 @@ defineExpose({ addSection });
                                 scope="row"
                                 class="max-w-72 px-3 py-2.5 text-left font-medium"
                             >
-                                <span class="block truncate">{{ row.header }}</span>
+                                <span class="block truncate">{{ localizedText(row.header) }}</span>
                             </th>
                             <td v-if="visibleColumns.includes('sectionType')" class="px-3 py-2.5 text-muted-foreground">
-                                {{ row.sectionType }}
+                                {{ localizedText(row.sectionType) }}
                             </td>
                             <td v-if="visibleColumns.includes('status')" class="px-3 py-2.5">
                                 <span
@@ -610,7 +699,7 @@ defineExpose({ addSection });
                                                 : 'bg-muted-foreground'
                                         "
                                     ></span>
-                                    {{ row.status }}
+                                    {{ localizedText(row.status) }}
                                 </span>
                             </td>
                             <td v-if="visibleColumns.includes('target')" class="px-3 py-2.5 text-right tabular-nums">
@@ -622,11 +711,11 @@ defineExpose({ addSection });
                             <td v-if="visibleColumns.includes('reviewer')" class="px-3 py-2.5">
                                 <select
                                     v-model="row.reviewer"
-                                    :aria-label="`Reviewer for ${row.header}`"
+                                    :aria-label="t('Reviewer for ', 'Revisor de ') + localizedText(row.header)"
                                     class="h-8 max-w-44 rounded-md border border-transparent bg-transparent px-2 text-sm outline-none hover:border-input focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     <option v-for="reviewer in reviewers" :key="reviewer" :value="reviewer">
-                                        {{ reviewer }}
+                                        {{ localizedText(reviewer) }}
                                     </option>
                                 </select>
                             </td>
@@ -634,7 +723,9 @@ defineExpose({ addSection });
                                 <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    :aria-label="`Open actions for ${row.header}`"
+                                    :aria-label="
+                                        t('Open actions for ', 'Abrir acciones para ') + localizedText(row.header)
+                                    "
                                     :aria-expanded="openRowActions === row.id"
                                     @click="openRowActions = openRowActions === row.id ? null : row.id"
                                 >
@@ -643,7 +734,7 @@ defineExpose({ addSection });
                                 <div
                                     v-if="openRowActions === row.id"
                                     role="group"
-                                    :aria-label="`Actions for ${row.header}`"
+                                    :aria-label="t('Actions for ', 'Acciones para ') + localizedText(row.header)"
                                     class="absolute right-8 top-1 z-10 grid w-40 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
                                 >
                                     <Button
@@ -651,21 +742,21 @@ defineExpose({ addSection });
                                         size="sm"
                                         class="justify-start"
                                         @click="duplicateSection(row)"
-                                        >Duplicate section</Button
+                                        >{{ t('Duplicate section', 'Duplicar sección') }}</Button
                                     >
                                     <Button
                                         variant="ghost"
                                         size="sm"
                                         class="justify-start text-destructive"
                                         @click="removeSection(row.id)"
-                                        >Remove section</Button
+                                        >{{ t('Remove section', 'Eliminar sección') }}</Button
                                     >
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="pageRows.length === 0">
                             <td :colspan="columnSpan" class="px-4 py-12 text-center text-sm text-muted-foreground">
-                                No document sections found.
+                                {{ t('No document sections found.', 'No se encontraron secciones del documento.') }}
                             </td>
                         </tr>
                     </tbody>
@@ -677,7 +768,7 @@ defineExpose({ addSection });
 
                 <div class="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
                     <label class="flex items-center gap-2 text-sm text-muted-foreground">
-                        Rows per page
+                        {{ t('Rows per page', 'Filas por página') }}
                         <select
                             v-model.number="pageSize"
                             class="h-8 rounded-md border border-input bg-background px-2 text-foreground"
@@ -688,13 +779,15 @@ defineExpose({ addSection });
                         </select>
                     </label>
 
-                    <span class="text-sm text-muted-foreground">Page {{ page }} of {{ pageCount }}</span>
+                    <span class="text-sm text-muted-foreground"
+                        >{{ t('Page ', 'Página ') }}{{ page }}{{ t(' of ', ' de ') }}{{ pageCount }}</span
+                    >
 
                     <div class="flex items-center gap-1">
                         <Button
                             variant="outline"
                             size="icon"
-                            aria-label="Go to first page"
+                            :aria-label="t('Go to first page', 'Ir a la primera página')"
                             :disabled="page === 1"
                             @click="page = 1"
                         >
@@ -703,7 +796,7 @@ defineExpose({ addSection });
                         <Button
                             variant="outline"
                             size="icon"
-                            aria-label="Go to previous page"
+                            :aria-label="t('Go to previous page', 'Ir a la página anterior')"
                             :disabled="page === 1"
                             @click="page--"
                         >
@@ -712,7 +805,7 @@ defineExpose({ addSection });
                         <Button
                             variant="outline"
                             size="icon"
-                            aria-label="Go to next page"
+                            :aria-label="t('Go to next page', 'Ir a la página siguiente')"
                             :disabled="page === pageCount"
                             @click="page++"
                         >
@@ -721,7 +814,7 @@ defineExpose({ addSection });
                         <Button
                             variant="outline"
                             size="icon"
-                            aria-label="Go to last page"
+                            :aria-label="t('Go to last page', 'Ir a la última página')"
                             :disabled="page === pageCount"
                             @click="page = pageCount"
                         >

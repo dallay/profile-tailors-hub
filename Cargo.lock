@@ -2722,26 +2722,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "laravel-rust-template"
-version = "0.1.0"
-dependencies = [
- "base64",
- "getrandom 0.4.4",
- "image",
- "laravel-rust",
- "media-dedup",
- "mimalloc",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
 name = "laravel-rust-validation-macros"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2830,6 +2810,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "links-redirect"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "serde",
 ]
 
 [[package]]
@@ -3305,6 +3293,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "profile-tailors-hub"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "getrandom 0.4.4",
+ "image",
+ "laravel-rust",
+ "media-dedup",
+ "mimalloc",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]

@@ -1,0 +1,17 @@
+{
+  "name": "@profiletailors/shared-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./types/*": "./types/*",
+    "./utils/*": "./utils/*",
+    "./validation/*": "./validation/*"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

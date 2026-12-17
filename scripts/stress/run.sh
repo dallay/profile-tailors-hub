@@ -3,7 +3,14 @@ set -euo pipefail
 # Always provision the target here; no target URL is accepted from callers.
 profile="${1:-smoke}"
 case "$profile" in smoke|capacity) ;; *) echo "Use smoke or capacity" >&2; exit 64 ;; esac
-command -v k6 >/dev/null
+if command -v k6 >/dev/null 2>&1; then
+  load_runner=k6
+elif [[ "$profile" == smoke && "${GITHUB_ACTIONS:-false}" != true ]] && command -v ab >/dev/null 2>&1; then
+  load_runner=ab
+else
+  echo "The $profile profile requires k6." >&2
+  exit 127
+fi
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -54,10 +61,10 @@ export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYP
 export REGISTRATION_OPEN=true MAIL_MAILER=log QUEUE_CONNECTION=sync
 export INERTIA_SSR=false OTEL_SDK_DISABLED=true LOG_LEVEL=info LOG_CHANNEL=stderr
 export SAAS_SMOKE_URL="$APP_URL" SAAS_SMOKE_LOG="$scratch/web.log"
-export SAAS_SMOKE_BIN="$PWD/target/debug/laravel-rust-template"
+export SAAS_SMOKE_BIN="$PWD/target/debug/profile-tailors-hub"
 
 pnpm build
-cargo build --locked --target-dir target --bin laravel-rust-template
+cargo build --locked --target-dir target --bin profile-tailors-hub
 "$SAAS_SMOKE_BIN" migrate --force
 "$SAAS_SMOKE_BIN" serve --host 127.0.0.1 --port "$app_port" >"$SAAS_SMOKE_LOG" 2>&1 &
 app_pid=$!
@@ -83,6 +90,23 @@ fixture="$(query "SELECT
   (SELECT count(*) FROM outbox_events WHERE kind = 'workspaces.changed.v1')")"
 [[ "$fixture" == '1|1|2|2' ]]
 before="$(query 'SELECT count(*) FROM sessions')"
+
+if [[ "$load_runner" == ab ]]; then
+  cookie_header="$(node --input-type=module - "$STRESS_COOKIES" <<'JS'
+import { readFileSync } from 'node:fs';
+const cookies = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+process.stdout.write(Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; '));
+JS
+)"
+  printf 'ApacheBench baseline: 200 requests, concurrency 5 per endpoint.\n'
+  ab -n 200 -c 5 -H "Cookie: $cookie_header" "$APP_URL/"
+  ab -n 200 -c 5 "$APP_URL/register"
+  after="$(query 'SELECT count(*) FROM sessions')"
+  persisted="$((after - before))"
+  printf 'Fresh guest sessions after registration requests: %s\n' "$persisted"
+  printf 'Hub web process RSS after load (KiB): %s\n' "$(ps -o rss= -p "$app_pid" | tr -d '[:space:]')"
+  exit 0
+fi
 
 # Keep persistence diagnostics even when thresholds fail.
 k6_status=0

@@ -85,6 +85,58 @@ async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Applica
 }
 
 #[laravel::test]
+async fn concurrent_workers_claim_a_publication_once(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Concurrent Studio"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Concurrent Studio"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let due = laravel::now().timestamp().as_second() + 300;
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({
+            "action":"schedule",
+            "body":"One simulated post",
+            "due":due,
+            "driver":"simulated",
+            "request_key":"concurrent-claim",
+            "zone":"UTC"
+        }))
+        .await
+        .assert_ok();
+    let id = db::table("posts")
+        .filter(col("request_key").eq("concurrent-claim"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+
+    app.travel(6.minutes());
+    let (first, second) = tokio::join!(worker::process(id), worker::process(id));
+    first?;
+    second?;
+
+    app.assert_database_count("publication_attempts", 1).await;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":id,"state":"published","external_id":format!("simulated:{id}")}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     app.post("/workspaces")
@@ -104,6 +156,7 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
         .await
         .assert_ok();
     let due = laravel::now().timestamp().as_second() + 300;
+    let mut interrupted = None;
     for key in ["cancel", "interrupt", "disconnect"] {
         let input = json!({"driver":"simulated","action":"schedule","body":key,"due":due,"request_key":key});
         app.post(format!("{root}/posts"))
@@ -123,6 +176,7 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
                     .assert_ok();
             }
             "interrupt" => {
+                interrupted = Some(id);
                 db::transaction(async move |tx| {
                     tx.query("UPDATE publications SET state='publishing',attempts=1,claimed_at=$1 WHERE post_id=$2")
                         .bind(due)
@@ -159,5 +213,9 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
         .await;
     app.assert_database_has("publications", json!({"state":"uncertain"}))
         .await;
+    let interrupted = interrupted.expect("the interrupted publication is recorded");
+    worker::dispatch_due().await?;
+    worker::process(interrupted).await?;
+    app.assert_database_count("publication_attempts", 1).await;
     Ok(())
 }

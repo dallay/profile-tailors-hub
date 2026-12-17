@@ -7,12 +7,25 @@ changes to Margindrop are required. The former Kotlin project provides product e
 The Hub uses a Cargo workspace and a pnpm workspace. The root package serves the Vue/Inertia
 console. A web process, a queue worker and a scheduler run the same Rust build.
 
+The Hub is a modular monolith: identity, workspaces, Publishing, Links and platform operations
+remain modules in the Laravel Rust application, with domain, application and infrastructure
+boundaries inside each module. Keep the framework library named `app`; do not split a product
+into a service until operational evidence justifies that boundary.
+
+The first Publishing release is LinkedIn text publishing. Existing media and Threads code remains
+outside this release path. CI and routine tests use the simulated provider; live LinkedIn use
+requires approved permissions and a controlled account. The PostgreSQL `publications` ledger is
+authoritative for scheduled and delivery state. The scheduler dispatches queue jobs from that
+ledger, and workers atomically claim ledger rows and record outcomes and outbox effects. Queue
+state is not the schedule source of truth; ambiguous provider responses become `uncertain` and
+are not automatically resent.
+
 | Existing capability | Decision |
 | --- | --- |
 | Identity and Keycloak BFF | Use verified Hub accounts and private invitations. Revisit SSO when another console needs it. |
 | Workspace navigation | Keep server-authorized membership, roles and the shared sidebar. |
-| Social scheduler | Rebuild text posts for one personal profile per author and workspace. |
-| Media library, ideas, Threads | One JPEG or PNG per post, private image library and separate connections. Live provider validation remains outstanding. |
+| Social scheduler | Deliver LinkedIn text posts for one personal profile per author and workspace in the first release. |
+| Media library, ideas, Threads | Defer from the LinkedIn-first release; existing implementations are not part of its exposed user journey. |
 | Astro marketing, waitlist and operator admin | Preserve the public release boundary. Add separate platform permissions before bringing admin features over. |
 | Analytics | Defer until real measurements are available. |
 
@@ -78,9 +91,48 @@ and encrypted credentials. Reconcile outstanding claims before restarting delive
 
 1. Validate LinkedIn and Threads with controlled live accounts and measure memory, latency,
    storage growth and provider failure handling under representative traffic.
-2. Add Links with independently served public redirects and private workspace management.
+2. Expand Links with pagination and operational measurements as usage grows.
 3. Bring over Astro content, consent, waitlist and platform administration.
 4. Integrate Margindrop through explicit contracts. Keep existing embeds on their current origin.
    Add Newsletters with its own subscribers, consent and suppression rules.
 5. Measure build and operational isolation before extracting independent services. Rehearse restore,
    monitor delivery failures and verify rollbacks before a production rollout.
+
+## Links
+
+The console manages links at `/w/{workspace}/links`. Any verified workspace member can
+create and edit links in that workspace. A short name is globally unique and remains reserved
+when archived. Links accept HTTP or HTTPS destinations, an optional UTC expiry, and an
+optimistic revision for changes. The list currently displays the newest 200 entries.
+
+Run the independently served public process with `cargo run -p links-redirect -- serve --port 8001`
+after applying migrations with the main application. Set `LINKS_PUBLIC_URL` in the console
+to the public origin of that process. In production give it a dedicated host and route `/up`
+to its health check. Both processes currently share the same PostgreSQL database and release
+workspace. The public process responds with a temporary redirect and increments a total
+counter atomically. It records no per-visitor information. Expired and archived links, and
+links in archived workspaces, return 404. Removing a workspace deletes its links and releases
+their names. Monitor database latency and availability because each visit performs a write.
+
+## Marketing and platform operations
+
+The existing Astro marketing site lives in `apps/web/marketing`, with English and Spanish
+pages and a separately built static output. Run `pnpm --filter marketing build`. Its waitlist
+form is disabled by default. To enable it, build with `WAITLIST_ENABLED=true` and set
+`WAITLIST_API_BASE` to the canonical API origin, or reverse proxy `/api/` to the Hub on
+its origin. The public endpoint accepts the legacy `profile-tailors-launch` form payload,
+requires early-access consent and stores the normalized email, language, optional marketing
+choice, consent time and version. Duplicate submissions return the same response and do not
+alter consent. The rate limiter must use shared storage in a multi-replica deployment.
+
+Grant platform access from the server with `cargo run -- platform:grant-admin` and a verified
+account email. This access is independent of workspace ownership. `/platform` shows the most
+recent 200 waitlist entries, accounts and operator actions. Administrators can update waitlist
+status and delete entries. Status changes do not send mail or issue an invitation. The audit
+records these actions and CLI grants, without storing email in the audit row. Account listing
+is read-only. Configure real mail and a separate invitation process before contacting anyone.
+
+The imported legal pages, changelog, analytics configuration, sender promises, and claims about
+providers and retention describe the previous site. They require review against the actual
+operator, infrastructure, product state and privacy practices before publishing or enabling
+signup. No external recipients are contacted by this implementation.

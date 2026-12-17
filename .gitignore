@@ -13,6 +13,9 @@
 /.zed
 /bootstrap/ssr
 /node_modules
+**/node_modules/
+apps/web/marketing/dist/
+apps/web/marketing/.astro/
 /public/build
 /public/hot
 /storage/framework/sessions/

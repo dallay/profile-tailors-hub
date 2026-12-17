@@ -1,3 +1,12 @@
+export class RequestError extends Error {
+    constructor(
+        public status: number,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
 export async function post(
     url: string,
     data: Record<string, string | number>,
@@ -20,7 +29,7 @@ export async function post(
             422: 'Check the information you entered and try again.',
             429: 'Too many attempts. Please wait before trying again.',
         };
-        throw new Error(messages[response.status] || 'The request could not be completed.');
+        throw new RequestError(response.status, messages[response.status] || 'The request could not be completed.');
     }
     return response.json();
 }

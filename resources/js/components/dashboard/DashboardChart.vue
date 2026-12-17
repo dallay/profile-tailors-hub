@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { VisArea, VisAxis, VisLine, VisXYContainer } from '@unovis/vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { filterVisitorsByRange, type VisitorRange } from '@/lib/dashboard-chart';
+import { language, t } from '@/lib/locale';
 
 type VisitorPoint = {
     date: Date;
@@ -110,22 +111,25 @@ const visitorHistory: VisitorPoint[] = visitorValues.map(([desktop, mobile], ind
     mobile,
 }));
 
-const ranges: { value: VisitorRange; label: string }[] = [
-    { value: '90d', label: 'Last 3 months' },
-    { value: '30d', label: 'Last 30 days' },
-    { value: '7d', label: 'Last 7 days' },
+const ranges: { value: VisitorRange; label: [string, string] }[] = [
+    { value: '90d', label: ['Last 3 months', 'Últimos 3 meses'] },
+    { value: '30d', label: ['Last 30 days', 'Últimos 30 días'] },
+    { value: '7d', label: ['Last 7 days', 'Últimos 7 días'] },
 ];
 
-const rangeDescriptions: Record<VisitorRange, string> = {
-    '90d': '3 months',
-    '30d': '30 days',
-    '7d': '7 days',
+const rangeDescriptions: Record<VisitorRange, [string, string]> = {
+    '90d': ['3 months', '3 meses'],
+    '30d': ['30 days', '30 días'],
+    '7d': ['7 days', '7 días'],
 };
 
 const period = ref<VisitorRange>('90d');
 const referenceDate = new Date(Date.UTC(2024, 5, 30));
 const chartData = computed(() => filterVisitorsByRange(visitorHistory, period.value, referenceDate));
-const periodDescription = computed(() => `Showing total visitors for the last ${rangeDescriptions[period.value]}`);
+const periodDescription = computed(() => {
+    const [en, es] = rangeDescriptions[period.value];
+    return t(`Showing total visitors for the last ${en}`, `Total de visitantes de los últimos ${es}`);
+});
 const xTicks = computed(() => {
     if (period.value === '90d') return [0, 12, 24, 35, 47, 58, 70, 81];
 
@@ -157,7 +161,7 @@ function formatDate(value: number | Date) {
     if (typeof value !== 'number') return '';
 
     const date = chartData.value[Math.round(value)]?.date;
-    return date?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) ?? '';
+    return date?.toLocaleDateString(language.value, { month: 'short', day: 'numeric', timeZone: 'UTC' }) ?? '';
 }
 
 function hideVisitorCount() {
@@ -169,18 +173,20 @@ function hideVisitorCount() {
     <Card class="dashboard-chart min-w-0 min-h-[26.5rem] pt-0">
         <CardHeader class="flex items-center gap-2 border-b border-border/70 px-5 py-5 sm:flex-row sm:px-6">
             <div class="grid flex-1 gap-1">
-                <CardTitle id="visitor-chart-title">Area Chart - Interactive</CardTitle>
+                <CardTitle id="visitor-chart-title">{{
+                    t('Area Chart - Interactive', 'Gráfico de área interactivo')
+                }}</CardTitle>
                 <CardDescription>{{ periodDescription }}</CardDescription>
             </div>
 
-            <label class="sr-only" for="visitor-period">Chart range</label>
+            <label class="sr-only" for="visitor-period">{{ t('Chart range', 'Rango del gráfico') }}</label>
             <select
                 id="visitor-period"
                 v-model="period"
                 class="h-9 w-40 rounded-lg border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 <option v-for="range in ranges" :key="range.value" :value="range.value">
-                    {{ range.label }}
+                    {{ t(...range.label) }}
                 </option>
             </select>
         </CardHeader>
@@ -217,17 +223,22 @@ function hideVisitorCount() {
                     />
                 </VisXYContainer>
                 <figcaption id="visitor-chart-description" class="sr-only">
-                    {{ periodDescription }} by mobile and desktop devices. Use the range selector to change the chart.
+                    {{
+                        t(
+                            `${periodDescription} by mobile and desktop devices. Use the range selector to change the chart.`,
+                            `${periodDescription} por dispositivo móvil y computadora. Usa el selector de rango para cambiar el gráfico.`,
+                        )
+                    }}
                 </figcaption>
             </figure>
             <div class="absolute inset-x-0 bottom-6 flex items-center justify-center gap-5 text-xs" aria-hidden="true">
                 <span class="inline-flex items-center gap-2">
                     <span class="size-2 rounded-sm bg-[var(--dashboard-chart-mobile)]"></span>
-                    Mobile
+                    {{ t('Mobile', 'Móvil') }}
                 </span>
                 <span class="inline-flex items-center gap-2">
                     <span class="size-2 rounded-sm bg-[var(--dashboard-chart-desktop)]"></span>
-                    Desktop
+                    {{ t('Desktop', 'Computadora') }}
                 </span>
             </div>
         </CardContent>
