@@ -26,3 +26,8 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[workspace]
+resolver = "3"
+members = [".", "crates/media-dedup"]
+default-members = [".", "crates/media-dedup"]
