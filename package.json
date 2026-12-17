@@ -12,7 +12,8 @@
         "types:check": "vue-tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
-        "test": "node --test tests/frontend/*.test.mjs",
+        "test": "node --test tests/frontend/*.test.mjs tests/docs/*.test.mjs",
+        "docs:bootstrap": "node scripts/bootstrap-docs.mjs",
         "hooks:install": "lefthook install",
         "test:e2e": "bash scripts/saas-smoke.sh",
         "dev:scheduler": "cargo run --quiet -- schedule:work"
