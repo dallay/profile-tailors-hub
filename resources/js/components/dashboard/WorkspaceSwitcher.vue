@@ -1,0 +1,79 @@
+<script setup lang="ts">
+// Sidebar-07 TeamSwitcher from shadcn-vue, bound to verified workspace membership.
+import { Building2, Check, ChevronsUpDown, Plus } from '@lucide/vue';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
+
+type Workspace = { id: number; name: string; role: string };
+defineProps<{ active?: Workspace | null; workspaces: Workspace[]; busy: boolean }>();
+defineEmits<{ select: [id: number]; create: [] }>();
+const { isMobile } = useSidebar();
+</script>
+
+<template>
+    <SidebarMenu>
+        <SidebarMenuItem>
+            <DropdownMenu>
+                <DropdownMenuTrigger as-child>
+                    <SidebarMenuButton
+                        size="lg"
+                        aria-label="Switch workspace"
+                        :disabled="busy"
+                        class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                    >
+                        <div
+                            class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
+                        >
+                            <Building2 aria-hidden="true" />
+                        </div>
+                        <div class="grid min-w-0 flex-1 text-left text-sm leading-tight">
+                            <span class="truncate font-medium">{{ active?.name ?? 'Workspaces' }}</span>
+                            <span class="truncate text-xs capitalize">{{ active?.role ?? 'Choose a workspace' }}</span>
+                        </div>
+                        <ChevronsUpDown class="ml-auto" aria-hidden="true" />
+                    </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                    class="min-w-56 rounded-lg"
+                    align="start"
+                    :side="isMobile ? 'bottom' : 'right'"
+                    :side-offset="4"
+                >
+                    <DropdownMenuLabel class="text-xs text-muted-foreground">Workspaces</DropdownMenuLabel>
+                    <DropdownMenuGroup>
+                        <DropdownMenuItem
+                            v-for="space in workspaces"
+                            :key="space.id"
+                            class="gap-2 p-2"
+                            :aria-current="space.id === active?.id ? 'true' : undefined"
+                            @select="$emit('select', space.id)"
+                        >
+                            <div class="flex size-6 shrink-0 items-center justify-center rounded-sm border">
+                                <Building2 class="size-3.5" aria-hidden="true" />
+                            </div>
+                            <span class="min-w-0 flex-1 truncate">{{ space.name }}</span>
+                            <Check v-if="space.id === active?.id" aria-hidden="true" />
+                        </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator v-if="workspaces.length" />
+                    <DropdownMenuGroup>
+                        <DropdownMenuItem class="gap-2 p-2" @select="$emit('create')">
+                            <div class="flex size-6 items-center justify-center rounded-md border">
+                                <Plus aria-hidden="true" />
+                            </div>
+                            <span class="font-medium text-muted-foreground">Add workspace</span>
+                        </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </SidebarMenuItem>
+    </SidebarMenu>
+</template>

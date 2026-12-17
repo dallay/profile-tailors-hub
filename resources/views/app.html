@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <meta content="light dark" name="color-scheme">
+  <link href="https://fonts.bunny.net" rel="preconnect">
+  <link
+      href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i"
+      rel="stylesheet">
+
+  <script>
+    const colorScheme = window.matchMedia('(prefers-color-scheme: dark)')
+    const syncColorScheme = () => document.documentElement.classList.toggle('dark',
+        colorScheme.matches)
+
+    syncColorScheme()
+    colorScheme.addEventListener('change', syncColorScheme)
+  </script>
+
+  {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
+  {{ inertia_head }}
+</head>
+<body class="antialiased">
+{{ inertia }}
+</body>
+</html>

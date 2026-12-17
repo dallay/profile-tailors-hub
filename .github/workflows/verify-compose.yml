@@ -1,0 +1,34 @@
+name: Verify Docker Compose
+
+on: [push, pull_request]
+
+permissions:
+    contents: read
+
+jobs:
+    test-compose:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Descargar código
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Validar sintaxis de Docker Compose
+              run: docker compose config --quiet
+
+            - name: Construir y levantar servicios
+              run: docker compose up -d --wait --wait-timeout 60
+
+            - name: Comprobar estado y conexión a PostgreSQL
+              run: |
+                  docker compose ps
+                  docker compose exec -T db pg_isready -U postgres -d laravel
+
+            - name: Mostrar logs si algo falla
+              if: failure()
+              run: docker compose logs
+
+            - name: Detener y limpiar contenedores
+              if: always()
+              run: docker compose down -v

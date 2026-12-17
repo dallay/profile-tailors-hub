@@ -1,0 +1,48 @@
+# Mini-SaaS readiness
+
+The template is a reusable starting point, not a hosted service. A fresh clone should
+provide an operator and a second user with separate personal spaces, one shared space,
+and a UI whose counts and activity come from that space. The template does not charge
+customers, track subscriptions, or ship product-specific data.
+
+## Acceptance checks
+
+- The fresh database migrates and the first operator can bootstrap without opening
+  public enrollment. Local Compose requests a loopback binding; verify your Docker engine honors it. The smoke never publishes a PostgreSQL port.
+- The operator can verify their mailbox and create a shared workspace.
+- An invitee can enroll with an email-bound invite, verify independently, and see the
+  shared workspace without seeing or selecting a private workspace that is not theirs.
+- The dashboard reads current membership and only shows open invitation counts to the
+  owner. Workspace activity is eventually consistent after the outbox runs.
+- Logout removes access. Password reset and expiry, token consumption, tenant
+  authorization, and transaction rollback are checked at the appropriate layer.
+- CI runs syntax, unit/integration, frontend and Chromium smoke tests; local smoke
+  uses its own database, mail log and loopback port.
+
+The local smoke opts into public signup to provision its synthetic first owner; the
+default policy and rejection of uninvited signups are separately covered by PostgreSQL
+integration tests. Real invitation email delivery is not bundled: the owner shares a
+single-use link, while account verification and recovery use the configured mail transport.
+
+## Operator checklist before production
+
+1. Set a canonical HTTPS `APP_URL`, an application key from a secrets store,
+   `APP_ENV=production` and `APP_DEBUG=false`. Enable secure cookies and configure
+   a trusted reverse proxy without trusting arbitrary forwarded headers. Keep registration
+   closed unless the product requires self-service signup.
+2. Use a private, backed-up PostgreSQL database, and shared database/Redis caches and
+   sessions. Run schema changes once before rolling web replicas. Rehearse restoring
+   a copy in an isolated environment before accepting real data.
+3. Run a web process, a queue worker for mail and a scheduler for the outbox and
+   workspace retention. Use a real authenticated mail transport instead of the log
+   mailer; verify delivery on the deployed instance with approved test addresses.
+4. Monitor health, failed queue jobs, old undispatched outbox events and dead letters
+   (`outbox_events.failed_at`). Only replay a failed event after correcting the consumer;
+   local projection writes are idempotent. Do not expose database, logs, or operational
+   commands publicly.
+5. Define retention for backups and operator logs. Do not log invitation or password
+   reset URLs, credentials or session data. Do not turn on the development log mailer in
+   production.
+
+Payments, plan entitlements, product APIs, production DNS, and provider credentials
+belong to the adopting application.

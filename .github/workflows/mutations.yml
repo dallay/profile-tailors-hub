@@ -1,0 +1,78 @@
+name: Domain mutation tests
+
+on:
+    pull_request:
+        paths:
+            - 'src/identity/**'
+            - 'src/workspaces/**'
+            - 'Cargo.*'
+            - '.cargo/**'
+            - '.github/workflows/mutations.yml'
+    workflow_dispatch:
+        inputs:
+            scope:
+                description: Mutation scope
+                type: choice
+                options:
+                    - critical
+                    - full
+                default: critical
+                required: true
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    domain-mutations:
+        runs-on: ubuntu-latest
+        timeout-minutes: ${{ inputs.scope == 'full' && 90 || 45 }}
+        env:
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            CARGO_INCREMENTAL: 1
+            CARGO_TERM_COLOR: always
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+              with:
+                  toolchain: stable
+
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+              with:
+                  save-if: ${{ github.ref == 'refs/heads/main' }}
+
+            - name: Install cargo-mutants
+              run: cargo install cargo-mutants --version 27.1.0 --locked
+
+            - name: Run the selected domain mutation scope
+              env:
+                  MUTATION_SCOPE: ${{ inputs.scope || 'critical' }}
+              shell: bash
+              run: |
+                  args=()
+                  case "$MUTATION_SCOPE" in
+                      critical) ;;
+                      full)
+                          args+=(--no-config --file src/identity/domain.rs --file src/workspaces/domain.rs
+                                 --cargo-arg=--lib --cargo-arg=--locked)
+                          ;;
+                      *) printf 'Unsupported mutation scope: %s\n' "$MUTATION_SCOPE" >&2; exit 2 ;;
+                  esac
+                  cargo mutants "${args[@]}" --list > mutation-plan.txt
+                  test -s mutation-plan.txt
+                  cargo mutants "${args[@]}" --in-place
+
+            - name: Upload mutation evidence
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: domain-mutation-results
+                  path: |
+                      mutation-plan.txt
+                      mutants.out/
+                  retention-days: 14
+                  if-no-files-found: warn

@@ -1,0 +1,26 @@
+import { defineConfig } from '@playwright/test';
+
+const url = new URL(process.env.SAAS_SMOKE_URL ?? 'about:blank');
+if (
+    url.protocol !== 'http:' ||
+    url.hostname !== '127.0.0.1' ||
+    !url.port ||
+    !process.env.SAAS_SMOKE_LOG ||
+    !process.env.SAAS_SMOKE_BIN
+) {
+    throw new Error('Use pnpm test:e2e to start an isolated smoke-test environment.');
+}
+
+export default defineConfig({
+    testDir: './e2e',
+    fullyParallel: false,
+    workers: 1,
+    forbidOnly: Boolean(process.env.CI),
+    outputDir: '.playwright-smoke',
+    use: {
+        baseURL: url.origin,
+        browserName: 'chromium',
+        screenshot: 'only-on-failure',
+        // No traces: verification URLs are credentials, including in disposable environments.
+    },
+});

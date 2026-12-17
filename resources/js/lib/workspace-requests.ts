@@ -1,0 +1,30 @@
+export async function post(
+    url: string,
+    data: Record<string, string | number>,
+    csrfToken: string,
+): Promise<{ next?: string; path?: string }> {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+        const messages: Record<number, string> = {
+            403: 'This action is not permitted. Check your password if confirmation was required.',
+            404: 'This workspace or invitation is no longer available.',
+            409: 'This action conflicts with the workspace’s current membership.',
+            422: 'Check the information you entered and try again.',
+            429: 'Too many attempts. Please wait before trying again.',
+        };
+        throw new Error(messages[response.status] || 'The request could not be completed.');
+    }
+    return response.json();
+}
+
+export function message(error: unknown): string {
+    return error instanceof Error ? error.message : 'Something went wrong.';
+}

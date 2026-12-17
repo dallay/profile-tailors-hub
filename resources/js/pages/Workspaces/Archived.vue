@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { Link, router } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import WorkspaceShell from './WorkspaceShell.vue';
+import { message, post } from '@/lib/workspace-requests';
+
+const props = defineProps<{ archivedWorkspaces: { id: number; name: string }[]; csrfToken: string }>();
+const busy = ref(false);
+const error = ref('');
+async function restore(id: number) {
+    if (busy.value) return;
+    busy.value = true;
+    error.value = '';
+    try {
+        const result = await post('/workspaces/' + id + '/actions', { action: 'restore' }, props.csrfToken);
+        if (result.next) router.visit(result.next);
+    } catch (reason) {
+        error.value = message(reason);
+    } finally {
+        busy.value = false;
+    }
+}
+</script>
+<template>
+    <WorkspaceShell title="Archived workspaces">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-semibold tracking-tight">Archived workspaces</h1>
+            <Button as-child variant="outline"><Link href="/workspaces">All workspaces</Link></Button>
+        </div>
+        <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <Card>
+            <CardHeader
+                ><CardTitle>Recover a workspace</CardTitle
+                ><CardDescription>An empty workspace can be restored for 30 days.</CardDescription></CardHeader
+            >
+            <CardContent>
+                <Table v-if="archivedWorkspaces.length">
+                    <TableHeader
+                        ><TableRow
+                            ><TableHead>Workspace</TableHead><TableHead class="text-right">Actions</TableHead></TableRow
+                        ></TableHeader
+                    >
+                    <TableBody
+                        ><TableRow v-for="space in archivedWorkspaces" :key="space.id">
+                            <TableCell>{{ space.name }}</TableCell>
+                            <TableCell class="text-right"
+                                ><Button variant="outline" size="sm" :disabled="busy" @click="restore(space.id)"
+                                    >Restore</Button
+                                ></TableCell
+                            >
+                        </TableRow></TableBody
+                    >
+                </Table>
+                <Empty v-else
+                    ><EmptyHeader
+                        ><EmptyTitle>No recoverable workspaces</EmptyTitle
+                        ><EmptyDescription
+                            >Archived workspaces you can restore will appear here.</EmptyDescription
+                        ></EmptyHeader
+                    ></Empty
+                >
+            </CardContent>
+        </Card>
+    </WorkspaceShell>
+</template>

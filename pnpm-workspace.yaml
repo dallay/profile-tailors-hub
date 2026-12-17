@@ -1,0 +1,12 @@
+pmOnFail: error
+minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+blockExoticSubdeps: true
+strictDepBuilds: true
+trustPolicy: no-downgrade
+overrides:
+    undici-types: 8.14.1
+allowBuilds:
+    fsevents@2.3.3: true
+    lefthook: false
