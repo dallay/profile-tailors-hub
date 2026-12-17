@@ -158,3 +158,24 @@ fn local_cas_reports_filesystem_failures_as_storage_errors() {
     }
     assert!(std::error::Error::source(&error).is_some());
 }
+
+#[test]
+fn local_cas_does_not_reuse_a_corrupted_blob_of_the_same_size() {
+    let directory = TestDir::new();
+    let cas = LocalCas::new(&directory.0);
+    let bytes = b"original media";
+    let identity = cas.store(7, bytes.as_slice(), 1024).unwrap();
+    let stored = directory.0.join("7").join(identity.digest());
+
+    // Simulate storage corruption independently of the CAS API.
+    let mut corrupted = *bytes;
+    corrupted[0] ^= 1;
+    fs::write(&stored, corrupted).unwrap();
+
+    assert!(matches!(
+        cas.store(7, bytes.as_slice(), 1024),
+        Err(CasError::Storage(error)) if error.kind() == io::ErrorKind::InvalidData
+    ));
+    assert_eq!(fs::read(&stored).unwrap(), corrupted);
+    assert_eq!(fs::read_dir(directory.0.join("7")).unwrap().count(), 1);
+}

@@ -1,4 +1,4 @@
-use super::{ContentId, StreamError, hash_stream};
+use super::{ContentId, ContentIdError, StreamError, hash_stream};
 use std::{
     error::Error,
     fmt,
@@ -47,6 +47,9 @@ impl From<StreamError> for CasError {
 }
 
 /// A whole-file content-addressable store scoped to workspace directories.
+///
+/// The root must be private to the application. The workspace ID must come from
+/// the caller's authorization context; this adapter does not authorize access.
 pub struct LocalCas {
     root: PathBuf,
 }
@@ -58,6 +61,10 @@ impl LocalCas {
     }
 
     /// Stream content into the CAS and return its workspace-scoped identity.
+    ///
+    /// The completed file is published atomically and an existing blob is
+    /// verified before reuse. The file is synced, but the containing directory
+    /// is not, so success does not guarantee persistence after power loss.
     pub fn store(&self, workspace: u64, source: impl Read, limit: u64) -> Result<ContentId, CasError> {
         let directory = self.root.join(workspace.to_string());
         fs::create_dir_all(&directory).map_err(CasError::Storage)?;
@@ -75,7 +82,7 @@ impl LocalCas {
         match fs::hard_link(&temporary.path, &destination) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                drop(self.open(&identity)?);
+                self.verify_existing(&identity)?;
             }
             Err(error) => return Err(CasError::Storage(error)),
         }
@@ -84,21 +91,39 @@ impl LocalCas {
     }
 
     /// Open a stored blob after checking that its file size matches the identity.
+    ///
+    /// This does not rehash the content on every read.
     pub fn open(&self, identity: &ContentId) -> Result<File, CasError> {
         let file = File::open(self.blob_path(identity)).map_err(CasError::Storage)?;
         let metadata = file.metadata().map_err(CasError::Storage)?;
         if !metadata.is_file() || metadata.len() != identity.size {
-            return Err(CasError::Storage(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "CAS blob does not match its content identity",
-            )));
+            return Err(invalid_blob());
         }
         Ok(file)
+    }
+
+    fn verify_existing(&self, identity: &ContentId) -> Result<(), CasError> {
+        let file = self.open(identity)?;
+        let stored = ContentId::read(identity.workspace, file, identity.size).map_err(|error| match error {
+            ContentIdError::TooLarge { .. } => invalid_blob(),
+            ContentIdError::Io(error) => CasError::Storage(error),
+        })?;
+        if stored != *identity {
+            return Err(invalid_blob());
+        }
+        Ok(())
     }
 
     fn blob_path(&self, identity: &ContentId) -> PathBuf {
         self.root.join(identity.workspace.to_string()).join(&identity.digest)
     }
+}
+
+fn invalid_blob() -> CasError {
+    CasError::Storage(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "CAS blob does not match its content identity",
+    ))
 }
 
 struct TemporaryBlob {
