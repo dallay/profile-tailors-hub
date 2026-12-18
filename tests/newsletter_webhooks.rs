@@ -10,16 +10,21 @@ use laravel::{
 };
 use sha2::Sha256;
 
+// Keep webhook credentials local to this test process.
+static TEST_WEBHOOK_KEY: std::sync::LazyLock<[u8; 32]> = std::sync::LazyLock::new(|| {
+    let mut key = [0; 32];
+    getrandom::fill(&mut key).expect("webhook fixture randomness is available");
+    key
+});
+
 fn test_app() -> Application {
+    let secret = format!("whsec_{}", STANDARD.encode(*TEST_WEBHOOK_KEY));
     app::testing::configure()
-        .with_envs([(
-            "RESEND_WEBHOOK_SECRET",
-            "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
-        )])
+        .with_envs([("RESEND_WEBHOOK_SECRET", secret.as_str())])
         .create()
 }
 fn signature(id: &str, timestamp: &str, body: &str) -> String {
-    let mut mac = Hmac::<Sha256>::new_from_slice(b"0123456789abcdef0123456789abcdef").unwrap();
+    let mut mac = Hmac::<Sha256>::new_from_slice(TEST_WEBHOOK_KEY.as_slice()).unwrap();
     mac.update(format!("{id}.{timestamp}.{body}").as_bytes());
     format!("v1,{}", STANDARD.encode(mac.finalize().into_bytes()))
 }
