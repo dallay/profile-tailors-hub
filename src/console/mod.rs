@@ -8,6 +8,11 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.command("outbox:dispatch").every_minute();
     schedule.command("publishing:dispatch").every_minute();
+    schedule.command("newsletters:dispatch").every_minute();
+    schedule
+        .command("newsletters:reconcile")
+        .every_minute()
+        .without_overlapping();
     schedule.command("workspaces:purge-expired").hourly();
 }
 
@@ -21,6 +26,13 @@ async fn dispatch_outbox() -> laravel::Result<()> {
             break;
         }
     }
+    Ok(())
+}
+
+#[laravel::console::command("newsletters:recover-outbox")]
+async fn recover_newsletter_outbox(console: &mut laravel::console::Console) -> laravel::Result<()> {
+    let recovered = crate::newsletters::recover_outbox_events().await?;
+    console.info(format!("Recovered {recovered} newsletter outbox event(s)."));
     Ok(())
 }
 
@@ -60,4 +72,14 @@ async fn grant_platform_admin(console: &mut laravel::console::Console) -> larave
         console.error("Verified account not found.");
         Ok(1)
     }
+}
+
+#[laravel::console::command("newsletters:dispatch")]
+async fn dispatch_newsletters() -> laravel::Result<()> {
+    crate::newsletters::infrastructure::dispatch_monitored().await
+}
+
+#[laravel::console::command("newsletters:reconcile")]
+async fn reconcile_newsletters() -> laravel::Result<()> {
+    crate::newsletters::infrastructure::reconcile().await
 }

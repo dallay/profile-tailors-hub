@@ -22,6 +22,9 @@ const props = defineProps<{
 }>();
 
 const actions: Record<string, [string, string]> = {
+    subscriber_added: ['Newsletter subscriber added', 'Suscriptor de boletín añadido'],
+    subscriber_unsubscribed: ['Newsletter unsubscribe recorded', 'Baja de boletín registrada'],
+    newsletter_draft_saved: ['Newsletter draft saved', 'Borrador de boletín guardado'],
     created: ['Workspace created', 'Espacio de trabajo creado'],
     renamed: ['Workspace renamed', 'Nombre del espacio actualizado'],
     member_removed: ['Member removed', 'Miembro eliminado'],

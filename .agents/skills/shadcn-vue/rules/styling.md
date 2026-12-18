@@ -104,7 +104,6 @@ or typography. To change colors, use semantic tokens, built-in variants, or CSS 
 
 To customize a component's appearance, prefer these approaches in order:
 
-
 1. **Built-in variants** — `variant="outline"`, `variant="destructive"`, etc.
 2. **Semantic color tokens** — `bg-primary`, `text-muted-foreground`.
 3. **CSS variables** — define custom colors in the global CSS file

@@ -14,6 +14,8 @@ export default defineConfig({
             'target/**',
             'apps/web/marketing/**',
             'shared/web/**',
+            'deploy/**',
+            '.agents/**',
         ],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
@@ -23,10 +25,14 @@ export default defineConfig({
         singleQuote: true,
         ignorePatterns: [
             '**/*.md',
+            '**/*.toml',
             'resources/views/**',
             'apps/web/marketing/**',
             'shared/**',
             'scripts/compute-build-info.mjs',
+            'deploy/**',
+            '.agents/**',
+            'crates/**',
         ],
     },
     plugins: lazyPlugins(() => [

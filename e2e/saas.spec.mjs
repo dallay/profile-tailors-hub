@@ -242,6 +242,7 @@ test('official sidebar switches context and sample dashboard stays separate from
     await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toBeVisible();
     await page.getByRole('button', { name: 'Switch workspace' }).click();
     await page.getByRole('menuitem', { name: 'Personal workspace' }).click();
+    await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { name: 'Personal workspace' })).toBeVisible();
     await expect(page.getByText('Total Revenue')).toHaveCount(0);
     await page.getByRole('button', { name: 'Explore sample dashboard' }).click();
@@ -256,6 +257,132 @@ test('official sidebar switches context and sample dashboard stays separate from
         });
     await page.getByRole('button', { name: 'Back to workspace overview' }).click();
     await expect(page.getByText('Total Revenue')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Margindrop', exact: true }).click();
+    await expect(page.getByText('The Margindrop connection has not been configured.')).toBeVisible();
+    await page.route('**/w/*/newsletters**', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (
+            request.method() !== 'GET' ||
+            request.headers()['x-inertia'] !== 'true' ||
+            !url.pathname.endsWith('/newsletters')
+        ) {
+            return route.continue();
+        }
+
+        const response = await route.fetch();
+        const pageData = await response.json();
+        const subscribers = pageData.props.subscribers;
+        if (url.searchParams.get('subscribers_page') === '2') {
+            subscribers.data = [
+                {
+                    id: 987654,
+                    email: 'subscriber-page-two@example.test',
+                    status: 'subscribed',
+                    consent_source: 'E2E fixture',
+                    consented_at: 0,
+                },
+            ];
+            subscribers.previous_page_url = `${url.pathname}?subscribers_page=1&campaigns_page=1&tab=subscribers`;
+            subscribers.next_page_url = null;
+        } else {
+            subscribers.current_page = 1;
+            subscribers.next_page_url = `${url.pathname}?subscribers_page=2&campaigns_page=1&tab=subscribers`;
+        }
+        const headers = response.headers();
+        delete headers['content-length'];
+        delete headers['content-encoding'];
+        await route.fulfill({ status: response.status(), headers, body: JSON.stringify(pageData) });
+    });
+    await page.getByRole('link', { name: 'Newsletters', exact: true }).click();
+    await page.getByRole('button', { name: 'Subscribers', exact: true }).click();
+    await page.getByRole('link', { name: 'More subscribers' }).click();
+    await expect(page.getByText('subscriber-page-two@example.test')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Subscribers', exact: true })).toHaveAttribute(
+        'data-variant',
+        'default',
+    );
+    await expect(page).toHaveURL(/subscribers_page=2.*tab=subscribers/);
+    await page.getByRole('link', { name: 'Previous subscribers' }).click();
+    await expect(page.getByRole('link', { name: 'More subscribers' })).toBeVisible();
+    await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
+    let releaseCampaignRequest;
+    let campaignRequestStarted;
+    const campaignRequestStart = new Promise((resolve) => {
+        campaignRequestStarted = resolve;
+    });
+    const campaignRequestGate = new Promise((resolve) => {
+        releaseCampaignRequest = resolve;
+    });
+    await page.route('**/newsletters/campaigns**', async (route) => {
+        campaignRequestStarted();
+        await campaignRequestGate;
+        await route.continue();
+    });
+    await page.getByLabel('Subject').fill('A new beginning');
+    await page.getByLabel('Content').fill('Our first draft.');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await campaignRequestStart;
+    try {
+        await expect(page.getByLabel('Subject')).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Subscribers', exact: true })).toBeDisabled();
+    } finally {
+        releaseCampaignRequest();
+    }
+    await expect(page.getByRole('button', { name: /A new beginning/ })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Draft saved.');
+    await page.unroute('**/newsletters/campaigns**');
+    await page.getByRole('button', { name: 'Subscribers', exact: true }).click();
+    await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
+    await page.getByLabel('Consent evidence').fill('Signup form, December 2026');
+    await page.getByLabel('I have permission to send this person newsletters.').check();
+    let releaseSubscriberRequest;
+    let subscriberRequestStarted;
+    const subscriberRequestStart = new Promise((resolve) => {
+        subscriberRequestStarted = resolve;
+    });
+    const subscriberRequestGate = new Promise((resolve) => {
+        releaseSubscriberRequest = resolve;
+    });
+    await page.route('**/newsletters/subscribers**', async (route) => {
+        subscriberRequestStarted();
+        await subscriberRequestGate;
+        await route.continue();
+    });
+    await page.getByRole('button', { name: 'Add subscriber' }).click();
+    await subscriberRequestStart;
+    try {
+        await expect(page.getByLabel('Email', { exact: true })).toBeDisabled();
+        await expect(page.getByLabel('Consent evidence')).toBeDisabled();
+        await expect(page.getByLabel('I have permission to send this person newsletters.')).toBeDisabled();
+    } finally {
+        releaseSubscriberRequest();
+    }
+    await expect(page.getByText('newsletter@example.test')).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Subscriber added.');
+    await page.unroute('**/newsletters/subscribers**');
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
+    await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
+    await page.getByLabel('Consent evidence').fill('Duplicate submission');
+    await page.getByLabel('I have permission to send this person newsletters.').check();
+    await page.getByRole('button', { name: 'Add subscriber' }).click();
+    await expect(page.getByRole('alert')).toContainText('Already exists');
+    await expect(page.getByLabel('Consent evidence')).toHaveValue('Duplicate submission');
+    await expect(page.getByLabel('I have permission to send this person newsletters.')).toBeChecked();
+    await page.getByRole('button', { name: 'Record unsubscribe' }).click();
+    await expect(page.getByText(/Unsubscribed/)).toBeVisible();
+    const newsletterPath = new URL(page.url()).pathname;
+    await page.goto('/newsletters/subscribe/' + newsletterPath.split('/')[2]);
+    await page.getByLabel('Email', { exact: true }).fill('public-news@example.test');
+    await page.getByLabel('I agree to receive this newsletter.').check();
+    await page.getByRole('button', { name: 'Subscribe', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('confirmation email');
+    await page.goto(newsletterPath);
+    await page.getByRole('button', { name: /A new beginning/ }).click();
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Send campaign' }).click();
+    await expect(page.getByRole('button', { name: /A new beginning/ })).toContainText('Queued');
+
     await page.getByRole('link', { name: 'Links', exact: true }).click();
     await page.getByRole('button', { name: 'Create link' }).click();
     await page.getByLabel('Short name').fill('Testing Link');

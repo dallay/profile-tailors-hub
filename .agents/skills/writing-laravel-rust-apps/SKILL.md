@@ -46,6 +46,7 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
 - Put high-level operations first, followed by the private helpers they call so files read top-down
   rather than alphabetically. Keep code in its owning domain and avoid catch-all `helpers`,
   `common`, or `utils` modules.
+  Enforced by: cargo test · conventions::no_catch_all_helper_common_or_utils_modules
 - Extract a helper function or method when its name clarifies the caller, isolates a meaningful
   policy or decision, removes real duplication, or marks a distinct boundary. Do not extract
   mechanically to hit a line limit, and keep ordered steps together when splitting them would hide
@@ -68,6 +69,7 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
     - Keep a model, its model-specific enums, its authorization policy, and its factory together in
       the same model file (e.g., `src/models/post.rs`), ordered top-down as model, then policy, then
       factory.
+      Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
     - Group related events by domain in a single file; if an app only has a handful of events or
       listeners, keeping them in one `events` or `listeners` file is completely fine. Split into
       domain files only when a file actually grows large.
@@ -224,6 +226,7 @@ scheduler.
   shouldn't reveal whether a record exists). Never interpolate untrusted input into raw SQL (always
   bind parameters and allow-list user-chosen sort columns), and read environment variables through
   `src/config/` rather than scattering env reads in handlers.
+  Enforced by: clippy · disallowed_methods
 - Put `Valid<T>` as the handler's last argument because it consumes the request body (use
   `ValidRequest<T>` when you also need `Request`), and declare `#[validate(anyone)]`,
   `#[validate(authenticated)]`, or an `authorize` hook on every request-validated
@@ -232,10 +235,12 @@ scheduler.
   included.
 - Always read the current time via `laravel::now()` (not `SystemTime::now()` or
   `ZonedDateTime::now()`) so tests can control time with `app.travel(...)`.
+  Enforced by: clippy · disallowed_methods
 - Pass readable duration helpers like `5.minutes()`, `30.seconds()`, `24.hours()`.
 - Optional framework capabilities (`database-postgres`, `database-sqlite`, `database-mysql`,
   `redis`, `sqs`, `s3`, `ses`, `opentelemetry`) are Cargo features on `laravel-rust` in
   `Cargo.toml`. Check `Cargo.toml` before using an optional driver.
 - Keep `[lib] name = "app"` in `Cargo.toml`; tests import application types from `app::*`.
+  Enforced by: cargo test · conventions::cargo_toml_keeps_lib_name_as_app
 - Register routes, middleware, auth guards, migrations, scheduled tasks, and providers in
   `src/app.rs`.

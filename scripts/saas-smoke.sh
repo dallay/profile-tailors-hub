@@ -53,8 +53,10 @@ app_port="$(node --input-type=module -e 'import {createServer} from "node:net"; 
 [[ "$app_port" =~ ^[0-9]+$ ]]
 links_port="$(node --input-type=module -e 'import {createServer} from "node:net"; const s=createServer(); s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
 marketing_port="$(node --input-type=module -e 'import {createServer} from "node:net"; const s=createServer(); s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
+export MARGINDROP_APP_URL=""
 export MARKETING_SMOKE_URL="http://127.0.0.1:$marketing_port"
 export LINKS_PUBLIC_URL="http://127.0.0.1:$links_port"
+export MARGINDROP_APP_URL=""
 export DATABASE_URL="postgres://postgres:$db_password@127.0.0.1:$db_port/$db_name"
 export DB_WRITE_URL="$DATABASE_URL" DB_READ_HOSTS="$DATABASE_URL" LARAVEL_CLOUD=false
 export APP_URL="http://127.0.0.1:$app_port" APP_ENV=local APP_DEBUG=false
@@ -100,7 +102,11 @@ for _ in {1..30}; do
   sleep 1
 done
 curl --silent --fail --max-time 2 "$MARKETING_SMOKE_URL/" >/dev/null
-pnpm exec playwright test
+if [[ -n "${SAAS_SMOKE_GREP:-}" ]]; then
+  pnpm exec playwright test --grep "$SAAS_SMOKE_GREP"
+else
+  pnpm exec playwright test
+fi
 printf 'Hub process RSS after E2E journey (KiB): web=%s queue=%s scheduler=%s\n' \
   "$(ps -o rss= -p "$app_pid" | tr -d '[:space:]')" \
   "$(ps -o rss= -p "$worker_pid" | tr -d '[:space:]')" \
@@ -108,4 +114,4 @@ printf 'Hub process RSS after E2E journey (KiB): web=%s queue=%s scheduler=%s\n'
 
 # Check the optional local demo independently of the browser fixtures.
 source scripts/check-demo-seed.sh
-check_demo_seed
+APP_ENV=local check_demo_seed

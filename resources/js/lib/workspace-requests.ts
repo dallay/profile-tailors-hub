@@ -9,7 +9,7 @@ export class RequestError extends Error {
 
 export async function post(
     url: string,
-    data: Record<string, string | number>,
+    data: Record<string, string | number | boolean>,
     csrfToken: string,
 ): Promise<{ next?: string; path?: string }> {
     const response = await fetch(url, {

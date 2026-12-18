@@ -101,7 +101,7 @@ and encrypted credentials. Reconcile outstanding claims before restarting delive
 2. Expand Links with pagination and operational measurements as usage grows.
 3. Bring over Astro content, consent, waitlist and platform administration.
 4. Integrate Margindrop through explicit contracts. Keep existing embeds on their current origin.
-   Add Newsletters with its own subscribers, consent and suppression rules.
+   Keep Newsletters as a separate consent and delivery module; expand it after the pilot.
 5. Measure build and operational isolation before extracting independent services. Rehearse restore,
    monitor delivery failures and verify rollbacks before a production rollout.
 
@@ -142,4 +142,150 @@ is read-only. Configure real mail and a separate invitation process before conta
 The imported legal pages, changelog, analytics configuration, sender promises, and claims about
 providers and retention describe the previous site. They require review against the actual
 operator, infrastructure, product state and privacy practices before publishing or enabling
-signup. No external recipients are contacted by this implementation.
+signup. Waitlist submissions do not contact recipients; configured Newsletter campaigns can send
+mail after a workspace operator queues them.
+
+## Margindrop and newsletters
+
+The console links to Margindrop from `/w/{workspace}/feedback`. Set `MARGINDROP_APP_URL`
+to the HTTPS URL of the existing back office to expose the link. This is a separate browser
+navigation. Margindrop continues to authenticate users, authorize workspace access and serve
+its own widgets. The Hub does not infer a workspace mapping, share sessions or access its data.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ee9d4b8a250e7ee8d7469c7fcf1200b757a55f2a37ccd029c95786c7eff23960 -->
+
+The first newsletter slice is at `/w/{workspace}/newsletters`. Verified workspace members can
+create and edit drafts, add subscribers with a statement of consent and record an unsubscribe.
+Subscriber and campaign records are scoped to the workspace and deleted with it. An
+unsubscribed address remains suppressed and duplicate insertion cannot reactivate it. Members
+can page through campaigns and subscribers independently, 50 records at a time, newest first.
+Workspace membership grants access to the full subscriber list, so review membership before
+adding personal data.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+Permanent Resend bounces and complaints create a second, Hub-global suppression for the
+normalized address because all workspaces use the same Resend account. The Hub marks matching
+subscribers as unsubscribed, suppresses their pending deliveries and blocks later campaign
+delivery and public confirmation in every workspace. Manual subscriber records use the same
+response for suppressed and unsuppressed addresses; a transaction-scoped PostgreSQL advisory lock
+serializes signup and webhook writes for the normalized address. Campaign queueing omits globally
+suppressed addresses, and workers recheck suppression before delivery. This record has no automatic expiry
+and survives deletion of the source workspace. Campaign and confirmation sends retain an encrypted
+recipient correlation keyed by their random `newsletter_delivery` reference outside workspace-owned
+rows. A signed event can create suppression only when its reference and normalized recipient match
+that record, including after the source workspace and delivery row are purged. The address is not
+sent to Inertia props, activity events or logs. There is no application release flow; an operator
+must coordinate removal from both the Hub record and the Resend team suppression.
+
+The public subscription page is `/newsletters/subscribe/{workspace}`. It sends a 24-hour
+confirmation link through a durable confirmation outbox and the configured mail transport. The
+digest, encrypted token and send intent commit together before the transport is called. The
+recipient confirms with an explicit POST. Repeated public requests reuse an unexpired pending
+credential; an expired or unavailable credential gets a new intent without bypassing confirmation.
+A globally suppressed address receives the same public acknowledgement but no confirmation
+message; a token issued before suppression cannot reactivate the address. A definite enqueue
+rejection marks the intent `failed` without restoring an older digest; only explicit HTTP 429
+responses receive bounded retry. An ambiguous result becomes `uncertain` and is not resent. After an
+operator releases the global record and provider suppression, a new public request clears only the
+matching workspace-level delivery block and still requires explicit confirmation. The campaign
+editor validates the trimmed body against the server's 100,000-byte UTF-8 limit and reports errors
+on the body field. Each
+campaign freezes its draft and snapshots the current subscribers when queued. The scheduler runs
+`newsletters:dispatch` every minute, claiming up to 100 deliveries per run. Before each claim,
+it checks consent, workspace state and both workspace and global provider suppressions. Claims
+already in progress may complete after a later unsubscribe. Ambiguous provider errors and stale
+claims become `uncertain` and are never automatically resent. An explicit HTTP 429 returns to
+`pending` with `Retry-After` or a 30/60/120/240-second backoff, for at most five total attempts;
+exhausted rate limits and definitive rejections become `failed`. The counts in the console show
+transport acceptance, not proof of inbox delivery. Confirmation messages follow the same retry
+policy: only explicit HTTP 429 responses retry, using `Retry-After` or a 30/60/120/240-second
+backoff for at most five total attempts; rejections become `failed`, while ambiguous outcomes and
+claims stale for more than five minutes become `uncertain` and are never automatically resent. A
+campaign with no subscribers has no deliveries.
+
+Each message includes a subscriber-specific unsubscribe link. Visiting the link displays a
+confirmation page and a POST records the unsubscribe. Confirmation and unsubscribe URLs are
+credentials. Exclude these paths from proxy and analytics logs. Configure a stable application
+key, a canonical HTTPS `APP_URL`, a real `MAIL_MAILER`, sender identity, queue worker and
+scheduler before using live mail. The Newsletter adapter rejects the `log` mailer outside the test
+environment so message bodies and consent links are not written to application logs. Test with
+controlled recipients first. The Resend webhook verifies Svix signatures
+and timestamps, deduplicates by `svix-id`, and requires the stored delivery reference and recipient
+to match; when a reference and provider message ID resolve to active ledger records, they must
+identify the same delivery. Unmatched or conflicting events do not change delivery or suppression
+state. Permanent bounces and complaints create global suppression; temporary, transient,
+undetermined and unknown bounce types mark only the matching delivery `failed`, with no automatic
+retry or global suppression. Signed delivery events can reconcile `uncertain` rows, and a later
+event cannot downgrade a stronger outcome. The reconciler stores hashes of examined provider
+cursors; a repeated cursor or an empty page that claims more results marks the delivery ambiguous,
+not complete, and does not trigger a resend. The campaign summary distinguishes failed and
+suppressed deliveries. A delivery receipt updates only its original provider reference; an
+expired claim can be reconciled, but a replaced claim or stronger webhook outcome cannot be
+overwritten. Reconciliation stores the last provider outcome with its retained correlation; an
+outcome that does not advance that record cannot recreate a suppression after an operator release.
+The Hub does not provide a suppression-release action.
+
+Newsletter application code defines outbound `Mailer` and inbound `WebhookDecoder` ports in
+`src/newsletters/ports.rs`. `src/newsletters/infrastructure/laravel_mail.rs` maps normalized
+messages to Laravel Mail; `src/newsletters/infrastructure/resend_webhook.rs` verifies Svix
+signatures and maps Resend payloads to internal delivery events. `src/newsletters/webhook.rs`
+owns correlation, idempotency, delivery-state precedence and suppression rules. A provider change
+replaces the corresponding infrastructure adapter and its configuration or route wiring; it
+does not change campaign, consent, suppression or reconciliation rules. A new provider must
+support equivalent recipient correlation and authenticated delivery outcomes.
+
+Newsletter activity uses the existing `workspaces.changed.v1` outbox contract so workers from a
+previous build can consume events during a rolling deployment. If a mixed-version rollout has
+already exhausted retries for `newsletters.changed.v1`, run `newsletters:recover-outbox` to restore
+those un-dispatched events to the compatible kind and make them ready for the idempotent activity
+consumer.
+
+General provider-specific rate management beyond the explicit HTTP 429 retry policy is not
+implemented. Existing waitlist entries are not imported into newsletters and do not imply
+newsletter consent.
+
+### Resend reconciliation
+
+When `MAIL_MAILER=resend` and `RESEND_API_KEY` is configured, the scheduler runs
+`newsletters:reconcile` every minute; operators can also invoke it directly. The key
+must have permission to list and retrieve sent emails. Reconciliation only reads
+Resend and never retries a send. Known Resend IDs are retrieved directly. For other
+uncertain deliveries, it persists a cursor and any matching ID per delivery, scans
+at most one page per delivery per run, and checks both the unique
+`newsletter_delivery` tag and recipient. There is no fixed history window: subsequent
+runs continue into older pages. A failed page or candidate lookup is retried without
+skipping the unexamined message. Up to 100 deliveries are selected per run, ordered by
+last check to avoid starvation. The scheduler's overlap lock requires a shared cache
+store across scheduler instances; the persisted compare-and-swap also protects progress
+from concurrent manual runs. Ensure migrations have run before enabling the task.
+
+A scan is completed before applying a match so duplicate matching messages across
+pages leave the delivery uncertain for operator investigation. Missing results are
+never treated as evidence that the email was not sent; after reaching the end without
+a match the next scan starts over. API errors and unrecognized statuses remain
+uncertain. A retrieved bounce has no bounce classification, so it is recorded as an
+unknown bounce without global suppression; a later permanent bounce webhook can apply
+suppression. The API's last event is a snapshot, not an event history, so a later
+engagement event cannot reveal an earlier complaint.
+
+### Newsletter operations
+
+The platform administrator dashboard displays aggregate delivery counts across workspaces,
+including stale sending claims (older than five minutes), uncertain and ambiguous deliveries,
+failures and suppressions. The oldest uncertain timestamp is the original claim time, not the
+moment it became uncertain; older records without a claim time are not included in that age.
+No subscriber address or message content is included in this operational summary.
+
+The `newsletters:dispatch` command records its most recent start, successful completion and
+failure. These timestamps measure execution of that command, not scheduler health by themselves
+or delivery to an inbox. A missing or old start requires checking the scheduler and database;
+a recent start without a later completion may indicate an interrupted or still-running job.
+A completed dispatch can still contain individual uncertain or failed deliveries. Compare the
+values with the one-minute schedule and expected batch size, check application logs, queue and
+provider dashboards, and investigate ambiguous matches. Never automatically resend an uncertain
+message. Check Resend before any manual replacement. Timestamps are stored in the application
+database and are not an independent heartbeat: use external monitoring and alerting for database
+or application outages. This dashboard does not configure alerts or perform a restore rehearsal.

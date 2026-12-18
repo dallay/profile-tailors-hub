@@ -1,0 +1,199 @@
+use super::workspaces::SELECTED;
+use crate::{models::User, newsletters, workspaces::laravel_adapter};
+use laravel::{
+    auth::Authenticated,
+    http::{IntoResponse, Response},
+    inertia::{self, props},
+    prelude::*,
+    routing::Params,
+    session::Session,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+pub struct Scope {
+    workspace: u64,
+}
+#[derive(Deserialize)]
+pub struct Item {
+    workspace: u64,
+    id: u64,
+}
+#[laravel::query]
+#[derive(Default)]
+pub struct NewsletterPages {
+    subscribers_page: Option<u64>,
+    campaigns_page: Option<u64>,
+    tab: Option<String>,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
+    session: Session,
+) -> laravel::Result<Response> {
+    let spaces = laravel_adapter::list(user.id).await?;
+    let active = spaces
+        .iter()
+        .find(|space| space.id == scope.workspace)
+        .ok_or_else(|| laravel::abort(404))?;
+    let (subscribers, campaigns) = newsletters::list(
+        scope.workspace,
+        user.id,
+        pages.subscribers_page.unwrap_or(1),
+        pages.campaigns_page.unwrap_or(1),
+    )
+    .await?;
+    session.put(SELECTED, scope.workspace);
+    Ok(inertia::render(
+        "Newsletters",
+        props! {
+            activeWorkspace => active,
+            workspaces => &spaces,
+            csrfToken => laravel::session::csrf_token()?,
+            mailDriver => laravel::config().mail.default.clone(),
+            subscribers => subscribers,
+            campaigns => campaigns,
+        },
+    )
+    .into_response())
+}
+#[derive(Serialize)]
+struct NewsletterFeedback {
+    kind: &'static str,
+    code: &'static str,
+}
+
+fn feedback(
+    request: &Request,
+    result: laravel::Result<()>,
+    workspace: Option<u64>,
+    pages: Option<NewsletterPages>,
+    code: &'static str,
+) -> laravel::Result<Response> {
+    if let Err(error) = result {
+        if request.header("x-inertia").is_none() {
+            return Err(error);
+        }
+        let message = match error.status().as_u16() {
+            409 => "Already exists or changed. Refresh before trying again. Unsubscribed contacts stay suppressed.",
+            422 => "Check the fields and try again.",
+            404 if workspace.is_none() => "This link is invalid or has expired.",
+            _ => return Err(error),
+        };
+        return Err(laravel::validation::InvalidInput::new()
+            .with("newsletter", message)
+            .into());
+    }
+    inertia::flash("newsletter", NewsletterFeedback { kind: "success", code })?;
+    let target = match workspace {
+        Some(id) => {
+            let pages = pages.unwrap_or_default();
+            newsletters::list_url(
+                id,
+                pages.subscribers_page.unwrap_or(1),
+                pages.campaigns_page.unwrap_or(1),
+                pages.tab.as_deref().unwrap_or("campaigns"),
+            )
+        }
+        None => request.path().to_owned(),
+    };
+    Ok(Redirect::to(target).into_response())
+}
+
+pub async fn subscribe(
+    Authenticated(user): Authenticated<User>,
+    Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let result = newsletters::subscribe(scope.workspace, user.id, request.validate().await?).await;
+    feedback(&request, result, Some(scope.workspace), Some(pages), "subscriber_added")
+}
+pub(crate) async fn suppress(
+    Authenticated(user): Authenticated<User>,
+    Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let result = newsletters::suppress(item.workspace, user.id, item.id).await;
+    feedback(
+        &request,
+        result,
+        Some(item.workspace),
+        Some(pages),
+        "subscriber_unsubscribed",
+    )
+}
+pub async fn create(
+    Authenticated(user): Authenticated<User>,
+    Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let result = newsletters::save(scope.workspace, user.id, None, request.validate().await?).await;
+    feedback(&request, result, Some(scope.workspace), Some(pages), "campaign_saved")
+}
+pub(crate) async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let result = newsletters::save(item.workspace, user.id, Some(item.id), request.validate().await?).await;
+    feedback(&request, result, Some(item.workspace), Some(pages), "campaign_saved")
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Token {
+    token: String,
+}
+pub(crate) async fn unsubscribe_form(Params(token): Params<Token>) -> laravel::Result<Response> {
+    Ok(inertia::render(
+        "NewsletterUnsubscribe",
+        props! {token=>token.token,csrfToken=>laravel::session::csrf_token()?},
+    )
+    .into_response()
+    .with_header("referrer-policy", "no-referrer")
+    .with_header("cache-control", "no-store"))
+}
+pub(crate) async fn unsubscribe(Params(token): Params<Token>, request: Request) -> laravel::Result<Response> {
+    let result = newsletters::unsubscribe::apply(&token.token).await;
+    feedback(&request, result, None, None, "unsubscribed")
+}
+
+pub(crate) async fn subscribe_form(Params(scope): Params<Scope>) -> laravel::Result<Response> {
+    Ok(inertia::render(
+        "NewsletterPublic",
+        props! {mode=>"subscribe",value=>scope.workspace.to_string(),csrfToken=>laravel::session::csrf_token()?},
+    )
+    .into_response())
+}
+pub async fn public_subscribe(Params(scope): Params<Scope>, request: Request) -> laravel::Result<Response> {
+    let result = newsletters::infrastructure::request_subscription(scope.workspace, request.validate().await?).await;
+    feedback(&request, result, None, None, "subscription_requested")
+}
+pub(crate) async fn confirm_form(Params(token): Params<Token>) -> laravel::Result<Response> {
+    Ok(inertia::render(
+        "NewsletterPublic",
+        props! {mode=>"confirm",value=>token.token,csrfToken=>laravel::session::csrf_token()?},
+    )
+    .into_response()
+    .with_header("referrer-policy", "no-referrer")
+    .with_header("cache-control", "no-store"))
+}
+pub(crate) async fn confirm(Params(token): Params<Token>, request: Request) -> laravel::Result<Response> {
+    let result = newsletters::public::confirm(&token.token).await;
+    feedback(&request, result, None, None, "subscription_confirmed")
+}
+
+pub async fn send(
+    Authenticated(user): Authenticated<User>,
+    Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let result = newsletters::queue_campaign(item.workspace, user.id, item.id, request.validate().await?).await;
+    feedback(&request, result, Some(item.workspace), Some(pages), "campaign_queued")
+}

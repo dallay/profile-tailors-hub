@@ -1,0 +1,47 @@
+rule_files:
+  - newsletter-alerts.yml
+evaluation_interval: 1m
+tests:
+  - name: scrape failure and recovery
+    interval: 1m
+    input_series:
+      - series: 'up{job="profile-tailors",instance="hub"}'
+        values: '0x7 1x7'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ProfileTailorsMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: profile-tailors
+              instance: hub
+              severity: critical
+            exp_annotations:
+              summary: Profile Tailors metrics endpoint is unreachable
+              description: The application, database, network or metrics authentication may be failing.
+      - eval_time: 14m
+        alertname: ProfileTailorsMetricsUnavailable
+        exp_alerts: []
+  - name: stalled scheduler and uncertain deliveries
+    interval: 1m
+    input_series:
+      - series: 'up{job="profile-tailors",instance="hub"}'
+        values: '1x20'
+      - series: 'profile_tailors_newsletter_dispatch_last_success_timestamp_seconds{job="profile-tailors",instance="hub"}'
+        values: '1x20'
+      - series: 'profile_tailors_newsletter_deliveries{job="profile-tailors",instance="hub",state="uncertain"}'
+        values: '2x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: NewsletterDispatchStalled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Newsletter dispatch has not completed recently
+      - eval_time: 16m
+        alertname: NewsletterUncertainDeliveries
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Newsletter deliveries need reconciliation

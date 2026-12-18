@@ -368,7 +368,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                         >
                                         <TableCell class="text-right"
                                             ><Button
-                                                v-if="invitationState(invitation) === 'pending'"
+                                                v-if="invitation.state === 'pending'"
                                                 size="sm"
                                                 variant="ghost"
                                                 :disabled="busy"

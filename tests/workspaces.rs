@@ -115,6 +115,48 @@ async fn invitation_is_email_bound_and_single_use(app: Application) -> laravel::
 }
 
 #[laravel::test]
+async fn expired_pending_invitation_can_be_revoked_over_http(app: Application) -> laravel::Result<()> {
+    use laravel::db::values;
+
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Expired invitation fixture"}))
+        .await
+        .assert_ok();
+    let workspace_id = db::table("workspaces")
+        .filter(col("name").eq("Expired invitation fixture"))
+        .value::<u64>("id")
+        .await?
+        .expect("created workspace");
+
+    app.post(format!("/workspaces/{workspace_id}/invitations"))
+        .acting_as(&owner)
+        .json(json!({"email":"expired@example.test"}))
+        .await
+        .assert_ok();
+    let invitation_id = db::table("workspace_invitations")
+        .filter(col("workspace_id").eq(workspace_id))
+        .value::<u64>("id")
+        .await?
+        .expect("created invitation");
+    db::table("workspace_invitations")
+        .filter(col("id").eq(invitation_id))
+        .update(values! { expires_at: 1 })
+        .await?;
+
+    app.post(format!("/workspaces/{workspace_id}/actions"))
+        .acting_as(&owner)
+        .json(json!({"action":"revoke","invitation_id":invitation_id}))
+        .await
+        .assert_ok();
+
+    app.assert_database_has("workspace_invitations", json!({"id":invitation_id,"state":"revoked"}))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn workspace_deletion_requires_the_current_password(app: Application) -> laravel::Result<()> {
     use laravel::db::values;
     let owner = User::factory().create().await?;

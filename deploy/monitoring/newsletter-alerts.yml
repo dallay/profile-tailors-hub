@@ -1,0 +1,53 @@
+groups:
+  - name: profile-tailors-newsletters
+    rules:
+      - alert: ProfileTailorsMetricsUnavailable
+        expr: up{job="profile-tailors"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Profile Tailors metrics endpoint is unreachable
+          description: The application, database, network or metrics authentication may be failing.
+      - alert: ProfileTailorsMetricsTargetMissing
+        expr: absent(up{job="profile-tailors"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Profile Tailors scrape target is missing
+      - alert: NewsletterDispatchStalled
+        expr: time() - max(profile_tailors_newsletter_dispatch_last_success_timestamp_seconds{job="profile-tailors"}) > 300
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Newsletter dispatch has not completed recently
+      - alert: NewsletterUncertainDeliveries
+        expr: max(profile_tailors_newsletter_deliveries{job="profile-tailors",state="uncertain"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Newsletter deliveries need reconciliation
+      - alert: NewsletterFailedDeliveries
+        expr: max(profile_tailors_newsletter_deliveries{job="profile-tailors",state="failed"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Newsletter deliveries have failed
+      - alert: NewsletterStaleClaims
+        expr: max(profile_tailors_newsletter_stale_sending{job="profile-tailors"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Newsletter deliveries have stale sending claims
+      - alert: NewsletterAmbiguousMatches
+        expr: max(profile_tailors_newsletter_ambiguous{job="profile-tailors"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Newsletter reconciliation found ambiguous matches

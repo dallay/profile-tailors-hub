@@ -3301,6 +3301,8 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "getrandom 0.4.4",
+ "hmac",
+ "httpdate",
  "image",
  "laravel-rust",
  "media-dedup",
@@ -3311,6 +3313,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "tokio-postgres",
  "tracing",
  "url",
 ]

@@ -7,6 +7,7 @@ use crate::outbox::Envelope;
 pub async fn apply(tx: &mut Transaction<'_>, event: &Envelope) -> laravel::Result<()> {
     let (key, action) = match event.kind.as_str() {
         "identity.account_registered.v1" => ("personal_workspace_id", Some("account_registered")),
+        "newsletters.changed.v1" => ("workspace_id", event.payload["action"].as_str()),
         "workspaces.changed.v1" => ("workspace_id", event.payload["action"].as_str()),
         _ => return Err(laravel::Error::msg("unhandled outbox event version")),
     };

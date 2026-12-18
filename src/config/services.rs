@@ -35,3 +35,37 @@ pub struct Threads {
     #[env("THREADS_REDIRECT_URI")]
     pub redirect: Option<String>,
 }
+
+#[derive(Clone, Section)]
+pub struct Margindrop {
+    #[env("MARGINDROP_APP_URL")]
+    pub app_url: Option<String>,
+}
+
+#[derive(Clone, Section)]
+pub struct ResendWebhook {
+    #[env("RESEND_WEBHOOK_SECRET")]
+    pub secret: Option<String>,
+}
+
+#[derive(Clone, Section)]
+pub struct ResendReconciliation {
+    #[env("RESEND_API_KEY")]
+    pub key: Option<String>,
+    #[env("MAIL_MAILER")]
+    pub mailer: Option<String>,
+}
+
+#[derive(Clone, Section)]
+pub struct TestDatabaseUrls {
+    #[env("DATABASE_URL")]
+    pub database_url: Option<String>,
+    #[env("DB_WRITE_URL")]
+    pub write_url: Option<String>,
+}
+
+#[derive(Clone, Section)]
+pub struct Metrics {
+    #[env("METRICS_BEARER_TOKEN")]
+    pub token: Option<String>,
+}
