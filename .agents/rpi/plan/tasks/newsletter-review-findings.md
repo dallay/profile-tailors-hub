@@ -49,7 +49,7 @@ incluida dentro del texto no confiable.
 - [✓] **RPI-011** — Caracterizar claims concurrentes del dispatcher de Newsletters.
 - [✓] **RPI-012** — Detectar cursores repetidos en la reconciliación de entregas inciertas.
 - [✓] **RPI-013** — Clasificar y resolver los hallazgos restantes demostrados.
-- [*] **RPI-014** — Corregir los hallazgos nuevos de la revisión de PR y verificar los riesgos de
+- [✓] **RPI-014** — Corregir los hallazgos nuevos de la revisión de PR y verificar los riesgos de
   mailer y reconciliación.
 
 ### RPI-006: alcance y aceptación
@@ -322,9 +322,8 @@ incluida dentro del texto no confiable.
   pasó 47/47; `cargo fmt --check`, Clippy estricto y `git diff --check` pasaron.
 - `newsletter_deliveries.reconciliation_cursor_history` conserva digests SHA-256 concatenados; no
   persiste emails ni IDs de proveedor y el reconciliador deja de consultar items ambiguos.
--
-`cargo test --test newsletter_operations operations_dashboard_is_admin_only_and_shows_aggregates_without_subscriber_data`
-pasó 1/1 con el allowlist exacto de claves del panel.
+- `cargo test --test newsletter_operations operations_dashboard_is_admin_only_and_shows_aggregates_without_subscriber_data`
+  pasó 1/1 con el allowlist exacto de claves del panel.
 - `pnpm test` pasó 22/22, `pnpm types:check` pasó y el check focalizado Vue/TypeScript pasó en los
   tres archivos.
 - `pnpm check` global sigue bloqueado solo por formato en los YAML locales
@@ -338,9 +337,8 @@ pasó 1/1 con el allowlist exacto de claves del panel.
 
 ## Estado
 
-RPI-001 a RPI-013 completos. RPI-014 en curso. El Step 7 del plan principal está completo. Los
-cambios locales previos del reconciliador operativo y del monitor del webhook se conservaron; no se
-stagearon ni comprometieron cambios.
+RPI-001 a RPI-014 completos. El Step 7 del plan principal está completo. Se preservaron los cambios
+locales ajenos; esta slice no stageó, comprometió ni publicó cambios.
 
 RPI-005 completo: se corrigieron el filtrado de tipos Resend desconocidos, el timestamp de
 confirmación bajo contención y la clasificación de rechazos definitivos; los otros hallazgos se
@@ -373,6 +371,13 @@ RPI-013 completo: las 31 observaciones tienen resultado y evidencia en la clasif
 La revisión de la lista bajo lock queda diferida hasta tener evidencia de contención o un contrato
 de autorización alternativo.
 
+RPI-014 completo: se corrigió la validación del cuerpo por bytes UTF-8 y se preserva el estado de
+paginación en mutaciones; se añadió cobertura de navegación en navegador, replays de supresión,
+dispatch concurrente y acceso a rutas registradas. El reconciliador reinicia el historial tras un
+escaneo limpio sin coincidencias y conserva la precedencia de outcomes ya aplicados. Newsletters
+bloquea el mailer `log` fuera de pruebas; el outbox de confirmaciones conserva su intención y el
+digest en la transacción, con reintentos explícitos limitados.
+
 ## CodeRabbit del 2026-12-18: clasificación de las 31 observaciones
 
 1. **No requiere cambio** — Los IDs de migración usan el nombre completo del archivo; los prefijos
@@ -397,8 +402,8 @@ de autorización alternativo.
     destinatario coincidente.
 11. **Contrato aceptado** — Una baja posterior al claim no cancela un mensaje ya entregado al
     adaptador; una prueba fija ese límite.
-12. **No reproducible** — El queue de Laravel Rust descarta jobs si la transacción revierte; el test
-    de fallo de encolado también conserva la credencial previa.
+12. **Corregido en RPI-014** — El digest y la intención durable se guardan juntos; un rechazo no
+    restaura un digest anterior y el test verifica el estado del outbox.
 13. **No reproducible** — El sistema no reenvía entregas `uncertain` y emite una referencia por
     intento; no se encontró una ruta que cree mensajes duplicados con la misma referencia.
 14. **Cubierto** — La firma se valida antes de procesar eventos; pruebas rechazan solicitudes
@@ -412,8 +417,8 @@ de autorización alternativo.
 18. **Cubierto** — La reconciliación exige la referencia esperada y el claim store compara
     referencia, ID, cursor y estado antes de avanzar.
 19. **Corregido en RPI-009** — URLs paginadas y `Newsletters.vue` conservan la pestaña activa.
-20. **Contrato aceptado** — Repetir signup rota el token solo si el nuevo correo se encola; un fallo
-    restaura el digest anterior.
+20. **Corregido en RPI-014** — Una solicitud repetida reutiliza un token pendiente no vencido; el
+    digest nuevo y su intención se escriben juntos, sin restaurar valores previos tras un fallo.
 21. **Corregido en RPI-012** — Historial de cursores detecta ciclos entre ejecuciones y marca el
     item ambiguo.
 22. **Corregido en RPI-009** — Los tests de formularios incluyen `X-Inertia` y comprueban redirects.
@@ -435,9 +440,51 @@ de autorización alternativo.
 31. **Corregido en RPI-007** — La búsqueda omite un candidato del mismo destinatario con una
     referencia distinta antes de aceptar la referencia correcta.
 
+## Hallazgos adicionales del seguimiento: clasificación
+
+- **Corregido** — El editor valida el cuerpo recortado por tamaño UTF-8 (100.000 bytes) y muestra el
+  error en `body`.
+- **Corregido** — Crear, editar, enviar, suscribir y dar de baja preservan las dos páginas y `tab`,
+  incluida la página 1.
+- **Corregido** — La intención de confirmación, el token cifrado y el digest se guardan en la misma
+  transacción; estados `failed` y `uncertain` no restauran credenciales ni se reenvían ambiguamente.
+- **Corregido** — Un escaneo limpio sin coincidencias borra `cursor_history`; páginas activas y
+  errores de lookup conservan historial.
+- **Corregido** — La prueba de plazo `429` congela el reloj y el índice de campañas coincide con
+  `(workspace_id, id DESC)`.
+- **Corregido** — Playwright avanza y regresa en la lista de suscriptores manteniendo la pestaña.
+- **Corregido** — Los tests de Newsletters y operaciones usan helpers de rutas registradas; el replay
+  de bounce comprueba una sola actividad de outbox.
+- **Corregido** — El test de dispatch concurrente espera conjuntamente el inicio del primer envío y
+  el segundo dispatcher, con límites de tiempo.
+- **Corregido** — El adaptador rechaza `MAIL_MAILER=log` fuera de `testing`; el smoke conserva el
+  entorno local para las fixtures y no entrega mensajes de Newsletters.
+- **Corregido** — La correlación retenida guarda el último ID y outcome; una observación antigua no
+  recrea una supresión liberada, pero un outcome más fuerte sí puede avanzar.
+
+### RPI-014: evidencia de ejecución
+
+- RED: con la comparación monotónica desactivada,
+  `cargo test --test newsletter_reconciliation stale_orphan_reconciliation_does_not_restore_released_suppression`
+  falló porque encontró una supresión global inesperada.
+- GREEN: con la comparación restaurada, el mismo test pasó 1/1.
+- GREEN: suites focalizadas de Newsletters y su infraestructura, `cargo test --test newsletters
+  --test newsletter_reconciliation --test newsletter_webhooks --test newsletter_operations`, pasaron
+  52/52; los tests unitarios `cargo test --lib newsletter` pasaron 8/8.
+- GREEN: `pnpm test` pasó 27/27, `pnpm types:check`, `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `pnpm test:e2e` (4/4) y el `vp check` focalizado en
+  cinco archivos frontend pasaron.
+- GREEN: `pnpm lint:markdown` y `git diff --check` pasaron.
+- LIMITACIÓN: `pnpm check` global falla en cuatro archivos ajenos a RPI-014:
+  `.agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs`, los dos YAML de
+  `deploy/monitoring/` y `tests/frontend/workspace-invitations.test.mjs`; el check frontend focalizado
+  no reporta errores.
+- No se modificó ni actualizó la PR; el árbol queda con el cambio local de `webhook.rs` y este RPI.
+
 ## Próximo paso
 
-Step 7 completado; no se stagearon ni comprometieron cambios. Preservar `.env.example`,
+Step 7 y RPI-014 completados; esta slice no stageó, comprometió ni publicó cambios. Preservar
+`.env.example`,
 `src/config/services.rs`, `src/routes/api.rs`, `deploy/`, `docs/testing/`,
 `scripts/rehearse-newsletter-restore.sh`, `src/http/handlers/operations.rs` y
 `tests/newsletter_metrics.rs`, que aparecieron como cambios locales ajenos durante la revisión.

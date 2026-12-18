@@ -130,7 +130,7 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
                     return Ok(());
                 }
                 let current_outcome: String = correlation.try_get("provider_outcome")?;
-                if true {
+                if outcome_rank(&current_outcome) < event.outcome.rank() {
                     tx.query("UPDATE newsletter_delivery_correlations SET provider_message_id=COALESCE(provider_message_id,$1),provider_outcome=$2 WHERE provider_ref=$3")
                         .bind(&event.message_id)
                         .bind(outcome)
