@@ -40,7 +40,7 @@ jobs:
 
             - uses: dtolnay/rust-toolchain@stable
               with:
-                  components: rustfmt, clippy
+                  components: rustfmt, clippy, llvm-tools-preview
 
             - name: Check formatting
               run: cargo fmt --check
@@ -52,8 +52,19 @@ jobs:
             - name: Lint
               run: cargo clippy --all-targets -- -D warnings
 
-            - name: Test
-              run: cargo test
+            - name: Install cargo-llvm-cov
+              run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+
+            - name: Test with coverage
+              run: cargo llvm-cov --workspace --lcov --output-path coverage-rust.info
+
+            - name: Upload Rust coverage to Codecov
+              uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+              with:
+                  files: coverage-rust.info
+                  flags: rust
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  fail_ci_if_error: false
 
             - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
               with:
@@ -94,8 +105,24 @@ jobs:
             - name: Test frontend
               run: pnpm test
 
+            - name: Test shared web with coverage
+              run: pnpm --filter @profiletailors/shared-web test:coverage
+
+            - name: Upload shared web coverage to Codecov
+              uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+              with:
+                  files: shared/web/coverage/lcov.info
+                  flags: shared-web
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  fail_ci_if_error: false
+
             - name: Lint and format
               run: pnpm check
 
             - name: Build assets
               run: pnpm build
+
+            - name: Build marketing site
+              run: pnpm --filter marketing build
+              env:
+                  CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

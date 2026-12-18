@@ -15,6 +15,7 @@ const SHARED_WEB_ASSETS = resolve('../../../shared/assets/web')
 const buildInfo = computeBuildInfo(
   fileURLToPath(new URL('./package.json', import.meta.url))
 )
+const codecovToken = process.env.CODECOV_TOKEN || undefined
 
 const MIME_TYPES = /** @type {Record<string, string>} */ ({
   '.ico': 'image/x-icon',
@@ -78,9 +79,9 @@ export default defineConfig({
       tailwindcss(),
       sharedAssetsPlugin,
       codecovVitePlugin({
-        enableBundleAnalysis: process.env.CODECOV_TOKEN !== undefined,
+        enableBundleAnalysis: Boolean(codecovToken),
         bundleName: 'marketing',
-        uploadToken: process.env.CODECOV_TOKEN,
+        uploadToken: codecovToken,
       }),
     ],
     resolve: {

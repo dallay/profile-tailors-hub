@@ -1,0 +1,289 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews semantic correctness and risk; deterministic checks stay in CI.
+# Project guidance: .agents/AGENTS.md and docs/architecture/.
+
+inheritance: true
+language: en-US
+
+tone_instructions: >-
+  Be precise, direct and evidence-based. Prioritize correctness, security,
+  architecture, compatibility and regression risk. Cite the changed behavior
+  and relevant contract, then suggest the smallest safe fix. Avoid style-only
+  comments, speculation and findings already covered by deterministic CI.
+
+reviews:
+  profile: assertive
+  request_changes_workflow: true
+  high_level_summary_in_walkthrough: true
+  collapse_walkthrough: true
+  review_status: true
+  review_details: false
+  fail_commit_status: false
+  in_progress_fortune: false
+  poem: false
+  sequence_diagrams: true
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  enable_prompt_for_ai_agents: true
+
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+
+  auto_title_instructions: >-
+    Use a conventional commit title: feat, fix, refactor, perf, test, docs,
+    build, ci, chore or revert; optional scope; concise imperative subject.
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 5
+    drafts: false
+    base_branches:
+      - main
+      - master
+      - '0.x'
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+      - '[skip review]'
+    ignore_usernames:
+      - 'dependabot[bot]'
+      - 'renovate[bot]'
+      - 'github-actions[bot]'
+
+  slop_detection:
+    enabled: true
+
+  # Keep lockfiles in review: dependency and supply-chain changes are meaningful.
+  path_filters:
+    - '!**/target/**'
+    - '!**/node_modules/**'
+    - '!**/dist/**'
+    - '!**/coverage/**'
+    - '!**/playwright-report/**'
+    - '!**/test-results/**'
+    - '!**/.DS_Store'
+
+  path_instructions:
+    - path: 'src/**'
+      instructions: |
+        RUST APPLICATION — Follow .agents/AGENTS.md and the architecture documents.
+        - Use the installed Laravel for Rust APIs; do not infer behavior from
+          Laravel PHP or another Rust framework.
+        - Keep handlers lean and resource-oriented; preserve validation,
+          authorization, middleware and established application abstractions.
+        - Avoid panics on recoverable runtime paths, unchecked unwrap/expect on
+          untrusted input, and silently discarded errors.
+        - Review async cancellation, task ownership, lock scope across await,
+          cleanup and externally observable error behavior.
+
+    - path: 'crates/**'
+      instructions: |
+        RUST CRATES — Follow the existing workspace dependency direction and
+        .agents/AGENTS.md. Keep domain policies independent of concrete adapters
+        where the current crate boundaries require it. Review public API and
+        error compatibility, feature/MSRV impact, resource cleanup and tests.
+        Do not introduce speculative abstraction layers or duplicate CI lint
+        findings without a semantic impact.
+
+    - path: '**/*.rs'
+      instructions: |
+        RUST — Respect Cargo.toml lints and established idiomatic patterns.
+        Check ownership, error propagation, Send/Sync bounds, cancellation,
+        lock scope across await and resource lifetimes. Prefer explicit Result
+        errors over panics in recoverable paths. Avoid unsafe code unless there
+        is a clear, documented need and the invariants are upheld.
+
+    - path: 'tests/**/*.rs'
+      instructions: |
+        TESTS — Prefer behavior assertions over implementation details. Cover
+        relevant success, rejection, authorization, rollback and cleanup paths;
+        use deterministic fakes and isolated test data. Database-backed tests
+        must use the configured disposable test database, never development or
+        production data. Do not require tests for documentation-only changes.
+
+    - path: 'tests/frontend/**'
+      instructions: |
+        FRONTEND TESTS — These use Node's built-in test runner. Assert observable
+        behavior with deterministic inputs; avoid network access, timing-based
+        assumptions and assertions coupled to incidental implementation details.
+
+    - path: 'database/migrations/**'
+      instructions: |
+        DATABASE MIGRATIONS — Preserve data and compatibility for existing
+        installations as well as fresh databases. Avoid changing migrations
+        that may already have run unless the change explicitly requires it.
+        Check constraints, indexes, nullability, transaction/rollback behavior
+        and tenant ownership. Keep schema changes consistent with their models
+        and queries; call out destructive changes and retention implications.
+
+    - path: 'resources/js/**'
+      instructions: |
+        APPLICATION FRONTEND — Vue 3, Inertia, TypeScript and shadcn-vue.
+        Preserve server-side authorization and typed page contracts; frontend
+        state or a selected workspace is not an authorization grant. Review
+        accessible interactions, loading/empty/error states, form validation,
+        stale async requests and safe rendering of user-controlled content.
+
+    - path: 'shared/web/**'
+      instructions: |
+        SHARED WEB — Keep this package framework-agnostic and suitable for its
+        consumers. Preserve explicit Zod validation and typed contracts; avoid
+        introducing app-only dependencies or leaking secrets into shared code.
+        Cover meaningful validation boundaries and malformed-input cases.
+
+    - path: 'apps/web/marketing/**'
+      instructions: |
+        MARKETING SITE — This is an Astro site. Preserve static/build-time
+        behavior, metadata and accessibility. Do not expose server secrets in
+        client bundles; treat form input and external content as untrusted.
+        Review consent, analytics and error states when changing those flows.
+
+    - path: '.github/workflows/**'
+      instructions: |
+        GITHUB ACTIONS — Check least-privilege permissions, pinned full action
+        SHAs, secret exposure, untrusted pull-request data and execution context.
+        Preserve required CI gates and coverage behavior. Never execute untrusted
+        fork code with pull_request_target. Defer deterministic actionlint or
+        zizmor findings to CI unless the change adds relevant context.
+
+    - path: '**/Cargo.toml'
+      instructions: |
+        CARGO MANIFESTS — Review workspace dependency direction, Rust version,
+        features, target-specific dependencies and supply-chain impact. Keep
+        Cargo.lock changes in scope and avoid redundant dependencies or cycles.
+
+    - path: 'docs/architecture/**'
+      instructions: |
+        ARCHITECTURE DOCUMENTS — Treat these documents as project contracts.
+        Keep them consistent with implemented behavior and tests; distinguish
+        current guarantees from planned work. In particular, workspace access
+        is authorized per request and a selected workspace is only a preference.
+
+  pre_merge_checks:
+    docstrings:
+      mode: 'off'
+    title:
+      mode: warning
+      requirements: >-
+        Use Conventional Commits with an optional scope and a concise,
+        descriptive, imperative subject.
+    description:
+      mode: warning
+    issue_assessment:
+      mode: warning
+    custom_checks:
+      - name: 'Identity and Workspace Authorization'
+        mode: warning
+        instructions: |
+          PASS as not applicable unless identity, sessions, invitations,
+          workspace policies, routes or workspace-owned data change. Verify
+          authorization against the authenticated, verified user and target
+          workspace on every request; a session's selected workspace is not a
+          permission grant. Check email-bound invitation rules, denial paths,
+          transaction rollback and that outbox payloads contain no credentials,
+          tokens, email addresses or session data. Require focused tests for
+          changed trust boundaries.
+
+      - name: 'Persistence and Migration Safety'
+        mode: warning
+        instructions: |
+          PASS as not applicable unless schema, migrations, models, queries or
+          persisted event contracts change. Review existing-data compatibility,
+          tenant scoping, transactional consistency, destructive operations,
+          retention and idempotent consumers. Database writes and outbox records
+          that form one operation must remain atomic; external effects must not
+          be performed inside a database transaction. Require tests for changed
+          invariants and failure/rollback paths.
+
+      - name: 'Security and Supply Chain Regressions'
+        mode: warning
+        instructions: |
+          PASS as not applicable for documentation-only changes without
+          executable impact. Review changed attack surfaces: authentication,
+          authorization, untrusted input/output, secrets, mail/reset/invitation
+          links, logging, dependencies, Docker Compose and CI. Report a concrete
+          reachable path and impact; do not make generic security claims or
+          duplicate scanner findings without additional context.
+
+      - name: 'External Behavior and Regression Tests'
+        mode: warning
+        instructions: |
+          PASS as not applicable for pure documentation, formatting or CI-only
+          housekeeping. Check externally observable HTTP, Inertia, CLI, database
+          and shared package contracts for compatibility. Flag behavior changes
+          without appropriate migration notes or focused tests; do not require
+          test-driven commit history or tests that only restate implementation.
+
+  tools:
+    clippy:
+      enabled: true
+    ast-grep:
+      essential_rules: true
+    semgrep:
+      enabled: true
+    gitleaks:
+      enabled: true
+    trufflehog:
+      enabled: true
+    trivy:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    shellcheck:
+      enabled: true
+    yamllint:
+      enabled: true
+    markdownlint:
+      enabled: true
+    github-checks:
+      enabled: true
+      timeout_ms: 900000
+
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: true
+    simplify:
+      enabled: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - '.agents/AGENTS.md'
+      - 'docs/architecture/**/*.md'
+  learnings:
+    scope: auto
+  issues:
+    scope: auto
+  pull_requests:
+    scope: auto
+
+code_generation:
+  unit_tests:
+    path_instructions:
+      - path: '**/*.rs'
+        instructions: >-
+          Prefer focused behavior tests using established Laravel for Rust
+          patterns, deterministic fakes and isolated test data. Cover rejection,
+          authorization and rollback when relevant.
+      - path: 'resources/js/**'
+        instructions: >-
+          Test user-visible Vue behavior, including loading, empty, error and
+          permission-denied states; prefer accessible, resilient selectors.
+      - path: 'shared/web/**'
+        instructions: >-
+          Test Zod parsing for valid data, malformed input and meaningful
+          boundary cases without coupling tests to a UI framework.
+
+chat:
+  auto_reply: true
+  art: false
