@@ -125,4 +125,4 @@ jobs:
             - name: Build marketing site
               run: pnpm --filter marketing build
               env:
-                  CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+                  CODECOV_TOKEN: ${{ github.event_name == 'push' && secrets.CODECOV_TOKEN || '' }}
