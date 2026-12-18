@@ -19,7 +19,8 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>, session: Ses
     let (waitlist, accounts, audit) = platform::dashboard(user.id).await?;
     let delivery_health = crate::newsletters::infrastructure::operations::PostgresOperations
         .delivery_health(laravel::now().timestamp().as_second())
-        .await?;
+        .await
+        .ok();
     let spaces = laravel_adapter::list(user.id).await?;
     let active = active_workspace(&spaces, &session);
     Ok(inertia::render("PlatformAdmin",props!{waitlist=>waitlist,accounts=>accounts,audit=>audit,deliveryHealth=>delivery_health,activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?}).into_response())

@@ -1,20 +1,40 @@
 use laravel::mail::{self, Message};
+use std::time::UNIX_EPOCH;
 
 use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 
 pub(crate) struct LaravelMailer;
 
+fn retry_after_seconds(value: &str, now: i64) -> Option<i64> {
+    if let Ok(seconds) = value.trim().parse::<u64>() {
+        return Some(i64::try_from(seconds).unwrap_or(i64::MAX));
+    }
+    let timestamp = httpdate::parse_http_date(value)
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some(i64::try_from(timestamp).unwrap_or(i64::MAX).saturating_sub(now).max(0))
+}
+
 fn classify_error(error: &laravel::Error) -> MailError {
-    let rejected = error.chain().any(|source| {
+    let response = error.chain().find_map(|source| {
         source
             .downcast_ref::<laravel::http::client::Error>()
-            .and_then(|error| error.response())
-            .is_some_and(|response| {
-                let status = response.status();
-                status.is_client_error() && !matches!(status.as_u16(), 408 | 409)
-            })
+            .and_then(laravel::http::client::Error::response)
     });
-    if rejected {
+    let Some(response) = response else {
+        return MailError::Ambiguous;
+    };
+    if response.status().as_u16() == 429 {
+        return MailError::RateLimited {
+            retry_after_seconds: response
+                .header("retry-after")
+                .and_then(|value| retry_after_seconds(value, laravel::now().timestamp().as_second())),
+        };
+    }
+    let status = response.status();
+    if status.is_client_error() && !matches!(status.as_u16(), 408 | 409) {
         MailError::Rejected
     } else {
         MailError::Ambiguous
@@ -49,5 +69,21 @@ impl Mailer for LaravelMailer {
         };
 
         Ok(MailReceipt { provider_message_id })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retry_after_seconds;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn retry_after_accepts_seconds_and_http_dates() {
+        let now = 1_700_000_000;
+        let date = httpdate::fmt_http_date(UNIX_EPOCH + Duration::from_secs((now + 300) as u64));
+
+        assert_eq!(retry_after_seconds("120", now), Some(120));
+        assert_eq!(retry_after_seconds(&date, now), Some(300));
+        assert_eq!(retry_after_seconds("invalid", now), None);
     }
 }

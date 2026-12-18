@@ -1,9 +1,11 @@
 use app::{
+    http::handlers::newsletters,
     models::User,
     newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage},
 };
 use laravel::{
     db::{self, col},
+    prelude::route,
     testing::prelude::*,
     time::ToSpan,
 };
@@ -106,6 +108,7 @@ async fn newsletter_management_forms_use_inertia_redirects(app: Application) -> 
 
     app.post(format!("{root}/subscribers"))
         .acting_as(&owner)
+        .header("X-Inertia", "true")
         .form([
             ("email", "person@example.test"),
             ("consent_source", "Signup form"),
@@ -115,6 +118,7 @@ async fn newsletter_management_forms_use_inertia_redirects(app: Application) -> 
         .assert_redirect();
     app.post(format!("{root}/campaigns"))
         .acting_as(&owner)
+        .header("X-Inertia", "true")
         .form([("subject", "Hello"), ("body", "Draft body")])
         .await
         .assert_redirect();
@@ -227,19 +231,23 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_status(409);
     app.assert_database_has("newsletter_campaigns", json!({"id":campaign,"subject":"Updated"}))
         .await;
-    let payloads = db::transaction(async move |tx| {
+    let actions = db::transaction(async move |tx| {
         let row = tx
-            .query("SELECT COUNT(*) AS count FROM outbox_events WHERE kind=$1 AND stream_id=$2 AND payload->>'action' IN ('subscriber_added','subscriber_unsubscribed','newsletter_draft_saved')")
+            .query("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE payload->>'action'='subscriber_added') AS subscriber_added, COUNT(*) FILTER (WHERE payload->>'action'='subscriber_unsubscribed') AS subscriber_unsubscribed, COUNT(*) FILTER (WHERE payload->>'action'='newsletter_draft_saved') AS newsletter_draft_saved FROM outbox_events WHERE kind=$1 AND stream_id=$2")
             .bind("workspaces.changed.v1")
             .bind(format!("workspace:{workspace}"))
             .select_one()
             .await?
             .unwrap();
-        let count: i64 = row.try_get("count")?;
-        Ok(count)
+        Ok((
+            row.try_get::<i64>("total")?,
+            row.try_get::<i64>("subscriber_added")?,
+            row.try_get::<i64>("subscriber_unsubscribed")?,
+            row.try_get::<i64>("newsletter_draft_saved")?,
+        ))
     })
     .await?;
-    assert_eq!(payloads, 4);
+    assert_eq!(actions, (5, 1, 1, 2));
     Ok(())
 }
 
@@ -578,19 +586,38 @@ async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Applicatio
     })
     .await?;
 
-    app.get(format!(
-        "/w/{workspace}/newsletters?subscribers_page=5&campaigns_page=5"
-    ))
-    .acting_as(&owner)
-    .await
-    .assert_inertia()
-    .component("Newsletters")
-    .has_count("subscribers.data", 5)
-    .equals("subscribers.data.0.email", "subscriber-5@example.test")
-    .equals("subscribers.current_page", 5)
-    .has_count("campaigns.data", 5)
-    .equals("campaigns.data.0.subject", "Campaign 5")
-    .equals("campaigns.current_page", 5);
+    let url = format!(
+        "{}?subscribers_page=3&campaigns_page=4",
+        route!(newsletters::index, workspace)?
+    );
+    let root = format!("/w/{workspace}/newsletters");
+    app.get(url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Newsletters")
+        .has_count("subscribers.data", 50)
+        .equals("subscribers.data.0.email", "subscriber-105@example.test")
+        .equals("subscribers.current_page", 3)
+        .equals(
+            "subscribers.previous_page_url",
+            format!("{root}?subscribers_page=2&campaigns_page=4&tab=subscribers"),
+        )
+        .equals(
+            "subscribers.next_page_url",
+            format!("{root}?subscribers_page=4&campaigns_page=4&tab=subscribers"),
+        )
+        .has_count("campaigns.data", 50)
+        .equals("campaigns.data.0.subject", "Campaign 55")
+        .equals("campaigns.current_page", 4)
+        .equals(
+            "campaigns.previous_page_url",
+            format!("{root}?subscribers_page=3&campaigns_page=3&tab=campaigns"),
+        )
+        .equals(
+            "campaigns.next_page_url",
+            format!("{root}?subscribers_page=3&campaigns_page=5&tab=campaigns"),
+        );
     Ok(())
 }
 
@@ -909,7 +936,7 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
     assert!(app::newsletters::infrastructure::deliver_one().await?);
     app.assert_database_has(
         "newsletter_deliveries",
-        json!({"campaign_id":campaign,"subscriber_id":rate_limited_subscriber,"state":"failed"}),
+        json!({"campaign_id":campaign,"subscriber_id":rate_limited_subscriber,"state":"pending"}),
     )
     .await;
     assert!(app::newsletters::infrastructure::deliver_one().await?);
@@ -921,6 +948,93 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
     assert!(!app::newsletters::infrastructure::deliver_one().await?);
     http.assert_sent_count(3);
 
+    Ok(())
+}
+
+#[laravel::test(app = resend_delivery_app)]
+async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempts(
+    app: Application,
+) -> laravel::Result<()> {
+    let now = laravel::now().timestamp().as_second();
+    let (campaign, subscriber) = db::transaction(async move |tx| {
+        let workspace: u64 = tx
+            .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
+            .bind("Bounded rate limit")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let subscriber: u64 = tx
+            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .bind(workspace)
+            .bind("retry-after@example.test")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let campaign: u64 = tx
+            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,'Hello','Body',1,'queued',$2,$2) RETURNING id")
+            .bind(workspace)
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+            .bind(campaign)
+            .bind(subscriber)
+            .statement()
+            .await?;
+        Ok((campaign, subscriber))
+    })
+    .await?;
+    let http = laravel::http::client::fake().with(
+        "api.resend.com/emails",
+        laravel::http::client::sequence()
+            .push(
+                laravel::http::client::response()
+                    .status(429)
+                    .header("Retry-After", "120"),
+            )
+            .push(429)
+            .push(429)
+            .push(429)
+            .push(429),
+    );
+
+    for (attempt, delay) in [(1, 120), (2, 60), (3, 120), (4, 240), (5, 0)] {
+        assert!(app::newsletters::infrastructure::deliver_one().await?);
+        let row = db::transaction(async move |tx| {
+            Ok(tx
+                .query("SELECT state,attempts,retry_at FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2")
+                .bind(campaign)
+                .bind(subscriber)
+                .select_one()
+                .await?
+                .unwrap())
+        })
+        .await?;
+        assert_eq!(
+            row.try_get::<String>("state")?,
+            if attempt < 5 { "pending" } else { "failed" }
+        );
+        assert_eq!(row.try_get::<i32>("attempts")?, attempt);
+        if attempt < 5 {
+            let retry_at: i64 = row.try_get("retry_at")?;
+            let expected_at = laravel::now().timestamp().as_second() + delay;
+            assert_eq!(retry_at, expected_at);
+            assert!(!app::newsletters::infrastructure::deliver_one().await?);
+            http.assert_sent_count(attempt as usize);
+            app.travel((delay - 1).seconds());
+            assert!(!app::newsletters::infrastructure::deliver_one().await?);
+            app.travel(1.seconds());
+        } else {
+            assert_eq!(row.try_get::<Option<i64>>("retry_at")?, None);
+        }
+    }
+    assert!(!app::newsletters::infrastructure::deliver_one().await?);
+    http.assert_sent_count(5);
     Ok(())
 }
 
@@ -1196,6 +1310,18 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
         json!({"campaign_id":campaign,"subscriber_id":expired_subscriber,"state":"sent"}),
     )
     .await;
+    let receipt = db::transaction(async move |tx| {
+        let row = tx
+            .query("SELECT provider_ref,provider_message_id FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2")
+            .bind(campaign)
+            .bind(expired_subscriber)
+            .select_one()
+            .await?
+            .unwrap();
+        Ok((row.try_get::<String>("provider_ref")?, row.try_get::<String>("provider_message_id")?))
+    })
+    .await?;
+    assert_eq!(receipt.1, format!("receipt-{}", receipt.0));
     assert!(
         app::newsletters::delivery::deliver_one_with(&ReceiptAfterStateChangeMailer {
             state: "sending",
@@ -1207,7 +1333,7 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
     );
     app.assert_database_has(
         "newsletter_deliveries",
-        json!({"campaign_id":campaign,"subscriber_id":reclaimed_subscriber,"state":"sending","provider_ref":"replacement-claim"}),
+        json!({"campaign_id":campaign,"subscriber_id":reclaimed_subscriber,"state":"sending","provider_ref":"replacement-claim","provider_message_id":null}),
     )
     .await;
     assert!(
@@ -1314,5 +1440,65 @@ async fn late_success_reconciles_the_expired_claim(app: Application) -> laravel:
         json!({"campaign_id":campaign,"state":"sent","provider_message_id":"late-receipt"}),
     )
     .await;
+    Ok(())
+}
+
+struct DispatchGate {
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+    sends: std::sync::atomic::AtomicUsize,
+}
+
+struct BlockingDispatchMailer(std::sync::Arc<DispatchGate>);
+
+impl Mailer for BlockingDispatchMailer {
+    async fn deliver(&self, _: OutboundMessage, _: DeliveryMode) -> Result<MailReceipt, MailError> {
+        self.0.sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.0.started.notify_one();
+        self.0.release.notified().await;
+        Ok(MailReceipt {
+            provider_message_id: Some("first-dispatch".to_owned()),
+        })
+    }
+}
+
+struct ImmediateDispatchMailer(std::sync::Arc<DispatchGate>);
+
+impl Mailer for ImmediateDispatchMailer {
+    async fn deliver(&self, _: OutboundMessage, _: DeliveryMode) -> Result<MailReceipt, MailError> {
+        self.0.sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(MailReceipt {
+            provider_message_id: Some("second-dispatch".to_owned()),
+        })
+    }
+}
+
+#[laravel::test]
+async fn overlapping_dispatchers_send_a_claimed_delivery_once(app: Application) -> laravel::Result<()> {
+    let campaign = queue_test_campaign(&app).await?;
+    let gate = std::sync::Arc::new(DispatchGate {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+        sends: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let first_mailer = BlockingDispatchMailer(std::sync::Arc::clone(&gate));
+    let second_mailer = ImmediateDispatchMailer(std::sync::Arc::clone(&gate));
+    let second_dispatch = async {
+        gate.started.notified().await;
+        let result = app::newsletters::delivery::dispatch_with(&second_mailer).await;
+        gate.release.notify_one();
+        result
+    };
+
+    let (first, second) = tokio::join!(
+        app::newsletters::delivery::dispatch_with(&first_mailer),
+        second_dispatch
+    );
+
+    first?;
+    second?;
+    assert_eq!(gate.sends.load(std::sync::atomic::Ordering::SeqCst), 1);
+    app.assert_database_has("newsletter_deliveries", json!({"campaign_id":campaign,"state":"sent"}))
+        .await;
     Ok(())
 }

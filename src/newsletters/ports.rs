@@ -22,6 +22,7 @@ pub struct MailReceipt {
 pub enum MailError {
     Rejected,
     Ambiguous,
+    RateLimited { retry_after_seconds: Option<i64> },
 }
 
 pub trait Mailer: Send + Sync {
@@ -148,6 +149,7 @@ pub struct ReconciliationItem {
     pub reference: Option<String>,
     pub message_id: Option<String>,
     pub cursor: Option<String>,
+    pub cursor_history: String,
     pub matched_id: Option<String>,
     pub ambiguous: bool,
     pub complete: bool,

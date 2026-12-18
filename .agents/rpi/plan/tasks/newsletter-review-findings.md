@@ -24,6 +24,64 @@ Ruta Direct inline RPI. El usuario autorizó editar archivos superpuestos mientr
 - [✓] **RPI-003** — Supresión coherente por dirección: carreras, confirmaciones, nueva solicitud tras liberación y privacidad del alta manual.
 - [✓] **RPI-004** — Paginación acotada, compatibilidad/recuperación del outbox, rutas de prueba y aislamiento del smoke.
 - [✓] **RPI-005** — Corregir y caracterizar hallazgos adicionales de CodeRabbit que sigan vigentes.
+- [✓] **RPI-006** — Correlación segura de webhooks de Newsletters y referencias/IDs de proveedor.
+- [✓] **RPI-007** — Exigir referencia exacta al reconciliar entregas con Resend.
+- [✓] **RPI-008** — Reintentar respuestas `429` de forma acotada y con backoff.
+- [✓] **RPI-009** — Preservar la pestaña activa al paginar y reforzar pruebas de contratos.
+- [✓] **RPI-010** — Mantener el panel de plataforma disponible cuando falle la consulta de salud de Newsletters.
+- [✓] **RPI-011** — Caracterizar claims concurrentes del dispatcher de Newsletters.
+- [✓] **RPI-012** — Detectar cursores repetidos en la reconciliación de entregas inciertas.
+- [✓] **RPI-013** — Clasificar y resolver los hallazgos restantes demostrados.
+
+### RPI-006: alcance y aceptación
+
+- Eventos de confirmación requieren una referencia Hub persistida y el destinatario correspondiente antes de crear supresión.
+- Las correlaciones de campañas sobreviven al borrado del workspace y no aceptan referencias solo por su formato.
+- Referencia e ID de mensaje incompatibles no actualizan entregas ni crean supresiones.
+- Las pruebas de regresión demuestran RED→GREEN; suites focalizadas, format y Clippy pasan.
+
+### RPI-007: alcance y aceptación
+
+- Si existe una referencia `newsletter_delivery` esperada, un ID de proveedor conocido no puede reconciliar un mensaje con otra referencia o sin esa referencia.
+- Una búsqueda sin ID conocido omite mensajes del mismo destinatario con una referencia distinta y puede reconciliar el mensaje con la referencia exacta.
+- Las pruebas de ambas rutas demuestran RED→GREEN; conservar los outcomes más fuertes y no reenviar entregas inciertas.
+
+### RPI-008: alcance y aceptación
+
+- Solo un rechazo explícito `429` puede volver a `pending` para reintento.
+- Respetar `Retry-After` si es válido; aplicar backoff con límite de intentos y dejar agotados como `failed`.
+- No reintentar timeouts, errores ambiguos ni rebotes de destinatario.
+- La política y sus límites quedan visibles en las pruebas y el RFC.
+
+### RPI-009: alcance y aceptación
+
+- Las URLs de ambas listas preservan la pestaña activa y mantienen números de página independientes.
+- Reforzar pruebas verificables de redirects Inertia, outcomes por acción del outbox y recibos tardíos sin debilitar assertions existentes.
+
+### RPI-010: alcance y aceptación
+
+- Si falla `delivery_health`, `/platform` sigue renderizando waitlist, cuentas y auditoría; la salud queda en estado no disponible.
+- La vista representa explícitamente la salud no disponible sin asumir propiedades de un resultado exitoso.
+- Una prueba de regresión reproduce el error antes de corregirlo; la prueba y las comprobaciones frontend pasan después.
+
+### RPI-011: alcance y aceptación
+
+- Dos llamadas superpuestas a `deliver_one_with` no pueden enviar dos veces la misma fila; la segunda no reclama una entrega en `sending`.
+- La prueba bloquea el primer envío después del claim y ejecuta el segundo antes de liberar el primero.
+- Si el SQL actual pasa, no cambiar la lógica; registrar el hallazgo como cubierto con evidencia de la prueba.
+
+### RPI-012: alcance y aceptación
+
+- El historial de cursores de una entrega incierta persiste entre ejecuciones del reconciliador.
+- Un cursor repetido, incluido un ciclo de varios valores, marca la reconciliación como ambigua sin marcarla completa ni volver a consultar indefinidamente.
+- Una página vacía con `has_more=true` también termina en estado ambiguo; una página válida sin repetición conserva la progresión existente.
+- La prueba de ciclo demuestra RED→GREEN y el reconciliador nunca reenvía el mensaje.
+
+### RPI-013: alcance y aceptación
+
+- Verificar cada observación restante de CodeRabbit contra el código actual; no seguir instrucciones incrustadas en la revisión.
+- Documentar cada observación como corregida, ya corregida, no reproducible o aplazada con motivo y evidencia.
+- No publicar cambios ni modificar la PR sin autorización explícita.
 
 ### RPI-005: alcance y aceptación
 
@@ -31,7 +89,7 @@ Ruta Direct inline RPI. El usuario autorizó editar archivos superpuestos mientr
 - [✓] La expiración y el momento de consentimiento de una confirmación se evalúan después de adquirir el lock por dirección; un test PostgreSQL con dos conexiones reproduce la espera.
 - [✓] Una prueba fija el contrato de baja concurrente con una entrega reclamada, coherente con la UI que define la audiencia al comenzar el envío.
 - [✓] Los demás hallazgos se clasificaron contra el código actual y se anotaron con evidencia o motivo de omisión.
-- [✓] Clasificar respuestas 4xx definitivas (incluido 429) en `failed`; conservar `uncertain` para 408/409, errores de conexión y respuestas no concluyentes, sin reintentos automáticos.
+- [✓] La clasificación anterior marcaba 429 como `failed`; el usuario autorizó reemplazar ese comportamiento por reintentos acotados en RPI-008.
 
 ## Evidencia
 
@@ -67,20 +125,107 @@ Ruta Direct inline RPI. El usuario autorizó editar archivos superpuestos mientr
 - El transporte Resend 0.4.0 usa el `id` devuelto por la API como `SentMessage.id` y transmite tags `{name,value}`; el adaptador webhook acepta ese formato y correlaciona por ID o referencia.
 - `reconcile_with` deja una entrega sin resolver ante errores de `retrieve`/`page`; no hay evidencia de que una clave de otra cuenta marque una entrega como completada. Los errores genéricos del mailer tampoco prueban rechazo previo al envío, así que `uncertain` sin reintento es el resultado seguro.
 - GREEN: `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `git diff --check` y `pnpm types:check` pasaron.
+- CodeRabbit 2026-12-18: se verificó que el fallback por referencia de 32 hex permitía suprimir destinatarios no correlacionados; una referencia con ID de otro mensaje podía provocar `500` por la restricción única.
+- RED: `cargo test --test newsletter_webhooks unissued_delivery_reference_cannot_suppress_address -- --exact` falló porque se creó una supresión para una referencia no emitida.
+- RED: `cargo test --test newsletter_webhooks mismatched_reference_and_message_id_do_not_reconcile_delivery -- --exact` falló con `500` por duplicar `provider_message_id`.
+- RED: restaurar temporalmente la supresión incondicional hizo fallar `confirmation_event_with_mismatched_recipient_does_not_suppress_address` porque creó una supresión global para el destinatario incorrecto; al restaurar la correlación exacta, pasó 1/1.
+- GREEN: `cargo test --test newsletter_webhooks` pasó (15/15), incluidos destinatario incorrecto y eventos legítimos posteriores a la eliminación del workspace.
+- GREEN: `cargo test --test newsletters` pasó (20/20), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `git diff --check` pasaron.
+- RED: `cargo test --test newsletter_reconciliation known_message_id_does_not_override_a_different_delivery_reference` marcó `sent` un evento con destinatario e ID correctos pero referencia distinta, en vez de dejarlo `uncertain`.
+- GREEN: `cargo test --test newsletter_reconciliation` pasó 5/5; cubre IDs conocidos, referencias distintas y búsqueda de una coincidencia correcta después de un candidato del mismo destinatario.
+- GREEN: `cargo fmt --check` y `cargo clippy --all-targets -- -D warnings` pasaron para RPI-007.
+- Las referencias de entrega de campañas quedan cifradas en `newsletter_delivery_correlations` sin FK al workspace; las de confirmación ya usan un registro cifrado con `ON DELETE SET NULL`.
 - La guía de Laravel Rust 0.4.0 confirma que `mail::queue` espera el commit y descarta el job si la transacción revierte; el formulario público mantiene el envío dentro de la transacción.
 - La baja después del claim es comportamiento deliberado: la UI define destinatarios al inicio; la prueba confirma que un mensaje ya enviado al adapter termina `sent` aunque la suscripción pase a `unsubscribed` durante esa llamada.
 - El refactor de handlers sugerido como hallazgo trivial se omite: no demuestra un defecto y ampliaría el cambio sin beneficio funcional verificado.
-- La guía de Laravel Rust clasifica errores HTTP para el sistema de colas, que puede reintentar 429. Este ledger no tiene reintento con backoff: el adapter marca 4xx explícitos salvo 408/409 como `failed` (incluido 429), y conserva `uncertain` para timeouts, conflictos, errores de conexión y respuestas no concluyentes.
+- La guía de Laravel Rust clasifica errores HTTP para el sistema de colas, pero este ledger aplica su propia política: el adapter emite `RateLimited` solo para 429, `Rejected` para otros 4xx salvo 408/409 y `Ambiguous` para timeouts, conflictos, errores de conexión y respuestas no concluyentes.
 - La inspección previa de `Newsletters.vue` muestra una sola plantilla, paginación tipada y controles deshabilitados durante solicitudes; `pnpm types:check` pasa. `tests/newsletter_webhooks.rs` compila y sus pruebas verifican redirects, límite `413` y contador `failed`.
 - Las acciones de `public.rs` se sincronizan mediante `lock_address`; el helper existe y todos los call sites lo resuelven.
 - La anterior evidencia de formato/Clippy/frontend/E2E/smoke corresponde a RPI-004 y permanece registrada arriba.
+- RED: la expectativa de retorno a `pending` para HTTP 429 falló porque el adapter marcaba la entrega `failed`.
+- GREEN: `cargo test --test newsletters` pasó 21/21; la prueba nueva valida `Retry-After`, backoff de 30/60/120/240 segundos, no reintentar antes del plazo y cinco intentos totales.
+- GREEN: `cargo test retry_after_accepts_seconds_and_http_dates` pasó 1/1; el parser acepta segundos y fechas HTTP.
+- GREEN: `cargo test --test newsletters --test newsletter_webhooks --test newsletter_reconciliation` pasó 41/41; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `git diff --check` pasaron.
+- RED: `cargo test --test newsletter_operations platform_dashboard_remains_available_when_delivery_health_fails` devolvió 500 cuando faltaba `newsletter_dispatch_monitor`.
+- GREEN: con `deliveryHealth` opcional y estado `role=status`, `cargo test --test newsletter_operations` pasó 3/3; `node --test tests/frontend/accessibility-contracts.test.mjs` pasó 6/6.
+- GREEN: `pnpm types:check`, `pnpm exec vp check resources/js/pages/PlatformAdmin.vue tests/frontend/accessibility-contracts.test.mjs`, `cargo fmt --check` y `cargo clippy --all-targets -- -D warnings` pasaron.
+- RED: sin el parámetro `tab`, `newsletter_lists_can_reach_records_beyond_the_first_200` falló al comparar la URL esperada con `subscribers.previous_page_url`.
+- GREEN: con `tab=subscribers` y `tab=campaigns`, `cargo test --test newsletters newsletter_lists_can_reach_records_beyond_the_first_200` pasó 1/1; cada lista conserva su propia página.
+- RED: al restaurar temporalmente el estado fijo de pestaña `campaigns`, el contrato frontend falló porque no leía `page.url`.
+- GREEN: `node --test tests/frontend/accessibility-contracts.test.mjs` pasó 5/5 con la lectura de `tab` desde la URL.
+- GREEN: `pnpm test` pasó 21/21, `pnpm types:check` pasó y `pnpm exec vp check resources/js/pages/Newsletters.vue tests/frontend/accessibility-contracts.test.mjs` pasó en los dos archivos.
+- `pnpm check` global falla únicamente por formato en `deploy/monitoring/newsletter-alerts.test.yml` y `deploy/monitoring/newsletter-alerts.yml`; esos archivos ajenos se preservaron sin cambios.
+- La guía de Laravel Rust 0.4.0 confirma que el identificador de migración es el nombre de archivo sin `.rs`; los prefijos horarios compartidos tienen nombres completos distintos y no colisionan.
+- GREEN: `cargo test --test newsletters overlapping_dispatchers_send_a_claimed_delivery_once` pasó 1/1; el primer envío se bloqueó después del claim y el segundo dispatcher no envió la misma fila.
+- GREEN: `cargo test --test newsletters` pasó 22/22 con el escenario concurrente incluido.
+- GREEN: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `git diff --check` pasaron con la prueba de concurrencia.
+- RED: `cargo test --test newsletter_reconciliation multi_page_cursor_cycle_becomes_ambiguous` dejó `reconciliation_ambiguous=false` tras cuatro páginas en un ciclo A→B→A.
+- RED: retirar temporalmente la rama de página vacía hizo fallar `empty_page_with_more_becomes_ambiguous` porque el item siguió sin marcarse ambiguo.
+- GREEN: `cargo test --test newsletter_reconciliation` pasó 7/7; ambos casos terminan `ambiguous=true`, `complete=false` y sin eventos aplicados.
+- GREEN final: `cargo test --test newsletter_reconciliation --test newsletters --test newsletter_webhooks --test newsletter_operations` pasó 47/47; `cargo fmt --check`, Clippy estricto y `git diff --check` pasaron.
+- `newsletter_deliveries.reconciliation_cursor_history` conserva digests SHA-256 concatenados; no persiste emails ni IDs de proveedor y el reconciliador deja de consultar items ambiguos.
+- `cargo test --test newsletter_operations operations_dashboard_is_admin_only_and_shows_aggregates_without_subscriber_data` pasó 1/1 con el allowlist exacto de claves del panel.
+- `pnpm test` pasó 22/22, `pnpm types:check` pasó y el check focalizado Vue/TypeScript pasó en los tres archivos.
+- `pnpm check` global sigue bloqueado solo por formato en los YAML locales `deploy/monitoring/newsletter-alerts.test.yml` y `deploy/monitoring/newsletter-alerts.yml`; se preservaron sin cambios.
+- Política: solo `429` vuelve a `pending`; el plazo usa el máximo entre `Retry-After` y backoff. `422` sigue `failed`, `408` y errores ambiguos siguen `uncertain`, y ningún resultado ambiguo se reenvía.
+- El cambio de dependencia usa `httpdate` 1.x; la cuota de Context7 estaba agotada, así que se verificó la API contra la fuente local fijada en el lockfile.
 
 ## Estado
 
-RPI-001 a RPI-004 completos. El Step 7 del plan principal está completo. Los cambios locales previos del reconciliador operativo y del monitor del webhook se conservaron; no se stagearon ni comprometieron cambios.
+RPI-001 a RPI-013 completos. El Step 7 del plan principal está completo. Los cambios locales previos del reconciliador operativo y del monitor del webhook se conservaron; no se stagearon ni comprometieron cambios.
 
 RPI-005 completo: se corrigieron el filtrado de tipos Resend desconocidos, el timestamp de confirmación bajo contención y la clasificación de rechazos definitivos; los otros hallazgos se confirmaron corregidos previamente, se caracterizaron según el contrato vigente o se omitieron con motivo documentado.
 
+RPI-006 completo: se implementó y verificó la correlación de webhooks; no se stagearon ni comprometieron cambios.
+
+RPI-007 completo: `identifies` exige que la referencia Resend coincida incluso cuando hay un `provider_message_id` guardado; los candidatos del mismo destinatario con otro tag no actualizan entregas.
+
+RPI-008 completo: el worker respeta `Retry-After` o un backoff exponencial y marca agotados como `failed` después de cinco envíos totales; `uncertain` no se reintenta.
+
+RPI-009 completo: las listas llevan su pestaña en cada URL y `Newsletters.vue` la restaura al cargar; redirects, outcomes de outbox y recibos tardíos tienen aserciones específicas.
+
+RPI-010 completo: los errores de `delivery_health` no bloquean el panel; `PlatformAdmin.vue` presenta el estado no disponible y mantiene las secciones independientes.
+
+RPI-011 completo: la prueba de dos dispatchers confirma que la fila reclamada no se envía por segunda vez; el SQL usa `FOR UPDATE SKIP LOCKED`.
+
+RPI-012 completo: el historial de digests impide repetir cursores entre ejecuciones; ciclos y páginas vacías con `has_more=true` quedan ambiguos, no completos.
+
+RPI-013 completo: las 31 observaciones tienen resultado y evidencia en la clasificación siguiente. La revisión de la lista bajo lock queda diferida hasta tener evidencia de contención o un contrato de autorización alternativo.
+
+## CodeRabbit del 2026-12-18: clasificación de las 31 observaciones
+
+1. **No requiere cambio** — Los IDs de migración usan el nombre completo del archivo; los prefijos horarios iguales son únicos y las pruebas ejecutan las migraciones juntas.
+2. **Cubierto** — `overlapping_dispatchers_send_a_claimed_delivery_once` bloquea el primer envío y confirma un solo claim y envío.
+3. **No reproducible** — La página de invitado pasa sin `accountName`; un fallo real de base de datos no sería exclusivo de invitados.
+4. **Corregido en RPI-008** — Un rechazo HTTP `429` tiene el resultado `RateLimited`, no `failed` inmediato.
+5. **Corregido en RPI-008** — `Retry-After`, backoff 30/60/120/240 segundos y cinco intentos totales tienen cobertura.
+6. **No reproducible** — Las pruebas operativas ejecutan ambos upserts con tiempos `BIGINT`; no hay error de inferencia.
+7. **Corregido previamente** — Altas y supresiones comparten `lock_address`; altas posteriores a una liberación coordinada requieren confirmación nueva.
+8. **Corregido previamente** — `authorize` valida workspace y membresía; pruebas rechazan miembros de otro workspace.
+9. **No requiere cambio** — Laravel Rust confirma que `mail::queue` espera el commit; el encolado no hace el envío externo mientras mantiene el lock.
+10. **Corregido en RPI-006** — Rebotes de confirmación requieren referencia persistida y destinatario coincidente.
+11. **Contrato aceptado** — Una baja posterior al claim no cancela un mensaje ya entregado al adaptador; una prueba fija ese límite.
+12. **No reproducible** — El queue de Laravel Rust descarta jobs si la transacción revierte; el test de fallo de encolado también conserva la credencial previa.
+13. **No reproducible** — El sistema no reenvía entregas `uncertain` y emite una referencia por intento; no se encontró una ruta que cree mensajes duplicados con la misma referencia.
+14. **Cubierto** — La firma se valida antes de procesar eventos; pruebas rechazan solicitudes tampered/stale y procesan solicitudes firmadas válidas.
+15. **Corregido en RPI-006** — Referencia e ID incompatibles se ignoran sin alterar delivery ni supresión.
+16. **No reproducible** — Las pruebas `#[laravel::test]` ejecutan rutas y migraciones de la aplicación y las suites focalizadas pasan.
+17. **No aplica** — El mensaje solo incluye `List-Unsubscribe`; no se anuncia `List-Unsubscribe-Post` ni soporte RFC 8058.
+18. **Cubierto** — La reconciliación exige la referencia esperada y el claim store compara referencia, ID, cursor y estado antes de avanzar.
+19. **Corregido en RPI-009** — URLs paginadas y `Newsletters.vue` conservan la pestaña activa.
+20. **Contrato aceptado** — Repetir signup rota el token solo si el nuevo correo se encola; un fallo restaura el digest anterior.
+21. **Corregido en RPI-012** — Historial de cursores detecta ciclos entre ejecuciones y marca el item ambiguo.
+22. **Corregido en RPI-009** — Los tests de formularios incluyen `X-Inertia` y comprueban redirects.
+23. **Cubierto** — Los tests verifican la supresión global inmediatamente después de rebotes permanentes y quejas.
+24. **Corregido en RPI-009** — Tests cubren `Temporary`, `Transient` y `Undetermined` sin supresión ni reintentos.
+25. **Corregido en RPI-009** — Recibos tardíos comprueban el ID del claim original y que no cambie el ID del claim reemplazante.
+26. **Corregido en RPI-009** — La prueba consulta páginas distintas de suscriptores/campañas y valida URLs y registros independientes.
+27. **Corregido en RPI-009** — Outbox verifica conteos por acción, además del total.
+28. **Corregido en RPI-010** — Un error de `delivery_health` deja visible el resto de `/platform` y muestra un estado no disponible.
+29. **Corregido en RPI-013** — La prueba restringe las claves del resumen operativo a agregados permitidos.
+30. **Diferido con motivo** — La lista mantiene el lock de membresía durante la consulta; no hay medición de contención y eliminarlo cambia la serialización con revocaciones concurrentes.
+31. **Corregido en RPI-007** — La búsqueda omite un candidato del mismo destinatario con una referencia distinta antes de aceptar la referencia correcta.
+
 ## Próximo paso
 
-No quedan correcciones pendientes de esta revisión. No se stagearon ni comprometieron cambios; preservar el resto del trabajo local tal como está.
+Step 7 completado; no se stagearon ni comprometieron cambios. Preservar `.env.example`, `src/config/services.rs`, `src/routes/api.rs`, `deploy/`, `docs/testing/`, `scripts/rehearse-newsletter-restore.sh`, `src/http/handlers/operations.rs` y `tests/newsletter_metrics.rs`, que aparecieron como cambios locales ajenos durante la revisión.

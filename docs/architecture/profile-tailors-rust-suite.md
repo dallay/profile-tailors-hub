@@ -166,11 +166,12 @@ delivery and public confirmation in every workspace. Manual subscriber records u
 response for suppressed and unsuppressed addresses; a transaction-scoped PostgreSQL advisory lock
 serializes signup and webhook writes for the normalized address. Campaign queueing omits globally
 suppressed addresses, and workers recheck suppression before delivery. This record has no automatic expiry
-and survives deletion of the source workspace. Signed campaign events retain a `newsletter_delivery`
-tag, so a permanent bounce or complaint can still suppress the recipient after its workspace and
-delivery row are purged. The address is not sent to Inertia props, activity events or logs. There
-is no application release flow; an operator must coordinate removal from both the Hub record and
-the Resend team suppression.
+and survives deletion of the source workspace. Campaign and confirmation sends retain an encrypted
+recipient correlation keyed by their random `newsletter_delivery` reference outside workspace-owned
+rows. A signed event can create suppression only when its reference and normalized recipient match
+that record, including after the source workspace and delivery row are purged. The address is not
+sent to Inertia props, activity events or logs. There is no application release flow; an operator
+must coordinate removal from both the Hub record and the Resend team suppression.
 
 The public subscription page is `/newsletters/subscribe/{workspace}`. It sends a 24-hour
 confirmation link through the configured queue and mail transport. The recipient confirms with
@@ -184,9 +185,11 @@ delivery block and still requires explicit confirmation. Each
 campaign freezes its draft and snapshots the current subscribers when queued. The scheduler runs
 `newsletters:dispatch` every minute, claiming up to 100 deliveries per run. Before each claim,
 it checks consent, workspace state and both workspace and global provider suppressions. Claims
-already in progress may complete after a later unsubscribe. Provider errors and stale claims
-become `uncertain` and are never automatically resent. The counts in the console show transport
-acceptance, not proof of inbox delivery. A campaign with no subscribers has no deliveries.
+already in progress may complete after a later unsubscribe. Ambiguous provider errors and stale
+claims become `uncertain` and are never automatically resent. An explicit HTTP 429 returns to
+`pending` with `Retry-After` or a 30/60/120/240-second backoff, for at most five total attempts;
+exhausted rate limits and definitive rejections become `failed`. The counts in the console show
+transport acceptance, not proof of inbox delivery. A campaign with no subscribers has no deliveries.
 
 Each message includes a subscriber-specific unsubscribe link. Visiting the link displays a
 confirmation page and a POST records the unsubscribe. Confirmation and unsubscribe URLs are
@@ -194,11 +197,15 @@ credentials. Exclude these paths from proxy and analytics logs. Configure a stab
 key, a canonical HTTPS `APP_URL`, a real `MAIL_MAILER`, sender identity, queue worker and
 scheduler before using live mail. The default `log` mailer writes messages to logs and does not
 deliver them. Test with controlled recipients first. The Resend webhook verifies Svix signatures
-and timestamps, deduplicates by `svix-id`, and correlates outcomes by the delivery tag or provider
-message ID. Permanent bounces and complaints create global suppression; temporary, transient,
+and timestamps, deduplicates by `svix-id`, and requires the stored delivery reference and recipient
+to match; when a reference and provider message ID resolve to active ledger records, they must
+identify the same delivery. Unmatched or conflicting events do not change delivery or suppression
+state. Permanent bounces and complaints create global suppression; temporary, transient,
 undetermined and unknown bounce types mark only the matching delivery `failed`, with no automatic
 retry or global suppression. Signed delivery events can reconcile `uncertain` rows, and a later
-event cannot downgrade a stronger outcome. The campaign summary distinguishes failed and
+event cannot downgrade a stronger outcome. The reconciler stores hashes of examined provider
+cursors; a repeated cursor or an empty page that claims more results marks the delivery ambiguous,
+not complete, and does not trigger a resend. The campaign summary distinguishes failed and
 suppressed deliveries. A delivery receipt updates only its original provider reference; an
 expired claim can be reconciled, but a replaced claim or stronger webhook outcome cannot be
 overwritten. The Hub does not provide a suppression-release action.
@@ -218,8 +225,9 @@ already exhausted retries for `newsletters.changed.v1`, run `newsletters:recover
 those un-dispatched events to the compatible kind and make them ready for the idempotent activity
 consumer.
 
-Provider-specific rate management is not implemented. Existing waitlist entries are not imported
-into newsletters and do not imply newsletter consent.
+General provider-specific rate management beyond the explicit HTTP 429 retry policy is not
+implemented. Existing waitlist entries are not imported into newsletters and do not imply
+newsletter consent.
 
 ### Resend reconciliation
 

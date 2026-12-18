@@ -33,13 +33,14 @@ const props = defineProps<{
 }>();
 const path = '/w/' + props.activeWorkspace.id + '/newsletters';
 const options = { headers: { 'X-CSRF-TOKEN': props.csrfToken }, preserveScroll: true };
-const tab = ref<'campaigns' | 'subscribers'>('campaigns');
+const page = usePage();
+const activeTab = new URLSearchParams(page.url.split('?')[1] ?? '').get('tab');
+const tab = ref<'campaigns' | 'subscribers'>(activeTab === 'subscribers' ? 'subscribers' : 'campaigns');
 const campaignForm = useForm({ subject: '', body: '', revision: undefined as number | undefined });
 const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
 const sendForm = useForm({ revision: 0 });
 const actionForm = useForm({});
 const editing = ref<Campaign>();
-const page = usePage();
 const busy = computed(
     () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
 );

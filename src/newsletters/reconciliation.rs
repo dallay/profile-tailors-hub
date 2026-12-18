@@ -2,11 +2,36 @@ use sha2::{Digest, Sha256};
 
 use super::ports::{DeliveryEvent, DeliveryLookup, ProviderMessage, ReconciliationItem, ReconciliationStore};
 
+const CURSOR_HASH_LENGTH: usize = 64;
+
+fn record_cursor(history: &mut String, cursor: &str) -> bool {
+    let digest = Sha256::digest(cursor.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    if history
+        .as_bytes()
+        .as_chunks::<CURSOR_HASH_LENGTH>()
+        .0
+        .iter()
+        .any(|seen| seen == digest.as_bytes())
+    {
+        return false;
+    }
+    history.push_str(&digest);
+    true
+}
+
 fn identifies(message: &ProviderMessage, item: &ReconciliationItem) -> bool {
+    let reference_matches = match item.reference.as_ref() {
+        Some(reference) => message.delivery_reference.as_ref() == Some(reference),
+        None => true,
+    };
     !message.id.is_empty()
         && message.id.len() <= 128
         && message.recipients.len() == 1
         && message.recipients[0].eq_ignore_ascii_case(item.recipient.trim())
+        && reference_matches
         && match &item.message_id {
             Some(id) => id == &message.id,
             None => item.reference.is_some() && item.reference == message.delivery_reference,
@@ -63,11 +88,12 @@ pub async fn reconcile_with<S: ReconciliationStore>(store: &S, provider: &impl D
         let Ok(page) = provider.page(item.cursor.as_deref()).await else {
             continue;
         };
-        // A broken cursor must not cause an infinite loop or incorrectly complete a scan.
-        if page.has_more && (page.messages.is_empty() || page.messages.last().map(|m| &m.id) == item.cursor.as_ref()) {
+        let mut next = item.clone();
+        if page.has_more && page.messages.is_empty() {
+            next.ambiguous = true;
+            store.advance(&item, &next).await?;
             continue;
         }
-        let mut next = item.clone();
         let mut failed = false;
         for summary in &page.messages {
             if summary.recipients.len() != 1 || !summary.recipients[0].eq_ignore_ascii_case(item.recipient.trim()) {
@@ -97,7 +123,17 @@ pub async fn reconcile_with<S: ReconciliationStore>(store: &S, provider: &impl D
             continue;
         }
         if page.has_more {
-            next.cursor = page.messages.last().map(|m| m.id.clone());
+            let cursor = page
+                .messages
+                .last()
+                .map(|message| message.id.as_str())
+                .unwrap_or_default();
+            if item.cursor.as_deref() == Some(cursor) || !record_cursor(&mut next.cursor_history, cursor) {
+                next.ambiguous = true;
+                store.advance(&item, &next).await?;
+                continue;
+            }
+            next.cursor = Some(cursor.to_owned());
         } else if next.matched_id.is_some() {
             next.complete = true;
         } else {

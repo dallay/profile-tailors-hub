@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 struct FakeProvider {
     count: usize,
     matching: Vec<usize>,
+    same_recipient: Vec<usize>,
     fail_page: AtomicBool,
     fail_detail: AtomicBool,
 }
@@ -26,9 +27,15 @@ impl FakeProvider {
         Self {
             count,
             matching,
+            same_recipient: Vec::new(),
             fail_page: AtomicBool::new(false),
             fail_detail: AtomicBool::new(false),
         }
+    }
+
+    fn with_same_recipient(mut self, indices: Vec<usize>) -> Self {
+        self.same_recipient = indices;
+        self
     }
 }
 impl DeliveryLookup for FakeProvider {
@@ -43,7 +50,7 @@ impl DeliveryLookup for FakeProvider {
                 .map(|i| ProviderSummary {
                     id: i.to_string(),
                     recipients: vec![
-                        if self.matching.contains(&i) {
+                        if self.matching.contains(&i) || self.same_recipient.contains(&i) {
                             "person@example.test"
                         } else {
                             "else@example.test"
@@ -63,11 +70,61 @@ impl DeliveryLookup for FakeProvider {
         Ok(ProviderMessage {
             id: id.into(),
             recipients: vec!["person@example.test".into()],
-            delivery_reference: self.matching.contains(&i).then(|| "unique-reference".into()),
+            delivery_reference: if self.matching.contains(&i) {
+                Some("unique-reference".into())
+            } else if self.same_recipient.contains(&i) {
+                Some("different-reference".into())
+            } else {
+                None
+            },
             outcome: Some(DeliveryOutcome::Delivered),
         })
     }
 }
+
+struct CyclicProvider;
+
+impl DeliveryLookup for CyclicProvider {
+    async fn page(&self, after: Option<&str>) -> Result<ProviderPage, ProviderLookupError> {
+        let id = match after {
+            None | Some("cursor-b") => "cursor-a",
+            Some("cursor-a") => "cursor-b",
+            Some(_) => "cursor-a",
+        };
+        Ok(ProviderPage {
+            messages: vec![ProviderSummary {
+                id: id.to_owned(),
+                recipients: vec!["person@example.test".to_owned()],
+            }],
+            has_more: true,
+        })
+    }
+
+    async fn retrieve(&self, id: &str) -> Result<ProviderMessage, ProviderLookupError> {
+        Ok(ProviderMessage {
+            id: id.to_owned(),
+            recipients: vec!["person@example.test".to_owned()],
+            delivery_reference: Some("different-reference".to_owned()),
+            outcome: Some(DeliveryOutcome::Delivered),
+        })
+    }
+}
+
+struct EmptyMoreProvider;
+
+impl DeliveryLookup for EmptyMoreProvider {
+    async fn page(&self, _: Option<&str>) -> Result<ProviderPage, ProviderLookupError> {
+        Ok(ProviderPage {
+            messages: Vec::new(),
+            has_more: true,
+        })
+    }
+
+    async fn retrieve(&self, _: &str) -> Result<ProviderMessage, ProviderLookupError> {
+        Err(ProviderLookupError)
+    }
+}
+
 async fn setup(app: &Application) -> laravel::Result<u64> {
     let owner = User::factory().create().await?;
     app.post(app::routes::web::urls::create_workspace()?)
@@ -165,6 +222,75 @@ async fn ambiguous_matches_across_pages_stay_uncertain(app: Application) -> lara
     app.assert_database_has(
         "newsletter_deliveries",
         json!({"campaign_id":campaign,"state":"uncertain","reconciliation_ambiguous":true}),
+    )
+    .await;
+    app.assert_database_count("newsletter_provider_events", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn same_recipient_with_a_different_reference_is_skipped_before_a_match(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    let provider = FakeProvider::new(2, vec![1]).with_same_recipient(vec![0]);
+    reconcile_with(&PostgresReconciliationStore, &provider).await?;
+
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"state":"sent","provider_message_id":"1","provider_outcome":"delivered"}),
+    )
+    .await;
+    app.assert_database_count("newsletter_provider_events", 1).await;
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn known_message_id_does_not_override_a_different_delivery_reference(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_deliveries SET provider_message_id='0' WHERE campaign_id=$1")
+            .bind(campaign)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    let provider = FakeProvider::new(1, vec![]).with_same_recipient(vec![0]);
+    reconcile_with(&PostgresReconciliationStore, &provider).await?;
+
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"state":"uncertain","provider_message_id":"0","provider_outcome":null}),
+    )
+    .await;
+    app.assert_database_count("newsletter_provider_events", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn multi_page_cursor_cycle_becomes_ambiguous(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    let provider = CyclicProvider;
+    for _ in 0..4 {
+        reconcile_with(&PostgresReconciliationStore, &provider).await?;
+    }
+
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"state":"uncertain","reconciliation_ambiguous":true,"reconciliation_complete":false}),
+    )
+    .await;
+    app.assert_database_count("newsletter_provider_events", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn empty_page_with_more_becomes_ambiguous(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    reconcile_with(&PostgresReconciliationStore, &EmptyMoreProvider).await?;
+
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"state":"uncertain","reconciliation_ambiguous":true,"reconciliation_complete":false}),
     )
     .await;
     app.assert_database_count("newsletter_provider_events", 0).await;

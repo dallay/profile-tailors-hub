@@ -77,8 +77,8 @@ fn page<T>(
     }
 }
 
-fn page_url(workspace: u64, subscribers_page: u64, campaigns_page: u64) -> String {
-    format!("/w/{workspace}/newsletters?subscribers_page={subscribers_page}&campaigns_page={campaigns_page}")
+fn page_url(workspace: u64, subscribers_page: u64, campaigns_page: u64, tab: &str) -> String {
+    format!("/w/{workspace}/newsletters?subscribers_page={subscribers_page}&campaigns_page={campaigns_page}&tab={tab}")
 }
 
 async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
@@ -114,8 +114,8 @@ pub(crate) async fn list(
         let subscribers = page(
             subscriber_rows,
             subscribers_page,
-            (subscribers_page > 1).then(|| page_url(workspace, subscribers_page - 1, campaigns_page)),
-            subscriber_has_more.then(|| page_url(workspace, subscribers_page + 1, campaigns_page)),
+            (subscribers_page > 1).then(|| page_url(workspace, subscribers_page - 1, campaigns_page, "subscribers")),
+            subscriber_has_more.then(|| page_url(workspace, subscribers_page + 1, campaigns_page, "subscribers")),
         );
         let campaign_rows = tx
             .query("SELECT c.id,c.subject,c.body,c.revision,c.state,c.updated_at,
@@ -134,8 +134,8 @@ pub(crate) async fn list(
         let campaigns = page(
             campaign_rows,
             campaigns_page,
-            (campaigns_page > 1).then(|| page_url(workspace, subscribers_page, campaigns_page - 1)),
-            campaign_has_more.then(|| page_url(workspace, subscribers_page, campaigns_page + 1)),
+            (campaigns_page > 1).then(|| page_url(workspace, subscribers_page, campaigns_page - 1, "campaigns")),
+            campaign_has_more.then(|| page_url(workspace, subscribers_page, campaigns_page + 1, "campaigns")),
         );
         Ok((subscribers, campaigns))
     }).await

@@ -3302,6 +3302,7 @@ dependencies = [
  "base64",
  "getrandom 0.4.4",
  "hmac",
+ "httpdate",
  "image",
  "laravel-rust",
  "media-dedup",

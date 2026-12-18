@@ -88,9 +88,11 @@ pub(crate) async fn request(workspace: u64, input: Request, mailer: &impl Mailer
         let mut bytes = [0u8; 16];
         getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
         let reference = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-        tx.query("INSERT INTO newsletter_confirmation_messages(provider_ref,subscriber_id) VALUES($1,$2)")
+        let recipient_encrypted = laravel::crypt::encrypt(email.clone())?;
+        tx.query("INSERT INTO newsletter_confirmation_messages(provider_ref,subscriber_id,recipient_encrypted) VALUES($1,$2,$3)")
             .bind(&reference)
             .bind(row.try_get::<u64>("id")?)
+            .bind(recipient_encrypted)
             .statement()
             .await?;
         let base = laravel::config().app.url.trim_end_matches('/').to_owned();

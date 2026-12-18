@@ -35,19 +35,25 @@ fn event(kind: &str, reference: &str, email: &str) -> String {
     }
     event.to_string()
 }
-fn bounce_event(reference: &str, email: &str, bounce_type: &str) -> String {
+fn bounce_event(reference: &str, email: &str, bounce_type: &str, message_id: &str) -> String {
     json!({
         "type":"email.bounced",
-        "data":{"email_id":"provider-message-1","to":[email],"tags":{"newsletter_delivery":reference},"bounce":{"type":bounce_type}}
+        "data":{"email_id":message_id,"to":[email],"tags":{"newsletter_delivery":reference},"bounce":{"type":bounce_type}}
     })
     .to_string()
 }
-fn confirmation_bounce_event(email: &str) -> String {
-    json!({
-        "type":"email.bounced",
-        "data":{"email_id":"confirmation-provider-message","to":[email],"tags":{"newsletter_confirmation":"public_signup"},"bounce":{"type":"Permanent"}}
-    })
-    .to_string()
+fn confirmation_event(kind: &str, reference: &str, email: &str) -> String {
+    let mut event = json!({
+        "type":kind,
+        "data":{"email_id":"confirmation-provider-message","to":[email],"tags":{"newsletter_delivery":reference,"newsletter_confirmation":"public_signup"}}
+    });
+    if kind == "email.bounced" {
+        event["data"]["bounce"] = json!({"type":"Permanent"});
+    }
+    event.to_string()
+}
+fn confirmation_bounce_event(reference: &str, email: &str) -> String {
+    confirmation_event("email.bounced", reference, email)
 }
 async fn send(app: &Application, id: &str, body: &str, sig: &str, timestamp: &str) -> laravel::testing::TestResponse {
     app.post(route!(resend_webhook::receive).unwrap())
@@ -330,9 +336,17 @@ async fn permanent_bounce_of_confirmation_email_suppresses_future_signups(app: A
         .json(json!({"email":email,"consent":true}))
         .await
         .assert_redirect();
-    mail.assert_queued_times::<laravel::mail::Message>(1);
+    let messages = mail.queued::<laravel::mail::Message>();
+    assert_eq!(messages.len(), 1);
+    let reference = messages[0]
+        .tags()
+        .iter()
+        .find(|(name, _)| name == "newsletter_delivery")
+        .unwrap()
+        .1
+        .clone();
 
-    let body = confirmation_bounce_event(email);
+    let body = confirmation_bounce_event(&reference, email);
     let timestamp = laravel::now().timestamp().as_second().to_string();
     let signature = signature("msg_confirmation_bounce", &timestamp, &body);
     send(&app, "msg_confirmation_bounce", &body, &signature, &timestamp)
@@ -531,18 +545,40 @@ async fn signed_unsupported_webhook_does_not_require_email_fields(app: Applicati
 }
 
 #[laravel::test(app = test_app)]
-async fn temporary_bounce_fails_delivery_without_global_suppression(app: Application) -> laravel::Result<()> {
+async fn nonpermanent_bounces_fail_deliveries_without_global_suppression(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
-    let workspace = create_workspace(&app, &owner, "Temporary bounce").await?;
-    app.post(route!(newsletters::subscribe, workspace)?)
-        .acting_as(&owner)
-        .form([
-            ("email", "temporary@example.test"),
-            ("consent_source", "confirmed signup"),
-            ("confirmed", "true"),
-        ])
-        .await
-        .assert_redirect();
+    let workspace = create_workspace(&app, &owner, "Nonpermanent bounces").await?;
+    let bounce_types = [
+        (
+            "temporary@example.test",
+            "Temporary",
+            "bounced_temporary",
+            "msg_temporary_bounce",
+        ),
+        (
+            "transient@example.test",
+            "Transient",
+            "bounced_temporary",
+            "msg_transient_bounce",
+        ),
+        (
+            "undetermined@example.test",
+            "Undetermined",
+            "bounced_undetermined",
+            "msg_undetermined_bounce",
+        ),
+    ];
+    for (email, _, _, _) in bounce_types {
+        app.post(route!(newsletters::subscribe, workspace)?)
+            .acting_as(&owner)
+            .form([
+                ("email", email),
+                ("consent_source", "confirmed signup"),
+                ("confirmed", "true"),
+            ])
+            .await
+            .assert_redirect();
+    }
     app.post(route!(newsletters::create, workspace)?)
         .acting_as(&owner)
         .form([("subject", "Hello"), ("body", "Body")])
@@ -560,38 +596,40 @@ async fn temporary_bounce_fails_delivery_without_global_suppression(app: Applica
         .assert_redirect();
     let mail = laravel::mail::fake();
     app::newsletters::infrastructure::dispatch().await?;
-    mail.assert_sent_times::<laravel::mail::Message>(1);
-    let reference = db::table("newsletter_deliveries")
-        .filter(col("campaign_id").eq(campaign))
-        .value::<String>("provider_ref")
-        .await?
-        .unwrap();
-    let timestamp = laravel::now().timestamp().as_second().to_string();
-    let bounced = bounce_event(&reference, "temporary@example.test", "Temporary");
-    let signature = signature("msg_temporary_bounce", &timestamp, &bounced);
-    send(&app, "msg_temporary_bounce", &bounced, &signature, &timestamp)
-        .await
-        .assert_ok();
-
-    app.assert_database_has(
-        "newsletter_deliveries",
-        json!({"campaign_id":campaign,"state":"failed","provider_outcome":"bounced_temporary"}),
-    )
-    .await;
+    mail.assert_sent_times::<laravel::mail::Message>(3);
+    for (email, bounce_type, outcome, event_id) in bounce_types {
+        let subscriber = db::table("newsletter_subscribers")
+            .filter(col("email").eq(email))
+            .value::<u64>("id")
+            .await?
+            .unwrap();
+        let reference = db::table("newsletter_deliveries")
+            .filter(col("campaign_id").eq(campaign))
+            .filter(col("subscriber_id").eq(subscriber))
+            .value::<String>("provider_ref")
+            .await?
+            .unwrap();
+        let timestamp = laravel::now().timestamp().as_second().to_string();
+        let bounced = bounce_event(&reference, email, bounce_type, event_id);
+        let signature = signature(event_id, &timestamp, &bounced);
+        send(&app, event_id, &bounced, &signature, &timestamp).await.assert_ok();
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"subscriber_id":subscriber,"state":"failed","provider_outcome":outcome}),
+        )
+        .await;
+        app.assert_database_has("newsletter_subscribers", json!({"id":subscriber,"status":"subscribed"}))
+            .await;
+    }
     app.get(route!(newsletters::index, workspace)?)
         .acting_as(&owner)
         .await
         .assert_inertia()
         .component("Newsletters")
-        .equals("campaigns.data.0.failed", 1);
+        .equals("campaigns.data.0.failed", 3);
     app.assert_database_count("newsletter_global_suppressions", 0).await;
-    app.assert_database_has(
-        "newsletter_subscribers",
-        json!({"email":"temporary@example.test","status":"subscribed"}),
-    )
-    .await;
     app::newsletters::infrastructure::dispatch().await?;
-    mail.assert_sent_times::<laravel::mail::Message>(1);
+    mail.assert_sent_times::<laravel::mail::Message>(3);
     Ok(())
 }
 
@@ -642,7 +680,7 @@ async fn confirmation_bounces_and_complaints_block_future_signups(app: Applicati
             .iter()
             .find(|(key, _)| key == "newsletter_delivery")
             .unwrap();
-        let body = event(&format!("email.{reason}"), reference, &email);
+        let body = confirmation_event(&format!("email.{reason}"), reference, &email);
         let ts = laravel::now().timestamp().as_second().to_string();
         send(&app, reason, &body, &signature(reason, &ts, &body), &ts)
             .await
@@ -658,6 +696,226 @@ async fn confirmation_bounces_and_complaints_block_future_signups(app: Applicati
         mail.assert_queued_times::<laravel::mail::Message>(1);
     }
     app.assert_database_count("newsletter_subscribers", 2).await;
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn confirmation_event_with_mismatched_recipient_does_not_suppress_address(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Confirmation correlation").await?;
+    let mail = laravel::mail::fake();
+    app.post(route!(newsletters::public_subscribe, workspace)?)
+        .header("x-inertia", "true")
+        .json(json!({"email":"intended@example.test","consent":true}))
+        .await
+        .assert_redirect();
+    let queued = mail.queued::<laravel::mail::Message>();
+    let reference = queued[0]
+        .tags()
+        .iter()
+        .find(|(name, _)| name == "newsletter_delivery")
+        .unwrap()
+        .1
+        .clone();
+    let body = json!({
+        "type":"email.bounced",
+        "data":{
+            "email_id":"confirmation-provider-message",
+            "to":["victim@example.test"],
+            "tags":{"newsletter_delivery":reference,"newsletter_confirmation":"public_signup"},
+            "bounce":{"type":"Permanent"}
+        }
+    })
+    .to_string();
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let signature = signature("msg_mismatched_confirmation", &timestamp, &body);
+
+    send(&app, "msg_mismatched_confirmation", &body, &signature, &timestamp)
+        .await
+        .assert_ok();
+
+    app.assert_database_count("newsletter_global_suppressions", 0).await;
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"email":"intended@example.test","status":"pending"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn confirmation_bounce_after_workspace_deletion_still_suppresses_address(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let origin = create_workspace(&app, &owner, "Deleted confirmation origin").await?;
+    let second = create_workspace(&app, &owner, "Surviving confirmation subscriber").await?;
+    let email = "shared-confirmation@example.test";
+    let mail = laravel::mail::fake();
+    app.post(route!(newsletters::public_subscribe, origin)?)
+        .header("x-inertia", "true")
+        .json(json!({"email":email,"consent":true}))
+        .await
+        .assert_redirect();
+    app.post(route!(newsletters::subscribe, second)?)
+        .acting_as(&owner)
+        .form([
+            ("email", email),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    let subscriber = db::table("newsletter_subscribers")
+        .filter(col("workspace_id").eq(second))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let queued = mail.queued::<laravel::mail::Message>();
+    let reference = queued[0]
+        .tags()
+        .iter()
+        .find(|(name, _)| name == "newsletter_delivery")
+        .unwrap()
+        .1
+        .clone();
+    db::transaction(async move |tx| {
+        tx.query("DELETE FROM workspaces WHERE id=$1")
+            .bind(origin)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    let body = json!({
+        "type":"email.bounced",
+        "data":{
+            "email_id":"confirmation-provider-message",
+            "to":[email],
+            "tags":{"newsletter_delivery":reference,"newsletter_confirmation":"public_signup"},
+            "bounce":{"type":"Permanent"}
+        }
+    })
+    .to_string();
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let signature = signature("msg_confirmation_after_purge", &timestamp, &body);
+
+    send(&app, "msg_confirmation_after_purge", &body, &signature, &timestamp)
+        .await
+        .assert_ok();
+
+    app.assert_database_has("newsletter_global_suppressions", json!({"email":email}))
+        .await;
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"id":subscriber,"status":"unsubscribed"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn unissued_delivery_reference_cannot_suppress_address(app: Application) -> laravel::Result<()> {
+    let email = "unrelated@example.test";
+    let reference = "0123456789abcdef0123456789abcdef";
+    let body = event("email.bounced", reference, email);
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let signature = signature("msg_unissued_reference", &timestamp, &body);
+
+    send(&app, "msg_unissued_reference", &body, &signature, &timestamp)
+        .await
+        .assert_ok();
+
+    app.assert_database_count("newsletter_global_suppressions", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn mismatched_reference_and_message_id_do_not_reconcile_delivery(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let first_workspace = create_workspace(&app, &owner, "First correlation target").await?;
+    let second_workspace = create_workspace(&app, &owner, "Second correlation target").await?;
+    let email = "shared-target@example.test";
+    let mut deliveries = Vec::new();
+    for (workspace, name) in [(first_workspace, "First"), (second_workspace, "Second")] {
+        app.post(route!(newsletters::subscribe, workspace)?)
+            .acting_as(&owner)
+            .form([
+                ("email", email),
+                ("consent_source", "confirmed signup"),
+                ("confirmed", "true"),
+            ])
+            .await
+            .assert_redirect();
+        app.post(route!(newsletters::create, workspace)?)
+            .acting_as(&owner)
+            .form([("subject", name), ("body", "Body")])
+            .await
+            .assert_redirect();
+        let campaign = db::table("newsletter_campaigns")
+            .filter(col("workspace_id").eq(workspace))
+            .value::<u64>("id")
+            .await?
+            .unwrap();
+        app.post(route!(newsletters::send, workspace, campaign)?)
+            .acting_as(&owner)
+            .form([("revision", "1")])
+            .await
+            .assert_redirect();
+        let subscriber = db::table("newsletter_subscribers")
+            .filter(col("workspace_id").eq(workspace))
+            .value::<u64>("id")
+            .await?
+            .unwrap();
+        deliveries.push((campaign, subscriber));
+    }
+    let mail = laravel::mail::fake();
+    app::newsletters::infrastructure::dispatch().await?;
+    mail.assert_sent_times::<laravel::mail::Message>(2);
+    let first_reference = db::table("newsletter_deliveries")
+        .filter(col("campaign_id").eq(deliveries[0].0))
+        .value::<String>("provider_ref")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_deliveries SET provider_message_id='provider-message-b' WHERE campaign_id=$1 AND subscriber_id=$2")
+            .bind(deliveries[1].0)
+            .bind(deliveries[1].1)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    let body = json!({
+        "type":"email.bounced",
+        "data":{
+            "email_id":"provider-message-b",
+            "to":[email],
+            "tags":{"newsletter_delivery":first_reference},
+            "bounce":{"type":"Permanent"}
+        }
+    })
+    .to_string();
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let signature = signature("msg_conflicting_identifiers", &timestamp, &body);
+
+    send(&app, "msg_conflicting_identifiers", &body, &signature, &timestamp)
+        .await
+        .assert_ok();
+
+    app.assert_database_count("newsletter_global_suppressions", 0).await;
+    let outcomes: i64 = db::transaction(async |tx| {
+        let row = tx
+            .query("SELECT COUNT(*) AS count FROM newsletter_deliveries WHERE provider_outcome IS NOT NULL")
+            .select_one()
+            .await?
+            .unwrap();
+        row.try_get("count")
+    })
+    .await?;
+    assert_eq!(outcomes, 0);
     Ok(())
 }
 

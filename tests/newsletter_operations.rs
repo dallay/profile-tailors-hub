@@ -97,3 +97,28 @@ async fn dispatch_heartbeat_is_recorded_even_when_no_mail_is_pending(_app: Appli
     assert_eq!(health.last_failed_at, None);
     Ok(())
 }
+
+#[laravel::test]
+async fn platform_dashboard_remains_available_when_delivery_health_fails(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().create().await?;
+    db::transaction(async move |tx| {
+        tx.query("INSERT INTO platform_administrators(user_id) VALUES($1)")
+            .bind(admin.id)
+            .statement()
+            .await?;
+        tx.query("DROP TABLE newsletter_dispatch_monitor").statement().await?;
+        Ok(())
+    })
+    .await?;
+
+    app.get("/platform")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .component("PlatformAdmin")
+        .has("waitlist")
+        .has("accounts")
+        .has("audit")
+        .equals("deliveryHealth", json!(null));
+    Ok(())
+}

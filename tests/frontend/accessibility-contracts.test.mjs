@@ -42,3 +42,20 @@ test('hidden media upload input is associated with its visible label', () => {
     assert.match(mediaLibrary, /:id="uploadInputId"/);
     assert.match(mediaLibrary, /:for="uploadInputId"/);
 });
+
+test('newsletter pagination restores the active list tab from its URL', () => {
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const backend = readFileSync(new URL('../../src/newsletters/mod.rs', import.meta.url), 'utf8');
+
+    assert.match(newsletters, /new URLSearchParams\(page\.url\.split\('\?'\)\[1\] \?\? ''\)\.get\('tab'\)/);
+    assert.match(newsletters, /activeTab === 'subscribers' \? 'subscribers' : 'campaigns'/);
+    assert.match(backend, /&tab=\{tab\}/);
+});
+
+test('platform admin exposes delivery health as unavailable without blocking other sections', () => {
+    const platformAdmin = source('../../resources/js/pages/PlatformAdmin.vue');
+
+    assert.match(platformAdmin, /deliveryHealth: DeliveryHealth \| null/);
+    assert.match(platformAdmin, /<section v-else-if="deliveryHealth"/);
+    assert.match(platformAdmin, /v-else role="status"/);
+});

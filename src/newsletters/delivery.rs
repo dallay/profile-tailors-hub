@@ -2,6 +2,18 @@ use laravel::db;
 
 use super::ports::{DeliveryMode, MailError, Mailer, OutboundMessage};
 
+const MAX_DELIVERY_ATTEMPTS: i32 = 5;
+const BASE_RETRY_SECONDS: i64 = 30;
+const MAX_BACKOFF_SECONDS: i64 = 3600;
+
+fn retry_delay_seconds(attempt: i32, retry_after_seconds: Option<i64>) -> i64 {
+    let exponent = attempt.saturating_sub(1).clamp(0, 7) as u32;
+    let backoff = BASE_RETRY_SECONDS
+        .saturating_mul(1_i64 << exponent)
+        .min(MAX_BACKOFF_SECONDS);
+    retry_after_seconds.unwrap_or_default().max(backoff)
+}
+
 pub async fn dispatch_with(mailer: &impl Mailer) -> laravel::Result<()> {
     let now = laravel::now().timestamp().as_second();
     db::transaction(async move |tx| {
@@ -25,16 +37,19 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
     let claim = db::transaction(async move |tx| {
         let row = tx
             .query(
-                "SELECT d.campaign_id,d.subscriber_id,c.workspace_id,c.subject,c.body,s.email,s.status,w.archived_at
+                "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.subject,c.body,s.email,s.status,w.archived_at
             FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id
             JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id
-            WHERE d.state='pending' ORDER BY d.campaign_id,d.subscriber_id LIMIT 1 FOR UPDATE OF d,s,w SKIP LOCKED",
+            WHERE d.state='pending' AND (d.retry_at IS NULL OR d.retry_at<=$1)
+            ORDER BY d.campaign_id,d.subscriber_id LIMIT 1 FOR UPDATE OF d,s,w SKIP LOCKED",
             )
+            .bind(now)
             .select_one()
             .await?;
         let Some(row) = row else { return Ok(None) };
         let campaign: u64 = row.try_get("campaign_id")?;
         let subscriber: u64 = row.try_get("subscriber_id")?;
+        let attempt: i32 = row.try_get::<i32>("attempts")? + 1;
         let workspace: u64 = row.try_get("workspace_id")?;
         let email: String = row.try_get("email")?;
         let allowed = row.try_get::<String>("status")? == "subscribed" && row.try_get::<Option<i64>>("archived_at")?.is_none()
@@ -49,7 +64,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
             let link = format!("{base}/newsletters/unsubscribe/{token}");
             let content: String = row.try_get("body")?;
             Some(OutboundMessage {
-                recipient: email,
+                recipient: email.clone(),
                 subject: row.try_get("subject")?,
                 text: format!("{content}\n\nUnsubscribe: {link}"),
                 headers: vec![("List-Unsubscribe".to_owned(), format!("<{link}>"))],
@@ -58,18 +73,26 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
         } else {
             None
         };
-        tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5 WHERE campaign_id=$3 AND subscriber_id=$4")
+        if allowed {
+            tx.query("INSERT INTO newsletter_delivery_correlations(provider_ref,recipient_encrypted) VALUES($1,$2)")
+                .bind(&reference)
+                .bind(laravel::crypt::encrypt(email)?)
+                .statement()
+                .await?;
+        }
+        tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5,attempts=$6,retry_at=NULL WHERE campaign_id=$3 AND subscriber_id=$4")
             .bind(if allowed { "sending" } else { "suppressed" })
             .bind(now)
             .bind(campaign)
             .bind(subscriber)
             .bind(&reference)
+            .bind(attempt)
             .statement()
             .await?;
-        Ok(Some((campaign, subscriber, reference, message)))
+        Ok(Some((campaign, subscriber, reference, attempt, message)))
     })
     .await?;
-    let Some((campaign, subscriber, reference, message)) = claim else {
+    let Some((campaign, subscriber, reference, attempt, message)) = claim else {
         return Ok(false);
     };
     let Some(message) = message else {
@@ -90,21 +113,31 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
             .await?;
         }
         Err(error) => {
-            let state = match error {
-                MailError::Rejected => "failed",
-                MailError::Ambiguous => "uncertain",
+            let (state, retry_at) = match error {
+                MailError::Rejected => ("failed", None),
+                MailError::Ambiguous => ("uncertain", None),
+                MailError::RateLimited { retry_after_seconds } if attempt < MAX_DELIVERY_ATTEMPTS => (
+                    "pending",
+                    Some(
+                        laravel::now()
+                            .timestamp()
+                            .as_second()
+                            .saturating_add(retry_delay_seconds(attempt, retry_after_seconds)),
+                    ),
+                ),
+                MailError::RateLimited { .. } => ("failed", None),
             };
             db::transaction(async move |tx| {
-                tx.query("UPDATE newsletter_deliveries SET state=$1 WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND state='sending'")
+                tx.query("UPDATE newsletter_deliveries SET state=$1,retry_at=$2 WHERE campaign_id=$3 AND subscriber_id=$4 AND provider_ref=$5 AND state IN ('sending','uncertain') AND provider_outcome IS NULL")
                     .bind(state)
+                    .bind(retry_at)
                     .bind(campaign)
                     .bind(subscriber)
                     .bind(reference)
                     .statement()
                     .await?;
                 Ok(())
-            })
-            .await?;
+            }).await?;
         }
     }
     Ok(true)

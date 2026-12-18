@@ -59,6 +59,11 @@ async fn suppress_address(tx: &mut Transaction<'_>, email: &str, outcome: &str) 
     Ok(())
 }
 
+fn recipient_matches(encrypted: &str, email: &str) -> laravel::Result<bool> {
+    let recipient: String = laravel::crypt::decrypt(encrypted)?;
+    Ok(recipient.eq_ignore_ascii_case(email))
+}
+
 pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         let inserted=tx.query("INSERT INTO newsletter_provider_events(event_id,event_type,received_at) VALUES($1,$2,$3) ON CONFLICT(event_id) DO NOTHING RETURNING event_id")
@@ -67,6 +72,20 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
         let email = event.recipient.trim().to_ascii_lowercase();
         if event.confirmation_message {
             if event.outcome.suppresses() {
+                let Some(reference) = event.delivery_reference.as_deref() else {
+                    return Ok(());
+                };
+                let confirmation = tx
+                    .query("SELECT recipient_encrypted FROM newsletter_confirmation_messages WHERE provider_ref=$1")
+                    .bind(reference)
+                    .select_one()
+                    .await?;
+                let Some(confirmation) = confirmation else {
+                    return Ok(());
+                };
+                if !recipient_matches(&confirmation.try_get::<String>("recipient_encrypted")?, &email)? {
+                    return Ok(());
+                }
                 super::lock_address(tx, &email).await?;
                 suppress_address(tx, &email, event.outcome.label()).await?;
             }
@@ -76,29 +95,48 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
         if event.outcome.suppresses() {
             super::lock_address(tx, &email).await?;
         }
-        let row=tx.query("SELECT d.campaign_id,d.subscriber_id,c.workspace_id,d.provider_message_id,d.provider_outcome,s.email FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id WHERE (d.provider_ref=$1 OR d.provider_message_id=$2) FOR UPDATE OF d,s")
+        if let Some(reference) = event.delivery_reference.as_deref() {
+            let conflicting = tx
+                .query("SELECT 1 WHERE EXISTS (SELECT 1 FROM newsletter_deliveries WHERE provider_ref=$1 AND provider_message_id IS NOT NULL AND provider_message_id<>$2) OR EXISTS (SELECT 1 FROM newsletter_deliveries WHERE provider_message_id=$2 AND provider_ref IS DISTINCT FROM $1)")
+                .bind(reference)
+                .bind(&event.message_id)
+                .select_one()
+                .await?
+                .is_some();
+            if conflicting {
+                return Ok(());
+            }
+        }
+        let row=tx.query("SELECT d.campaign_id,d.subscriber_id,c.workspace_id,d.provider_ref,d.provider_message_id,d.provider_outcome,s.email FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id WHERE (d.provider_ref=$1 OR d.provider_message_id=$2) FOR UPDATE OF d,s")
             .bind(event.delivery_reference.as_deref()).bind(&event.message_id).select_one().await?;
         let Some(row) = row else {
             if event.outcome.suppresses() {
-                let reference = event.delivery_reference.as_deref();
-                let confirmation = tx.query("SELECT 1 FROM newsletter_confirmation_messages m JOIN newsletter_subscribers s ON s.id=m.subscriber_id WHERE m.provider_ref=$1 AND s.email=$2")
+                let Some(reference) = event.delivery_reference.as_deref() else {
+                    return Ok(());
+                };
+                let correlation = tx
+                    .query("SELECT recipient_encrypted FROM newsletter_delivery_correlations WHERE provider_ref=$1")
                     .bind(reference)
-                    .bind(&email)
                     .select_one()
                     .await?;
-                let issued_reference = reference.is_some_and(|value| {
-                    value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-                });
-                if confirmation.is_none() && !issued_reference {
+                let Some(correlation) = correlation else {
+                    return Ok(());
+                };
+                if !recipient_matches(&correlation.try_get::<String>("recipient_encrypted")?, &email)? {
                     return Ok(());
                 }
                 suppress_address(tx, &email, outcome).await?;
             }
             return Ok(());
         };
+        let stored_reference: Option<String> = row.try_get("provider_ref")?;
         let existing: Option<String> = row.try_get("provider_message_id")?;
         let stored_email: String = row.try_get("email")?;
-        if existing.as_deref().is_some_and(|id| id != event.message_id)
+        if event
+            .delivery_reference
+            .as_deref()
+            .is_some_and(|reference| stored_reference.as_deref() != Some(reference))
+            || existing.as_deref().is_some_and(|id| id != event.message_id)
             || !stored_email.eq_ignore_ascii_case(event.recipient.trim())
         {
             return Ok(());

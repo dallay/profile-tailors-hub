@@ -32,7 +32,7 @@ const props = defineProps<{
     waitlist: Entry[];
     accounts: Account[];
     audit: Audit[];
-    deliveryHealth: DeliveryHealth;
+    deliveryHealth: DeliveryHealth | null;
     csrfToken: string;
 }>();
 const error = ref(''),
@@ -165,7 +165,7 @@ function statusLabel(value: string) {
                 {{ event.actor_id ?? 'CLI' }} · {{ event.subject_id }}
             </div>
         </div>
-        <section v-else class="space-y-4 rounded-lg border p-4" aria-labelledby="delivery-heading">
+        <section v-else-if="deliveryHealth" class="space-y-4 rounded-lg border p-4" aria-labelledby="delivery-heading">
             <div>
                 <h2 id="delivery-heading" class="font-semibold">
                     {{ t('Newsletter delivery', 'Envíos de newsletters') }}
@@ -236,6 +236,14 @@ function statusLabel(value: string) {
                 }}
             </p>
         </section>
+        <p v-else role="status" class="rounded-lg border p-4 text-sm text-muted-foreground">
+            {{
+                t(
+                    'Newsletter delivery health is temporarily unavailable.',
+                    'La salud de los envíos no está disponible temporalmente.',
+                )
+            }}
+        </p>
         <p v-if="tab === 'waitlist'" class="text-xs text-muted-foreground">
             {{
                 t(
