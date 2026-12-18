@@ -1,4 +1,5 @@
 use super::workspaces::active_workspace;
+use crate::newsletters::operations::OperationsReader;
 use crate::{models::User, platform, workspaces::laravel_adapter};
 use laravel::{
     auth::Authenticated,
@@ -16,9 +17,12 @@ pub(crate) async fn signup(Json(input): Json<platform::Signup>) -> laravel::Resu
 
 pub(crate) async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Response> {
     let (waitlist, accounts, audit) = platform::dashboard(user.id).await?;
+    let delivery_health = crate::newsletters::infrastructure::operations::PostgresOperations
+        .delivery_health(laravel::now().timestamp().as_second())
+        .await?;
     let spaces = laravel_adapter::list(user.id).await?;
     let active = active_workspace(&spaces, &session);
-    Ok(inertia::render("PlatformAdmin",props!{waitlist=>waitlist,accounts=>accounts,audit=>audit,activeWorkspace=>active,workspaces=>&spaces,accountName=>user.name,csrfToken=>laravel::session::csrf_token()?}).into_response())
+    Ok(inertia::render("PlatformAdmin",props!{waitlist=>waitlist,accounts=>accounts,audit=>audit,deliveryHealth=>delivery_health,activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?}).into_response())
 }
 #[derive(Deserialize)]
 pub(crate) struct Entry {

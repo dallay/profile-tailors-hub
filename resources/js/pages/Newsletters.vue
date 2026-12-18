@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
-import { RequestError, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
+import { readNewsletterFlash } from '@/lib/newsletter-flash';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 type Subscriber = { id: number; email: string; status: string; consent_source: string; consented_at: number };
 type Campaign = {
@@ -19,68 +19,69 @@ type Campaign = {
     failed: number;
     updated_at: number;
 };
+type Paginated<T> = {
+    data: T[];
+    previous_page_url: string | null;
+    next_page_url: string | null;
+};
 const props = defineProps<{
     activeWorkspace: { id: number };
-    csrfToken: string;
     mailDriver: string;
-    subscribers: Subscriber[];
-    campaigns: Campaign[];
+    subscribers: Paginated<Subscriber>;
+    campaigns: Paginated<Campaign>;
 }>();
 const path = '/w/' + props.activeWorkspace.id + '/newsletters';
 const tab = ref<'campaigns' | 'subscribers'>('campaigns');
-const busy = ref(false),
-    error = ref(''),
-    subject = ref(''),
-    body = ref(''),
-    email = ref(''),
-    source = ref(''),
-    confirmed = ref(false);
+const campaignForm = useForm({ subject: '', body: '', revision: undefined as number | undefined });
+const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
+const sendForm = useForm({ revision: 0 });
+const actionForm = useForm({});
 const editing = ref<Campaign>();
+const page = usePage();
+const busy = computed(
+    () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
+);
+const feedback = computed(() => {
+    const flash = readNewsletterFlash(page.flash.newsletter);
+    if (!flash) return undefined;
+    const messages = {
+        campaign_queued: t('Campaign queued.', 'Campaña puesta en cola.'),
+        campaign_saved: t('Draft saved.', 'Borrador guardado.'),
+        subscriber_added: t('Subscriber added.', 'Suscriptor añadido.'),
+        subscriber_unsubscribed: t('Subscriber unsubscribed.', 'Suscriptor dado de baja.'),
+    };
+    return messages[flash.code as keyof typeof messages];
+});
+
 function edit(campaign?: Campaign) {
-    editing.value = campaign;
-    subject.value = campaign?.subject ?? '';
-    body.value = campaign?.body ?? '';
-    error.value = '';
-}
-async function submit(kind: 'campaign' | 'subscriber', id?: number) {
     if (busy.value) return;
-    busy.value = true;
-    error.value = '';
-    try {
-        if (kind === 'campaign') {
-            const data: Record<string, string | number> = { subject: subject.value, body: body.value };
-            if (editing.value) data.revision = editing.value.revision;
-            await post(path + '/campaigns' + (editing.value ? '/' + editing.value.id : ''), data, props.csrfToken);
-            edit();
-        } else if (id) {
-            await post(path + '/subscribers/' + id + '/unsubscribe', {}, props.csrfToken);
-        } else {
-            await post(
-                path + '/subscribers',
-                { email: email.value, consent_source: source.value, confirmed: confirmed.value },
-                props.csrfToken,
-            );
-            email.value = '';
-            source.value = '';
-            confirmed.value = false;
-        }
-        router.reload({ only: ['subscribers', 'campaigns'] });
-    } catch (reason) {
-        error.value =
-            reason instanceof RequestError && reason.status === 409
-                ? t(
-                      'Already exists or changed. Refresh before trying again. Unsubscribed contacts stay suppressed.',
-                      'Ya existe o ha cambiado. Actualiza antes de volver a intentarlo. Las bajas siguen excluidas.',
-                  )
-                : t(
-                      'Could not save. Check the fields and try again.',
-                      'No se pudo guardar. Revisa los campos y vuelve a intentarlo.',
-                  );
-    } finally {
-        busy.value = false;
-    }
+    editing.value = campaign;
+    campaignForm.subject = campaign?.subject ?? '';
+    campaignForm.body = campaign?.body ?? '';
+    campaignForm.revision = campaign?.revision;
+    campaignForm.clearErrors();
 }
-async function send(campaign: Campaign) {
+
+function saveCampaign() {
+    campaignForm.post(path + '/campaigns' + (editing.value ? '/' + editing.value.id : ''), {
+        onSuccess: () => {
+            editing.value = undefined;
+            campaignForm.reset();
+        },
+    });
+}
+
+function saveSubscriber() {
+    subscriberForm.post(path + '/subscribers', {
+        onSuccess: () => subscriberForm.reset(),
+    });
+}
+
+function unsubscribe(id: number) {
+    actionForm.post(path + '/subscribers/' + id + '/unsubscribe');
+}
+
+function send(campaign: Campaign) {
     if (
         busy.value ||
         !window.confirm(
@@ -91,20 +92,13 @@ async function send(campaign: Campaign) {
         )
     )
         return;
-    busy.value = true;
-    error.value = '';
-    try {
-        await post(path + '/campaigns/' + campaign.id + '/send', { revision: campaign.revision }, props.csrfToken);
-        edit();
-        router.reload({ only: ['campaigns'] });
-    } catch {
-        error.value = t(
-            'Could not queue the campaign. Refresh and try again.',
-            'No se pudo poner la campaña en cola. Actualiza y vuelve a intentarlo.',
-        );
-    } finally {
-        busy.value = false;
-    }
+    sendForm.revision = campaign.revision;
+    sendForm.post(path + '/campaigns/' + campaign.id + '/send', {
+        onSuccess: () => {
+            editing.value = undefined;
+            campaignForm.reset();
+        },
+    });
 }
 </script>
 <template>
@@ -137,33 +131,50 @@ async function send(campaign: Campaign) {
             }}
         </p>
         <div class="flex gap-2">
-            <Button :variant="tab === 'campaigns' ? 'default' : 'outline'" @click="tab = 'campaigns'">{{
-                t('Campaigns', 'Campañas')
-            }}</Button
-            ><Button :variant="tab === 'subscribers' ? 'default' : 'outline'" @click="tab = 'subscribers'">{{
-                t('Subscribers', 'Suscriptores')
-            }}</Button>
+            <Button
+                :variant="tab === 'campaigns' ? 'default' : 'outline'"
+                :disabled="busy"
+                @click="tab = 'campaigns'"
+                >{{ t('Campaigns', 'Campañas') }}</Button
+            ><Button
+                :variant="tab === 'subscribers' ? 'default' : 'outline'"
+                :disabled="busy"
+                @click="tab = 'subscribers'"
+                >{{ t('Subscribers', 'Suscriptores') }}</Button
+            >
         </div>
-        <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+        <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
         <template v-if="tab === 'campaigns'">
-            <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="submit('campaign')">
+            <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveCampaign">
                 <h2 class="font-semibold">
                     {{ editing ? t('Edit draft', 'Editar borrador') : t('New draft', 'Nuevo borrador') }}
                 </h2>
                 <label class="grid gap-1 text-sm"
                     >{{ t('Subject', 'Asunto')
-                    }}<input v-model="subject" required maxlength="200" class="rounded-md border bg-background p-2"
+                    }}<input
+                        v-model="campaignForm.subject"
+                        required
+                        maxlength="200"
+                        :disabled="busy"
+                        class="rounded-md border bg-background p-2"
                 /></label>
+                <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-destructive">
+                    {{ campaignForm.errors.subject }}
+                </p>
                 <label class="grid gap-1 text-sm"
                     >{{ t('Content', 'Contenido')
                     }}<textarea
-                        v-model="body"
+                        v-model="campaignForm.body"
                         required
                         rows="7"
                         maxlength="100000"
+                        :disabled="busy"
                         class="rounded-md border bg-background p-2"
                     />
                 </label>
+                <p v-if="campaignForm.errors.body" role="alert" class="text-sm text-destructive">
+                    {{ campaignForm.errors.body }}
+                </p>
                 <div class="flex gap-2">
                     <Button type="submit" :disabled="busy || editing?.state === 'queued'">{{
                         t('Save draft', 'Guardar borrador')
@@ -172,16 +183,20 @@ async function send(campaign: Campaign) {
                         v-if="editing && editing.state === 'draft'"
                         type="button"
                         variant="outline"
-                        :disabled="busy || subject !== editing.subject || body !== editing.body"
+                        :disabled="
+                            busy || campaignForm.subject !== editing.subject || campaignForm.body !== editing.body
+                        "
                         @click="send(editing)"
                         >{{ t('Send campaign', 'Enviar campaña') }}</Button
-                    ><Button v-if="editing" type="button" variant="outline" @click="edit()">{{
+                    ><Button v-if="editing" type="button" variant="outline" :disabled="busy" @click="edit()">{{
                         t('Cancel', 'Cancelar')
                     }}</Button>
                 </div>
                 <p
                     v-if="
-                        editing && editing.state === 'draft' && (subject !== editing.subject || body !== editing.body)
+                        editing &&
+                        editing.state === 'draft' &&
+                        (campaignForm.subject !== editing.subject || campaignForm.body !== editing.body)
                     "
                     class="text-sm text-muted-foreground"
                 >
@@ -189,13 +204,14 @@ async function send(campaign: Campaign) {
                 </p>
             </form>
             <section class="max-w-2xl divide-y rounded-lg border">
-                <p v-if="!campaigns.length" class="p-4 text-sm text-muted-foreground">
+                <p v-if="!campaigns.data.length" class="p-4 text-sm text-muted-foreground">
                     {{ t('No drafts yet.', 'Todavía no hay borradores.') }}
                 </p>
                 <button
-                    v-for="campaign in campaigns"
+                    v-for="campaign in campaigns.data"
                     :key="campaign.id"
                     class="block w-full p-4 text-left hover:bg-muted"
+                    :disabled="busy"
                     @click="edit(campaign)"
                 >
                     <span class="font-medium">{{ campaign.subject }}</span
@@ -212,6 +228,23 @@ async function send(campaign: Campaign) {
                     >
                 </button>
             </section>
+            <nav
+                v-if="campaigns.previous_page_url || campaigns.next_page_url"
+                class="flex max-w-2xl justify-between"
+                :aria-label="t('Campaign pages', 'Páginas de campañas')"
+            >
+                <a
+                    v-if="campaigns.previous_page_url"
+                    :href="campaigns.previous_page_url"
+                    class="text-primary underline"
+                >
+                    {{ t('Previous campaigns', 'Campañas anteriores') }}
+                </a>
+                <span v-else />
+                <a v-if="campaigns.next_page_url" :href="campaigns.next_page_url" class="text-primary underline">
+                    {{ t('More campaigns', 'Más campañas') }}
+                </a>
+            </nav>
         </template>
         <template v-else>
             <p class="text-sm">
@@ -224,44 +257,61 @@ async function send(campaign: Campaign) {
                     >{{ t('Open', 'Abrir') }}</a
                 >
             </p>
-            <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="submit('subscriber')">
+            <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveSubscriber">
                 <h2 class="font-semibold">{{ t('Add subscriber', 'Añadir suscriptor') }}</h2>
                 <label class="grid gap-1 text-sm"
                     >{{ t('Email', 'Correo electrónico')
                     }}<input
-                        v-model="email"
+                        v-model="subscriberForm.email"
                         type="email"
                         required
                         maxlength="254"
+                        :disabled="busy"
                         class="rounded-md border bg-background p-2"
                 /></label>
+                <p v-if="subscriberForm.errors.email" role="alert" class="text-sm text-destructive">
+                    {{ subscriberForm.errors.email }}
+                </p>
                 <label class="grid gap-1 text-sm"
                     >{{ t('Consent evidence', 'Evidencia de consentimiento')
                     }}<input
-                        v-model="source"
+                        v-model="subscriberForm.consent_source"
                         required
                         maxlength="500"
+                        :disabled="busy"
                         class="rounded-md border bg-background p-2"
                         :placeholder="t('How and when was consent given?', '¿Cómo y cuándo dio su consentimiento?')"
                 /></label>
+                <p v-if="subscriberForm.errors.consent_source" role="alert" class="text-sm text-destructive">
+                    {{ subscriberForm.errors.consent_source }}
+                </p>
                 <label class="flex items-start gap-2 text-sm"
-                    ><input v-model="confirmed" type="checkbox" required class="mt-1" />{{
+                    ><input
+                        v-model="subscriberForm.confirmed"
+                        type="checkbox"
+                        required
+                        :disabled="busy"
+                        class="mt-1"
+                    />{{
                         t(
                             'I have permission to send this person newsletters.',
                             'Tengo permiso para enviar boletines a esta persona.',
                         )
                     }}</label
                 >
+                <p v-if="subscriberForm.errors.confirmed" role="alert" class="text-sm text-destructive">
+                    {{ subscriberForm.errors.confirmed }}
+                </p>
                 <Button type="submit" :disabled="busy" class="w-fit">{{
                     t('Add subscriber', 'Añadir suscriptor')
                 }}</Button>
             </form>
             <section class="max-w-2xl divide-y rounded-lg border">
-                <p v-if="!subscribers.length" class="p-4 text-sm text-muted-foreground">
+                <p v-if="!subscribers.data.length" class="p-4 text-sm text-muted-foreground">
                     {{ t('No subscribers yet.', 'Todavía no hay suscriptores.') }}
                 </p>
                 <div
-                    v-for="subscriber in subscribers"
+                    v-for="subscriber in subscribers.data"
                     :key="subscriber.id"
                     class="flex flex-wrap items-center justify-between gap-2 p-4"
                 >
@@ -283,14 +333,31 @@ async function send(campaign: Campaign) {
                         size="sm"
                         variant="outline"
                         :disabled="busy"
-                        @click="submit('subscriber', subscriber.id)"
+                        @click="unsubscribe(subscriber.id)"
                         >{{ t('Record unsubscribe', 'Registrar baja') }}</Button
                     >
                 </div>
             </section>
+            <nav
+                v-if="subscribers.previous_page_url || subscribers.next_page_url"
+                class="flex max-w-2xl justify-between"
+                :aria-label="t('Subscriber pages', 'Páginas de suscriptores')"
+            >
+                <a
+                    v-if="subscribers.previous_page_url"
+                    :href="subscribers.previous_page_url"
+                    class="text-primary underline"
+                >
+                    {{ t('Previous subscribers', 'Suscriptores anteriores') }}
+                </a>
+                <span v-else />
+                <a v-if="subscribers.next_page_url" :href="subscribers.next_page_url" class="text-primary underline">
+                    {{ t('More subscribers', 'Más suscriptores') }}
+                </a>
+            </nav>
         </template>
         <p class="text-xs text-muted-foreground">
-            {{ t('Showing the latest 200 records.', 'Se muestran los 200 registros más recientes.') }}
+            {{ t('Each list shows up to 50 records per page.', 'Cada lista muestra hasta 50 registros por página.') }}
         </p>
     </WorkspaceShell>
 </template>

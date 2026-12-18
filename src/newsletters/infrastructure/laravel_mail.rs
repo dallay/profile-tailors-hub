@@ -4,6 +4,23 @@ use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, Ou
 
 pub(crate) struct LaravelMailer;
 
+fn classify_error(error: &laravel::Error) -> MailError {
+    let rejected = error.chain().any(|source| {
+        source
+            .downcast_ref::<laravel::http::client::Error>()
+            .and_then(|error| error.response())
+            .is_some_and(|response| {
+                let status = response.status();
+                status.is_client_error() && !matches!(status.as_u16(), 408 | 409)
+            })
+    });
+    if rejected {
+        MailError::Rejected
+    } else {
+        MailError::Ambiguous
+    }
+}
+
 impl Mailer for LaravelMailer {
     async fn deliver(&self, outbound: OutboundMessage, mode: DeliveryMode) -> Result<MailReceipt, MailError> {
         let recipient = outbound.recipient;
@@ -19,11 +36,14 @@ impl Mailer for LaravelMailer {
             DeliveryMode::Immediate => mail::to(recipient)
                 .send(message)
                 .await
-                .map_err(|_| MailError)?
+                .map_err(|error| classify_error(&error))?
                 .id()
                 .map(str::to_owned),
             DeliveryMode::Queued => {
-                mail::to(recipient).queue(message).await.map_err(|_| MailError)?;
+                mail::to(recipient)
+                    .queue(message)
+                    .await
+                    .map_err(|error| classify_error(&error))?;
                 None
             }
         };

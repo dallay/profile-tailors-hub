@@ -5,7 +5,122 @@ use app::{
 use laravel::{
     db::{self, col},
     testing::prelude::*,
+    time::ToSpan,
 };
+use sha2::{Digest, Sha256};
+
+fn invalid_encryption_key_app() -> Application {
+    app::testing::configure().with_env("APP_KEY", "invalid-key").create()
+}
+
+fn invalid_mail_queue_app() -> Application {
+    app::testing::configure()
+        .with_envs([("QUEUE_CONNECTION", "database"), ("DB_QUEUE_TABLE", "missing_jobs")])
+        .create()
+}
+
+fn resend_delivery_app() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("MAIL_MAILER", "resend"),
+            ("RESEND_API_KEY", "re_test"),
+            ("MAIL_FROM_ADDRESS", "newsletters@example.test"),
+        ])
+        .create()
+}
+
+async fn direct_postgres_connection(url: &str) -> laravel::Result<tokio_postgres::Client> {
+    let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    Ok(client)
+}
+
+#[laravel::test]
+async fn public_newsletter_page_shares_an_empty_account_name_for_guests(app: Application) {
+    app.get("/newsletters/subscribe/1")
+        .await
+        .assert_inertia()
+        .component("NewsletterPublic")
+        .equals("accountName", "");
+}
+
+#[laravel::test]
+async fn authenticated_public_newsletter_page_shares_the_account_name(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    app.get("/newsletters/subscribe/1")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("NewsletterPublic")
+        .equals("accountName", &user.name);
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_subscription_uses_an_inertia_redirect(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Newsletter redirect"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Newsletter redirect"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let mail = laravel::mail::fake();
+
+    app.post(format!("/newsletters/subscribe/{workspace}"))
+        .form([("email", "visitor@example.test"), ("consent", "true")])
+        .await
+        .assert_redirect();
+
+    mail.assert_queued_to::<laravel::mail::Message>("visitor@example.test");
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"email":"visitor@example.test","status":"pending"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn newsletter_management_forms_use_inertia_redirects(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Newsletter forms"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Newsletter forms"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/newsletters");
+
+    app.post(format!("{root}/subscribers"))
+        .acting_as(&owner)
+        .form([
+            ("email", "person@example.test"),
+            ("consent_source", "Signup form"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    app.post(format!("{root}/campaigns"))
+        .acting_as(&owner)
+        .form([("subject", "Hello"), ("body", "Draft body")])
+        .await
+        .assert_redirect();
+
+    Ok(())
+}
 
 #[laravel::test]
 async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Application) -> laravel::Result<()> {
@@ -47,9 +162,13 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_status(422);
     app.post(&subscriber)
         .acting_as(&owner)
-        .json(valid.clone())
+        .form([
+            ("email", " Person@Example.test "),
+            ("consent_source", "Web form 2026-12-01"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_ok();
+        .assert_redirect();
     let id = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -63,12 +182,16 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_not_found();
     app.post(&unsubscribe)
         .acting_as(&owner)
-        .json(json!({}))
+        .form([("confirm", "true")])
         .await
-        .assert_ok();
+        .assert_redirect();
     app.post(&subscriber)
         .acting_as(&owner)
-        .json(valid)
+        .form([
+            ("email", " Person@Example.test "),
+            ("consent_source", "Web form 2026-12-01"),
+            ("confirmed", "true"),
+        ])
         .await
         .assert_status(409);
     app.assert_database_has(
@@ -79,9 +202,9 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
     let drafts = format!("{root}/campaigns");
     app.post(&drafts)
         .acting_as(&owner)
-        .json(json!({"subject":"Hello","body":"First draft"}))
+        .form([("subject", "Hello"), ("body", "First draft")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -94,9 +217,9 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_not_found();
     app.post(format!("{drafts}/{campaign}"))
         .acting_as(&owner)
-        .json(json!({"subject":"Updated","body":"Next draft","revision":1}))
+        .form([("subject", "Updated"), ("body", "Next draft"), ("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
     app.post(format!("{drafts}/{campaign}"))
         .acting_as(&owner)
         .json(json!({"subject":"Stale","body":"No","revision":1}))
@@ -104,10 +227,18 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_status(409);
     app.assert_database_has("newsletter_campaigns", json!({"id":campaign,"subject":"Updated"}))
         .await;
-    let payloads = db::table("outbox_events")
-        .filter(col("kind").eq("newsletters.changed.v1"))
-        .count()
-        .await?;
+    let payloads = db::transaction(async move |tx| {
+        let row = tx
+            .query("SELECT COUNT(*) AS count FROM outbox_events WHERE kind=$1 AND stream_id=$2 AND payload->>'action' IN ('subscriber_added','subscriber_unsubscribed','newsletter_draft_saved')")
+            .bind("workspaces.changed.v1")
+            .bind(format!("workspace:{workspace}"))
+            .select_one()
+            .await?
+            .unwrap();
+        let count: i64 = row.try_get("count")?;
+        Ok(count)
+    })
+    .await?;
     assert_eq!(payloads, 4);
     Ok(())
 }
@@ -132,9 +263,9 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
         .await
         .assert_status(422);
     app.post(&signup)
-        .json(json!({"email":"visitor@example.test","consent":true}))
+        .form([("email", "visitor@example.test"), ("consent", "true")])
         .await
-        .assert_ok();
+        .assert_redirect();
     mail.assert_queued_to::<laravel::mail::Message>("visitor@example.test");
     let subscriber = db::table("newsletter_subscribers").filter(col("workspace_id").eq(workspace));
     let id = subscriber.clone().value::<u64>("id").await?.unwrap();
@@ -158,14 +289,355 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
     app.get(&confirm).await.assert_ok();
     app.assert_database_has("newsletter_subscribers", json!({"id":id,"status":"pending"}))
         .await;
-    app.post(&confirm).await.assert_ok();
+    app.post(&confirm).await.assert_redirect();
     app.post(&confirm).await.assert_not_found();
     let token = app::newsletters::unsubscribe::link_token(workspace, id)?;
     let path = format!("/newsletters/unsubscribe/{token}");
     app.get(&path).await.assert_ok();
-    app.post(&path).await.assert_ok();
+    app.post(&path).await.assert_redirect();
     app.assert_database_has("newsletter_subscribers", json!({"id":id,"status":"unsubscribed"}))
         .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn confirmation_expiry_is_checked_after_waiting_for_the_address_lock(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let email = "delayed-confirmation@example.test";
+    let token = "c".repeat(64);
+    let token_hash = Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let now = laravel::now().timestamp().as_second();
+    let workspace: u64 = db::transaction(async move |tx| {
+        let workspace: u64 = tx
+            .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
+            .bind("Delayed confirmation")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,'public form',$3,'pending',$4,$5)")
+            .bind(workspace)
+            .bind(email)
+            .bind(now)
+            .bind(token_hash)
+            .bind(now + 60)
+            .statement()
+            .await?;
+        Ok(workspace)
+    })
+    .await?;
+
+    let current_database = db::query!("SELECT current_database()")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    let database_urls = app.config().section::<app::config::services::TestDatabaseUrls>();
+    let base_url = database_urls
+        .write_url
+        .as_ref()
+        .or(database_urls.database_url.as_ref())
+        .cloned()
+        .ok_or_else(|| laravel::Error::msg("test database URL is missing"))?;
+    let mut test_url = url::Url::parse(&base_url).map_err(|error| laravel::Error::msg(error.to_string()))?;
+    test_url.set_path(&format!("/{current_database}"));
+    let locker = direct_postgres_connection(test_url.as_str()).await?;
+    let observer = direct_postgres_connection(test_url.as_str()).await?;
+    let lock_database = observer
+        .query_one("SELECT current_database()", &[])
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?
+        .get::<_, String>(0);
+    assert_eq!(lock_database, current_database);
+
+    locker
+        .batch_execute("BEGIN")
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    locker
+        .query_one(
+            "SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:' || $1,0))",
+            &[&email],
+        )
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+
+    let path = app::routes::web::urls::newsletter_confirm(&token)?;
+    let confirmation = std::future::IntoFuture::into_future(app.post(path));
+    tokio::pin!(confirmation);
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        tokio::select! {
+            _ = &mut confirmation => return Err(laravel::Error::msg("confirmation completed while the address lock was held")),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(10)) => {}
+        }
+        let waiting = observer
+            .query_one(
+                "SELECT COUNT(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())",
+                &[],
+            )
+            .await
+            .map_err(|error| laravel::Error::msg(error.to_string()))?
+            .get::<_, i64>(0);
+        if waiting > 0 {
+            break;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(laravel::Error::msg("confirmation did not wait for the address lock"));
+        }
+    }
+
+    app.travel(2.days());
+    locker
+        .batch_execute("COMMIT")
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    confirmation.await.assert_not_found();
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"workspace_id":workspace,"email":email,"status":"pending"}),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_signup_after_suppression_release_clears_the_local_delivery_block(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Released suppression"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Released suppression"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let email = "released@example.test";
+    let signup = format!("/newsletters/subscribe/{workspace}");
+    let mail = laravel::mail::fake();
+    app.post(&signup)
+        .form([("email", email), ("consent", "true")])
+        .await
+        .assert_redirect();
+    let subscriber = db::table("newsletter_subscribers")
+        .filter(col("workspace_id").eq(workspace))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        let now = laravel::now().timestamp().as_second();
+        tx.query("INSERT INTO newsletter_global_suppressions(email,reason,created_at) VALUES($1,'bounced',$2)")
+            .bind(email)
+            .bind(now)
+            .statement()
+            .await?;
+        tx.query("INSERT INTO newsletter_provider_suppressions(workspace_id,subscriber_id,reason,created_at) VALUES($1,$2,'bounced',$3)")
+            .bind(workspace)
+            .bind(subscriber)
+            .bind(now)
+            .statement()
+            .await?;
+        tx.query("UPDATE newsletter_subscribers SET status='unsubscribed',unsubscribed_at=$1,confirmation_digest=NULL,confirmation_expires=NULL WHERE id=$2")
+            .bind(now)
+            .bind(subscriber)
+            .statement()
+            .await?;
+        tx.query("DELETE FROM newsletter_global_suppressions WHERE email=$1")
+            .bind(email)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    app.post(&signup)
+        .form([("email", email), ("consent", "true")])
+        .await
+        .assert_redirect();
+    let first_token = std::sync::Mutex::new(String::new());
+    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+        let token = queued
+            .text()
+            .and_then(|text| text.split("/newsletters/confirm/").nth(1))
+            .and_then(|part| part.split_whitespace().next());
+        if let Some(token) = token {
+            if first_token.lock().unwrap().is_empty() {
+                *first_token.lock().unwrap() = token.to_owned();
+            }
+            true
+        } else {
+            false
+        }
+    });
+    let token = std::sync::Mutex::new(String::new());
+    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+        let candidate = queued
+            .text()
+            .and_then(|text| text.split("/newsletters/confirm/").nth(1))
+            .and_then(|part| part.split_whitespace().next());
+        if let Some(candidate) = candidate
+            && candidate != *first_token.lock().unwrap()
+        {
+            *token.lock().unwrap() = candidate.to_owned();
+            return true;
+        }
+        false
+    });
+    let token = token.into_inner().unwrap();
+    app.post(format!("/newsletters/confirm/{token}"))
+        .await
+        .assert_redirect();
+    app.assert_database_has("newsletter_subscribers", json!({"id":subscriber,"status":"subscribed"}))
+        .await;
+    app.assert_database_count("newsletter_provider_suppressions", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = invalid_mail_queue_app)]
+async fn failed_reconfirmation_enqueue_preserves_the_previous_digest(app: Application) -> laravel::Result<()> {
+    let email = "retry-confirmation@example.test";
+    let existing_token = "a".repeat(64);
+    let old_digest = Sha256::digest(existing_token.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let existing_digest = old_digest.clone();
+    let now = laravel::now().timestamp().as_second();
+    let workspace: u64 = db::transaction(async move |tx| {
+        let workspace: u64 = tx
+            .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
+            .bind("Queue failure")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,'public form',$3,'pending',$4,$5)")
+            .bind(workspace)
+            .bind(email)
+            .bind(now)
+            .bind(existing_digest)
+            .bind(now + 86_400)
+            .statement()
+            .await?;
+        Ok(workspace)
+    })
+    .await?;
+
+    app.post(format!("/newsletters/subscribe/{workspace}"))
+        .form([("email", email), ("consent", "true")])
+        .await
+        .assert_status(500);
+
+    let digest = db::table("newsletter_subscribers")
+        .filter(col("workspace_id").eq(workspace))
+        .value::<String>("confirmation_digest")
+        .await?
+        .unwrap();
+    assert_eq!(digest, old_digest);
+    app.post(format!("/newsletters/confirm/{existing_token}"))
+        .await
+        .assert_redirect();
+    app.assert_database_has("newsletter_subscribers", json!({"email":email,"status":"subscribed"}))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Newsletter pagination"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Newsletter pagination"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let now = laravel::now().timestamp().as_second();
+    db::transaction(async move |tx| {
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) SELECT $1,'subscriber-' || item || '@example.test','test',$2,'subscribed' FROM generate_series(1,205) AS item")
+            .bind(workspace)
+            .bind(now)
+            .statement()
+            .await?;
+        tx.query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) SELECT $1,'Campaign ' || item,'Body',1,'draft',$2,$2 FROM generate_series(1,205) AS item")
+            .bind(workspace)
+            .bind(now)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    app.get(format!(
+        "/w/{workspace}/newsletters?subscribers_page=5&campaigns_page=5"
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_inertia()
+    .component("Newsletters")
+    .has_count("subscribers.data", 5)
+    .equals("subscribers.data.0.email", "subscriber-5@example.test")
+    .equals("subscribers.current_page", 5)
+    .has_count("campaigns.data", 5)
+    .equals("campaigns.data.0.subject", "Campaign 5")
+    .equals("campaigns.current_page", 5);
+    Ok(())
+}
+
+#[laravel::test]
+async fn exhausted_newsletter_outbox_events_can_be_recovered_by_the_workspace_consumer(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Outbox recovery"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Outbox recovery"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        tx.query("INSERT INTO outbox_events(kind,stream_id,payload,occurred_at,available_at,attempts,failed_at) VALUES($1,$2,$3::jsonb,NOW(),NOW()+INTERVAL '1 hour',10,NOW())")
+            .bind("newsletters.changed.v1")
+            .bind(format!("workspace:{workspace}"))
+            .bind(json!({"workspace_id":workspace,"action":"subscriber_added"}).to_string())
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    let recovered = app::newsletters::recover_outbox_events().await?;
+    assert_eq!(recovered, 1);
+    app.assert_database_has(
+        "outbox_events",
+        json!({"kind":"workspaces.changed.v1","stream_id":format!("workspace:{workspace}"),"attempts":0,"failed_at":null}),
+    )
+    .await;
+    let connection = laravel::db::default_connection()?;
+    for _ in 0..10 {
+        if !app::outbox::dispatch_one(&connection, app::listeners::workspace_activity::apply).await? {
+            break;
+        }
+    }
+    app.assert_database_has(
+        "workspace_activity",
+        json!({"workspace_id":workspace,"action":"subscriber_added"}),
+    )
+    .await;
     Ok(())
 }
 
@@ -184,9 +656,9 @@ async fn global_provider_suppression_rejects_an_existing_confirmation_token(app:
         .unwrap();
     let mail = laravel::mail::fake();
     app.post(format!("/newsletters/subscribe/{workspace}"))
-        .json(json!({"email":"visitor@example.test","consent":true}))
+        .form([("email", "visitor@example.test"), ("consent", "true")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -241,9 +713,13 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
     for email in ["first@example.test", "second@example.test"] {
         app.post(format!("{root}/subscribers"))
             .acting_as(&owner)
-            .json(json!({"email":email,"consent_source":"confirmed signup","confirmed":true}))
+            .form([
+                ("email", email),
+                ("consent_source", "confirmed signup"),
+                ("confirmed", "true"),
+            ])
             .await
-            .assert_ok();
+            .assert_redirect();
     }
     let second = db::table("newsletter_subscribers")
         .filter(col("email").eq("second@example.test"))
@@ -252,9 +728,9 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
         .unwrap();
     app.post(format!("{root}/campaigns"))
         .acting_as(&owner)
-        .json(json!({"subject":"Hello","body":"Body"}))
+        .form([("subject", "Hello"), ("body", "Body")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -263,19 +739,19 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
     let send = format!("{root}/campaigns/{campaign}/send");
     app.post(&send)
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
     app.post(&send)
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
         .assert_status(409);
     app.post(format!("{root}/subscribers/{second}/unsubscribe"))
         .acting_as(&owner)
-        .json(json!({}))
+        .form([("confirm", "true")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let mail = laravel::mail::fake();
     app::newsletters::infrastructure::dispatch().await?;
     app::newsletters::infrastructure::dispatch().await?;
@@ -286,6 +762,165 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
         json!({"campaign_id":campaign,"subscriber_id":second,"state":"suppressed"}),
     )
     .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_message(
+    app: Application,
+) -> laravel::Result<()> {
+    let now = laravel::now().timestamp().as_second();
+    let (campaign, subscriber) = db::transaction(async move |tx| {
+        let workspace: u64 = tx
+            .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
+            .bind("In-flight unsubscribe")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let subscriber: u64 = tx
+            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .bind(workspace)
+            .bind("in-flight@example.test")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let campaign: u64 = tx
+            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,'Hello','Body',1,'queued',$2,$2) RETURNING id")
+            .bind(workspace)
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+            .bind(campaign)
+            .bind(subscriber)
+            .statement()
+            .await?;
+        Ok((campaign, subscriber))
+    })
+    .await?;
+    let mailer = UnsubscribeDuringDeliveryMailer {
+        subscriber_id: subscriber,
+        deliveries: std::sync::Mutex::new(0),
+    };
+
+    assert!(app::newsletters::delivery::deliver_one_with(&mailer).await?);
+    assert_eq!(*mailer.deliveries.lock().unwrap(), 1);
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"id":subscriber,"status":"unsubscribed"}),
+    )
+    .await;
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":subscriber,"state":"sent"}),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test(app = resend_delivery_app)]
+async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Application) -> laravel::Result<()> {
+    let now = laravel::now().timestamp().as_second();
+    let (campaign, rejected_subscriber, rate_limited_subscriber, timeout_subscriber) = db::transaction(async move |tx| {
+        let workspace: u64 = tx
+            .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
+            .bind("Definitive refusal")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let subscriber: u64 = tx
+            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .bind(workspace)
+            .bind("refused@example.test")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let rate_limited_subscriber: u64 = tx
+            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .bind(workspace)
+            .bind("rate-limited@example.test")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let timeout_subscriber: u64 = tx
+            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .bind(workspace)
+            .bind("timeout@example.test")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let campaign: u64 = tx
+            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,'Hello','Body',1,'queued',$2,$2) RETURNING id")
+            .bind(workspace)
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+            .bind(campaign)
+            .bind(subscriber)
+            .statement()
+            .await?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+            .bind(campaign)
+            .bind(rate_limited_subscriber)
+            .statement()
+            .await?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+            .bind(campaign)
+            .bind(timeout_subscriber)
+            .statement()
+            .await?;
+        Ok((campaign, subscriber, rate_limited_subscriber, timeout_subscriber))
+    })
+    .await?;
+    let http = laravel::http::client::fake().with(
+        "api.resend.com/emails",
+        laravel::http::client::sequence()
+            .push(
+                laravel::http::client::response()
+                    .status(422)
+                    .json(json!({"message":"invalid message"})),
+            )
+            .push(429)
+            .push(408),
+    );
+
+    assert!(app::newsletters::infrastructure::deliver_one().await?);
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":rejected_subscriber,"state":"failed"}),
+    )
+    .await;
+    assert!(app::newsletters::infrastructure::deliver_one().await?);
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":rate_limited_subscriber,"state":"failed"}),
+    )
+    .await;
+    assert!(app::newsletters::infrastructure::deliver_one().await?);
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":timeout_subscriber,"state":"uncertain"}),
+    )
+    .await;
+    assert!(!app::newsletters::infrastructure::deliver_one().await?);
+    http.assert_sent_count(3);
+
     Ok(())
 }
 
@@ -305,14 +940,18 @@ async fn interrupted_deliveries_are_not_resent(app: Application) -> laravel::Res
     let root = format!("/w/{workspace}/newsletters");
     app.post(format!("{root}/subscribers"))
         .acting_as(&owner)
-        .json(json!({"email":"recovery@example.test","consent_source":"form","confirmed":true}))
+        .form([
+            ("email", "recovery@example.test"),
+            ("consent_source", "form"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_ok();
+        .assert_redirect();
     app.post(format!("{root}/campaigns"))
         .acting_as(&owner)
-        .json(json!({"subject":"Hello","body":"Body"}))
+        .form([("subject", "Hello"), ("body", "Body")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -320,9 +959,9 @@ async fn interrupted_deliveries_are_not_resent(app: Application) -> laravel::Res
         .unwrap();
     app.post(format!("{root}/campaigns/{campaign}/send"))
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
     db::transaction(async move |tx| {
         tx.query("UPDATE newsletter_deliveries SET state='sending',claimed_at=$1 WHERE campaign_id=$2")
             .bind(laravel::now().timestamp().as_second() - 301)
@@ -357,6 +996,237 @@ impl Mailer for RecordingMailer {
     }
 }
 
+struct UnsubscribeDuringDeliveryMailer {
+    subscriber_id: u64,
+    deliveries: std::sync::Mutex<usize>,
+}
+
+impl Mailer for UnsubscribeDuringDeliveryMailer {
+    async fn deliver(&self, _message: OutboundMessage, _mode: DeliveryMode) -> Result<MailReceipt, MailError> {
+        let subscriber_id = self.subscriber_id;
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_subscribers SET status='unsubscribed',unsubscribed_at=$2 WHERE id=$1")
+                .bind(subscriber_id)
+                .bind(laravel::now().timestamp().as_second())
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| MailError::Ambiguous)?;
+        *self.deliveries.lock().unwrap() += 1;
+
+        Ok(MailReceipt {
+            provider_message_id: Some("in-flight-provider-message".to_owned()),
+        })
+    }
+}
+
+struct ReceiptAfterStateChangeMailer {
+    state: &'static str,
+    replacement_reference: Option<&'static str>,
+    provider_outcome: Option<&'static str>,
+    provider_message_id: Option<&'static str>,
+}
+
+impl Mailer for ReceiptAfterStateChangeMailer {
+    async fn deliver(&self, message: OutboundMessage, _mode: DeliveryMode) -> Result<MailReceipt, MailError> {
+        let reference = message
+            .tags
+            .into_iter()
+            .find(|(name, _)| name == "newsletter_delivery")
+            .unwrap()
+            .1;
+        let update_reference = reference.clone();
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_deliveries SET state=$1,provider_ref=COALESCE($2,provider_ref),provider_outcome=COALESCE($3,provider_outcome),provider_message_id=COALESCE($4,provider_message_id) WHERE provider_ref=$5")
+                .bind(self.state)
+                .bind(self.replacement_reference)
+                .bind(self.provider_outcome)
+                .bind(self.provider_message_id)
+                .bind(update_reference)
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .await
+        .expect("the expired claim is marked uncertain");
+        Ok(MailReceipt {
+            provider_message_id: Some(format!("receipt-{reference}")),
+        })
+    }
+}
+
+#[laravel::test(app = invalid_encryption_key_app)]
+async fn delivery_preparation_failure_does_not_consume_the_claim(app: Application) -> laravel::Result<()> {
+    let now = laravel::now().timestamp().as_second();
+    let (campaign, subscriber) = db::transaction(async move |tx| {
+        let workspace: u64 = tx
+            .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
+            .bind("Preparation failure")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let subscriber: u64 = tx
+            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,$4,'subscribed') RETURNING id")
+            .bind(workspace)
+            .bind("preparation@example.test")
+            .bind("confirmed")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        let campaign: u64 = tx
+            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,$3,1,'queued',$4,$4) RETURNING id")
+            .bind(workspace)
+            .bind("Hello")
+            .bind("Body")
+            .bind(now)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("id")?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+            .bind(campaign)
+            .bind(subscriber)
+            .statement()
+            .await?;
+        Ok((campaign, subscriber))
+    })
+    .await?;
+    let mailer = RecordingMailer::default();
+
+    assert!(app::newsletters::delivery::deliver_one_with(&mailer).await.is_err());
+    assert!(mailer.messages.lock().unwrap().is_empty());
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":subscriber,"state":"pending"}),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Expired receipt"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Expired receipt"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/newsletters");
+    app.post(format!("{root}/subscribers"))
+        .acting_as(&owner)
+        .form([
+            ("email", "expired@example.test"),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    app.post(format!("{root}/subscribers"))
+        .acting_as(&owner)
+        .form([
+            ("email", "reclaimed@example.test"),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    app.post(format!("{root}/subscribers"))
+        .acting_as(&owner)
+        .form([
+            ("email", "webhook@example.test"),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    app.post(format!("{root}/campaigns"))
+        .acting_as(&owner)
+        .form([("subject", "Hello"), ("body", "Body")])
+        .await
+        .assert_redirect();
+    let campaign = db::table("newsletter_campaigns")
+        .filter(col("workspace_id").eq(workspace))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    app.post(format!("{root}/campaigns/{campaign}/send"))
+        .acting_as(&owner)
+        .form([("revision", "1")])
+        .await
+        .assert_redirect();
+
+    let expired_subscriber = db::table("newsletter_subscribers")
+        .filter(col("email").eq("expired@example.test"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let reclaimed_subscriber = db::table("newsletter_subscribers")
+        .filter(col("email").eq("reclaimed@example.test"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let webhook_subscriber = db::table("newsletter_subscribers")
+        .filter(col("email").eq("webhook@example.test"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    assert!(
+        app::newsletters::delivery::deliver_one_with(&ReceiptAfterStateChangeMailer {
+            state: "uncertain",
+            replacement_reference: None,
+            provider_outcome: None,
+            provider_message_id: None,
+        })
+        .await?
+    );
+
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":expired_subscriber,"state":"sent"}),
+    )
+    .await;
+    assert!(
+        app::newsletters::delivery::deliver_one_with(&ReceiptAfterStateChangeMailer {
+            state: "sending",
+            replacement_reference: Some("replacement-claim"),
+            provider_outcome: None,
+            provider_message_id: None,
+        })
+        .await?
+    );
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":reclaimed_subscriber,"state":"sending","provider_ref":"replacement-claim"}),
+    )
+    .await;
+    assert!(
+        app::newsletters::delivery::deliver_one_with(&ReceiptAfterStateChangeMailer {
+            state: "sent",
+            replacement_reference: None,
+            provider_outcome: Some("delivered"),
+            provider_message_id: Some("webhook-message-id"),
+        })
+        .await?
+    );
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"subscriber_id":webhook_subscriber,"state":"sent","provider_outcome":"delivered","provider_message_id":"webhook-message-id"}),
+    )
+    .await;
+    Ok(())
+}
+
 #[laravel::test]
 async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_result(
     app: Application,
@@ -375,14 +1245,18 @@ async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_r
     let root = format!("/w/{workspace}/newsletters");
     app.post(format!("{root}/subscribers"))
         .acting_as(&owner)
-        .json(json!({"email":"injected@example.test","consent_source":"form","confirmed":true}))
+        .form([
+            ("email", "injected@example.test"),
+            ("consent_source", "form"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_ok();
+        .assert_redirect();
     app.post(format!("{root}/campaigns"))
         .acting_as(&owner)
-        .json(json!({"subject":"Port test","body":"Message body"}))
+        .form([("subject", "Port test"), ("body", "Message body")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -390,9 +1264,9 @@ async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_r
         .unwrap();
     app.post(format!("{root}/campaigns/{campaign}/send"))
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
 
     let mailer = RecordingMailer::default();
     assert!(app::newsletters::delivery::deliver_one_with(&mailer).await?);

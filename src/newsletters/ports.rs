@@ -18,8 +18,11 @@ pub struct MailReceipt {
     pub provider_message_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct MailError;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MailError {
+    Rejected,
+    Ambiguous,
+}
 
 pub trait Mailer: Send + Sync {
     fn deliver(
@@ -86,6 +89,7 @@ pub struct DeliveryEvent {
     pub message_id: String,
     pub recipient: String,
     pub delivery_reference: Option<String>,
+    pub confirmation_message: bool,
     pub outcome: DeliveryOutcome,
 }
 
@@ -110,4 +114,52 @@ pub enum WebhookDecodeError {
 
 pub trait WebhookDecoder: Send + Sync {
     fn decode(&self, envelope: WebhookEnvelope<'_>) -> Result<DecodedWebhook, WebhookDecodeError>;
+}
+
+/// The provider-independent snapshot needed to identify an outbound message.
+#[derive(Debug, Clone)]
+pub struct ProviderMessage {
+    pub id: String,
+    pub recipients: Vec<String>,
+    pub delivery_reference: Option<String>,
+    pub outcome: Option<DeliveryOutcome>,
+}
+#[derive(Debug, Clone)]
+pub struct ProviderSummary {
+    pub id: String,
+    pub recipients: Vec<String>,
+}
+pub struct ProviderPage {
+    pub messages: Vec<ProviderSummary>,
+    pub has_more: bool,
+}
+#[derive(Debug, Clone, Copy)]
+pub struct ProviderLookupError;
+pub trait DeliveryLookup: Send + Sync {
+    fn page(&self, after: Option<&str>) -> impl Future<Output = Result<ProviderPage, ProviderLookupError>> + Send;
+    fn retrieve(&self, id: &str) -> impl Future<Output = Result<ProviderMessage, ProviderLookupError>> + Send;
+}
+
+#[derive(Debug, Clone)]
+pub struct ReconciliationItem {
+    pub campaign: u64,
+    pub subscriber: u64,
+    pub recipient: String,
+    pub reference: Option<String>,
+    pub message_id: Option<String>,
+    pub cursor: Option<String>,
+    pub matched_id: Option<String>,
+    pub ambiguous: bool,
+    pub complete: bool,
+}
+pub trait ReconciliationStore: Send + Sync {
+    type Error;
+    fn pending(&self) -> impl Future<Output = Result<Vec<ReconciliationItem>, Self::Error>> + Send;
+    /// Update progress only if the loaded snapshot is still current and uncertain.
+    fn advance(
+        &self,
+        before: &ReconciliationItem,
+        after: &ReconciliationItem,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    fn apply(&self, event: DeliveryEvent) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }

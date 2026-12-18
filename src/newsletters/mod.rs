@@ -10,10 +10,22 @@ struct Changed {
     action: &'static str,
 }
 impl crate::outbox::DomainEvent for Changed {
-    const KIND: &str = "newsletters.changed.v1";
+    const KIND: &str = "workspaces.changed.v1";
     fn stream_id(&self) -> String {
         format!("workspace:{}", self.workspace_id)
     }
+}
+
+pub async fn recover_outbox_events() -> laravel::Result<u64> {
+    db::transaction(async move |tx| {
+        let recovered = tx
+            .query("UPDATE outbox_events SET kind='workspaces.changed.v1',attempts=0,failed_at=NULL,available_at=$1 WHERE kind='newsletters.changed.v1' AND dispatched_at IS NULL RETURNING id")
+            .bind(laravel::now())
+            .select_as::<i64>()
+            .await?;
+        Ok(recovered.len() as u64)
+    })
+    .await
 }
 
 #[derive(FromRow, Serialize)]
@@ -39,23 +51,93 @@ pub(crate) struct Campaign {
     updated_at: i64,
 }
 
+#[derive(Serialize)]
+pub(crate) struct Page<T> {
+    data: Vec<T>,
+    current_page: u64,
+    previous_page_url: Option<String>,
+    next_page_url: Option<String>,
+}
+
+const PAGE_SIZE: i64 = 50;
+const MAX_PAGE: u64 = (i64::MAX / PAGE_SIZE) as u64;
+
+fn page<T>(
+    mut data: Vec<T>,
+    current_page: u64,
+    previous_page_url: Option<String>,
+    next_page_url: Option<String>,
+) -> Page<T> {
+    data.truncate(PAGE_SIZE as usize);
+    Page {
+        data,
+        current_page,
+        previous_page_url,
+        next_page_url,
+    }
+}
+
+fn page_url(workspace: u64, subscribers_page: u64, campaigns_page: u64) -> String {
+    format!("/w/{workspace}/newsletters?subscribers_page={subscribers_page}&campaigns_page={campaigns_page}")
+}
+
 async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
     tx.query("SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace).bind(user).select_one().await?.ok_or_else(||laravel::abort(404))?;
     Ok(())
 }
-pub(crate) async fn list(workspace: u64, user: u64) -> laravel::Result<(Vec<Subscriber>, Vec<Campaign>)> {
+pub(crate) async fn lock_address(tx: &mut Transaction<'_>, email: &str) -> laravel::Result<()> {
+    tx.query("SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:' || $1,0))")
+        .bind(email)
+        .select_one()
+        .await?;
+    Ok(())
+}
+pub(crate) async fn list(
+    workspace: u64,
+    user: u64,
+    subscribers_page: u64,
+    campaigns_page: u64,
+) -> laravel::Result<(Page<Subscriber>, Page<Campaign>)> {
     db::transaction(async move |tx| {
         authorize(tx,workspace,user).await?;
-        let subscribers=tx.query("SELECT id,email,consent_source,consented_at,status FROM newsletter_subscribers WHERE workspace_id=$1 ORDER BY id DESC LIMIT 200").bind(workspace).select_as().await?;
-        let campaigns=tx.query("SELECT c.id,c.subject,c.body,c.revision,c.state,c.updated_at,
+        let subscribers_page = subscribers_page.clamp(1, MAX_PAGE);
+        let campaigns_page = campaigns_page.clamp(1, MAX_PAGE);
+        let subscriber_rows = tx
+            .query("SELECT id,email,consent_source,consented_at,status FROM newsletter_subscribers WHERE workspace_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3")
+            .bind(workspace)
+            .bind(PAGE_SIZE + 1)
+            .bind(((subscribers_page - 1) as i64) * PAGE_SIZE)
+            .select_as::<Subscriber>()
+            .await?;
+        let subscriber_has_more = subscriber_rows.len() > PAGE_SIZE as usize;
+        let subscribers = page(
+            subscriber_rows,
+            subscribers_page,
+            (subscribers_page > 1).then(|| page_url(workspace, subscribers_page - 1, campaigns_page)),
+            subscriber_has_more.then(|| page_url(workspace, subscribers_page + 1, campaigns_page)),
+        );
+        let campaign_rows = tx
+            .query("SELECT c.id,c.subject,c.body,c.revision,c.state,c.updated_at,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c WHERE c.workspace_id=$1 ORDER BY c.id DESC LIMIT 200").bind(workspace).select_as().await?;
-        Ok((subscribers,campaigns))
+            FROM newsletter_campaigns c WHERE c.workspace_id=$1 ORDER BY c.id DESC LIMIT $2 OFFSET $3")
+            .bind(workspace)
+            .bind(PAGE_SIZE + 1)
+            .bind(((campaigns_page - 1) as i64) * PAGE_SIZE)
+            .select_as::<Campaign>()
+            .await?;
+        let campaign_has_more = campaign_rows.len() > PAGE_SIZE as usize;
+        let campaigns = page(
+            campaign_rows,
+            campaigns_page,
+            (campaigns_page > 1).then(|| page_url(workspace, subscribers_page, campaigns_page - 1)),
+            campaign_has_more.then(|| page_url(workspace, subscribers_page, campaigns_page + 1)),
+        );
+        Ok((subscribers, campaigns))
     }).await
 }
 #[laravel::input]
@@ -81,10 +163,17 @@ pub(crate) async fn subscribe(workspace: u64, user: u64, input: NewSubscriber) -
         return Err(laravel::abort(422));
     }
     db::transaction(async move |tx| {
-        authorize(tx,workspace,user).await?;
-        if tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1").bind(&email).select_one().await?.is_some(){
-            return Err(laravel::abort(409));
+        let accessible = tx
+            .query("SELECT 1 FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2")
+            .bind(workspace)
+            .bind(user)
+            .select_one()
+            .await?;
+        if accessible.is_none() {
+            return Err(laravel::abort(404));
         }
+        lock_address(tx, &email).await?;
+        authorize(tx,workspace,user).await?;
         let row=tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,email) DO NOTHING RETURNING id")
             .bind(workspace).bind(email).bind(source).bind(laravel::now().timestamp().as_second()).select_one().await?;
         if row.is_none(){return Err(laravel::abort(409))}
@@ -149,7 +238,7 @@ pub(crate) async fn queue_campaign(workspace: u64, user: u64, id: u64, input: Se
         let row=tx.query("UPDATE newsletter_campaigns SET state='queued',revision=revision+1 WHERE id=$1 AND workspace_id=$2 AND revision=$3 AND state='draft' RETURNING id")
             .bind(id).bind(workspace).bind(input.revision).select_one().await?;
         if row.is_none(){return Err(laravel::abort(409))}
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) SELECT $1,id FROM newsletter_subscribers WHERE workspace_id=$2 AND status='subscribed'")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) SELECT $1,s.id FROM newsletter_subscribers s WHERE s.workspace_id=$2 AND s.status='subscribed' AND NOT EXISTS (SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email)")
             .bind(id).bind(workspace).statement().await?;
         crate::outbox::enqueue(tx,&Changed{workspace_id:workspace,action:"newsletter_campaign_queued"}).await?;
         Ok(())
@@ -162,4 +251,8 @@ pub(crate) mod webhook;
 
 pub mod infrastructure;
 
+pub mod operations;
+
 pub mod ports;
+
+pub mod reconciliation;

@@ -74,7 +74,7 @@ pub(crate) async fn index(
     Ok(inertia::render(
         "Publishing",
         props! {
-            activeWorkspace=>active,workspaces=>&spaces,accountName=>user.name,
+            activeWorkspace=>active,workspaces=>&spaces,
             csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),network=>author.network(),media=>media,
         },
     )

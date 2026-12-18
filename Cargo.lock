@@ -3312,6 +3312,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "tokio-postgres",
  "tracing",
  "url",
 ]

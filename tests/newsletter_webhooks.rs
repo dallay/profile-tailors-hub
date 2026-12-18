@@ -34,8 +34,15 @@ fn bounce_event(reference: &str, email: &str, bounce_type: &str) -> String {
     })
     .to_string()
 }
+fn confirmation_bounce_event(email: &str) -> String {
+    json!({
+        "type":"email.bounced",
+        "data":{"email_id":"confirmation-provider-message","to":[email],"tags":{"newsletter_confirmation":"public_signup"},"bounce":{"type":"Permanent"}}
+    })
+    .to_string()
+}
 async fn send(app: &Application, id: &str, body: &str, sig: &str, timestamp: &str) -> laravel::testing::TestResponse {
-    app.post("/api/webhooks/resend")
+    app.post(app::routes::api::urls::resend_webhook().unwrap())
         .header("content-type", "application/json")
         .header("svix-id", id)
         .header("svix-timestamp", timestamp)
@@ -45,7 +52,7 @@ async fn send(app: &Application, id: &str, body: &str, sig: &str, timestamp: &st
 }
 
 async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<u64> {
-    app.post("/workspaces")
+    app.post(app::routes::web::urls::create_workspace()?)
         .acting_as(owner)
         .json(json!({"name":name}))
         .await
@@ -60,27 +67,21 @@ async fn create_workspace(app: &Application, owner: &User, name: &str) -> larave
 #[laravel::test(app = test_app)]
 async fn signed_events_reconcile_and_persist_suppression(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
-    app.post("/workspaces")
+    let workspace = create_workspace(&app, &owner, "Webhooks").await?;
+    app.post(app::routes::web::urls::newsletter_subscribers(workspace)?)
         .acting_as(&owner)
-        .json(json!({"name":"Webhooks"}))
+        .form([
+            ("email", "person@example.test"),
+            ("consent_source", "form"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_ok();
-    let workspace = db::table("workspaces")
-        .filter(col("name").eq("Webhooks"))
-        .value::<u64>("id")
-        .await?
-        .unwrap();
-    let root = format!("/w/{workspace}/newsletters");
-    app.post(format!("{root}/subscribers"))
+        .assert_redirect();
+    app.post(app::routes::web::urls::newsletter_campaigns(workspace)?)
         .acting_as(&owner)
-        .json(json!({"email":"person@example.test","consent_source":"form","confirmed":true}))
+        .form([("subject", "Hello"), ("body", "Body")])
         .await
-        .assert_ok();
-    app.post(format!("{root}/campaigns"))
-        .acting_as(&owner)
-        .json(json!({"subject":"Hello","body":"Body"}))
-        .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
@@ -91,11 +92,11 @@ async fn signed_events_reconcile_and_persist_suppression(app: Application) -> la
         .value::<u64>("id")
         .await?
         .unwrap();
-    app.post(format!("{root}/campaigns/{campaign}/send"))
+    app.post(app::routes::web::urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let mail = laravel::mail::fake();
     app::newsletters::infrastructure::dispatch().await?;
     mail.assert_sent_times::<laravel::mail::Message>(1);
@@ -160,27 +161,30 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
     let email = "shared@example.test";
 
     for workspace in [origin, second] {
-        let root = format!("/w/{workspace}/newsletters");
-        app.post(format!("{root}/subscribers"))
+        app.post(app::routes::web::urls::newsletter_subscribers(workspace)?)
             .acting_as(&owner)
-            .json(json!({"email":email,"consent_source":"confirmed signup","confirmed":true}))
+            .form([
+                ("email", email),
+                ("consent_source", "confirmed signup"),
+                ("confirmed", "true"),
+            ])
             .await
-            .assert_ok();
-        app.post(format!("{root}/campaigns"))
+            .assert_redirect();
+        app.post(app::routes::web::urls::newsletter_campaigns(workspace)?)
             .acting_as(&owner)
-            .json(json!({"subject":"Hello","body":"Body"}))
+            .form([("subject", "Hello"), ("body", "Body")])
             .await
-            .assert_ok();
+            .assert_redirect();
         let campaign = db::table("newsletter_campaigns")
             .filter(col("workspace_id").eq(workspace))
             .value::<u64>("id")
             .await?
             .unwrap();
-        app.post(format!("{root}/campaigns/{campaign}/send"))
+        app.post(app::routes::web::urls::newsletter_campaign_send(workspace, campaign)?)
             .acting_as(&owner)
-            .json(json!({"revision":1}))
+            .form([("revision", "1")])
             .await
-            .assert_ok();
+            .assert_redirect();
     }
 
     let origin_campaign = db::table("newsletter_campaigns")
@@ -251,11 +255,44 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
         json!({"email":email,"reason":"complained"}),
     )
     .await;
-    app.post(format!("/w/{future}/newsletters/subscribers"))
+    app.post(app::routes::web::urls::newsletter_subscribers(future)?)
         .acting_as(&owner)
-        .json(json!({"email":email,"consent_source":"confirmed signup","confirmed":true}))
+        .form([
+            ("email", email),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_status(409);
+        .assert_redirect();
+    let future_subscriber = db::table("newsletter_subscribers")
+        .filter(col("workspace_id").eq(future))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"id":future_subscriber,"email":email,"status":"subscribed"}),
+    )
+    .await;
+    app.post(app::routes::web::urls::newsletter_campaigns(future)?)
+        .acting_as(&owner)
+        .form([("subject", "Future campaign"), ("body", "Body")])
+        .await
+        .assert_redirect();
+    let future_campaign = db::table("newsletter_campaigns")
+        .filter(col("workspace_id").eq(future))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    app.post(app::routes::web::urls::newsletter_campaign_send(
+        future,
+        future_campaign,
+    )?)
+    .acting_as(&owner)
+    .form([("revision", "1")])
+    .await
+    .assert_redirect();
+    app.assert_database_count("newsletter_deliveries", 2).await;
     app.assert_database_has(
         "newsletter_deliveries",
         json!({"campaign_id":second_campaign,"state":"suppressed"}),
@@ -265,12 +302,12 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
     app::newsletters::infrastructure::dispatch().await?;
     mail.assert_sent_times::<laravel::mail::Message>(1);
 
-    app.post(format!("/newsletters/subscribe/{future}"))
-        .json(json!({"email":email,"consent":true}))
+    app.post(app::routes::web::urls::newsletter_subscribe(future)?)
+        .form([("email", email), ("consent", "true")])
         .await
-        .assert_ok();
+        .assert_redirect();
     mail.assert_queued_times::<laravel::mail::Message>(0);
-    app.assert_database_count("newsletter_subscribers", 2).await;
+    app.assert_database_count("newsletter_subscribers", 3).await;
     db::transaction(async move |tx| {
         tx.query("DELETE FROM workspaces WHERE id=$1")
             .bind(origin)
@@ -288,31 +325,148 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
 }
 
 #[laravel::test(app = test_app)]
+async fn permanent_bounce_of_confirmation_email_suppresses_future_signups(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Confirmation bounce").await?;
+    let email = "confirmation-bounce@example.test";
+    let mail = laravel::mail::fake();
+    app.post(app::routes::web::urls::newsletter_subscribe(workspace)?)
+        .form([("email", email), ("consent", "true")])
+        .await
+        .assert_redirect();
+    mail.assert_queued_times::<laravel::mail::Message>(1);
+
+    let body = confirmation_bounce_event(email);
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let signature = signature("msg_confirmation_bounce", &timestamp, &body);
+    send(&app, "msg_confirmation_bounce", &body, &signature, &timestamp)
+        .await
+        .assert_ok();
+
+    app.assert_database_has(
+        "newsletter_global_suppressions",
+        json!({"email":email,"reason":"bounced"}),
+    )
+    .await;
+    app.assert_database_has("newsletter_subscribers", json!({"email":email,"status":"unsubscribed"}))
+        .await;
+    app.post(app::routes::web::urls::newsletter_subscribe(workspace)?)
+        .form([("email", email), ("consent", "true")])
+        .await
+        .assert_redirect();
+    mail.assert_queued_times::<laravel::mail::Message>(1);
+    app.assert_database_count("newsletter_subscribers", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn permanent_bounce_after_source_workspace_deletion_still_suppresses_other_workspaces(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let source = create_workspace(&app, &owner, "Purged delivery").await?;
+    let target = create_workspace(&app, &owner, "Retained subscriber").await?;
+    let email = "purged-delivery@example.test";
+    app.post(app::routes::web::urls::newsletter_subscribers(source)?)
+        .acting_as(&owner)
+        .form([
+            ("email", email),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    app.post(app::routes::web::urls::newsletter_campaigns(source)?)
+        .acting_as(&owner)
+        .form([("subject", "Hello"), ("body", "Body")])
+        .await
+        .assert_redirect();
+    app.post(app::routes::web::urls::newsletter_subscribers(target)?)
+        .acting_as(&owner)
+        .form([
+            ("email", email),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+    let campaign = db::table("newsletter_campaigns")
+        .filter(col("workspace_id").eq(source))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    app.post(app::routes::web::urls::newsletter_campaign_send(source, campaign)?)
+        .acting_as(&owner)
+        .form([("revision", "1")])
+        .await
+        .assert_redirect();
+    let mail = laravel::mail::fake();
+    app::newsletters::infrastructure::deliver_one().await?;
+    mail.assert_sent_times::<laravel::mail::Message>(1);
+    let reference = db::table("newsletter_deliveries")
+        .filter(col("campaign_id").eq(campaign))
+        .value::<String>("provider_ref")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        tx.query("DELETE FROM workspaces WHERE id=$1")
+            .bind(source)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let bounced = event("email.bounced", &reference, email);
+    let signature = signature("msg_after_purge", &timestamp, &bounced);
+    send(&app, "msg_after_purge", &bounced, &signature, &timestamp)
+        .await
+        .assert_ok();
+
+    app.assert_database_has(
+        "newsletter_global_suppressions",
+        json!({"email":email,"reason":"bounced"}),
+    )
+    .await;
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"workspace_id":target,"email":email,"status":"unsubscribed"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
 async fn provider_message_id_alone_reconciles_an_uncertain_delivery(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "ID-only reconciliation").await?;
-    let root = format!("/w/{workspace}/newsletters");
     let email = "reconcile@example.test";
-    app.post(format!("{root}/subscribers"))
+    app.post(app::routes::web::urls::newsletter_subscribers(workspace)?)
         .acting_as(&owner)
-        .json(json!({"email":email,"consent_source":"confirmed signup","confirmed":true}))
+        .form([
+            ("email", email),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_ok();
-    app.post(format!("{root}/campaigns"))
+        .assert_redirect();
+    app.post(app::routes::web::urls::newsletter_campaigns(workspace)?)
         .acting_as(&owner)
-        .json(json!({"subject":"Hello","body":"Body"}))
+        .form([("subject", "Hello"), ("body", "Body")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
         .await?
         .unwrap();
-    app.post(format!("{root}/campaigns/{campaign}/send"))
+    app.post(app::routes::web::urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let mail = laravel::mail::fake();
     app::newsletters::infrastructure::dispatch().await?;
     mail.assert_sent_times::<laravel::mail::Message>(1);
@@ -361,8 +515,22 @@ async fn oversized_webhook_bodies_are_rejected(app: Application) -> laravel::Res
 
     send(&app, "msg_oversized", &body, &signature, &timestamp)
         .await
-        .assert_status(401);
+        .assert_status(413);
     app.assert_database_count("newsletter_provider_events", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn signed_unsupported_webhook_does_not_require_email_fields(app: Application) -> laravel::Result<()> {
+    let body = json!({"type":"contact.updated","data":{"id":"contact-1"}}).to_string();
+    let timestamp = laravel::now().timestamp().as_second().to_string();
+    let signature = signature("msg_unsupported", &timestamp, &body);
+
+    send(&app, "msg_unsupported", &body, &signature, &timestamp)
+        .await
+        .assert_ok();
+    app.assert_database_count("newsletter_provider_events", 0).await;
+
     Ok(())
 }
 
@@ -370,27 +538,30 @@ async fn oversized_webhook_bodies_are_rejected(app: Application) -> laravel::Res
 async fn temporary_bounce_fails_delivery_without_global_suppression(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Temporary bounce").await?;
-    let root = format!("/w/{workspace}/newsletters");
-    app.post(format!("{root}/subscribers"))
+    app.post(app::routes::web::urls::newsletter_subscribers(workspace)?)
         .acting_as(&owner)
-        .json(json!({"email":"temporary@example.test","consent_source":"confirmed signup","confirmed":true}))
+        .form([
+            ("email", "temporary@example.test"),
+            ("consent_source", "confirmed signup"),
+            ("confirmed", "true"),
+        ])
         .await
-        .assert_ok();
-    app.post(format!("{root}/campaigns"))
+        .assert_redirect();
+    app.post(app::routes::web::urls::newsletter_campaigns(workspace)?)
         .acting_as(&owner)
-        .json(json!({"subject":"Hello","body":"Body"}))
+        .form([("subject", "Hello"), ("body", "Body")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
         .value::<u64>("id")
         .await?
         .unwrap();
-    app.post(format!("{root}/campaigns/{campaign}/send"))
+    app.post(app::routes::web::urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .json(json!({"revision":1}))
+        .form([("revision", "1")])
         .await
-        .assert_ok();
+        .assert_redirect();
     let mail = laravel::mail::fake();
     app::newsletters::infrastructure::dispatch().await?;
     mail.assert_sent_times::<laravel::mail::Message>(1);
@@ -411,12 +582,12 @@ async fn temporary_bounce_fails_delivery_without_global_suppression(app: Applica
         json!({"campaign_id":campaign,"state":"failed","provider_outcome":"bounced_temporary"}),
     )
     .await;
-    app.get(&root)
+    app.get(app::routes::web::urls::newsletter_index(workspace)?)
         .acting_as(&owner)
         .await
         .assert_inertia()
         .component("Newsletters")
-        .equals("campaigns.0.failed", 1);
+        .equals("campaigns.data.0.failed", 1);
     app.assert_database_count("newsletter_global_suppressions", 0).await;
     app.assert_database_has(
         "newsletter_subscribers",
@@ -425,5 +596,32 @@ async fn temporary_bounce_fails_delivery_without_global_suppression(app: Applica
     .await;
     app::newsletters::infrastructure::dispatch().await?;
     mail.assert_sent_times::<laravel::mail::Message>(1);
+    Ok(())
+}
+
+#[laravel::test(app = test_app)]
+async fn rejects_tampered_and_stale_signed_requests(app: Application) -> laravel::Result<()> {
+    let body = event(
+        "email.delivered",
+        "0123456789abcdef0123456789abcdef",
+        "person@example.test",
+    );
+    let current = laravel::now().timestamp().as_second();
+    let now = current.to_string();
+    let altered = event(
+        "email.bounced",
+        "0123456789abcdef0123456789abcdef",
+        "person@example.test",
+    );
+    let tampered_signature = signature("msg_tampered", &now, &body);
+    send(&app, "msg_tampered", &altered, &tampered_signature, &now)
+        .await
+        .assert_status(401);
+    for (id, offset) in [("msg_old", -301), ("msg_future", 301)] {
+        let timestamp = (current + offset).to_string();
+        let signature = signature(id, &timestamp, &body);
+        send(&app, id, &body, &signature, &timestamp).await.assert_status(401);
+    }
+    app.assert_database_count("newsletter_provider_events", 0).await;
     Ok(())
 }

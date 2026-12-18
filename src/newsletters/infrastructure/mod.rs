@@ -1,4 +1,7 @@
 mod laravel_mail;
+pub mod operations;
+pub mod reconciliation_store;
+mod resend_reconciliation;
 pub(crate) mod resend_webhook;
 
 use laravel::Result;
@@ -9,10 +12,37 @@ pub async fn dispatch() -> Result<()> {
     delivery::dispatch_with(&laravel_mail::LaravelMailer).await
 }
 
+pub async fn dispatch_monitored() -> Result<()> {
+    super::operations::monitor_dispatch(&operations::PostgresOperations, dispatch(), || {
+        laravel::now().timestamp().as_second()
+    })
+    .await
+}
+
 pub async fn deliver_one() -> Result<bool> {
     delivery::deliver_one_with(&laravel_mail::LaravelMailer).await
 }
 
 pub(crate) async fn request_subscription(workspace: u64, input: public::Request) -> Result<()> {
     public::request(workspace, input, &laravel_mail::LaravelMailer).await
+}
+
+/// Reconciliation is only valid for messages sent through the configured Resend account.
+pub async fn reconcile() -> Result<()> {
+    let settings = laravel::config();
+    let config = settings.section::<crate::config::services::ResendReconciliation>();
+    if config.mailer.as_deref() == Some("resend")
+        && let Some(key) = config.key.as_deref().filter(|key| !key.is_empty())
+    {
+        let lookup = match resend_reconciliation::ResendLookup::new(key) {
+            Ok(lookup) => lookup,
+            Err(_) => {
+                tracing::warn!("Could not initialize Resend reconciliation client");
+                return Ok(());
+            }
+        };
+        return super::reconciliation::reconcile_with(&reconciliation_store::PostgresReconciliationStore, &lookup)
+            .await;
+    }
+    Ok(())
 }

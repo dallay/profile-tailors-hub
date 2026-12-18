@@ -15,7 +15,26 @@ type Entry = {
 };
 type Account = { id: number; name: string; email: string; verified: boolean; admin: boolean };
 type Audit = { id: number; actor_id: number | null; action: string; subject_id: number | null; occurred_at: number };
-const props = defineProps<{ waitlist: Entry[]; accounts: Account[]; audit: Audit[]; csrfToken: string }>();
+type DeliveryHealth = {
+    pending: number;
+    sending: number;
+    stale_sending: number;
+    uncertain: number;
+    ambiguous: number;
+    failed: number;
+    suppressed: number;
+    oldest_uncertain_claimed_at: number | null;
+    last_started_at: number | null;
+    last_succeeded_at: number | null;
+    last_failed_at: number | null;
+};
+const props = defineProps<{
+    waitlist: Entry[];
+    accounts: Account[];
+    audit: Audit[];
+    deliveryHealth: DeliveryHealth;
+    csrfToken: string;
+}>();
 const error = ref(''),
     busy = ref(false),
     tab = ref('waitlist');
@@ -51,9 +70,14 @@ function tabLabel(value: string) {
         accounts: ['Accounts', 'Cuentas'],
         audit: ['Audit', 'Auditoría'],
         waitlist: ['Waitlist', 'Lista de espera'],
+        deliveries: ['Newsletter delivery', 'Envíos de newsletters'],
     };
     const label = labels[value];
     return label ? t(...label) : value;
+}
+
+function formatTime(value: number | null) {
+    return value === null ? t('Not recorded', 'Sin registro') : new Date(value * 1000).toLocaleString(language.value);
 }
 
 function statusLabel(value: string) {
@@ -80,7 +104,7 @@ function statusLabel(value: string) {
         </div>
         <div class="flex flex-wrap gap-2">
             <Button
-                v-for="item in ['waitlist', 'accounts', 'audit']"
+                v-for="item in ['waitlist', 'accounts', 'audit', 'deliveries']"
                 :key="item"
                 :variant="tab === item ? 'default' : 'outline'"
                 @click="tab = item"
@@ -132,7 +156,7 @@ function statusLabel(value: string) {
                 </p>
             </div>
         </div>
-        <div v-else class="divide-y rounded-lg border">
+        <div v-else-if="tab === 'audit'" class="divide-y rounded-lg border">
             <p v-if="!audit.length" class="p-6 text-muted-foreground">
                 {{ t('No activity yet.', 'Todavía no hay actividad.') }}
             </p>
@@ -141,7 +165,78 @@ function statusLabel(value: string) {
                 {{ event.actor_id ?? 'CLI' }} · {{ event.subject_id }}
             </div>
         </div>
-        <p class="text-xs text-muted-foreground">
+        <section v-else class="space-y-4 rounded-lg border p-4" aria-labelledby="delivery-heading">
+            <div>
+                <h2 id="delivery-heading" class="font-semibold">
+                    {{ t('Newsletter delivery', 'Envíos de newsletters') }}
+                </h2>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        t(
+                            'Current delivery states across all workspaces. Refresh to update.',
+                            'Estados actuales de envío de todos los espacios. Actualiza para ver los cambios.',
+                        )
+                    }}
+                </p>
+            </div>
+            <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                    <dt>{{ t('Pending', 'Pendientes') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.pending }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('Sending', 'Enviando') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.sending }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('Sending over 5 minutes', 'Enviando más de 5 minutos') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.stale_sending }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('Uncertain', 'Inciertos') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.uncertain }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('Ambiguous matches', 'Coincidencias ambiguas') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.ambiguous }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('Failed', 'Fallidos') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.failed }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('Suppressed', 'Suprimidos') }}</dt>
+                    <dd class="font-semibold">{{ deliveryHealth.suppressed }}</dd>
+                </div>
+            </dl>
+            <dl class="space-y-1 text-sm">
+                <div>
+                    <dt class="inline">{{ t('Oldest uncertain claim', 'Envío incierto más antiguo') }}:</dt>
+                    <dd class="inline">{{ formatTime(deliveryHealth.oldest_uncertain_claimed_at) }}</dd>
+                </div>
+                <div>
+                    <dt class="inline">{{ t('Last dispatch started', 'Último despacho iniciado') }}:</dt>
+                    <dd class="inline">{{ formatTime(deliveryHealth.last_started_at) }}</dd>
+                </div>
+                <div>
+                    <dt class="inline">{{ t('Last dispatch completed', 'Último despacho completado') }}:</dt>
+                    <dd class="inline">{{ formatTime(deliveryHealth.last_succeeded_at) }}</dd>
+                </div>
+                <div>
+                    <dt class="inline">{{ t('Last dispatch error', 'Último error de despacho') }}:</dt>
+                    <dd class="inline">{{ formatTime(deliveryHealth.last_failed_at) }}</dd>
+                </div>
+            </dl>
+            <p class="text-sm text-muted-foreground">
+                {{
+                    t(
+                        'A completed dispatch does not mean every message was delivered. Never automatically resend an uncertain delivery.',
+                        'Un despacho completado no significa que se hayan entregado todos los mensajes. No reenvíes automáticamente una entrega incierta.',
+                    )
+                }}
+            </p>
+        </section>
+        <p v-if="tab === 'waitlist'" class="text-xs text-muted-foreground">
             {{
                 t(
                     'Showing the latest 200 records. Marking invited does not send an invitation.',

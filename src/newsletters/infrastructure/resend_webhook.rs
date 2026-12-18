@@ -16,6 +16,12 @@ pub(crate) struct ResendWebhookDecoder {
 }
 
 #[derive(Deserialize)]
+struct ResendEventType {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Deserialize)]
 struct ResendEvent {
     #[serde(rename = "type")]
     kind: String,
@@ -51,6 +57,15 @@ impl WebhookDecoder for ResendWebhookDecoder {
             return Err(WebhookDecodeError::InvalidSignature);
         }
 
+        let event_type: ResendEventType =
+            serde_json::from_slice(envelope.payload).map_err(|_| WebhookDecodeError::InvalidPayload)?;
+        if !matches!(
+            event_type.kind.as_str(),
+            "email.sent" | "email.delivered" | "email.bounced" | "email.complained"
+        ) {
+            return Ok(DecodedWebhook::Ignore);
+        }
+
         let event: ResendEvent =
             serde_json::from_slice(envelope.payload).map_err(|_| WebhookDecodeError::InvalidPayload)?;
         if event.data.email_id.is_empty() || event.data.email_id.len() > 128 || event.data.to.len() != 1 {
@@ -62,7 +77,7 @@ impl WebhookDecoder for ResendWebhookDecoder {
             "email.delivered" => DeliveryOutcome::Delivered,
             "email.bounced" => DeliveryOutcome::Bounced(bounce_kind(event.data.bounce.as_ref())),
             "email.complained" => DeliveryOutcome::Complained,
-            _ => return Ok(DecodedWebhook::Ignore),
+            _ => unreachable!("supported event kinds are checked before decoding event data"),
         };
 
         let delivery_reference = delivery_reference(&event.data.tags);
@@ -78,6 +93,7 @@ impl WebhookDecoder for ResendWebhookDecoder {
             message_id: event.data.email_id,
             recipient,
             delivery_reference,
+            confirmation_message: confirmation_message(&event.data.tags),
             outcome,
         }))
     }
@@ -166,6 +182,18 @@ fn delivery_reference(tags: &serde_json::Value) -> Option<String> {
         })?;
 
     (reference.len() == 32 && reference.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| reference.to_owned())
+}
+
+fn confirmation_message(tags: &serde_json::Value) -> bool {
+    tags.get("newsletter_confirmation")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|value| value == "public_signup")
+        || tags.as_array().is_some_and(|tags| {
+            tags.iter().any(|tag| {
+                tag.get("name").and_then(serde_json::Value::as_str) == Some("newsletter_confirmation")
+                    && tag.get("value").and_then(serde_json::Value::as_str) == Some("public_signup")
+            })
+        })
 }
 
 fn bounce_kind(bounce: Option<&ResendBounce>) -> BounceKind {

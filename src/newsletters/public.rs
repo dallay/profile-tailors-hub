@@ -15,6 +15,12 @@ struct Email {
     email: String,
 }
 
+struct PreviousConfirmation {
+    status: String,
+    confirmation_digest: Option<String>,
+    confirmation_expires: Option<i64>,
+}
+
 fn digest(value: &str) -> String {
     Sha256::digest(value.as_bytes())
         .iter()
@@ -31,36 +37,81 @@ pub(crate) async fn request(workspace: u64, input: Request, mailer: &impl Mailer
     getrandom::fill(&mut random).map_err(|_| laravel::abort(500))?;
     let token = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let hashed = digest(&token);
-    let address = email.clone();
-    let sent=db::transaction(async move |tx| {
+    let base = laravel::config().app.url.trim_end_matches('/').to_owned();
+    let link = format!("{base}/newsletters/confirm/{token}");
+    let message = OutboundMessage {
+        recipient: email.clone(),
+        subject: "Confirm your newsletter subscription".to_owned(),
+        text: format!(
+            "Confirm your subscription by opening this link:\n\n{link}\n\nIf you did not request this, ignore this message. The link expires in 24 hours."
+        ),
+        headers: Vec::new(),
+        tags: vec![("newsletter_confirmation".to_owned(), "public_signup".to_owned())],
+    };
+    let previous = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let previous_in_transaction = std::sync::Arc::clone(&previous);
+    let restore_email = email.clone();
+    let restore_hash = hashed.clone();
+    let result = db::transaction(async move |tx| {
+        super::lock_address(tx, &email).await?;
         let active=tx.query("SELECT id FROM workspaces WHERE id=$1 AND archived_at IS NULL FOR UPDATE").bind(workspace).select_one().await?;
         if active.is_none(){return Ok(false)}
         let suppressed=tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1").bind(&email).select_one().await?.is_some();
         if suppressed{return Ok(false)}
+        let current = tx
+            .query("SELECT status,confirmation_digest,confirmation_expires FROM newsletter_subscribers WHERE workspace_id=$1 AND email=$2 FOR UPDATE")
+            .bind(workspace)
+            .bind(&email)
+            .select_one()
+            .await?;
+        *previous_in_transaction.lock().unwrap() = match current {
+            Some(row) => Some(PreviousConfirmation {
+                status: row.try_get("status")?,
+                confirmation_digest: row.try_get("confirmation_digest")?,
+                confirmation_expires: row.try_get("confirmation_expires")?,
+            }),
+            None => None,
+        };
+        tx.query("DELETE FROM newsletter_provider_suppressions ps USING newsletter_subscribers s WHERE ps.subscriber_id=s.id AND ps.workspace_id=s.workspace_id AND s.workspace_id=$1 AND s.email=$2")
+            .bind(workspace).bind(&email).statement().await?;
         let now=laravel::now().timestamp().as_second();
         let row=tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires)
            VALUES($1,$2,'public form', $3,'pending',$4,$5)
            ON CONFLICT(workspace_id,email) DO UPDATE SET status='pending',confirmation_digest=excluded.confirmation_digest,confirmation_expires=excluded.confirmation_expires
            WHERE newsletter_subscribers.status IN ('pending','unsubscribed') RETURNING id")
-           .bind(workspace).bind(email).bind(now).bind(hashed).bind(now+86400).select_one().await?;
+           .bind(workspace).bind(&email).bind(now).bind(hashed).bind(now+86400).select_one().await?;
+        if row.is_some() {
+            mailer.deliver(message, DeliveryMode::Queued).await.map_err(|_| laravel::abort(500))?;
+        }
         Ok(row.is_some())
-    }).await?;
-    if sent {
-        let base = laravel::config().app.url.trim_end_matches('/').to_owned();
-        let link = format!("{base}/newsletters/confirm/{token}");
-        let message = OutboundMessage {
-            recipient: address,
-            subject: "Confirm your newsletter subscription".to_owned(),
-            text: format!(
-                "Confirm your subscription by opening this link:\n\n{link}\n\nIf you did not request this, ignore this message. The link expires in 24 hours."
-            ),
-            headers: Vec::new(),
-            tags: Vec::new(),
-        };
-        mailer
-            .deliver(message, DeliveryMode::Queued)
-            .await
-            .map_err(|_| laravel::abort(500))?;
+    })
+    .await;
+    if let Err(error) = result {
+        let previous = previous.lock().unwrap().take();
+        db::transaction(async move |tx| {
+            super::lock_address(tx, &restore_email).await?;
+            if let Some(previous) = previous {
+                tx.query("UPDATE newsletter_subscribers SET status=$1,confirmation_digest=$2,confirmation_expires=$3 WHERE workspace_id=$4 AND email=$5 AND confirmation_digest=$6 AND status='pending'")
+                    .bind(previous.status)
+                    .bind(previous.confirmation_digest)
+                    .bind(previous.confirmation_expires)
+                    .bind(workspace)
+                    .bind(&restore_email)
+                    .bind(&restore_hash)
+                    .statement()
+                    .await?;
+            } else {
+                tx.query("DELETE FROM newsletter_subscribers WHERE workspace_id=$1 AND email=$2 AND confirmation_digest=$3 AND status='pending'")
+                    .bind(workspace)
+                    .bind(&restore_email)
+                    .bind(&restore_hash)
+                    .statement()
+                    .await?;
+            }
+            Ok(())
+        })
+        .await?;
+        return Err(error);
     }
     Ok(())
 }
@@ -70,10 +121,29 @@ pub(crate) async fn confirm(token: &str) -> laravel::Result<()> {
         return Err(laravel::abort(404));
     }
     let hash = digest(token);
-    db::transaction(async move |tx| {
-        tx.query("UPDATE newsletter_subscribers SET status='subscribed',consented_at=$1,consent_source='confirmed public form',unsubscribed_at=NULL,confirmation_digest=NULL,confirmation_expires=NULL
+    let updated = db::transaction(async move |tx| {
+        let lookup_time = laravel::now().timestamp().as_second();
+        let subscriber = tx
+            .query("SELECT email FROM newsletter_subscribers WHERE confirmation_digest=$1 AND confirmation_expires>$2 AND status='pending'")
+            .bind(&hash)
+            .bind(lookup_time)
+            .select_one()
+            .await?;
+        let Some(subscriber) = subscriber else {
+            return Ok(false);
+        };
+        let email: String = subscriber.try_get("email")?;
+        super::lock_address(tx, &email).await?;
+        let confirmed_at = laravel::now().timestamp().as_second();
+        let updated = tx.query("UPDATE newsletter_subscribers SET status='subscribed',consented_at=$1,consent_source='confirmed public form',unsubscribed_at=NULL,confirmation_digest=NULL,confirmation_expires=NULL
           WHERE confirmation_digest=$2 AND confirmation_expires>$1 AND status='pending' AND NOT EXISTS (SELECT FROM newsletter_provider_suppressions WHERE subscriber_id=newsletter_subscribers.id AND workspace_id=newsletter_subscribers.workspace_id) AND NOT EXISTS (SELECT FROM newsletter_global_suppressions WHERE email=newsletter_subscribers.email) AND EXISTS (SELECT FROM workspaces WHERE id=workspace_id AND archived_at IS NULL) RETURNING id")
-          .bind(laravel::now().timestamp().as_second()).bind(hash).select_one().await?.ok_or_else(||laravel::abort(404))?;
-        Ok(())
-    }).await
+            .bind(confirmed_at)
+            .bind(hash)
+            .select_one()
+            .await?
+            .is_some();
+        Ok(updated)
+    })
+    .await?;
+    if updated { Ok(()) } else { Err(laravel::abort(404)) }
 }

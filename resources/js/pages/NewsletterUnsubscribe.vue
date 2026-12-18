@@ -1,35 +1,30 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
-import { post } from '@/lib/workspace-requests';
-const props = defineProps<{ token: string; csrfToken: string }>();
-const busy = ref(false),
-    done = ref(false),
-    error = ref(false);
-async function unsubscribe() {
-    if (busy.value) return;
-    busy.value = true;
-    error.value = false;
-    try {
-        await post('/newsletters/unsubscribe/' + encodeURIComponent(props.token), {}, props.csrfToken);
-        done.value = true;
-    } catch {
-        error.value = true;
-    } finally {
-        busy.value = false;
-    }
+import { readNewsletterFlash } from '@/lib/newsletter-flash';
+const props = defineProps<{ token: string }>();
+const form = useForm({});
+const page = usePage();
+const feedback = computed(() => {
+    const flash = readNewsletterFlash(page.flash.newsletter);
+    return flash?.code === 'unsubscribed' ? 'You have been unsubscribed.' : undefined;
+});
+
+function unsubscribe() {
+    form.post('/newsletters/unsubscribe/' + encodeURIComponent(props.token));
 }
 </script>
 <template>
     <Head title="Unsubscribe" />
     <main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
         <h1 class="text-2xl font-semibold">Unsubscribe from this newsletter</h1>
-        <p v-if="done" role="status">You have been unsubscribed.</p>
+        <p v-if="feedback" role="status">{{ feedback }}</p>
         <template v-else>
             <p>Confirm that you no longer want to receive this newsletter.</p>
-            <p v-if="error" role="alert">The link could not be used. Contact the newsletter owner for help.</p>
-            <Button class="w-fit" :disabled="busy" @click="unsubscribe">Unsubscribe</Button>
+            <form @submit.prevent="unsubscribe">
+                <Button class="w-fit" :disabled="form.processing" type="submit">Unsubscribe</Button>
+            </form>
         </template>
     </main>
 </template>

@@ -34,5 +34,5 @@ pub(crate) async fn index(
             url.scheme() == "https" && url.username().is_empty() && url.password().is_none() && url.host_str().is_some()
         })
         .map(|url| url.to_string());
-    Ok(inertia::render("Feedback",props!{activeWorkspace=>active,workspaces=>&spaces,accountName=>user.name,csrfToken=>laravel::session::csrf_token()?,margindropUrl=>address}).into_response())
+    Ok(inertia::render("Feedback",props!{activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,margindropUrl=>address}).into_response())
 }

@@ -47,3 +47,19 @@ pub struct ResendWebhook {
     #[env("RESEND_WEBHOOK_SECRET")]
     pub secret: Option<String>,
 }
+
+#[derive(Clone, Section)]
+pub struct ResendReconciliation {
+    #[env("RESEND_API_KEY")]
+    pub key: Option<String>,
+    #[env("MAIL_MAILER")]
+    pub mailer: Option<String>,
+}
+
+#[derive(Clone, Section)]
+pub struct TestDatabaseUrls {
+    #[env("DATABASE_URL")]
+    pub database_url: Option<String>,
+    #[env("DB_WRITE_URL")]
+    pub write_url: Option<String>,
+}

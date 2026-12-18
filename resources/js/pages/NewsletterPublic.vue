@@ -1,30 +1,23 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
-import { post } from '@/lib/workspace-requests';
-const props = defineProps<{ mode: 'subscribe' | 'confirm'; value: string; csrfToken: string }>();
-const email = ref(''),
-    consent = ref(false),
-    busy = ref(false),
-    done = ref(false),
-    error = ref(false);
-async function submit() {
-    if (busy.value) return;
-    busy.value = true;
-    error.value = false;
-    try {
-        await post(
-            '/newsletters/' + props.mode + '/' + encodeURIComponent(props.value),
-            props.mode === 'subscribe' ? { email: email.value, consent: consent.value } : {},
-            props.csrfToken,
-        );
-        done.value = true;
-    } catch {
-        error.value = true;
-    } finally {
-        busy.value = false;
-    }
+import { readNewsletterFlash } from '@/lib/newsletter-flash';
+const props = defineProps<{ mode: 'subscribe' | 'confirm'; value: string }>();
+const form = useForm({ email: '', consent: false });
+const page = usePage();
+const feedback = computed(() => {
+    const flash = readNewsletterFlash(page.flash.newsletter);
+    if (flash?.code === 'subscription_requested')
+        return 'If this address can subscribe, a confirmation email will be sent.';
+    if (flash?.code === 'subscription_confirmed') return 'Your subscription is confirmed.';
+    return undefined;
+});
+
+function submit() {
+    form.post('/newsletters/' + props.mode + '/' + encodeURIComponent(props.value), {
+        onSuccess: () => form.reset(),
+    });
 }
 </script>
 <template>
@@ -33,30 +26,26 @@ async function submit() {
         <h1 class="text-2xl font-semibold">
             {{ mode === 'subscribe' ? 'Subscribe to the newsletter' : 'Confirm subscription' }}
         </h1>
-        <p v-if="done" role="status">
-            {{
-                mode === 'subscribe'
-                    ? 'If this address can subscribe, a confirmation email will be sent.'
-                    : 'Your subscription is confirmed.'
-            }}
-        </p>
+        <p v-if="feedback" role="status">{{ feedback }}</p>
         <form v-else class="grid gap-4" @submit.prevent="submit">
             <template v-if="mode === 'subscribe'">
                 <label class="grid gap-1"
                     >Email<input
-                        v-model="email"
+                        v-model="form.email"
                         type="email"
                         required
                         maxlength="254"
+                        :disabled="form.processing"
                         class="rounded-md border bg-background p-2"
                 /></label>
+                <p v-if="form.errors.email" role="alert" class="text-sm text-destructive">{{ form.errors.email }}</p>
                 <label class="flex gap-2"
-                    ><input v-model="consent" type="checkbox" required />I agree to receive this newsletter.</label
+                    ><input v-model="form.consent" type="checkbox" required :disabled="form.processing" />I agree to
+                    receive this newsletter.</label
                 >
             </template>
             <p v-else>Confirm that you want to receive this newsletter.</p>
-            <p v-if="error" role="alert">The request could not be completed. Please try again.</p>
-            <Button class="w-fit" :disabled="busy" type="submit">{{
+            <Button class="w-fit" :disabled="form.processing" type="submit">{{
                 mode === 'subscribe' ? 'Subscribe' : 'Confirm'
             }}</Button>
         </form>

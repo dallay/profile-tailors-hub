@@ -55,6 +55,7 @@ links_port="$(node --input-type=module -e 'import {createServer} from "node:net"
 marketing_port="$(node --input-type=module -e 'import {createServer} from "node:net"; const s=createServer(); s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
 export MARKETING_SMOKE_URL="http://127.0.0.1:$marketing_port"
 export LINKS_PUBLIC_URL="http://127.0.0.1:$links_port"
+export MARGINDROP_APP_URL=""
 export DATABASE_URL="postgres://postgres:$db_password@127.0.0.1:$db_port/$db_name"
 export DB_WRITE_URL="$DATABASE_URL" DB_READ_HOSTS="$DATABASE_URL" LARAVEL_CLOUD=false
 export APP_URL="http://127.0.0.1:$app_port" APP_ENV=local APP_DEBUG=false
