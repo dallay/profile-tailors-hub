@@ -100,6 +100,17 @@ reachable, disposable PostgreSQL database. The hook passes it to `cargo test` as
 fails fast if it is unset, so it cannot silently use the development database. Run the frontend
 tests directly with `pnpm test`; CI runs the same test suite.
 
+To remove AI `Co-authored-by` trailers globally, first install the project hooks above, then run:
+
+```sh
+python3 scripts/install-global-git-hooks.py
+```
+
+The installer configures the user's global `core.hooksPath` and forwards hooks to each repository's
+`.git/hooks` before filtering commit messages. A repository-specific `core.hooksPath` takes
+precedence over the global setting. Lefthook refuses to install into a non-default global hooks
+directory, so install or refresh project hooks before enabling this global hook.
+
 ## Contributing and community
 
 - [Contribution guide](CONTRIBUTING.md)
