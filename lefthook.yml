@@ -18,6 +18,27 @@ pre-commit:
                 - 'renovate.json'
                 - 'pnpm-workspace.yaml'
                 - '.cargo/config.toml'
+        markdown:
+            run: pnpm lint:markdown
+            glob:
+                - '*.md'
+                - 'docs/**/*.md'
+                - '.github/**/*.md'
+        yaml:
+            run: pnpm lint:yaml
+            glob:
+                - '.yamllint'
+                - '.coderabbit.yaml'
+                - '.github/ISSUE_TEMPLATE/*.yml'
+                - '.github/workflows/*.yml'
+                - 'codecov.yml'
+                - 'compose.yaml'
+                - 'lefthook.yml'
+                - 'pnpm-workspace.yaml'
+        github-actions:
+            run: pnpm lint:actions -- {staged_files}
+            glob:
+                - '.github/workflows/*.yml'
 
 pre-push:
     parallel: false

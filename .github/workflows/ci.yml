@@ -126,3 +126,51 @@ jobs:
               run: pnpm --filter marketing build
               env:
                   CODECOV_TOKEN: ${{ github.event_name == 'push' && secrets.CODECOV_TOKEN || '' }}
+
+    docs-quality:
+        name: Documentation and configuration
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  runtime: node@26
+                  cache: true
+                  install: false
+
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+              with:
+                  python-version: '3.13'
+
+            - name: Install lint dependencies
+              run: |
+                  pnpm install --frozen-lockfile
+                  python -m pip install --disable-pip-version-check --no-cache-dir yamllint==1.37.1
+
+            - name: Install actionlint
+              shell: bash
+              run: |
+                  version=1.7.12
+                  archive="actionlint_${version}_linux_amd64.tar.gz"
+                  base="https://github.com/rhysd/actionlint/releases/download/v${version}"
+                  curl --fail --location --silent --show-error --output "$RUNNER_TEMP/$archive" "$base/$archive"
+                  curl --fail --location --silent --show-error \
+                      --output "$RUNNER_TEMP/actionlint_checksums.txt" \
+                      "$base/actionlint_${version}_checksums.txt"
+                  (
+                      cd "$RUNNER_TEMP"
+                      sha256sum --ignore-missing --check actionlint_checksums.txt
+                      tar -xzf "$archive" actionlint
+                  )
+                  chmod 0755 "$RUNNER_TEMP/actionlint"
+                  echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+            - name: Lint Markdown
+              run: pnpm lint:markdown
+
+            - name: Lint YAML
+              run: pnpm lint:yaml
+
+            - name: Lint GitHub Actions
+              run: pnpm lint:actions
