@@ -12,7 +12,6 @@ impl inertia::Middleware for HandleInertiaRequests {
 
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let account_name = request.user::<User>().await?.map(|user| user.name).unwrap_or_default();
-
         Ok(props! {
             name => laravel::config().app.name.clone(),
             accountName => account_name,

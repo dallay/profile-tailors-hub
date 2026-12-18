@@ -2,7 +2,7 @@ mod laravel_mail;
 pub mod operations;
 pub mod reconciliation_store;
 mod resend_reconciliation;
-pub(crate) mod resend_webhook;
+pub mod resend_webhook;
 
 use laravel::Result;
 

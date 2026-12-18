@@ -163,17 +163,16 @@ pub(crate) async fn subscribe(workspace: u64, user: u64, input: NewSubscriber) -
         return Err(laravel::abort(422));
     }
     db::transaction(async move |tx| {
-        let accessible = tx
-            .query("SELECT 1 FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2")
-            .bind(workspace)
-            .bind(user)
-            .select_one()
-            .await?;
-        if accessible.is_none() {
-            return Err(laravel::abort(404));
-        }
+        authorize(tx, workspace, user).await?;
         lock_address(tx, &email).await?;
-        authorize(tx,workspace,user).await?;
+        if tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1")
+            .bind(&email)
+            .select_one()
+            .await?
+            .is_some()
+        {
+            return Err(laravel::abort(409));
+        }
         let row=tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,email) DO NOTHING RETURNING id")
             .bind(workspace).bind(email).bind(source).bind(laravel::now().timestamp().as_second()).select_one().await?;
         if row.is_none(){return Err(laravel::abort(409))}

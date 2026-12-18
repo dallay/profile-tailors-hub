@@ -9,7 +9,7 @@
         "build": "vp -C . build",
         "build:ssr": "vp -C . build && vp -C . build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
-        "types:check": "vue-tsc --noEmit",
+        "types:check": "tsc --project tsconfig.ts7.json && vue-tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
         "test": "node --test tests/frontend/*.test.mjs",
@@ -31,9 +31,9 @@
         "reka-ui": "^2.12.0",
         "shiki": "^4.6.1",
         "tailwindcss": "^4.3.5",
-        "typescript": "^5.9.3",
+        "typescript": "npm:@typescript/typescript6@^6.0.2",
         "vee-validate": "^4.15.1",
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vue": "^3.5.47",
         "vue-input-otp": "^0.4.0",
         "vue-sonner": "^2.1.0"
@@ -42,18 +42,19 @@
         "@axe-core/playwright": "4.14.1",
         "@playwright/test": "1.66.0",
         "@types/node": "^26.6.12",
+        "@typescript/native": "npm:typescript@^7.0.2",
         "@vitejs/plugin-vue": "^6.1.1",
         "@vue/compiler-sfc": "3.5.47",
         "concurrently": "^10.1.0",
         "laravel-vite-plugin": "^3.2.1",
-        "lefthook": "2.3.2",
-        "nodemon": "3.1.11",
+        "lefthook": "2.3.3",
+        "nodemon": "3.1.14",
         "tw-animate-css": "^1.4.0",
-        "vite-plus": "1.9.0",
+        "vite-plus": "1.10.0",
         "vue-tsc": "~3.4.1"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
     },
     "engines": {
         "node": "^22.18.0 || ^24.11.0 || >=26.0.0"

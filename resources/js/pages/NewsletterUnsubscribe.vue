@@ -3,16 +3,18 @@ import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
-const props = defineProps<{ token: string }>();
-const form = useForm({});
+const props = defineProps<{ token: string; csrfToken: string }>();
 const page = usePage();
+const form = useForm({});
 const feedback = computed(() => {
     const flash = readNewsletterFlash(page.flash.newsletter);
     return flash?.code === 'unsubscribed' ? 'You have been unsubscribed.' : undefined;
 });
 
 function unsubscribe() {
-    form.post('/newsletters/unsubscribe/' + encodeURIComponent(props.token));
+    form.post('/newsletters/unsubscribe/' + encodeURIComponent(props.token), {
+        headers: { 'X-CSRF-TOKEN': props.csrfToken },
+    });
 }
 </script>
 <template>
@@ -22,6 +24,7 @@ function unsubscribe() {
         <p v-if="feedback" role="status">{{ feedback }}</p>
         <template v-else>
             <p>Confirm that you no longer want to receive this newsletter.</p>
+            <p v-if="form.hasErrors" role="alert">The link could not be used. Contact the newsletter owner for help.</p>
             <form @submit.prevent="unsubscribe">
                 <Button class="w-fit" :disabled="form.processing" type="submit">Unsubscribe</Button>
             </form>

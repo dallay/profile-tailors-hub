@@ -3,9 +3,9 @@ import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
-const props = defineProps<{ mode: 'subscribe' | 'confirm'; value: string }>();
-const form = useForm({ email: '', consent: false });
+const props = defineProps<{ mode: 'subscribe' | 'confirm'; value: string; csrfToken: string }>();
 const page = usePage();
+const form = useForm({ email: '', consent: false });
 const feedback = computed(() => {
     const flash = readNewsletterFlash(page.flash.newsletter);
     if (flash?.code === 'subscription_requested')
@@ -16,6 +16,7 @@ const feedback = computed(() => {
 
 function submit() {
     form.post('/newsletters/' + props.mode + '/' + encodeURIComponent(props.value), {
+        headers: { 'X-CSRF-TOKEN': props.csrfToken },
         onSuccess: () => form.reset(),
     });
 }
@@ -45,6 +46,7 @@ function submit() {
                 >
             </template>
             <p v-else>Confirm that you want to receive this newsletter.</p>
+            <p v-if="form.hasErrors" role="alert">{{ Object.values(form.errors)[0] }}</p>
             <Button class="w-fit" :disabled="form.processing" type="submit">{{
                 mode === 'subscribe' ? 'Subscribe' : 'Confirm'
             }}</Button>

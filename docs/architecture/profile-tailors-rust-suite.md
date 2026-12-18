@@ -145,13 +145,19 @@ to the HTTPS URL of the existing back office to expose the link. This is a separ
 navigation. Margindrop continues to authenticate users, authorize workspace access and serve
 its own widgets. The Hub does not infer a workspace mapping, share sessions or access its data.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ee9d4b8a250e7ee8d7469c7fcf1200b757a55f2a37ccd029c95786c7eff23960 -->
+
 The first newsletter slice is at `/w/{workspace}/newsletters`. Verified workspace members can
 create and edit drafts, add subscribers with a statement of consent and record an unsubscribe.
 Subscriber and campaign records are scoped to the workspace and deleted with it. An
-unsubscribed address remains suppressed and duplicate insertion cannot reactivate it. Subscriber
-and campaign lists use separate, ordered pages of 50 records so older entries remain reachable.
+unsubscribed address remains suppressed and duplicate insertion cannot reactivate it. Members
+can page through campaigns and subscribers independently, 50 records at a time, newest first.
 Workspace membership grants access to the full subscriber list, so review membership before
 adding personal data.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Permanent Resend bounces and complaints create a second, Hub-global suppression for the
 normalized address because all workspaces use the same Resend account. The Hub marks matching

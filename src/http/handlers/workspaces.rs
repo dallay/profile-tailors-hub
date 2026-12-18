@@ -17,7 +17,7 @@ pub(crate) struct WorkspaceParams {
 
 #[laravel::input]
 #[validate(anyone)]
-pub(crate) struct CreateForm {
+pub struct CreateForm {
     name: String,
 }
 
@@ -116,7 +116,7 @@ pub(crate) async fn settings(
     }).into_response())
 }
 
-pub(crate) async fn create(
+pub async fn create(
     Authenticated(user): Authenticated<User>,
     session: Session,
     Json(form): Json<CreateForm>,

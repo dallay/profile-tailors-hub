@@ -315,6 +315,14 @@ test('official sidebar switches context and sample dashboard stays separate from
     await expect(page.getByText('newsletter@example.test')).toBeVisible();
     await expect(page.getByRole('status')).toContainText('Subscriber added.');
     await page.unroute('**/newsletters/subscribers');
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
+    await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
+    await page.getByLabel('Consent evidence').fill('Duplicate submission');
+    await page.getByLabel('I have permission to send this person newsletters.').check();
+    await page.getByRole('button', { name: 'Add subscriber' }).click();
+    await expect(page.getByRole('alert')).toContainText('Already exists');
+    await expect(page.getByLabel('Consent evidence')).toHaveValue('Duplicate submission');
+    await expect(page.getByLabel('I have permission to send this person newsletters.')).toBeChecked();
     await page.getByRole('button', { name: 'Record unsubscribe' }).click();
     await expect(page.getByText(/Unsubscribed/)).toBeVisible();
     const newsletterPath = new URL(page.url()).pathname;

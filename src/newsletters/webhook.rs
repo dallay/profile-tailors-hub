@@ -64,36 +64,48 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
         let inserted=tx.query("INSERT INTO newsletter_provider_events(event_id,event_type,received_at) VALUES($1,$2,$3) ON CONFLICT(event_id) DO NOTHING RETURNING event_id")
             .bind(&event.event_id).bind(event.outcome.label()).bind(laravel::now().timestamp().as_second()).select_one().await?;
         if inserted.is_none(){return Ok(())}
-        let recipient = event.recipient.trim().to_ascii_lowercase();
+        let email = event.recipient.trim().to_ascii_lowercase();
         if event.confirmation_message {
             if event.outcome.suppresses() {
-                super::lock_address(tx, &recipient).await?;
-                suppress_address(tx, &recipient, event.outcome.label()).await?;
+                super::lock_address(tx, &email).await?;
+                suppress_address(tx, &email, event.outcome.label()).await?;
             }
             return Ok(());
         }
+        let outcome = event.outcome.label();
         if event.outcome.suppresses() {
-            super::lock_address(tx, &recipient).await?;
+            super::lock_address(tx, &email).await?;
         }
         let row=tx.query("SELECT d.campaign_id,d.subscriber_id,c.workspace_id,d.provider_message_id,d.provider_outcome,s.email FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id WHERE (d.provider_ref=$1 OR d.provider_message_id=$2) FOR UPDATE OF d,s")
             .bind(event.delivery_reference.as_deref()).bind(&event.message_id).select_one().await?;
-        let Some(row)=row else {
-            if event.outcome.suppresses()
-                && event
-                    .delivery_reference
-                    .as_deref()
-                    .is_some_and(|reference| !reference.trim().is_empty())
-            {
-                suppress_address(tx, &recipient, event.outcome.label()).await?;
+        let Some(row) = row else {
+            if event.outcome.suppresses() {
+                let reference = event.delivery_reference.as_deref();
+                let confirmation = tx.query("SELECT 1 FROM newsletter_confirmation_messages m JOIN newsletter_subscribers s ON s.id=m.subscriber_id WHERE m.provider_ref=$1 AND s.email=$2")
+                    .bind(reference)
+                    .bind(&email)
+                    .select_one()
+                    .await?;
+                let issued_reference = reference.is_some_and(|value| {
+                    value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                });
+                if confirmation.is_none() && !issued_reference {
+                    return Ok(());
+                }
+                suppress_address(tx, &email, outcome).await?;
             }
             return Ok(());
         };
-        let existing:Option<String>=row.try_get("provider_message_id")?;
-        let email:String=row.try_get("email")?;
-        if existing.as_deref().is_some_and(|id|id!=event.message_id) || !email.eq_ignore_ascii_case(event.recipient.trim()) {return Ok(())}
-        let subscriber:u64=row.try_get("subscriber_id")?;let campaign:u64=row.try_get("campaign_id")?;
-        let outcome=event.outcome.label();
-        let current:Option<String>=row.try_get("provider_outcome")?;
+        let existing: Option<String> = row.try_get("provider_message_id")?;
+        let stored_email: String = row.try_get("email")?;
+        if existing.as_deref().is_some_and(|id| id != event.message_id)
+            || !stored_email.eq_ignore_ascii_case(event.recipient.trim())
+        {
+            return Ok(());
+        }
+        let subscriber: u64 = row.try_get("subscriber_id")?;
+        let campaign: u64 = row.try_get("campaign_id")?;
+        let current: Option<String> = row.try_get("provider_outcome")?;
         if outcome_rank(current.as_deref().unwrap_or(""))<event.outcome.rank() {
             tx.query("UPDATE newsletter_deliveries SET provider_message_id=$1,provider_outcome=$2,state=$3 WHERE campaign_id=$4 AND subscriber_id=$5")
                 .bind(&event.message_id).bind(outcome).bind(event.outcome.state()).bind(campaign).bind(subscriber).statement().await?;

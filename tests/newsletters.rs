@@ -1227,10 +1227,7 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
     Ok(())
 }
 
-#[laravel::test]
-async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_result(
-    app: Application,
-) -> laravel::Result<()> {
+async fn queue_test_campaign(app: &Application) -> laravel::Result<u64> {
     let owner = User::factory().create().await?;
     app.post("/workspaces")
         .acting_as(&owner)
@@ -1268,6 +1265,14 @@ async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_r
         .await
         .assert_redirect();
 
+    Ok(campaign)
+}
+
+#[laravel::test]
+async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_result(
+    app: Application,
+) -> laravel::Result<()> {
+    let campaign = queue_test_campaign(&app).await?;
     let mailer = RecordingMailer::default();
     assert!(app::newsletters::delivery::deliver_one_with(&mailer).await?);
     let (message, mode) = mailer.messages.into_inner().unwrap().remove(0);
@@ -1279,6 +1284,34 @@ async fn campaign_delivery_uses_an_injected_mailer_and_persists_its_normalized_r
     app.assert_database_has(
         "newsletter_deliveries",
         json!({"campaign_id":campaign,"state":"sent","provider_message_id":"normalized-provider-id"}),
+    )
+    .await;
+    Ok(())
+}
+
+struct SlowMailer;
+
+impl Mailer for SlowMailer {
+    async fn deliver(&self, message: OutboundMessage, _: DeliveryMode) -> Result<MailReceipt, MailError> {
+        let reference = message.tags[0].1.clone();
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_deliveries SET state='uncertain' WHERE provider_ref=$1 AND state='sending' RETURNING campaign_id")
+                .bind(reference).select_one().await?.unwrap();
+            Ok(())
+        }).await.unwrap();
+        Ok(MailReceipt {
+            provider_message_id: Some("late-receipt".to_owned()),
+        })
+    }
+}
+
+#[laravel::test]
+async fn late_success_reconciles_the_expired_claim(app: Application) -> laravel::Result<()> {
+    let campaign = queue_test_campaign(&app).await?;
+    assert!(app::newsletters::delivery::deliver_one_with(&SlowMailer).await?);
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({"campaign_id":campaign,"state":"sent","provider_message_id":"late-receipt"}),
     )
     .await;
     Ok(())

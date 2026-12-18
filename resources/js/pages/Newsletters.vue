@@ -27,10 +27,12 @@ type Paginated<T> = {
 const props = defineProps<{
     activeWorkspace: { id: number };
     mailDriver: string;
+    csrfToken: string;
     subscribers: Paginated<Subscriber>;
     campaigns: Paginated<Campaign>;
 }>();
 const path = '/w/' + props.activeWorkspace.id + '/newsletters';
+const options = { headers: { 'X-CSRF-TOKEN': props.csrfToken }, preserveScroll: true };
 const tab = ref<'campaigns' | 'subscribers'>('campaigns');
 const campaignForm = useForm({ subject: '', body: '', revision: undefined as number | undefined });
 const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
@@ -52,6 +54,16 @@ const feedback = computed(() => {
     };
     return messages[flash.code as keyof typeof messages];
 });
+function newsletterError(errors: object) {
+    return (errors as { newsletter?: string }).newsletter;
+}
+const formError = computed(
+    () =>
+        newsletterError(campaignForm.errors) ||
+        newsletterError(subscriberForm.errors) ||
+        newsletterError(sendForm.errors) ||
+        newsletterError(actionForm.errors),
+);
 
 function edit(campaign?: Campaign) {
     if (busy.value) return;
@@ -64,6 +76,7 @@ function edit(campaign?: Campaign) {
 
 function saveCampaign() {
     campaignForm.post(path + '/campaigns' + (editing.value ? '/' + editing.value.id : ''), {
+        ...options,
         onSuccess: () => {
             editing.value = undefined;
             campaignForm.reset();
@@ -73,14 +86,14 @@ function saveCampaign() {
 
 function saveSubscriber() {
     subscriberForm.post(path + '/subscribers', {
+        ...options,
         onSuccess: () => subscriberForm.reset(),
     });
 }
 
 function unsubscribe(id: number) {
-    actionForm.post(path + '/subscribers/' + id + '/unsubscribe');
+    actionForm.post(path + '/subscribers/' + id + '/unsubscribe', options);
 }
-
 function send(campaign: Campaign) {
     if (
         busy.value ||
@@ -94,6 +107,7 @@ function send(campaign: Campaign) {
         return;
     sendForm.revision = campaign.revision;
     sendForm.post(path + '/campaigns/' + campaign.id + '/send', {
+        ...options,
         onSuccess: () => {
             editing.value = undefined;
             campaignForm.reset();
@@ -144,6 +158,7 @@ function send(campaign: Campaign) {
             >
         </div>
         <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
         <template v-if="tab === 'campaigns'">
             <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveCampaign">
                 <h2 class="font-semibold">
