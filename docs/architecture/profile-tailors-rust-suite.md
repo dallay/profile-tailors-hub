@@ -1,5 +1,8 @@
 # Profile Tailors Hub architecture
 
+See the [system overview](system-overview.md) for C4 views, module boundaries, and route/data/event
+contract maps.
+
 ## First release
 
 The Hub is a clean rebuild. No production data import, legacy credentials, DNS changes or
@@ -8,25 +11,26 @@ The Hub uses a Cargo workspace and a pnpm workspace. The root package serves the
 console. A web process, a queue worker and a scheduler run the same Rust build.
 
 The Hub is a modular monolith: identity, workspaces, Publishing, Links and platform operations
-remain modules in the Laravel Rust application, with domain, application and infrastructure
-boundaries inside each module. Keep the framework library named `app`; do not split a product
-into a service until operational evidence justifies that boundary.
+remain modules in the Laravel Rust application. Keep framework adapters at module boundaries;
+domain/application/infrastructure layering is explicit where it exists, not a requirement to
+replicate identical layers in every context. Keep the framework library named `app`; do not split
+a product into a service until operational evidence justifies that boundary.
 
-The first Publishing release is LinkedIn text publishing. Existing media and Threads code remains
-outside this release path. CI and routine tests use the simulated provider; live LinkedIn use
-requires approved permissions and a controlled account. The PostgreSQL `publications` ledger is
-authoritative for scheduled and delivery state. The scheduler dispatches queue jobs from that
-ledger, and workers atomically claim ledger rows and record outcomes and outbox effects. Queue
-state is not the schedule source of truth; ambiguous provider responses become `uncertain` and
-are not automatically resent.
+The intended first production rollout is LinkedIn text publishing. The current application code
+also exposes Threads publishing and media controls; their availability in code does not decide the
+product rollout. CI and routine tests use the simulated provider; live provider use requires
+approved permissions and a controlled account. The PostgreSQL `publications` ledger is authoritative
+for scheduled and delivery state. The scheduler dispatches queue jobs from that ledger, and workers
+atomically claim ledger rows and record outcomes and outbox effects. Queue state is not the schedule
+source of truth; ambiguous provider responses become `uncertain` and are not automatically resent.
 
 | Existing capability | Decision |
 | --- | --- |
 | Identity and Keycloak BFF | Use verified Hub accounts and private invitations. Revisit SSO when another console needs it. |
 | Workspace navigation | Keep server-authorized membership, roles and the shared sidebar. |
-| Social scheduler | Deliver LinkedIn text posts for one personal profile per author and workspace in the first release. |
-| Media library, ideas, Threads | Defer from the LinkedIn-first release; existing implementations are not part of its exposed user journey. |
-| Astro marketing, waitlist and operator admin | Preserve the public release boundary. Add separate platform permissions before bringing admin features over. |
+| Social scheduler | Keep the intended production rollout LinkedIn-first; current code also exposes Threads publishing. |
+| Media library and ideas | Media controls and post ideas exist in the current Publishing journey; decide separately whether to include them in a specific launch. |
+| Astro marketing, waitlist and operator admin | Keep marketing/waitlist deployment separate; waitlist is build-time opt-in, and platform access is a separately granted role, not workspace ownership. |
 | Analytics | Defer until real measurements are available. |
 
 ## Ownership
@@ -76,7 +80,10 @@ A publication row is the durable work record. Immediate actions dispatch after c
 The scheduler runs publishing:dispatch every minute, including recovery of missed jobs.
 A worker locks the record and checks membership, connection, driver, subject and expiry.
 It commits the attempt before making the external request. Duplicate jobs skip claimed work.
-The outbox projects activity separately. No provider request occurs inside the SQL transaction.
+The outbox projects identity and workspace activity separately. Publishing state changes also emit
+`publishing.changed.v1`, but the current `workspace_activity::apply` consumer does not handle that
+kind; see the [system overview](system-overview.md#http-and-event-contracts). No provider request
+occurs inside the SQL transaction.
 
 - Published records carry the provider ID. Simulated references start with simulated:.
 - Rate limits get up to two delayed retries. Rejected requests need editing or reconnection.

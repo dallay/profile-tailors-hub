@@ -1,0 +1,47 @@
+# Documentation
+
+This index describes the implemented Profile Tailors Hub and links to the product decisions,
+developer guidance, and operational notes. The documentation is maintained in English. Read the
+[system overview](architecture/system-overview.md) for C4 views, bounded contexts, and a map of
+the main data, HTTP, and event contracts.
+
+## Start here
+
+- [Run the Hub locally](../README.md#run-the-mini-saas-locally) for a working development setup.
+- [Adopt the template](adopting-the-template.md) for repository setup, optional demo data, and
+  guidance for adding a product feature.
+- [Contributing](../CONTRIBUTING.md) for local checks and pull-request expectations.
+
+## Product and architecture
+
+- [System overview](architecture/system-overview.md) — current product scope, C4 context/container/
+  component views, module boundaries, and contract map.
+- [Profile Tailors Hub architecture](architecture/profile-tailors-rust-suite.md) — product decisions,
+  publishing and link behavior, provider integrations, marketing, and platform operations.
+- [Identity and workspaces](architecture/identity-and-workspaces.md) — enrollment, authorization,
+  membership lifecycle, and transactional outbox rules.
+- [Mini-SaaS readiness](architecture/mini-saas-readiness.md) — acceptance checks and the operator
+  checklist before hosting.
+
+## Testing and quality
+
+- [Domain mutation tests](testing/domain-mutations.md) — critical business-rule mutation testing.
+- [HTTP stress baseline](testing/stress.md) — local smoke and capacity workflows, thresholds, and
+  safety boundaries.
+- [Accessibility](../ACCESSIBILITY.md) — accessibility expectations and checks.
+
+## Operations and security
+
+- Start with the [operator checklist](architecture/mini-saas-readiness.md#operator-checklist-before-production)
+  before hosting; the architecture guide documents current provider, worker, scheduler, and public
+  redirect-process behavior.
+- Review the [security policy](../SECURITY.md) for vulnerability reporting and handling.
+- The repository documents local setup and test workflows, but does not define a production
+  deployment topology, provider account, or production secrets. Those are decisions for the adopter.
+
+## Source of truth
+
+Documentation distinguishes current implementation from intended rollout. Route registration is in
+`src/routes/`, persistence contracts and constraints are in `database/migrations/`, and runnable
+checks are declared in `package.json`, `Cargo.toml`, and `.github/workflows/`. When docs and code
+disagree, verify behavior against these sources and keep the documentation aligned.

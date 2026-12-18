@@ -6,6 +6,9 @@ Start with the [adoption guide](docs/adopting-the-template.md) to create your ow
 or load the [optional local demo](docs/adopting-the-template.md#2-explore-with-optional-demo-data)
 to explore two accounts, workspace roles and activity without sending mail.
 
+See the [documentation index](docs/README.md) for product scope, architecture, contracts,
+development, testing, and operations.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building
