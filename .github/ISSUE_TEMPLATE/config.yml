@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/dallay/profile-tailors-hub/security/advisories/new
-    about: Use private reporting instead of opening a public issue.
+    - name: Report a security vulnerability
+      url: https://github.com/dallay/profile-tailors-hub/security/advisories/new
+      about: Use private reporting instead of opening a public issue.
