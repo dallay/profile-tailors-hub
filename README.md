@@ -97,15 +97,12 @@ reachable, disposable PostgreSQL database. The hook passes it to `cargo test` as
 fails fast if it is unset, so it cannot silently use the development database. Run the frontend
 tests directly with `pnpm test`; CI runs the same test suite.
 
-## Code of Conduct
+## Contributing and community
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by
-the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to
-report security vulnerabilities.
+- [Contribution guide](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Accessibility](ACCESSIBILITY.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 
