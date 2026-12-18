@@ -1,0 +1,6 @@
+# Enforced conventions from AGENTS.md
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "Read current time via `laravel::now()` so tests can control time with app.travel(...). Convention: AGENTS.md" },
+    { path = "std::env::var", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: AGENTS.md" },
+    { path = "std::env::var_os", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: AGENTS.md" },
+]

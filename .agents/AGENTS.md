@@ -65,6 +65,8 @@ frontend that uses shadcn-vue components.
   disciplined about creating new folders—organize cleanly by domain, keep a model's factory and
   policy in the same file as the model, and group small sets of events or listeners together rather
   than splitting every type into its own file.
+  Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
+  Enforced by: cargo test · conventions::no_catch_all_helper_common_or_utils_modules
 - Keep handlers lean and resource-oriented, using standard CRUD actions (`index`, `show`, `create`,
   `store`, `edit`, `update`, `destroy`). When an operation doesn't fit those verbs, create a focused
   sub-resource handler module rather than adding custom verb functions to an existing resource.
