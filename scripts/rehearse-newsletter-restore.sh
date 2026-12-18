@@ -51,7 +51,7 @@ INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state,claimed_at,pro
 INSERT INTO newsletter_global_suppressions(email,reason,created_at) VALUES('suppressed@example.test','complained',100);
 SELECT setval(pg_get_serial_sequence('workspaces','id'),1), setval(pg_get_serial_sequence('newsletter_subscribers','id'),1), setval(pg_get_serial_sequence('newsletter_campaigns','id'),1);" >/dev/null
 docker exec --env PGPASSWORD="$password" "$container" pg_dump --no-password -h 127.0.0.1 -U postgres --format=custom --no-owner --no-acl rehearsal_source >"$scratch/backup.dump"
-test -s "$scratch/backup.dump"
+[[ -s "$scratch/backup.dump" ]]
 docker exec --env PGPASSWORD="$password" "$container" createdb --no-password -h 127.0.0.1 -U postgres rehearsal_restored
 docker exec -i --env PGPASSWORD="$password" "$container" pg_restore --no-password -h 127.0.0.1 -U postgres --exit-on-error --no-owner --no-acl -d rehearsal_restored <"$scratch/backup.dump"
 # Mutate only the disposable source after the snapshot to verify restore isolation.

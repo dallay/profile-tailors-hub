@@ -43,6 +43,28 @@ test('hidden media upload input is associated with its visible label', () => {
     assert.match(mediaLibrary, /:for="uploadInputId"/);
 });
 
+test('public newsletter pages define document titles and native status output', () => {
+    const publicPage = source('../../resources/js/pages/NewsletterPublic.vue');
+    const unsubscribePage = source('../../resources/js/pages/NewsletterUnsubscribe.vue');
+
+    assert.match(publicPage, /<Head[^>]*title=/);
+    assert.match(unsubscribePage, /<Head[^>]*title=/);
+    assert.match(publicPage, /<output v-if="feedback"/);
+    assert.match(unsubscribePage, /<output v-if="feedback"/);
+    assert.doesNotMatch(publicPage, /role="status"/);
+    assert.doesNotMatch(unsubscribePage, /role="status"/);
+});
+
+test('newsletter and platform status messages use native output elements', () => {
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const platformAdmin = source('../../resources/js/pages/PlatformAdmin.vue');
+
+    assert.match(newsletters, /<output v-if="feedback"/);
+    assert.match(platformAdmin, /<output v-else/);
+    assert.doesNotMatch(newsletters, /role="status"/);
+    assert.doesNotMatch(platformAdmin, /role="status"/);
+});
+
 test('newsletter pagination restores the active list tab from its URL', () => {
     const newsletters = source('../../resources/js/pages/Newsletters.vue');
     const backend = readFileSync(new URL('../../src/newsletters/mod.rs', import.meta.url), 'utf8');
@@ -100,5 +122,5 @@ test('platform admin exposes delivery health as unavailable without blocking oth
 
     assert.match(platformAdmin, /deliveryHealth: DeliveryHealth \| null/);
     assert.match(platformAdmin, /<section v-else-if="deliveryHealth"/);
-    assert.match(platformAdmin, /v-else role="status"/);
+    assert.match(platformAdmin, /<output v-else/);
 });

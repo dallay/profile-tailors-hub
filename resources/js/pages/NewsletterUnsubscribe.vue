@@ -21,7 +21,7 @@ function unsubscribe() {
     <Head title="Unsubscribe" />
     <main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
         <h1 class="text-2xl font-semibold">Unsubscribe from this newsletter</h1>
-        <p v-if="feedback" role="status">{{ feedback }}</p>
+        <output v-if="feedback">{{ feedback }}</output>
         <template v-else>
             <p>Confirm that you no longer want to receive this newsletter.</p>
             <p v-if="form.hasErrors" role="alert">The link could not be used. Contact the newsletter owner for help.</p>

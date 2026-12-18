@@ -189,7 +189,7 @@ function send(campaign: Campaign) {
                 >{{ t('Subscribers', 'Suscriptores') }}</Button
             >
         </div>
-        <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
+        <output v-if="feedback" class="text-sm text-muted-foreground">{{ feedback }}</output>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
         <template v-if="tab === 'campaigns'">
             <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveCampaign">

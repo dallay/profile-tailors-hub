@@ -236,14 +236,14 @@ function statusLabel(value: string) {
                 }}
             </p>
         </section>
-        <p v-else role="status" class="rounded-lg border p-4 text-sm text-muted-foreground">
+        <output v-else class="rounded-lg border p-4 text-sm text-muted-foreground">
             {{
                 t(
                     'Newsletter delivery health is temporarily unavailable.',
                     'La salud de los envíos no está disponible temporalmente.',
                 )
             }}
-        </p>
+        </output>
         <p v-if="tab === 'waitlist'" class="text-xs text-muted-foreground">
             {{
                 t(

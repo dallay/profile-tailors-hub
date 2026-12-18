@@ -27,7 +27,7 @@ function submit() {
         <h1 class="text-2xl font-semibold">
             {{ mode === 'subscribe' ? 'Subscribe to the newsletter' : 'Confirm subscription' }}
         </h1>
-        <p v-if="feedback" role="status">{{ feedback }}</p>
+        <output v-if="feedback">{{ feedback }}</output>
         <form v-else class="grid gap-4" @submit.prevent="submit">
             <template v-if="mode === 'subscribe'">
                 <label class="grid gap-1"
