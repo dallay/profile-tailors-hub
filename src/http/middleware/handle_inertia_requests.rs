@@ -9,7 +9,9 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<crate::models::User> = request.user().await?;
         Ok(props! {
+            accountName => user.map(|user| user.name).unwrap_or_default(),
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })

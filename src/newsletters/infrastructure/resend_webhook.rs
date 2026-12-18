@@ -83,7 +83,7 @@ impl WebhookDecoder for ResendWebhookDecoder {
     }
 }
 
-pub(crate) async fn receive(request: Request) -> laravel::Result<Response> {
+pub async fn receive(request: Request) -> laravel::Result<Response> {
     let secret = laravel::config()
         .section::<ResendWebhook>()
         .secret

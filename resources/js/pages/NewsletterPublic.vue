@@ -1,30 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
-import { post } from '@/lib/workspace-requests';
 const props = defineProps<{ mode: 'subscribe' | 'confirm'; value: string; csrfToken: string }>();
-const email = ref(''),
-    consent = ref(false),
-    busy = ref(false),
-    done = ref(false),
-    error = ref(false);
-async function submit() {
-    if (busy.value) return;
-    busy.value = true;
-    error.value = false;
-    try {
-        await post(
-            '/newsletters/' + props.mode + '/' + encodeURIComponent(props.value),
-            props.mode === 'subscribe' ? { email: email.value, consent: consent.value } : {},
-            props.csrfToken,
-        );
-        done.value = true;
-    } catch {
-        error.value = true;
-    } finally {
-        busy.value = false;
-    }
+const page = usePage();
+const form = useForm({ email: '', consent: false });
+function submit() {
+    form.post('/newsletters/' + props.mode + '/' + encodeURIComponent(props.value), {
+        headers: { 'X-CSRF-TOKEN': props.csrfToken },
+    });
 }
 </script>
 <template>
@@ -33,7 +16,7 @@ async function submit() {
         <h1 class="text-2xl font-semibold">
             {{ mode === 'subscribe' ? 'Subscribe to the newsletter' : 'Confirm subscription' }}
         </h1>
-        <p v-if="done" role="status">
+        <p v-if="page.flash.newsletter === (mode === 'subscribe' ? 'accepted' : 'confirmed')" role="status">
             {{
                 mode === 'subscribe'
                     ? 'If this address can subscribe, a confirmation email will be sent.'
@@ -44,19 +27,19 @@ async function submit() {
             <template v-if="mode === 'subscribe'">
                 <label class="grid gap-1"
                     >Email<input
-                        v-model="email"
+                        v-model="form.email"
                         type="email"
                         required
                         maxlength="254"
                         class="rounded-md border bg-background p-2"
                 /></label>
                 <label class="flex gap-2"
-                    ><input v-model="consent" type="checkbox" required />I agree to receive this newsletter.</label
+                    ><input v-model="form.consent" type="checkbox" required />I agree to receive this newsletter.</label
                 >
             </template>
             <p v-else>Confirm that you want to receive this newsletter.</p>
-            <p v-if="error" role="alert">The request could not be completed. Please try again.</p>
-            <Button class="w-fit" :disabled="busy" type="submit">{{
+            <p v-if="form.hasErrors" role="alert">{{ Object.values(form.errors)[0] }}</p>
+            <Button class="w-fit" :disabled="form.processing" type="submit">{{
                 mode === 'subscribe' ? 'Subscribe' : 'Confirm'
             }}</Button>
         </form>

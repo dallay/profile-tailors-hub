@@ -53,6 +53,7 @@ app_port="$(node --input-type=module -e 'import {createServer} from "node:net"; 
 [[ "$app_port" =~ ^[0-9]+$ ]]
 links_port="$(node --input-type=module -e 'import {createServer} from "node:net"; const s=createServer(); s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
 marketing_port="$(node --input-type=module -e 'import {createServer} from "node:net"; const s=createServer(); s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
+export MARGINDROP_APP_URL=""
 export MARKETING_SMOKE_URL="http://127.0.0.1:$marketing_port"
 export LINKS_PUBLIC_URL="http://127.0.0.1:$links_port"
 export DATABASE_URL="postgres://postgres:$db_password@127.0.0.1:$db_port/$db_name"

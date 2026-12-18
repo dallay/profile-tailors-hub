@@ -33,7 +33,7 @@ pub(crate) async fn index(
     session.put(SELECTED, scope.workspace);
     let config = laravel::config();
     let public_url = config.section::<Links>().public_url.clone();
-    Ok(inertia::render("Links",props! {activeWorkspace=>active,workspaces=>&spaces,accountName=>user.name,csrfToken=>laravel::session::csrf_token()?,links=>links,publicUrl=>public_url}).into_response())
+    Ok(inertia::render("Links",props! {activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,links=>links,publicUrl=>public_url}).into_response())
 }
 pub(crate) async fn store(
     Authenticated(user): Authenticated<User>,

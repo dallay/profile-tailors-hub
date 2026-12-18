@@ -33,7 +33,6 @@ pub(crate) async fn show(Authenticated(user): Authenticated<User>, session: Sess
             activeWorkspace => active,
             overview => overview,
             workspaces => &spaces,
-            accountName => user.name,
             platformAdmin => platform_admin,
             csrfToken => laravel::session::csrf_token()?,
         },

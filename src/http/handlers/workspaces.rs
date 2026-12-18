@@ -17,7 +17,7 @@ pub(crate) struct WorkspaceParams {
 
 #[laravel::input]
 #[validate(anyone)]
-pub(crate) struct CreateForm {
+pub struct CreateForm {
     name: String,
 }
 
@@ -70,7 +70,6 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>, session: Ses
         props! {
             workspaces => &spaces,
             activeWorkspace => active,
-            accountName => user.name,
             csrfToken => laravel::session::csrf_token()?,
         },
     )
@@ -88,7 +87,6 @@ pub(crate) async fn archived(Authenticated(user): Authenticated<User>, session: 
             archivedWorkspaces => archived,
             workspaces => &spaces,
             activeWorkspace => active,
-            accountName => user.name,
             csrfToken => laravel::session::csrf_token()?,
         },
     )
@@ -113,13 +111,12 @@ pub(crate) async fn settings(
     Ok(inertia::render("Workspaces/Settings", props! {
         workspaces => &spaces,
         activeWorkspace => active,
-        accountName => user.name,
         workspace => serde_json::json!({"id": id, "name": name, "owner": owner, "personal": personal, "actor": user.id, "members": members, "invitations": invitations}),
         csrfToken => laravel::session::csrf_token()?,
     }).into_response())
 }
 
-pub(crate) async fn create(
+pub async fn create(
     Authenticated(user): Authenticated<User>,
     session: Session,
     Json(form): Json<CreateForm>,

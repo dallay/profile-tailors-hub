@@ -44,17 +44,31 @@ async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> larav
         .bind(workspace).bind(user).select_one().await?.ok_or_else(||laravel::abort(404))?;
     Ok(())
 }
-pub(crate) async fn list(workspace: u64, user: u64) -> laravel::Result<(Vec<Subscriber>, Vec<Campaign>)> {
+// Lock before subscriber rows, even when neither the subscriber nor a suppression exists yet.
+async fn lock_address(tx: &mut Transaction<'_>, email: &str) -> laravel::Result<()> {
+    tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(email)
+        .statement()
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn list(
+    workspace: u64,
+    user: u64,
+    subscribers_page: u32,
+    campaigns_page: u32,
+) -> laravel::Result<(Vec<Subscriber>, Vec<Campaign>)> {
     db::transaction(async move |tx| {
         authorize(tx,workspace,user).await?;
-        let subscribers=tx.query("SELECT id,email,consent_source,consented_at,status FROM newsletter_subscribers WHERE workspace_id=$1 ORDER BY id DESC LIMIT 200").bind(workspace).select_as().await?;
+        let subscribers=tx.query("SELECT id,email,consent_source,consented_at,status FROM newsletter_subscribers WHERE workspace_id=$1 ORDER BY id DESC LIMIT 51 OFFSET $2").bind(workspace).bind(i64::from(subscribers_page)*50).select_as().await?;
         let campaigns=tx.query("SELECT c.id,c.subject,c.body,c.revision,c.state,c.updated_at,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c WHERE c.workspace_id=$1 ORDER BY c.id DESC LIMIT 200").bind(workspace).select_as().await?;
+            FROM newsletter_campaigns c WHERE c.workspace_id=$1 ORDER BY c.id DESC LIMIT 51 OFFSET $2").bind(workspace).bind(i64::from(campaigns_page)*50).select_as().await?;
         Ok((subscribers,campaigns))
     }).await
 }
@@ -82,6 +96,7 @@ pub(crate) async fn subscribe(workspace: u64, user: u64, input: NewSubscriber) -
     }
     db::transaction(async move |tx| {
         authorize(tx,workspace,user).await?;
+        lock_address(tx,&email).await?;
         if tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1").bind(&email).select_one().await?.is_some(){
             return Err(laravel::abort(409));
         }

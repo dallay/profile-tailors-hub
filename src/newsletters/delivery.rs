@@ -42,6 +42,20 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
         let mut bytes=[0u8;16];
         getrandom::fill(&mut bytes).map_err(|_|laravel::abort(500))?;
         let reference=bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
+        let prepared = if allowed {
+            let token = super::unsubscribe::link_token(row.try_get("workspace_id")?, subscriber)?;
+            let base = laravel::config().app.url.trim_end_matches('/').to_owned();
+            let link = format!("{base}/newsletters/unsubscribe/{token}");
+            let content: String = row.try_get("body")?;
+            let message = OutboundMessage {
+                recipient: row.try_get("email")?,
+                subject: row.try_get("subject")?,
+                text: format!("{content}\n\nUnsubscribe: {link}"),
+                headers: vec![("List-Unsubscribe".to_owned(), format!("<{link}>"))],
+                tags: vec![("newsletter_delivery".to_owned(), reference.clone())],
+            };
+            Some((campaign,subscriber,reference.clone(),message))
+        } else { None };
         tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5 WHERE campaign_id=$3 AND subscriber_id=$4")
             .bind(if allowed { "sending" } else { "suppressed" })
             .bind(now)
@@ -50,28 +64,14 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
             .bind(&reference)
             .statement()
             .await?;
-        Ok(Some((row, allowed, reference)))
+        Ok(Some(prepared))
     })
     .await?;
-    let Some((row, allowed, reference)) = claim else {
+    let Some(prepared) = claim else {
         return Ok(false);
     };
-    if !allowed {
+    let Some((campaign, subscriber, reference, message)) = prepared else {
         return Ok(true);
-    }
-    let workspace: u64 = row.try_get("workspace_id")?;
-    let subscriber: u64 = row.try_get("subscriber_id")?;
-    let campaign: u64 = row.try_get("campaign_id")?;
-    let token = super::unsubscribe::link_token(workspace, subscriber)?;
-    let base = laravel::config().app.url.trim_end_matches('/').to_owned();
-    let link = format!("{base}/newsletters/unsubscribe/{token}");
-    let content: String = row.try_get("body")?;
-    let message = OutboundMessage {
-        recipient: row.try_get("email")?,
-        subject: row.try_get("subject")?,
-        text: format!("{content}\n\nUnsubscribe: {link}"),
-        headers: vec![("List-Unsubscribe".to_owned(), format!("<{link}>"))],
-        tags: vec![("newsletter_delivery".to_owned(), reference)],
     };
     let result = mailer.deliver(message, DeliveryMode::Immediate).await;
     let (state, provider_id) = match result {
@@ -80,12 +80,13 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
     };
     db::transaction(async move |tx| {
         tx.query(
-            "UPDATE newsletter_deliveries SET state=$1,provider_message_id=$4 WHERE campaign_id=$2 AND subscriber_id=$3 AND state='sending'",
+            "UPDATE newsletter_deliveries SET state=$1,provider_message_id=$4 WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$5 AND provider_outcome IS NULL AND (state='sending' OR (state='uncertain' AND $1='sent'))",
         )
         .bind(state)
         .bind(campaign)
         .bind(subscriber)
         .bind(provider_id)
+        .bind(reference)
         .statement()
         .await?;
         Ok(())

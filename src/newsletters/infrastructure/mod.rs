@@ -1,5 +1,5 @@
 mod laravel_mail;
-pub(crate) mod resend_webhook;
+pub mod resend_webhook;
 
 use laravel::Result;
 
