@@ -6,6 +6,9 @@ Start with the [adoption guide](docs/adopting-the-template.md) to create your ow
 or load the [optional local demo](docs/adopting-the-template.md#2-explore-with-optional-demo-data)
 to explore two accounts, workspace roles and activity without sending mail.
 
+See the [documentation index](docs/README.md) for product scope, architecture, contracts,
+development, testing, and operations.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building
@@ -97,15 +100,23 @@ reachable, disposable PostgreSQL database. The hook passes it to `cargo test` as
 fails fast if it is unset, so it cannot silently use the development database. Run the frontend
 tests directly with `pnpm test`; CI runs the same test suite.
 
-## Code of Conduct
+To remove AI `Co-authored-by` trailers globally, first install the project hooks above, then run:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by
-the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```sh
+python3 scripts/install-global-git-hooks.py
+```
 
-## Security Vulnerabilities
+The installer configures the user's global `core.hooksPath` and forwards hooks to each repository's
+`.git/hooks` before filtering commit messages. A repository-specific `core.hooksPath` takes
+precedence over the global setting. Lefthook refuses to install into a non-default global hooks
+directory, so install or refresh project hooks before enabling this global hook.
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to
-report security vulnerabilities.
+## Contributing and community
+
+- [Contribution guide](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Accessibility](ACCESSIBILITY.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 

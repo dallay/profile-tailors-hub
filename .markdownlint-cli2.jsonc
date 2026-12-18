@@ -1,0 +1,13 @@
+{
+    "config": {
+        "default": true,
+        "MD007": {
+            "indent": 4,
+        },
+        "MD013": false,
+        "MD033": false,
+        "MD041": false,
+    },
+    "globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
+    "ignores": ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "LICENSE.md", ".github/copilot-instructions.md"],
+}

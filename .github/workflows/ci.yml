@@ -38,22 +38,33 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - uses: dtolnay/rust-toolchain@stable
+            - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
               with:
-                  components: rustfmt, clippy
+                  components: rustfmt, clippy, llvm-tools-preview
 
             - name: Check formatting
               run: cargo fmt --check
 
-            - uses: Swatinem/rust-cache@v2
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
               with:
                   cache-on-failure: true
 
             - name: Lint
               run: cargo clippy --all-targets -- -D warnings
 
-            - name: Test
-              run: cargo test
+            - name: Install cargo-llvm-cov
+              run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+
+            - name: Test with coverage
+              run: cargo llvm-cov --workspace --lcov --output-path coverage-rust.info
+
+            - name: Upload Rust coverage to Codecov
+              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+              with:
+                  files: coverage-rust.info
+                  flags: rust
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  fail_ci_if_error: false
 
             - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
               with:
@@ -94,8 +105,74 @@ jobs:
             - name: Test frontend
               run: pnpm test
 
+            - name: Test shared web with coverage
+              run: pnpm --filter @profiletailors/shared-web test:coverage
+
+            - name: Upload shared web coverage to Codecov
+              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+              with:
+                  files: shared/web/coverage/lcov.info
+                  flags: shared-web
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  fail_ci_if_error: false
+
             - name: Lint and format
               run: pnpm check
 
             - name: Build assets
               run: pnpm build
+
+            - name: Build marketing site
+              run: pnpm --filter marketing build
+              env:
+                  CODECOV_TOKEN: ${{ github.event_name == 'push' && secrets.CODECOV_TOKEN || '' }}
+
+    docs-quality:
+        name: Documentation and configuration
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  runtime: node@26
+                  cache: true
+                  install: false
+
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+              with:
+                  python-version: '3.15'
+
+            - name: Install lint dependencies
+              run: |
+                  pnpm install --frozen-lockfile
+                  python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: yamllint==1.37.1
+
+            - name: Install actionlint
+              shell: bash
+              run: |
+                  version=1.7.12
+                  archive="actionlint_${version}_linux_amd64.tar.gz"
+                  base="https://github.com/rhysd/actionlint/releases/download/v${version}"
+                  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+                      --output "$RUNNER_TEMP/$archive" "$base/$archive"
+                  curl --fail --location --silent --show-error \
+                      --proto '=https' --proto-redir '=https' \
+                      --output "$RUNNER_TEMP/actionlint_checksums.txt" \
+                      "$base/actionlint_${version}_checksums.txt"
+                  (
+                      cd "$RUNNER_TEMP"
+                      sha256sum --ignore-missing --check actionlint_checksums.txt
+                      tar -xzf "$archive" actionlint
+                  )
+                  chmod 0755 "$RUNNER_TEMP/actionlint"
+                  echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+            - name: Lint Markdown
+              run: pnpm lint:markdown
+
+            - name: Lint YAML
+              run: pnpm lint:yaml
+
+            - name: Lint GitHub Actions
+              run: pnpm lint:actions
