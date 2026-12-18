@@ -102,7 +102,11 @@ for _ in {1..30}; do
   sleep 1
 done
 curl --silent --fail --max-time 2 "$MARKETING_SMOKE_URL/" >/dev/null
-pnpm exec playwright test
+if [[ -n "${SAAS_SMOKE_GREP:-}" ]]; then
+  pnpm exec playwright test --grep "$SAAS_SMOKE_GREP"
+else
+  pnpm exec playwright test
+fi
 printf 'Hub process RSS after E2E journey (KiB): web=%s queue=%s scheduler=%s\n' \
   "$(ps -o rss= -p "$app_pid" | tr -d '[:space:]')" \
   "$(ps -o rss= -p "$worker_pid" | tr -d '[:space:]')" \
@@ -110,4 +114,4 @@ printf 'Hub process RSS after E2E journey (KiB): web=%s queue=%s scheduler=%s\n'
 
 # Check the optional local demo independently of the browser fixtures.
 source scripts/check-demo-seed.sh
-check_demo_seed
+APP_ENV=local check_demo_seed

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useForm, usePage } from '@inertiajs/vue3';
+import { Link, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
+import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 type Subscriber = { id: number; email: string; status: string; consent_source: string; consented_at: number };
 type Campaign = {
@@ -21,6 +22,7 @@ type Campaign = {
 };
 type Paginated<T> = {
     data: T[];
+    current_page: number;
     previous_page_url: string | null;
     next_page_url: string | null;
 };
@@ -41,6 +43,11 @@ const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false
 const sendForm = useForm({ revision: 0 });
 const actionForm = useForm({});
 const editing = ref<Campaign>();
+const campaignBodyError = computed(() =>
+    isCampaignBodyWithinByteLimit(campaignForm.body)
+        ? undefined
+        : t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.'),
+);
 const busy = computed(
     () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
 );
@@ -58,6 +65,12 @@ const feedback = computed(() => {
 function newsletterError(errors: object) {
     return (errors as { newsletter?: string }).newsletter;
 }
+function clearAllNewsletterErrors() {
+    campaignForm.clearErrors();
+    subscriberForm.clearErrors();
+    sendForm.clearErrors();
+    actionForm.clearErrors();
+}
 const formError = computed(
     () =>
         newsletterError(campaignForm.errors) ||
@@ -65,6 +78,15 @@ const formError = computed(
         newsletterError(sendForm.errors) ||
         newsletterError(actionForm.errors),
 );
+
+function mutationUrl(url: string) {
+    const state = new URLSearchParams({
+        subscribers_page: String(props.subscribers.current_page),
+        campaigns_page: String(props.campaigns.current_page),
+        tab: tab.value,
+    });
+    return `${url}?${state.toString()}`;
+}
 
 function edit(campaign?: Campaign) {
     if (busy.value) return;
@@ -76,9 +98,11 @@ function edit(campaign?: Campaign) {
 }
 
 function saveCampaign() {
-    campaignForm.post(path + '/campaigns' + (editing.value ? '/' + editing.value.id : ''), {
+    if (!isCampaignBodyWithinByteLimit(campaignForm.body)) return;
+    campaignForm.post(mutationUrl(path + '/campaigns' + (editing.value ? '/' + editing.value.id : '')), {
         ...options,
         onSuccess: () => {
+            clearAllNewsletterErrors();
             editing.value = undefined;
             campaignForm.reset();
         },
@@ -86,14 +110,20 @@ function saveCampaign() {
 }
 
 function saveSubscriber() {
-    subscriberForm.post(path + '/subscribers', {
+    subscriberForm.post(mutationUrl(path + '/subscribers'), {
         ...options,
-        onSuccess: () => subscriberForm.reset(),
+        onSuccess: () => {
+            clearAllNewsletterErrors();
+            subscriberForm.reset();
+        },
     });
 }
 
 function unsubscribe(id: number) {
-    actionForm.post(path + '/subscribers/' + id + '/unsubscribe', options);
+    actionForm.post(mutationUrl(path + '/subscribers/' + id + '/unsubscribe'), {
+        ...options,
+        onSuccess: clearAllNewsletterErrors,
+    });
 }
 function send(campaign: Campaign) {
     if (
@@ -107,9 +137,10 @@ function send(campaign: Campaign) {
     )
         return;
     sendForm.revision = campaign.revision;
-    sendForm.post(path + '/campaigns/' + campaign.id + '/send', {
+    sendForm.post(mutationUrl(path + '/campaigns/' + campaign.id + '/send'), {
         ...options,
         onSuccess: () => {
+            clearAllNewsletterErrors();
             editing.value = undefined;
             campaignForm.reset();
         },
@@ -132,8 +163,8 @@ function send(campaign: Campaign) {
         <p v-if="mailDriver === 'log'" class="rounded-lg border p-4 text-sm">
             {{
                 t(
-                    'The log mailer is active. Messages are written to logs and are not delivered.',
-                    'El correo de registro está activo. Los mensajes se escriben en los registros y no se entregan.',
+                    'The log mailer is active. Newsletter messages are blocked outside tests and are not delivered.',
+                    'El mailer de registro está activo. Los mensajes de Newsletters se bloquean fuera de las pruebas y no se entregan.',
                 )
             }}
         </p>
@@ -183,13 +214,12 @@ function send(campaign: Campaign) {
                         v-model="campaignForm.body"
                         required
                         rows="7"
-                        maxlength="100000"
                         :disabled="busy"
                         class="rounded-md border bg-background p-2"
                     />
                 </label>
-                <p v-if="campaignForm.errors.body" role="alert" class="text-sm text-destructive">
-                    {{ campaignForm.errors.body }}
+                <p v-if="campaignBodyError || campaignForm.errors.body" role="alert" class="text-sm text-destructive">
+                    {{ campaignBodyError || campaignForm.errors.body }}
                 </p>
                 <div class="flex gap-2">
                     <Button type="submit" :disabled="busy || editing?.state === 'queued'">{{
@@ -249,17 +279,23 @@ function send(campaign: Campaign) {
                 class="flex max-w-2xl justify-between"
                 :aria-label="t('Campaign pages', 'Páginas de campañas')"
             >
-                <a
+                <Link
                     v-if="campaigns.previous_page_url"
                     :href="campaigns.previous_page_url"
+                    preserve-state
                     class="text-primary underline"
                 >
                     {{ t('Previous campaigns', 'Campañas anteriores') }}
-                </a>
+                </Link>
                 <span v-else />
-                <a v-if="campaigns.next_page_url" :href="campaigns.next_page_url" class="text-primary underline">
+                <Link
+                    v-if="campaigns.next_page_url"
+                    :href="campaigns.next_page_url"
+                    preserve-state
+                    class="text-primary underline"
+                >
                     {{ t('More campaigns', 'Más campañas') }}
-                </a>
+                </Link>
             </nav>
         </template>
         <template v-else>
@@ -359,17 +395,23 @@ function send(campaign: Campaign) {
                 class="flex max-w-2xl justify-between"
                 :aria-label="t('Subscriber pages', 'Páginas de suscriptores')"
             >
-                <a
+                <Link
                     v-if="subscribers.previous_page_url"
                     :href="subscribers.previous_page_url"
+                    preserve-state
                     class="text-primary underline"
                 >
                     {{ t('Previous subscribers', 'Suscriptores anteriores') }}
-                </a>
+                </Link>
                 <span v-else />
-                <a v-if="subscribers.next_page_url" :href="subscribers.next_page_url" class="text-primary underline">
+                <Link
+                    v-if="subscribers.next_page_url"
+                    :href="subscribers.next_page_url"
+                    preserve-state
+                    class="text-primary underline"
+                >
                     {{ t('More subscribers', 'Más suscriptores') }}
-                </a>
+                </Link>
             </nav>
         </template>
         <p class="text-xs text-muted-foreground">

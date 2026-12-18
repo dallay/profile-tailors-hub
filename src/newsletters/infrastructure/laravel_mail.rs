@@ -1,9 +1,16 @@
-use laravel::mail::{self, Message};
+use laravel::{
+    config::app::Environment,
+    mail::{self, Message},
+};
 use std::time::UNIX_EPOCH;
 
 use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 
 pub(crate) struct LaravelMailer;
+
+fn should_block_log_mailer(environment: Environment, mailer: &str) -> bool {
+    environment != Environment::Testing && mailer == "log"
+}
 
 fn retry_after_seconds(value: &str, now: i64) -> Option<i64> {
     if let Ok(seconds) = value.trim().parse::<u64>() {
@@ -43,6 +50,10 @@ fn classify_error(error: &laravel::Error) -> MailError {
 
 impl Mailer for LaravelMailer {
     async fn deliver(&self, outbound: OutboundMessage, mode: DeliveryMode) -> Result<MailReceipt, MailError> {
+        let config = laravel::config();
+        if should_block_log_mailer(config.app.env.clone(), &config.mail.default) {
+            return Err(MailError::Rejected);
+        }
         let recipient = outbound.recipient;
         let mut message = Message::new().subject(outbound.subject).text(outbound.text);
         for (name, value) in outbound.headers {
@@ -74,8 +85,17 @@ impl Mailer for LaravelMailer {
 
 #[cfg(test)]
 mod tests {
-    use super::retry_after_seconds;
+    use super::{retry_after_seconds, should_block_log_mailer};
+    use laravel::config::app::Environment;
     use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn log_mailer_is_blocked_outside_testing() {
+        assert!(should_block_log_mailer(Environment::Local, "log"));
+        assert!(should_block_log_mailer(Environment::Production, "log"));
+        assert!(!should_block_log_mailer(Environment::Testing, "log"));
+        assert!(!should_block_log_mailer(Environment::Local, "smtp"));
+    }
 
     #[test]
     fn retry_after_accepts_seconds_and_http_dates() {

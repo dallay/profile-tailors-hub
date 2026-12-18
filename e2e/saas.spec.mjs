@@ -259,7 +259,53 @@ test('official sidebar switches context and sample dashboard stays separate from
     await expect(page.getByText('Total Revenue')).toHaveCount(0);
     await page.getByRole('link', { name: 'Margindrop', exact: true }).click();
     await expect(page.getByText('The Margindrop connection has not been configured.')).toBeVisible();
+    await page.route('**/w/*/newsletters**', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (
+            request.method() !== 'GET' ||
+            request.headers()['x-inertia'] !== 'true' ||
+            !url.pathname.endsWith('/newsletters')
+        ) {
+            return route.continue();
+        }
+
+        const response = await route.fetch();
+        const pageData = await response.json();
+        const subscribers = pageData.props.subscribers;
+        if (url.searchParams.get('subscribers_page') === '2') {
+            subscribers.data = [
+                {
+                    id: 987654,
+                    email: 'subscriber-page-two@example.test',
+                    status: 'subscribed',
+                    consent_source: 'E2E fixture',
+                    consented_at: 0,
+                },
+            ];
+            subscribers.previous_page_url = `${url.pathname}?subscribers_page=1&campaigns_page=1&tab=subscribers`;
+            subscribers.next_page_url = null;
+        } else {
+            subscribers.current_page = 1;
+            subscribers.next_page_url = `${url.pathname}?subscribers_page=2&campaigns_page=1&tab=subscribers`;
+        }
+        const headers = response.headers();
+        delete headers['content-length'];
+        delete headers['content-encoding'];
+        await route.fulfill({ status: response.status(), headers, body: JSON.stringify(pageData) });
+    });
     await page.getByRole('link', { name: 'Newsletters', exact: true }).click();
+    await page.getByRole('button', { name: 'Subscribers', exact: true }).click();
+    await page.getByRole('link', { name: 'More subscribers' }).click();
+    await expect(page.getByText('subscriber-page-two@example.test')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Subscribers', exact: true })).toHaveAttribute(
+        'data-variant',
+        'default',
+    );
+    await expect(page).toHaveURL(/subscribers_page=2.*tab=subscribers/);
+    await page.getByRole('link', { name: 'Previous subscribers' }).click();
+    await expect(page.getByRole('link', { name: 'More subscribers' })).toBeVisible();
+    await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
     let releaseCampaignRequest;
     let campaignRequestStarted;
     const campaignRequestStart = new Promise((resolve) => {
@@ -268,7 +314,7 @@ test('official sidebar switches context and sample dashboard stays separate from
     const campaignRequestGate = new Promise((resolve) => {
         releaseCampaignRequest = resolve;
     });
-    await page.route('**/newsletters/campaigns', async (route) => {
+    await page.route('**/newsletters/campaigns**', async (route) => {
         campaignRequestStarted();
         await campaignRequestGate;
         await route.continue();
@@ -285,7 +331,7 @@ test('official sidebar switches context and sample dashboard stays separate from
     }
     await expect(page.getByRole('button', { name: /A new beginning/ })).toBeVisible();
     await expect(page.getByRole('status')).toContainText('Draft saved.');
-    await page.unroute('**/newsletters/campaigns');
+    await page.unroute('**/newsletters/campaigns**');
     await page.getByRole('button', { name: 'Subscribers', exact: true }).click();
     await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
     await page.getByLabel('Consent evidence').fill('Signup form, December 2026');
@@ -298,7 +344,7 @@ test('official sidebar switches context and sample dashboard stays separate from
     const subscriberRequestGate = new Promise((resolve) => {
         releaseSubscriberRequest = resolve;
     });
-    await page.route('**/newsletters/subscribers', async (route) => {
+    await page.route('**/newsletters/subscribers**', async (route) => {
         subscriberRequestStarted();
         await subscriberRequestGate;
         await route.continue();
@@ -314,7 +360,7 @@ test('official sidebar switches context and sample dashboard stays separate from
     }
     await expect(page.getByText('newsletter@example.test')).toBeVisible();
     await expect(page.getByRole('status')).toContainText('Subscriber added.');
-    await page.unroute('**/newsletters/subscribers');
+    await page.unroute('**/newsletters/subscribers**');
     await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
     await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
     await page.getByLabel('Consent evidence').fill('Duplicate submission');

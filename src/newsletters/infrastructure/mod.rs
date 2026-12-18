@@ -9,7 +9,9 @@ use laravel::Result;
 use super::{delivery, public};
 
 pub async fn dispatch() -> Result<()> {
-    delivery::dispatch_with(&laravel_mail::LaravelMailer).await
+    let mailer = laravel_mail::LaravelMailer;
+    delivery::dispatch_with(&mailer).await?;
+    public::dispatch_pending_confirmations_with(&mailer).await
 }
 
 pub async fn dispatch_monitored() -> Result<()> {

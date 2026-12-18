@@ -81,6 +81,20 @@ fn page_url(workspace: u64, subscribers_page: u64, campaigns_page: u64, tab: &st
     format!("/w/{workspace}/newsletters?subscribers_page={subscribers_page}&campaigns_page={campaigns_page}&tab={tab}")
 }
 
+pub(crate) fn list_url(workspace: u64, subscribers_page: u64, campaigns_page: u64, tab: &str) -> String {
+    let tab = if tab == "subscribers" {
+        "subscribers"
+    } else {
+        "campaigns"
+    };
+    page_url(
+        workspace,
+        subscribers_page.clamp(1, MAX_PAGE),
+        campaigns_page.clamp(1, MAX_PAGE),
+        tab,
+    )
+}
+
 async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
     tx.query("SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace).bind(user).select_one().await?.ok_or_else(||laravel::abort(404))?;

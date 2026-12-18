@@ -138,6 +138,7 @@ pub async fn reconcile_with<S: ReconciliationStore>(store: &S, provider: &impl D
             next.complete = true;
         } else {
             next.cursor = None;
+            next.cursor_history.clear();
         } // A later run may discover a message not yet visible.
         if store.advance(&item, &next).await?
             && next.complete

@@ -181,14 +181,18 @@ sent to Inertia props, activity events or logs. There is no application release 
 must coordinate removal from both the Hub record and the Resend team suppression.
 
 The public subscription page is `/newsletters/subscribe/{workspace}`. It sends a 24-hour
-confirmation link through the configured queue and mail transport. The recipient confirms with
-an explicit POST. Repeated public requests issue a fresh token and never subscribe without
-confirmation. A globally suppressed address receives the same public acknowledgement but no
-confirmation message; a token issued before suppression cannot reactivate the address. A
-reconfirmation enqueue failure restores the previous credential when it remains current, so an
-unsuccessful repeat does not invalidate a usable link. After an operator releases the global
-record and provider suppression, a new public request clears only the matching workspace-level
-delivery block and still requires explicit confirmation. Each
+confirmation link through a durable confirmation outbox and the configured mail transport. The
+digest, encrypted token and send intent commit together before the transport is called. The
+recipient confirms with an explicit POST. Repeated public requests reuse an unexpired pending
+credential; an expired or unavailable credential gets a new intent without bypassing confirmation.
+A globally suppressed address receives the same public acknowledgement but no confirmation
+message; a token issued before suppression cannot reactivate the address. A definite enqueue
+rejection marks the intent `failed` without restoring an older digest; only explicit HTTP 429
+responses receive bounded retry. An ambiguous result becomes `uncertain` and is not resent. After an
+operator releases the global record and provider suppression, a new public request clears only the
+matching workspace-level delivery block and still requires explicit confirmation. The campaign
+editor validates the trimmed body against the server's 100,000-byte UTF-8 limit and reports errors
+on the body field. Each
 campaign freezes its draft and snapshots the current subscribers when queued. The scheduler runs
 `newsletters:dispatch` every minute, claiming up to 100 deliveries per run. Before each claim,
 it checks consent, workspace state and both workspace and global provider suppressions. Claims
@@ -196,14 +200,19 @@ already in progress may complete after a later unsubscribe. Ambiguous provider e
 claims become `uncertain` and are never automatically resent. An explicit HTTP 429 returns to
 `pending` with `Retry-After` or a 30/60/120/240-second backoff, for at most five total attempts;
 exhausted rate limits and definitive rejections become `failed`. The counts in the console show
-transport acceptance, not proof of inbox delivery. A campaign with no subscribers has no deliveries.
+transport acceptance, not proof of inbox delivery. Confirmation messages follow the same retry
+policy: only explicit HTTP 429 responses retry, using `Retry-After` or a 30/60/120/240-second
+backoff for at most five total attempts; rejections become `failed`, while ambiguous outcomes and
+claims stale for more than five minutes become `uncertain` and are never automatically resent. A
+campaign with no subscribers has no deliveries.
 
 Each message includes a subscriber-specific unsubscribe link. Visiting the link displays a
 confirmation page and a POST records the unsubscribe. Confirmation and unsubscribe URLs are
 credentials. Exclude these paths from proxy and analytics logs. Configure a stable application
 key, a canonical HTTPS `APP_URL`, a real `MAIL_MAILER`, sender identity, queue worker and
-scheduler before using live mail. The default `log` mailer writes messages to logs and does not
-deliver them. Test with controlled recipients first. The Resend webhook verifies Svix signatures
+scheduler before using live mail. The Newsletter adapter rejects the `log` mailer outside the test
+environment so message bodies and consent links are not written to application logs. Test with
+controlled recipients first. The Resend webhook verifies Svix signatures
 and timestamps, deduplicates by `svix-id`, and requires the stored delivery reference and recipient
 to match; when a reference and provider message ID resolve to active ledger records, they must
 identify the same delivery. Unmatched or conflicting events do not change delivery or suppression
@@ -215,7 +224,9 @@ cursors; a repeated cursor or an empty page that claims more results marks the d
 not complete, and does not trigger a resend. The campaign summary distinguishes failed and
 suppressed deliveries. A delivery receipt updates only its original provider reference; an
 expired claim can be reconciled, but a replaced claim or stronger webhook outcome cannot be
-overwritten. The Hub does not provide a suppression-release action.
+overwritten. Reconciliation stores the last provider outcome with its retained correlation; an
+outcome that does not advance that record cannot recreate a suppression after an operator release.
+The Hub does not provide a suppression-release action.
 
 Newsletter application code defines outbound `Mailer` and inbound `WebhookDecoder` ports in
 `src/newsletters/ports.rs`. `src/newsletters/infrastructure/laravel_mail.rs` maps normalized
@@ -259,7 +270,6 @@ uncertain. A retrieved bounce has no bounce classification, so it is recorded as
 unknown bounce without global suppression; a later permanent bounce webhook can apply
 suppression. The API's last event is a snapshot, not an event history, so a later
 engagement event cannot reveal an earlier complaint.
-
 
 ### Newsletter operations
 

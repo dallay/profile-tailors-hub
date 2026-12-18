@@ -52,6 +52,49 @@ test('newsletter pagination restores the active list tab from its URL', () => {
     assert.match(backend, /&tab=\{tab\}/);
 });
 
+test('newsletter pagination preserves component state', () => {
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const links = [...newsletters.matchAll(/<Link\b([^>]*)>/g)].map(([, attributes]) => attributes);
+
+    assert.equal(links.length, 4);
+    assert.ok(links.every((attributes) => attributes.includes('preserve-state')));
+});
+
+test('newsletter draft editor uses UTF-8 bytes and shows a body-specific limit error', () => {
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const validation = readFileSync(
+        new URL('../../resources/js/lib/newsletter-validation.ts', import.meta.url),
+        'utf8',
+    );
+
+    assert.match(validation, /new TextEncoder\(\)\.encode\(body\.trim\(\)\)\.byteLength/);
+    assert.match(newsletters, /isCampaignBodyWithinByteLimit\(campaignForm\.body\)/);
+    assert.match(newsletters, /campaignBodyError \|\| campaignForm\.errors\.body/);
+    assert.doesNotMatch(newsletters, /maxlength="100000"/);
+});
+
+test('newsletter actions clear errors from every form after success', () => {
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const clearErrors = newsletters.match(/function clearAllNewsletterErrors\(\) \{([^}]*)\}/);
+
+    assert.ok(clearErrors);
+    for (const form of ['campaignForm', 'subscriberForm', 'sendForm', 'actionForm']) {
+        assert.match(clearErrors[1], new RegExp(`${form}\\.clearErrors\\(\\)`));
+    }
+
+    function action(name) {
+        const start = newsletters.indexOf(`function ${name}(`);
+        const end = newsletters.indexOf('\nfunction ', start + 1);
+
+        assert.notEqual(start, -1, `missing ${name}()`);
+        return newsletters.slice(start, end === -1 ? newsletters.length : end);
+    }
+
+    for (const name of ['saveCampaign', 'saveSubscriber', 'send']) {
+        assert.match(action(name), /onSuccess:[\s\S]*?clearAllNewsletterErrors\(\)/);
+    }
+});
+
 test('platform admin exposes delivery health as unavailable without blocking other sections', () => {
     const platformAdmin = source('../../resources/js/pages/PlatformAdmin.vue');
 

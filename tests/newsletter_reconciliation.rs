@@ -3,8 +3,8 @@ use app::{
     newsletters::{
         infrastructure::reconciliation_store::PostgresReconciliationStore,
         ports::{
-            DeliveryLookup, DeliveryOutcome, ProviderLookupError, ProviderMessage, ProviderPage, ProviderSummary,
-            ReconciliationStore,
+            DeliveryEvent, DeliveryLookup, DeliveryOutcome, ProviderLookupError, ProviderMessage, ProviderPage,
+            ProviderSummary, ReconciliationStore,
         },
         reconciliation::reconcile_with,
     },
@@ -294,6 +294,132 @@ async fn empty_page_with_more_becomes_ambiguous(app: Application) -> laravel::Re
     )
     .await;
     app.assert_database_count("newsletter_provider_events", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn clean_unmatched_scan_resets_cursor_history_before_next_scan(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    let provider = FakeProvider::new(101, vec![]);
+    let store = PostgresReconciliationStore;
+
+    reconcile_with(&store, &provider).await?;
+    reconcile_with(&store, &provider).await?;
+    reconcile_with(&store, &provider).await?;
+    reconcile_with(&store, &provider).await?;
+
+    app.assert_database_has(
+        "newsletter_deliveries",
+        json!({
+            "campaign_id":campaign,
+            "state":"uncertain",
+            "reconciliation_cursor":null,
+            "reconciliation_cursor_history":"",
+            "reconciliation_ambiguous":false,
+            "reconciliation_complete":false,
+        }),
+    )
+    .await;
+    app.assert_database_count("newsletter_provider_events", 0).await;
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn stale_reconciliation_does_not_restore_released_complaint_suppression(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    let subscriber = db::table("newsletter_deliveries")
+        .filter(col("campaign_id").eq(campaign))
+        .value::<u64>("subscriber_id")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_deliveries SET state='suppressed',provider_message_id='message-1',provider_outcome='complained' WHERE campaign_id=$1")
+            .bind(campaign)
+            .statement()
+            .await?;
+        tx.query("UPDATE newsletter_subscribers SET status='subscribed',unsubscribed_at=NULL WHERE id=$1")
+            .bind(subscriber)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    PostgresReconciliationStore
+        .apply(DeliveryEvent {
+            event_id: "reconciliation:released-complaint".to_owned(),
+            message_id: "message-1".to_owned(),
+            recipient: "person@example.test".to_owned(),
+            delivery_reference: Some("unique-reference".to_owned()),
+            confirmation_message: false,
+            outcome: DeliveryOutcome::Complained,
+        })
+        .await?;
+
+    app.assert_database_has("newsletter_subscribers", json!({"id":subscriber,"status":"subscribed"}))
+        .await;
+    app.assert_database_count("newsletter_global_suppressions", 0).await;
+    app.assert_database_count("newsletter_provider_suppressions", 0).await;
+    let suppression_events: i64 = db::transaction(async |tx| {
+        tx.query("SELECT COUNT(*) FROM outbox_events WHERE kind='workspaces.changed.v1' AND payload->>'action'='newsletter_provider_suppression'")
+            .scalar()
+            .await
+    })
+    .await?
+    .unwrap_or_default();
+    assert_eq!(suppression_events, 0);
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::create)]
+async fn stale_orphan_reconciliation_does_not_restore_released_suppression(app: Application) -> laravel::Result<()> {
+    let campaign = setup(&app).await?;
+    let (workspace, subscriber) = db::transaction(async move |tx| {
+        let row = tx
+            .query("SELECT c.workspace_id,d.subscriber_id FROM newsletter_campaigns c JOIN newsletter_deliveries d ON d.campaign_id=c.id WHERE c.id=$1")
+            .bind(campaign)
+            .select_one()
+            .await?
+            .unwrap();
+        Ok((row.try_get::<u64>("workspace_id")?, row.try_get::<u64>("subscriber_id")?))
+    })
+    .await?;
+    let recipient = laravel::crypt::encrypt("person@example.test".to_owned())?;
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_deliveries SET state='suppressed',provider_message_id='message-1',provider_outcome='complained' WHERE campaign_id=$1")
+            .bind(campaign)
+            .statement()
+            .await?;
+        tx.query("INSERT INTO newsletter_delivery_correlations(provider_ref,recipient_encrypted,provider_message_id,provider_outcome) VALUES('unique-reference',$1,'message-1','complained')")
+            .bind(recipient)
+            .statement()
+            .await?;
+        tx.query("DELETE FROM workspaces WHERE id=$1")
+            .bind(workspace)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    PostgresReconciliationStore
+        .apply(DeliveryEvent {
+            event_id: "reconciliation:orphan-released-complaint".to_owned(),
+            message_id: "message-1".to_owned(),
+            recipient: "person@example.test".to_owned(),
+            delivery_reference: Some("unique-reference".to_owned()),
+            confirmation_message: false,
+            outcome: DeliveryOutcome::Complained,
+        })
+        .await?;
+
+    app.assert_database_count("newsletter_global_suppressions", 0).await;
+    app.assert_database_count("newsletter_provider_suppressions", 0).await;
+    let subscriber_count = db::table("newsletter_subscribers")
+        .filter(col("id").eq(subscriber))
+        .count()
+        .await?;
+    assert_eq!(subscriber_count, 0);
     Ok(())
 }
 

@@ -20,15 +20,21 @@ verified address. Use HTTPS and a single canonical `APP_URL` in production.
 
 ```mermaid
 flowchart LR
-  UI["Vue / shadcn-vue"] --> Web["Laravel HTTP / session"]
+  UI["Vue / shadcn-vue"] --> Web["Laravel HTTP handlers / session"]
   Web --> Identity["Identity use cases"]
-  Web --> Workspace["Workspace policies"]
+  Web --> WorkspaceAdapter["Laravel workspace adapter"]
+  WorkspaceAdapter --> WorkspaceDomain["Workspace domain policies"]
   Identity --> Tx["PostgreSQL transaction"]
-  Workspace --> Tx
+  WorkspaceAdapter --> Tx
   Tx --> Records["Accounts, workspaces, memberships"]
   Tx --> Outbox["Durable versioned event outbox"]
   Outbox --> Consumer["Scheduled bounded consumer"]
 ```
+
+Workspace invitation handlers call the Laravel workspace adapter for issue, list, revoke, and
+accept operations. The adapter applies policies from the workspace domain and owns row locking,
+invitation persistence, and outbox writes. It commits each state change and its event in one
+database transaction.
 
 Local authorization invariants do not depend on delivery timing. A failed workspace or event
 write rolls back its identity operation. Event payloads are identifiers and state transitions:

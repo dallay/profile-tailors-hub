@@ -97,7 +97,7 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
         }
         if let Some(reference) = event.delivery_reference.as_deref() {
             let conflicting = tx
-                .query("SELECT 1 WHERE EXISTS (SELECT 1 FROM newsletter_deliveries WHERE provider_ref=$1 AND provider_message_id IS NOT NULL AND provider_message_id<>$2) OR EXISTS (SELECT 1 FROM newsletter_deliveries WHERE provider_message_id=$2 AND provider_ref IS DISTINCT FROM $1)")
+                .query("SELECT 1 WHERE EXISTS (SELECT 1 FROM newsletter_deliveries WHERE provider_ref=$1 AND provider_message_id IS NOT NULL AND provider_message_id<>$2) OR EXISTS (SELECT 1 FROM newsletter_deliveries WHERE provider_message_id=$2 AND provider_ref IS DISTINCT FROM $1) OR EXISTS (SELECT 1 FROM newsletter_delivery_correlations WHERE provider_ref=$1 AND provider_message_id IS NOT NULL AND provider_message_id<>$2)")
                 .bind(reference)
                 .bind(&event.message_id)
                 .select_one()
@@ -115,7 +115,7 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
                     return Ok(());
                 };
                 let correlation = tx
-                    .query("SELECT recipient_encrypted FROM newsletter_delivery_correlations WHERE provider_ref=$1")
+                    .query("SELECT recipient_encrypted,provider_message_id,provider_outcome FROM newsletter_delivery_correlations WHERE provider_ref=$1 FOR UPDATE")
                     .bind(reference)
                     .select_one()
                     .await?;
@@ -125,7 +125,20 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
                 if !recipient_matches(&correlation.try_get::<String>("recipient_encrypted")?, &email)? {
                     return Ok(());
                 }
-                suppress_address(tx, &email, outcome).await?;
+                let current_message: Option<String> = correlation.try_get("provider_message_id")?;
+                if current_message.as_deref().is_some_and(|id| id != event.message_id) {
+                    return Ok(());
+                }
+                let current_outcome: String = correlation.try_get("provider_outcome")?;
+                if true {
+                    tx.query("UPDATE newsletter_delivery_correlations SET provider_message_id=COALESCE(provider_message_id,$1),provider_outcome=$2 WHERE provider_ref=$3")
+                        .bind(&event.message_id)
+                        .bind(outcome)
+                        .bind(reference)
+                        .statement()
+                        .await?;
+                    suppress_address(tx, &email, outcome).await?;
+                }
             }
             return Ok(());
         };
@@ -144,11 +157,20 @@ pub(crate) async fn process(event: DeliveryEvent) -> laravel::Result<()> {
         let subscriber: u64 = row.try_get("subscriber_id")?;
         let campaign: u64 = row.try_get("campaign_id")?;
         let current: Option<String> = row.try_get("provider_outcome")?;
-        if outcome_rank(current.as_deref().unwrap_or(""))<event.outcome.rank() {
+        let outcome_advanced = outcome_rank(current.as_deref().unwrap_or("")) < event.outcome.rank();
+        if outcome_advanced {
             tx.query("UPDATE newsletter_deliveries SET provider_message_id=$1,provider_outcome=$2,state=$3 WHERE campaign_id=$4 AND subscriber_id=$5")
                 .bind(&event.message_id).bind(outcome).bind(event.outcome.state()).bind(campaign).bind(subscriber).statement().await?;
+            if let Some(reference) = stored_reference.as_deref() {
+                tx.query("UPDATE newsletter_delivery_correlations SET provider_message_id=COALESCE(provider_message_id,$1),provider_outcome=$2 WHERE provider_ref=$3")
+                    .bind(&event.message_id)
+                    .bind(outcome)
+                    .bind(reference)
+                    .statement()
+                    .await?;
+            }
         }
-        if event.outcome.suppresses() {
+        if event.outcome.suppresses() && outcome_advanced {
             suppress_address(tx, &email, outcome).await?;
         }
         Ok(())

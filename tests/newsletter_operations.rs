@@ -4,6 +4,7 @@ use app::{
         infrastructure::operations::PostgresOperations,
         operations::{OperationsReader, monitor_dispatch},
     },
+    routes::web::urls,
 };
 use laravel::{
     db::{self, col},
@@ -11,14 +12,25 @@ use laravel::{
 };
 
 #[laravel::test]
+async fn newsletter_campaign_workspace_index_matches_list_order(_app: Application) -> laravel::Result<()> {
+    let definition = db::table("pg_indexes")
+        .filter(col("indexname").eq("newsletter_campaigns_workspace_id_id_desc"))
+        .value::<String>("indexdef")
+        .await?
+        .unwrap();
+    assert!(definition.contains("(workspace_id, id DESC)"));
+    Ok(())
+}
+
+#[laravel::test]
 async fn operations_dashboard_is_admin_only_and_shows_aggregates_without_subscriber_data(
     app: Application,
 ) -> laravel::Result<()> {
     let admin = User::factory().create().await?;
     let member = User::factory().create().await?;
-    app.get("/platform").await.assert_redirect();
-    app.get("/platform").acting_as(&member).await.assert_status(403);
-    app.post("/workspaces")
+    app.get(urls::platform()?).await.assert_redirect();
+    app.get(urls::platform()?).acting_as(&member).await.assert_status(403);
+    app.post(urls::create_workspace()?)
         .acting_as(&member)
         .json(json!({"name":"Operational test"}))
         .await
@@ -28,9 +40,8 @@ async fn operations_dashboard_is_admin_only_and_shows_aggregates_without_subscri
         .value::<u64>("id")
         .await?
         .unwrap();
-    let root = format!("/w/{workspace}/newsletters");
     for i in 0..6 {
-        app.post(format!("{root}/subscribers"))
+        app.post(urls::newsletter_subscribers(workspace)?)
             .acting_as(&member)
             .form([
                 ("email", format!("person{i}@example.test")),
@@ -40,7 +51,7 @@ async fn operations_dashboard_is_admin_only_and_shows_aggregates_without_subscri
             .await
             .assert_redirect();
     }
-    app.post(format!("{root}/campaigns"))
+    app.post(urls::newsletter_campaigns(workspace)?)
         .acting_as(&member)
         .form([("subject", "Hello"), ("body", "Body")])
         .await
@@ -50,7 +61,7 @@ async fn operations_dashboard_is_admin_only_and_shows_aggregates_without_subscri
         .value::<u64>("id")
         .await?
         .unwrap();
-    app.post(format!("{root}/campaigns/{campaign}/send"))
+    app.post(urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&member)
         .form([("revision", "1")])
         .await
@@ -67,7 +78,7 @@ async fn operations_dashboard_is_admin_only_and_shows_aggregates_without_subscri
     monitor_dispatch(&monitor, async { Ok::<(), &str>(()) }, || now - 10)
         .await
         .unwrap();
-    let response = app.get("/platform").acting_as(&admin).await;
+    let response = app.get(urls::platform()?).acting_as(&admin).await;
     let page = response.assert_inertia();
     page.component("PlatformAdmin");
     let health = page.prop("deliveryHealth").unwrap();
@@ -83,6 +94,28 @@ async fn operations_dashboard_is_admin_only_and_shows_aggregates_without_subscri
     assert_eq!(health["last_succeeded_at"], now - 10);
     assert_eq!(health["last_failed_at"], now - 20);
     assert!(!health.to_string().contains("example.test"));
+    let keys = health
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        keys,
+        std::collections::BTreeSet::from([
+            "ambiguous",
+            "failed",
+            "last_failed_at",
+            "last_started_at",
+            "last_succeeded_at",
+            "oldest_uncertain_claimed_at",
+            "pending",
+            "sending",
+            "stale_sending",
+            "suppressed",
+            "uncertain",
+        ]),
+    );
     Ok(())
 }
 
@@ -111,7 +144,7 @@ async fn platform_dashboard_remains_available_when_delivery_health_fails(app: Ap
     })
     .await?;
 
-    app.get("/platform")
+    app.get(urls::platform()?)
         .acting_as(&admin)
         .await
         .assert_inertia()

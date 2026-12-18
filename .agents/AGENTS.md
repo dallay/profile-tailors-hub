@@ -80,7 +80,8 @@ frontend that uses shadcn-vue components.
 
 Load the relevant skill under `.agents/skills/` when working on these areas:
 
-- `rust` — Rust language correctness, safety, and Cargo changes that are not specific to Laravel for Rust.
+- `rust` — Rust language correctness, safety, and Cargo changes that are not specific to Laravel for
+  Rust.
 - `pinned-tag` — Resolving GitHub Action tags to full commit SHAs and pinning workflow references.
 - `writing-laravel-rust-apps` — Locating version-matched framework docs, application structure,
   resource handlers, action functions, and Rust style.

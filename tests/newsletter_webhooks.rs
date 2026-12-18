@@ -154,6 +154,17 @@ async fn signed_events_reconcile_and_persist_suppression(app: Application) -> la
     )
     .await;
     app.assert_database_count("newsletter_provider_suppressions", 1).await;
+    let suppression_activities: i64 = db::transaction(async |tx| {
+        tx.query("SELECT COUNT(*) AS count FROM outbox_events WHERE kind=$1 AND payload->>'action'=$2")
+            .bind("workspaces.changed.v1")
+            .bind("newsletter_provider_suppression")
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get("count")
+    })
+    .await?;
+    assert_eq!(suppression_activities, 1);
     let sent = event("email.sent", &reference, "person@example.test");
     send(&app, "msg_late", &sent, &signature("msg_late", &ts, &sent), &ts)
         .await
@@ -635,6 +646,7 @@ async fn nonpermanent_bounces_fail_deliveries_without_global_suppression(app: Ap
 
 #[laravel::test(app = test_app)]
 async fn rejects_tampered_and_stale_signed_requests(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
     let body = event(
         "email.delivered",
         "0123456789abcdef0123456789abcdef",

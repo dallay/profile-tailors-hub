@@ -5,11 +5,15 @@ use laravel::prelude::*;
 use crate::http::handlers::{auth, feedback, links, media, newsletters, platform, publishing, welcome, workspaces};
 
 pub mod urls {
-    use crate::http::handlers::{newsletters, workspaces};
+    use crate::http::handlers::{newsletters, platform, workspaces};
     use laravel::prelude::*;
 
     pub fn create_workspace() -> laravel::Result<String> {
         route!(workspaces::create)
+    }
+
+    pub fn platform() -> laravel::Result<String> {
+        route!(platform::index)
     }
 
     pub fn newsletter_index(workspace: u64) -> laravel::Result<String> {
@@ -18,6 +22,10 @@ pub mod urls {
 
     pub fn newsletter_subscribers(workspace: u64) -> laravel::Result<String> {
         route!(newsletters::subscribe, workspace)
+    }
+
+    pub fn newsletter_campaign_update(workspace: u64, id: u64) -> laravel::Result<String> {
+        route!(newsletters::update, workspace, id)
     }
 
     pub fn newsletter_subscriber_unsubscribe(workspace: u64, id: u64) -> laravel::Result<String> {
@@ -36,12 +44,24 @@ pub mod urls {
         route!(newsletters::public_subscribe, workspace)
     }
 
+    pub fn newsletter_subscribe_form(workspace: u64) -> laravel::Result<String> {
+        route!(newsletters::subscribe_form, workspace)
+    }
+
     pub fn newsletter_confirm(token: &str) -> laravel::Result<String> {
         route!(newsletters::confirm, token)
     }
 
+    pub fn newsletter_confirm_form(token: &str) -> laravel::Result<String> {
+        route!(newsletters::confirm_form, token)
+    }
+
     pub fn newsletter_unsubscribe(token: &str) -> laravel::Result<String> {
         route!(newsletters::unsubscribe, token)
+    }
+
+    pub fn newsletter_unsubscribe_form(token: &str) -> laravel::Result<String> {
+        route!(newsletters::unsubscribe_form, token)
     }
 }
 

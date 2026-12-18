@@ -22,5 +22,6 @@ pub fn routes(route: &mut Router) {
             crate::newsletters::infrastructure::resend_webhook::receive,
         )
         .middleware(laravel::http::middleware::LimitBody::bytes(65536));
+    route.get("/internal/metrics", crate::http::handlers::operations::show);
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
 }

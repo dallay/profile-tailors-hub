@@ -11,3 +11,5 @@ pub(crate) mod platform;
 
 pub(crate) mod feedback;
 pub mod newsletters;
+
+pub(crate) mod operations;

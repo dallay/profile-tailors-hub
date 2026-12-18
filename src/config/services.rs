@@ -63,3 +63,9 @@ pub struct TestDatabaseUrls {
     #[env("DB_WRITE_URL")]
     pub write_url: Option<String>,
 }
+
+#[derive(Clone, Section)]
+pub struct Metrics {
+    #[env("METRICS_BEARER_TOKEN")]
+    pub token: Option<String>,
+}

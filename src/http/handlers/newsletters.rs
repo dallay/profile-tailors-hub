@@ -20,9 +20,11 @@ pub struct Item {
     id: u64,
 }
 #[laravel::query]
+#[derive(Default)]
 pub struct NewsletterPages {
     subscribers_page: Option<u64>,
     campaigns_page: Option<u64>,
+    tab: Option<String>,
 }
 
 pub async fn index(
@@ -67,6 +69,7 @@ fn feedback(
     request: &Request,
     result: laravel::Result<()>,
     workspace: Option<u64>,
+    pages: Option<NewsletterPages>,
     code: &'static str,
 ) -> laravel::Result<Response> {
     if let Err(error) = result {
@@ -85,7 +88,15 @@ fn feedback(
     }
     inertia::flash("newsletter", NewsletterFeedback { kind: "success", code })?;
     let target = match workspace {
-        Some(id) => route!(index, id)?,
+        Some(id) => {
+            let pages = pages.unwrap_or_default();
+            newsletters::list_url(
+                id,
+                pages.subscribers_page.unwrap_or(1),
+                pages.campaigns_page.unwrap_or(1),
+                pages.tab.as_deref().unwrap_or("campaigns"),
+            )
+        }
         None => request.path().to_owned(),
     };
     Ok(Redirect::to(target).into_response())
@@ -94,34 +105,44 @@ fn feedback(
 pub async fn subscribe(
     Authenticated(user): Authenticated<User>,
     Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
     let result = newsletters::subscribe(scope.workspace, user.id, request.validate().await?).await;
-    feedback(&request, result, Some(scope.workspace), "subscriber_added")
+    feedback(&request, result, Some(scope.workspace), Some(pages), "subscriber_added")
 }
 pub(crate) async fn suppress(
     Authenticated(user): Authenticated<User>,
     Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
     let result = newsletters::suppress(item.workspace, user.id, item.id).await;
-    feedback(&request, result, Some(item.workspace), "subscriber_unsubscribed")
+    feedback(
+        &request,
+        result,
+        Some(item.workspace),
+        Some(pages),
+        "subscriber_unsubscribed",
+    )
 }
 pub async fn create(
     Authenticated(user): Authenticated<User>,
     Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
     let result = newsletters::save(scope.workspace, user.id, None, request.validate().await?).await;
-    feedback(&request, result, Some(scope.workspace), "campaign_saved")
+    feedback(&request, result, Some(scope.workspace), Some(pages), "campaign_saved")
 }
 pub(crate) async fn update(
     Authenticated(user): Authenticated<User>,
     Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
     let result = newsletters::save(item.workspace, user.id, Some(item.id), request.validate().await?).await;
-    feedback(&request, result, Some(item.workspace), "campaign_saved")
+    feedback(&request, result, Some(item.workspace), Some(pages), "campaign_saved")
 }
 
 #[derive(Deserialize)]
@@ -139,7 +160,7 @@ pub(crate) async fn unsubscribe_form(Params(token): Params<Token>) -> laravel::R
 }
 pub(crate) async fn unsubscribe(Params(token): Params<Token>, request: Request) -> laravel::Result<Response> {
     let result = newsletters::unsubscribe::apply(&token.token).await;
-    feedback(&request, result, None, "unsubscribed")
+    feedback(&request, result, None, None, "unsubscribed")
 }
 
 pub(crate) async fn subscribe_form(Params(scope): Params<Scope>) -> laravel::Result<Response> {
@@ -151,7 +172,7 @@ pub(crate) async fn subscribe_form(Params(scope): Params<Scope>) -> laravel::Res
 }
 pub async fn public_subscribe(Params(scope): Params<Scope>, request: Request) -> laravel::Result<Response> {
     let result = newsletters::infrastructure::request_subscription(scope.workspace, request.validate().await?).await;
-    feedback(&request, result, None, "subscription_requested")
+    feedback(&request, result, None, None, "subscription_requested")
 }
 pub(crate) async fn confirm_form(Params(token): Params<Token>) -> laravel::Result<Response> {
     Ok(inertia::render(
@@ -164,14 +185,15 @@ pub(crate) async fn confirm_form(Params(token): Params<Token>) -> laravel::Resul
 }
 pub(crate) async fn confirm(Params(token): Params<Token>, request: Request) -> laravel::Result<Response> {
     let result = newsletters::public::confirm(&token.token).await;
-    feedback(&request, result, None, "subscription_confirmed")
+    feedback(&request, result, None, None, "subscription_confirmed")
 }
 
 pub async fn send(
     Authenticated(user): Authenticated<User>,
     Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
     let result = newsletters::queue_campaign(item.workspace, user.id, item.id, request.validate().await?).await;
-    feedback(&request, result, Some(item.workspace), "campaign_queued")
+    feedback(&request, result, Some(item.workspace), Some(pages), "campaign_queued")
 }

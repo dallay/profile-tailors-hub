@@ -3,11 +3,13 @@
 Configuration is read from `components.json`.
 
 > **IMPORTANT:** Always run commands using the project's package runner: `npx shadcn-vue@latest`,
-> `pnpm dlx shadcn-vue@latest`, or `bunx --bun shadcn-vue@latest`. Check `packageManager` from project
+> `pnpm dlx shadcn-vue@latest`, or `bunx --bun shadcn-vue@latest`. Check `packageManager` from
+> project
 > context to choose the right one. Examples below use `npx shadcn-vue@latest` but substitute the
 > correct runner for the project.
 > **IMPORTANT:** Only use the flags documented below. Do not invent or guess flags — if a flag isn't
-> listed here, it doesn't exist. The CLI auto-detects the package manager from the project's lockfile;
+> listed here, it doesn't exist. The CLI auto-detects the package manager from the project's
+> lockfile;
 > there is no `--package-manager` flag.
 
 ## Contents
@@ -84,7 +86,8 @@ custom preset, have the user open `https://shadcn-vue.com/create` and pass the r
 ### `add` — Add components
 
 > **IMPORTANT:** NEVER fetch raw files from GitHub or other sources manually. The CLI handles
-> registry resolution, file paths, and CSS diffing automatically. To install from a GitHub repository,
+> registry resolution, file paths, and CSS diffing automatically. To install from a GitHub
+> repository,
 > use the `owner/repo/item` form below.
 
 ```bash
