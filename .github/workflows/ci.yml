@@ -146,7 +146,7 @@ jobs:
             - name: Install lint dependencies
               run: |
                   pnpm install --frozen-lockfile
-                  python -m pip install --disable-pip-version-check --no-cache-dir yamllint==1.37.1
+                  python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: yamllint==1.37.1
 
             - name: Install actionlint
               shell: bash
@@ -154,8 +154,10 @@ jobs:
                   version=1.7.12
                   archive="actionlint_${version}_linux_amd64.tar.gz"
                   base="https://github.com/rhysd/actionlint/releases/download/v${version}"
-                  curl --fail --location --silent --show-error --output "$RUNNER_TEMP/$archive" "$base/$archive"
+                  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+                      --output "$RUNNER_TEMP/$archive" "$base/$archive"
                   curl --fail --location --silent --show-error \
+                      --proto '=https' --proto-redir '=https' \
                       --output "$RUNNER_TEMP/actionlint_checksums.txt" \
                       "$base/actionlint_${version}_checksums.txt"
                   (
