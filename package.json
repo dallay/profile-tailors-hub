@@ -21,7 +21,7 @@
         "@inertiajs/vite": "^3.11.0",
         "@inertiajs/vue3": "^3.11.0",
         "@internationalized/date": "^3.12.4",
-        "@lucide/vue": "1.91.0",
+        "@lucide/vue": "1.92.0",
         "@tailwindcss/vite": "^4.3.5",
         "@unovis/vue": "1.8.1",
         "@vueuse/core": "15.1.0",
