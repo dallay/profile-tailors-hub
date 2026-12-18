@@ -39,6 +39,8 @@ the [installation guide](https://laravel.com/rust/docs/installation).
 ## Run the mini SaaS locally
 
 Prerequisites: Rust 1.99+, the Node and pnpm versions in `package.json`, and Docker with Compose.
+Use the Bun version in `.bun-version` for `pnpm types:check` and the pre-push hook.
+Bun checks standalone TypeScript; `vue-tsc` still checks Vue components. Use pnpm to install dependencies.
 
 ```sh
 test -f .env || cp .env.example .env

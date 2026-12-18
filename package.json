@@ -9,7 +9,7 @@
         "build": "vp -C . build",
         "build:ssr": "vp -C . build && vp -C . build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
-        "types:check": "tsc --project tsconfig.ts7.json && vue-tsc --noEmit",
+        "types:check": "bun check --no-script --project tsconfig.ts7.json && vue-tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
         "lint:markdown": "markdownlint-cli2",
