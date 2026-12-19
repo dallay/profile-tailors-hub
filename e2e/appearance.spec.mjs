@@ -57,27 +57,74 @@ test('landing preferences reach auth even when local storage is on a different o
     }
 });
 
+test('a queued theme event cannot replace a newer theme selection', async ({ context, page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto('/login');
+    const secondTab = await context.newPage();
+    await secondTab.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(secondTab.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-theme-mode', 'system');
+
+    await secondTab.evaluate(() => localStorage.setItem('theme', 'dark'));
+    await expect(root).toHaveAttribute('data-theme-mode', 'dark');
+
+    await page.evaluate(() => {
+        localStorage.setItem('theme', 'light');
+        // Replay the delayed notification after the newer write is already visible to both tabs.
+        window.dispatchEvent(
+            new StorageEvent('storage', {
+                key: 'theme',
+                newValue: 'dark',
+                storageArea: localStorage,
+            }),
+        );
+    });
+    await expect(root).toHaveAttribute('data-theme-mode', 'light');
+    await expect(secondTab.locator('html')).toHaveAttribute('data-theme-mode', 'light');
+});
+
 test('theme changes reveal the new view from the top without affecting language changes', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
     await enroll(page, { name: 'Theme Preview', email: 'theme-preview@example.test' });
-    await page.evaluate(() => {
+    const createWorkspace = page.getByRole('button', { name: 'New workspace', exact: true });
+    const target = await createWorkspace.elementHandle();
+    await page.evaluate((target) => {
         const original = document.startViewTransition.bind(document);
         window.themeTransitionCalls = 0;
-        document.startViewTransition = (...args) => {
+        document.startViewTransition = (update) => {
             window.themeTransitionCalls += 1;
-            return original(...args);
+            return original(async () => {
+                await update();
+                window.themeSnapshotColors = {
+                    foreground: getComputedStyle(target).color,
+                    background: getComputedStyle(target).backgroundColor,
+                    // No component color interpolation should enter the new-theme snapshot.
+                    transitions: target.getAnimations().map((animation) => animation.transitionProperty),
+                };
+            });
         };
         document.addEventListener('animationstart', (event) => {
             if (event.pseudoElement === '::view-transition-new(root)') {
                 document.documentElement.dataset.observedThemeWipe = event.animationName;
             }
         });
-    });
+    }, target);
     const root = page.locator('html');
     await page.getByRole('button', { name: 'Change theme' }).click();
     await page.getByRole('menuitemradio', { name: 'Dark' }).click();
     await expect(root).toHaveAttribute('data-observed-theme-wipe', 'theme-wipe');
+    const captured = await page.evaluate(() => window.themeSnapshotColors);
+    expect(captured).not.toBeNull();
+    expect(captured.transitions).not.toContain('color');
+    expect(captured.transitions).not.toContain('background-color');
     await expect(root).not.toHaveAttribute('data-theme-transition');
+    const finalPalette = await createWorkspace.evaluate((target) => {
+        const style = getComputedStyle(target);
+        return { foreground: style.color, background: style.backgroundColor };
+    });
+    expect(captured).toMatchObject(finalPalette);
     await page.getByLabel('ES, Español', { exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
     expect(await page.evaluate(() => window.themeTransitionCalls)).toBe(1);
