@@ -24,7 +24,7 @@ Infrastructure, not a product. Positioning is defined by the surfaces that consu
 
 ## Operating Context
 
-- Consumed at build time by both `apps/web/marketing/` and `apps/web/app/`
+- Consumed at build time by `apps/marketing/`
 - Exported as `@profiletailors/shared-web` via the pnpm workspace
 - Consent version (`CURRENT_CONSENT_VERSION`) and policy version (`CURRENT_POLICY_VERSION`) are the source of truth — both surfaces must agree on these values
 - Invalid or missing receipts degrade gracefully: no consent is assumed, banner re-shown

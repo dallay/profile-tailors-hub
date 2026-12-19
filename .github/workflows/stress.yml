@@ -3,9 +3,7 @@ name: Stress testing
 on:
     pull_request:
         paths:
-            - 'src/**'
-            - 'database/**'
-            - 'resources/**'
+            - 'apps/hub/**'
             - 'Cargo.*'
             - 'package.json'
             - 'pnpm-lock.yaml'

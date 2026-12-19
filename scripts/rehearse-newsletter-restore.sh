@@ -37,9 +37,9 @@ export DB_WRITE_URL="$DATABASE_URL" DB_READ_HOSTS="$DATABASE_URL" DB_CONNECTION=
 export APP_ENV=local APP_DEBUG=false APP_KEY="base64:$(openssl rand -base64 32)" APP_URL=http://127.0.0.1:8000
 export MAIL_MAILER=log QUEUE_CONNECTION=sync CACHE_STORE=memory SESSION_DRIVER=memory OTEL_SDK_DISABLED=true
 export PUBLISHING_DRIVER=simulated THREADS_DRIVER=simulated
-cargo build --locked --bin profile-tailors-hub
+cargo build --locked --target-dir target --bin profile-tailors-hub
 app="$PWD/target/debug/profile-tailors-hub"
-"$app" migrate --force >/dev/null
+(cd apps/hub && exec "$app" migrate --force) >/dev/null
 sql() {
   local database="$1" statement="$2"
   docker exec --env PGPASSWORD="$password" "$container" psql --no-password -h 127.0.0.1 -U postgres -d "$database" -v ON_ERROR_STOP=1 -Atqc "$statement"
@@ -64,7 +64,7 @@ expected='uncertain|100|synthetic-ref|synthetic-cursor|synthetic-match'
 # A restored database must remain a valid migration target with the same application key.
 export DATABASE_URL="postgres://postgres:$password@127.0.0.1:$port/rehearsal_restored"
 export DB_WRITE_URL="$DATABASE_URL" DB_READ_HOSTS="$DATABASE_URL"
-"$app" migrate --force >/dev/null
+(cd apps/hub && exec "$app" migrate --force) >/dev/null
 [[ "$(sql rehearsal_restored 'SELECT count(*) FROM newsletter_deliveries')" == 1 ]]
 [[ "$(sql rehearsal_restored "INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES(1,'second@example.test','synthetic',100,'subscribed') RETURNING id")" == 2 ]]
 printf 'Synthetic backup and isolated restore passed; uncertain delivery and suppression preserved.\n'

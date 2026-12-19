@@ -8,7 +8,7 @@ Framework-agnostic TypeScript library defining canonical GDPR consent models, Zo
 
 ## Role in the platform
 
-Provides a single source of truth for user consent and privacy standards across the Profile Tailors ecosystem. It is imported as a workspace package (`@profiletailors/shared-web`) by `apps/web/marketing`, `apps/web/app`, and `apps/web/admin`, ensuring consistent consent validation, analytics loading gates (`window.__PT_CONSENT_ANALYTICS`), and privacy header compliance (DNT/GPC).
+Provides a single source of truth for user consent and privacy standards across the Profile Tailors ecosystem. Marketing (`apps/marketing`) imports it as `@profiletailors/shared-web` for consistent consent validation, analytics loading gates (`window.__PT_CONSENT_ANALYTICS`), and privacy header compliance (DNT/GPC).
 
 ## Tech stack
 

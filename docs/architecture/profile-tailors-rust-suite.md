@@ -3,11 +3,27 @@
 See the [system overview](system-overview.md) for C4 views, module boundaries, and route/data/event
 contract maps.
 
+## Repository layout
+
+```text
+apps/
+  hub/             Laravel Rust with Vue/Inertia in resources/js
+  links-redirect/  public short-link runtime
+  marketing/       independently built Astro site
+crates/            Rust libraries, never deployment roots
+shared/            reusable web code and brand assets
+```
+
+The root holds the Cargo and pnpm workspaces, lockfiles, Compose database configuration, and CI.
+Start Laravel from `apps/hub`, or set its external `APP_BASE_PATH` to that directory when
+deploying the existing image layout differently. Keep the process working directory aligned with
+the intended `.env`. No database ownership, runtime topology, or public routes change.
+
 ## First release
 
 The Hub is a clean rebuild. No production data import, legacy credentials, DNS changes or
 changes to Margindrop are required. The former Kotlin project provides product examples.
-The Hub uses a Cargo workspace and a pnpm workspace. The root package serves the Vue/Inertia
+The Hub uses a Cargo workspace and a pnpm workspace. The package in `apps/hub` serves the Vue/Inertia
 console. A web process, a queue worker and a scheduler run the same Rust build.
 
 The Hub is a modular monolith: identity, workspaces, Publishing, Links and platform operations
@@ -112,7 +128,7 @@ create and edit links in that workspace. A short name is globally unique and rem
 when archived. Links accept HTTP or HTTPS destinations, an optional UTC expiry, and an
 optimistic revision for changes. The list currently displays the newest 200 entries.
 
-Run the independently served public process with `cargo run -p links-redirect -- serve --port 9891`
+Run the independently served public process with `pnpm dev:links`
 after applying migrations with the main application. The redirect process calls the shared Links
 resolution use case through its PostgreSQL adapter. Set `LINKS_PUBLIC_URL` in the console
 to the public origin of that process. In production give it a dedicated host and route `/up`
@@ -124,7 +140,7 @@ their names. Monitor database latency and availability because each visit perfor
 
 ## Marketing and platform operations
 
-The existing Astro marketing site lives in `apps/web/marketing`, with English and Spanish
+The existing Astro marketing site lives in `apps/marketing`, with English and Spanish
 pages and a separately built static output. Run `pnpm --filter marketing build`. Its waitlist
 form is disabled by default. To enable it, build with `WAITLIST_ENABLED=true` and set
 `WAITLIST_API_BASE` to the canonical API origin, or reverse proxy `/api/` to the Hub on
@@ -133,7 +149,7 @@ requires early-access consent and stores the normalized email, language, optiona
 choice, consent time and version. Duplicate submissions return the same response and do not
 alter consent. The rate limiter must use shared storage in a multi-replica deployment.
 
-Grant platform access from the server with `cargo run -- platform:grant-admin` and a verified
+Grant platform access from the server with `pnpm hub platform:grant-admin` and a verified
 account email. This access is independent of workspace ownership. `/platform` shows the most
 recent 200 waitlist entries, accounts and operator actions. Administrators can update waitlist
 status and delete entries. Status changes do not send mail or issue an invitation. The audit

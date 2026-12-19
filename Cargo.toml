@@ -1,36 +1,6 @@
-[package]
-name = "profile-tailors-hub"
-default-run = "profile-tailors-hub"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.99"
-publish = false
-
-# Keep `app` as the library name when renaming the package.
-[lib]
-name = "app"
-
-[dependencies]
-base64 = "0.23"
-getrandom = "0.4"
-hmac = "0.13"
-httpdate = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "sqs"] }
-links-core = { path = "crates/links-core" }
-media-dedup = { path = "crates/media-dedup" }
-mimalloc = "0.1"
-reqwest = { version = "0.13", default-features = false, features = ["form", "json", "query", "rustls"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sha2 = "0.11"
-thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros"] }
-tracing = "0.1"
-url = "2"
-
-[dev-dependencies]
-tokio-postgres = "0.7"
+[workspace]
+resolver = "3"
+members = ["apps/hub", "apps/links-redirect", "crates/links-core", "crates/media-dedup"]
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
@@ -38,12 +8,3 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
-
-[workspace]
-resolver = "3"
-members = [".", "crates/links-core", "crates/media-dedup", "crates/links-redirect"]
-default-members = [".", "crates/links-core", "crates/media-dedup", "crates/links-redirect"]
-
-[lints.clippy]
-disallowed_methods = "deny"
-

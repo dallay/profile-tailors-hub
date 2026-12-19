@@ -3,9 +3,10 @@ name: Domain mutation tests
 on:
     pull_request:
         paths:
-            - 'src/identity/**'
-            - 'src/workspaces/**'
+            - 'apps/hub/src/identity/**'
+            - 'apps/hub/src/workspaces/**'
             - 'Cargo.*'
+            - 'apps/hub/Cargo.toml'
             - '.cargo/**'
             - '.github/workflows/mutations.yml'
     workflow_dispatch:
@@ -73,7 +74,7 @@ jobs:
                   case "$MUTATION_SCOPE" in
                       critical) ;;
                       full)
-                          args+=(--no-config --file src/identity/domain.rs --file src/workspaces/domain.rs
+                          args+=(--no-config --file apps/hub/src/identity/domain.rs --file apps/hub/src/workspaces/domain.rs
                                  --cargo-arg=--lib --cargo-arg=--locked)
                           ;;
                       *) printf 'Unsupported mutation scope: %s\n' "$MUTATION_SCOPE" >&2; exit 2 ;;
