@@ -1,0 +1,114 @@
+# GNU Make interface for Profile Tailors Hub.
+# Keep these public tasks aligned with Justfile.
+
+.DEFAULT_GOAL := help
+
+CARGO ?= cargo
+DOCKER_COMPOSE ?= docker compose
+PNPM ?= pnpm
+
+.PHONY: help dev dev-stack dev-server dev-queue dev-scheduler dev-vite dev-links dev-marketing
+.PHONY: db-up db-down db-logs migrate
+.PHONY: check clippy fmt fmt-check lint lint-markdown lint-yaml lint-actions types-check
+.PHONY: test test-rust test-frontend test-e2e
+.PHONY: build build-ssr build-rust marketing-build marketing-check clean
+
+help: ## List available tasks
+	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  make %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+dev: ## Start the Hub, queue, scheduler, Vite, links, and marketing services
+	$(PNPM) dev
+
+dev-stack: ## Start PostgreSQL, then all development services
+	$(DOCKER_COMPOSE) up -d db && $(PNPM) dev
+
+dev-server: ## Start only the Hub server
+	$(PNPM) run dev:server
+
+dev-queue: ## Start only the queue worker
+	$(PNPM) run dev:queue
+
+dev-scheduler: ## Start only the scheduler
+	$(PNPM) run dev:scheduler
+
+dev-vite: ## Start only the Vite frontend server
+	$(PNPM) run dev:vite
+
+dev-links: ## Start only the links redirect server
+	$(PNPM) run dev:links
+
+dev-marketing: ## Start only the marketing site
+	$(PNPM) run dev:marketing
+
+db-up: ## Start the local PostgreSQL container
+	$(DOCKER_COMPOSE) up -d db
+
+db-down: ## Stop PostgreSQL without removing its data volume
+	$(DOCKER_COMPOSE) stop db
+
+db-logs: ## Follow PostgreSQL logs
+	$(DOCKER_COMPOSE) logs --follow db
+
+migrate: ## Apply pending application database migrations
+	$(CARGO) run -- migrate
+
+check: ## Run Rust formatting, lint, compile, frontend lint, and type checks
+	$(CARGO) fmt --all -- --check && \
+	$(CARGO) clippy --workspace --all-targets && \
+	$(CARGO) check --workspace && \
+	$(PNPM) check && \
+	$(PNPM) types:check
+
+clippy: ## Run Clippy across the Cargo workspace
+	$(CARGO) clippy --workspace --all-targets
+
+fmt: ## Format all Rust code
+	$(CARGO) fmt --all
+
+fmt-check: ## Check Rust formatting without changing files
+	$(CARGO) fmt --all -- --check
+
+lint: ## Run the frontend lint and formatting checks
+	$(PNPM) check
+
+lint-markdown: ## Lint Markdown files
+	$(PNPM) lint:markdown
+
+lint-yaml: ## Lint YAML configuration files
+	$(PNPM) lint:yaml
+
+lint-actions: ## Lint GitHub Actions workflows
+	$(PNPM) lint:actions
+
+types-check: ## Typecheck the frontend
+	$(PNPM) types:check
+
+test: ## Run Rust and frontend tests
+	$(CARGO) test --workspace && $(PNPM) test
+
+test-rust: ## Run the Cargo workspace tests
+	$(CARGO) test --workspace
+
+test-frontend: ## Run frontend unit tests
+	$(PNPM) test
+
+test-e2e: ## Run the end-to-end smoke tests
+	$(PNPM) test:e2e
+
+build: ## Build the frontend assets
+	$(PNPM) build
+
+build-ssr: ## Build frontend assets and the SSR bundle
+	$(PNPM) build:ssr
+
+build-rust: ## Build all Rust workspace packages in release mode
+	$(CARGO) build --workspace --release
+
+marketing-build: ## Build the marketing site
+	$(PNPM) --filter marketing build
+
+marketing-check: ## Typecheck the marketing site
+	$(PNPM) --filter marketing check
+
+clean: ## Remove Cargo build artifacts
+	$(CARGO) clean

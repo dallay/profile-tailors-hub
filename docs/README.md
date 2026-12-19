@@ -8,8 +8,6 @@ the main data, HTTP, and event contracts.
 ## Start here
 
 - [Run the Hub locally](../README.md#get-started) for a working development setup.
-- [Adopt the template](adopting-the-template.md) for repository setup, optional demo data, and
-  guidance for adding a product feature.
 - [Contributing](../CONTRIBUTING.md) for local checks and pull-request expectations.
 
 ## Product and architecture
