@@ -1,126 +1,117 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<div align="center">
 
-## Use this template
+# Profile Tailors Hub
 
-Start with the [adoption guide](docs/adopting-the-template.md) to create your own SaaS,
-or load the [optional local demo](docs/adopting-the-template.md#2-explore-with-optional-demo-data)
-to explore two accounts, workspace roles and activity without sending mail.
+**One workspace for social publishing, newsletters, media, and audience links.**
 
-See the [documentation index](docs/README.md) for product scope, architecture, contracts,
-development, testing, and operations.
+[![CI](https://img.shields.io/github/actions/workflow/status/dallay/profile-tailors-hub/ci.yml?branch=main&label=CI)](https://github.com/dallay/profile-tailors-hub/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange?logo=rust)](https://www.rust-lang.org/)
+[![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs)](https://vuejs.org/)
+[![License](https://img.shields.io/github/license/dallay/profile-tailors-hub)](LICENSE.md)
 
-## About Laravel
+</div>
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building
-software should be a productive, rewarding experience from day one. Laravel gives you everything you
-need out of the box by handling the foundational pieces of modern web development, such as:
+Profile Tailors Hub brings content and audience workflows together in a workspace-based application. Teams can manage social posts, newsletter campaigns, shared media, and short links from one place.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- A Vue frontend with [Inertia](https://laravel.com/rust/docs/inertia) and
-  [shadcn-vue](https://www.shadcn-vue.com/docs/installation/laravel).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session)
-  and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+> This repository contains the Hub application and its supporting services. It is not a hosted service; deployment infrastructure, provider accounts, and production operations are configured by the operator.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+**Contents:** [Product](#product) · [Architecture](#architecture) · [Get started](#get-started) · [Development](#development) · [Documentation](#documentation) · [Contributing](#contributing)
 
-## Learning Laravel
+## Product
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making
-it a breeze to get started with the framework. If you're new to Laravel for Rust, start with
-the [installation guide](https://laravel.com/rust/docs/installation).
+| Area | Capability |
+| --- | --- |
+| Workspaces | Verified accounts, personal and shared workspaces, member roles, and single-use invitations. |
+| Social publishing | Draft and schedule posts for LinkedIn and Threads, with workspace-scoped media. Live delivery requires provider credentials, permissions, and a controlled account. |
+| Newsletters | Manage subscribers and campaigns, with consent, confirmation, unsubscribe, and delivery workflows. |
+| Short links | Create workspace-owned links and review aggregate click activity. A separate redirect process serves public links. |
+| Marketing and platform | A separately built Astro marketing site, optional waitlist intake, and restricted platform administration. |
 
-## Run the mini SaaS locally
+Public self-service registration is closed by default. Billing, subscription entitlements, and a managed hosting service are not included. The local and test publishing simulator is for development—not live delivery.
 
-Prerequisites: Rust 1.99+, the Node and pnpm versions in `package.json`, and Docker with Compose.
-Use the Bun version in `.bun-version` for `pnpm types:check` and the pre-push hook.
-Bun checks standalone TypeScript; `vue-tsc` still checks Vue components. Use pnpm to install dependencies.
+## Architecture
+
+Profile Tailors Hub is a modular monolith with a separate public link redirect process:
+
+- **Application:** Rust with [Laravel for Rust](https://laravel.com/rust).
+- **Product UI:** Vue 3, TypeScript, Inertia, and Tailwind CSS.
+- **Persistence:** PostgreSQL, shared by the Hub and redirect process.
+- **Background work:** Web server, queue worker, and scheduler run from the Hub application build.
+- **Marketing:** Astro site built independently from the application.
+- **Redirects:** `crates/links-redirect` provides the public short-link process.
+
+The system overview documents module boundaries, data ownership, and current contracts. See the [product architecture guide](docs/architecture/profile-tailors-rust-suite.md) for provider and rollout decisions.
+
+## Get started
+
+### Requirements
+
+- Rust 1.99 or newer.
+- Docker with Compose.
+- Node.js `^22.18.0`, `^24.11.0`, or `>=26.0.0`, and pnpm `12.29.0`.
+- Bun matching `.bun-version` for `pnpm types:check`.
+
+### Run locally
+
+From the repository root:
 
 ```sh
 test -f .env || cp .env.example .env
 pnpm install --frozen-lockfile
 docker compose up -d --wait db
-# Generate only when APP_KEY is empty. Do not rotate an existing key during setup.
+
+# Generate a key only for a new local environment; keep existing keys stable.
 if grep -qx 'APP_KEY=' .env; then cargo run -- key:generate; fi
+
 cargo run -- migrate
 cargo run -- identity:bootstrap
 pnpm dev
 ```
 
-Open `http://localhost:8000/login`, sign in as the bootstrapped owner, and request a
-verification link. The local log mailer writes the link to the queue process instead of
-sending real email. Once verified, choose a workspace, create a team and share a
-single-use link. The dashboard shows recent events and membership counts for the active
-workspace; it does not fabricate business metrics. `pnpm dev` starts the web server,
-queue worker, scheduler and Vite.
+Open [http://localhost:8000/login](http://localhost:8000/login), sign in as the bootstrapped owner, and request an email verification link. The local log mailer writes verification mail to the queue process instead of sending email. After verifying the account, choose a workspace to start using the Hub. `pnpm dev` starts the web server, queue worker, scheduler, and Vite.
 
-Run the production-built browser smoke without using your development database:
+### Run the browser smoke test
+
+The end-to-end command builds the application and runs against isolated local services rather than your development database:
 
 ```sh
 pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-The smoke creates and removes its own PostgreSQL 19 container and loopback web server.
-It uses synthetic accounts to verify email, invitation redemption, workspace access and
-isolation, activity, encrypted history after sign-out, and single-use password recovery.
-It sends no real mail. GitHub Actions runs the same command. See the
-[operator checklist](docs/architecture/mini-saas-readiness.md) before hosting it.
+The smoke test creates and removes its own PostgreSQL container and loopback services. It uses synthetic accounts and sends no real email. GitHub Actions runs the same command.
 
-## Identity and workspaces
+## Development
 
-The template ships with login, email verification, password recovery, and a workspace switcher.
-Public signup is off by default. To start a private deployment, migrate the database, run
-`cargo run -- identity:bootstrap`, sign in, and verify your email. Owners can issue short-lived,
-single-use workspace invite links from workspace settings and share them with the recipient.
-In development, set `REGISTRATION_OPEN=true` to exercise public signup.
-
-Run `cargo run -- queue:work` for verification and reset mail, and `cargo run -- schedule:work`
-to dispatch domain events and apply workspace retention. Use PostgreSQL, shared cache/sessions,
-a real mail transport, a canonical HTTPS `APP_URL`, and an application key in production.
-See [Identity and workspaces](docs/architecture/identity-and-workspaces.md) for boundaries,
-tenant rules, and the transactional outbox.
-
-## Git hooks
-
-Install project dependencies, then enable the local Git hooks:
+Run the checks relevant to your changes:
 
 ```sh
-pnpm install
-pnpm hooks:install
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+DATABASE_URL="$TEST_DATABASE_URL" cargo test
+
+pnpm test
+pnpm types:check
+pnpm check
+pnpm build
+pnpm --filter marketing build
 ```
 
-Pre-commit checks Rust formatting and compilation, plus staged frontend files. Pre-push runs Clippy,
-Rust tests, frontend tests, and TypeScript checks. Before pushing, set `TEST_DATABASE_URL` to a
-reachable, disposable PostgreSQL database. The hook passes it to `cargo test` as `DATABASE_URL` and
-fails fast if it is unset, so it cannot silently use the development database. Run the frontend
-tests directly with `pnpm test`; CI runs the same test suite.
+Use a reachable, disposable PostgreSQL database for Rust tests; never point `TEST_DATABASE_URL` at development or production data. To install the repository's Git hooks, run `pnpm hooks:install` after installing dependencies. For workflow details, see [Contributing](CONTRIBUTING.md).
 
-To remove AI `Co-authored-by` trailers globally, first install the project hooks above, then run:
+## Documentation
 
-```sh
-python3 scripts/install-global-git-hooks.py
-```
+- [Documentation index](docs/README.md) — product, architecture, testing, and operations.
+- [System overview](docs/architecture/system-overview.md) — architecture, modules, and contracts.
+- [Product architecture and rollout](docs/architecture/profile-tailors-rust-suite.md) — provider integrations and product decisions.
+- [Identity and workspaces](docs/architecture/identity-and-workspaces.md) — account, membership, and authorization boundaries.
+- [Operator checklist](docs/architecture/mini-saas-readiness.md) — readiness checks before hosting.
+- [Accessibility](ACCESSIBILITY.md) — accessibility standards and checks.
 
-The installer configures the user's global `core.hooksPath` and forwards hooks to each repository's
-`.git/hooks` before filtering commit messages. A repository-specific `core.hooksPath` takes
-precedence over the global setting. Lefthook refuses to install into a non-default global hooks
-directory, so install or refresh project hooks before enabling this global hook.
+## Contributing
 
-## Contributing and community
-
-- [Contribution guide](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Accessibility](ACCESSIBILITY.md)
-- [Security Policy](SECURITY.md)
+Issues and pull requests are welcome. Read the [contribution guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before participating. For security concerns, follow the private reporting instructions in the [Security Policy](SECURITY.md).
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under
-the [MIT license](https://opensource.org/licenses/MIT).
+Distributed under the [MIT License](LICENSE.md).

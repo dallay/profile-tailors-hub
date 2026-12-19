@@ -174,7 +174,7 @@ See [Identity and workspaces](identity-and-workspaces.md) for transaction and ev
 
 ## Development, testing, and operations
 
-- Follow the [local setup](../../README.md#run-the-mini-saas-locally) and [adoption guide](../adopting-the-template.md)
+- Follow the [local setup](../../README.md#get-started) and [adoption guide](../adopting-the-template.md)
   to bootstrap an operator without enabling public signup.
 - Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and backend tests with a
   disposable PostgreSQL database. Run `pnpm test`, `pnpm types:check`, `pnpm check`, and `pnpm build`

@@ -7,7 +7,7 @@ enter triage; report vulnerabilities privately as described in the
 
 ## Local development
 
-Follow the [setup guide](README.md#run-the-mini-saas-locally). Install the project's
+Follow the [setup guide](README.md#get-started). Install the project's
 Git hooks with `pnpm hooks:install` after installing dependencies. For Rust
 integration tests and the pre-push hook, set `TEST_DATABASE_URL` to a disposable
 PostgreSQL database, never to development or production data.
