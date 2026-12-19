@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { verifyWorkspaceTour } from './fixtures/guided-tour.mjs';
 import { enroll } from './fixtures/saas.mjs';
 
 test('auth pages inherit browser language and system theme without showing controls', async ({ browser, baseURL }) => {
@@ -15,6 +16,8 @@ test('auth pages inherit browser language and system theme without showing contr
             await expect(page.locator('html')).toHaveAttribute('lang', 'es');
             await expect(page.locator('html')).toHaveClass(/\bdark\b/);
             await expect(page.getByRole('button', { name: 'Cambiar tema' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Visita guiada' })).toHaveCount(0);
+            await expect(page.getByRole('dialog')).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Idioma: ES', exact: true })).toHaveCount(0);
         }
         await page.emulateMedia({ colorScheme: 'light' });
@@ -85,9 +88,11 @@ test('a queued theme event cannot replace a newer theme selection', async ({ con
     await expect(secondTab.locator('html')).toHaveAttribute('data-theme-mode', 'light');
 });
 
-test('theme changes reveal the new view from the top without affecting language changes', async ({ page }) => {
+test('workspace tour works once and theme changes preserve the selected language', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
-    await enroll(page, { name: 'Theme Preview', email: 'theme-preview@example.test' });
+    await enroll(page, { name: 'Theme Preview', email: 'theme-preview@example.test', showTour: true });
+    await verifyWorkspaceTour(page);
+    await page.goto('/workspaces');
     const createWorkspace = page.getByRole('button', { name: 'New workspace', exact: true });
     const target = await createWorkspace.elementHandle();
     await page.evaluate((target) => {

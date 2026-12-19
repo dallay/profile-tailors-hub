@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed, defineAsyncComponent, ref } from 'vue';
+import WorkspaceTour from '@/components/dashboard/WorkspaceTour.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,6 +14,7 @@ const showExample = ref(false);
 
 const props = defineProps<{
     platformAdmin: boolean;
+    tourAccountId: string;
     activeWorkspace: { id: number; name: string; role: string };
     overview: {
         memberCount: number;
@@ -61,15 +63,18 @@ function publishingUrl() {
         "
     >
         <template #toolbar>
-            <Button v-if="platformAdmin" as-child variant="outline" size="sm"
-                ><Link href="/platform">{{ t('Platform admin', 'Administración de plataforma') }}</Link></Button
-            >
-            <Button v-if="showExample" variant="outline" size="sm" @click="showExample = false">{{
-                t('Back to workspace overview', 'Volver al resumen del espacio')
-            }}</Button>
-            <Button v-else variant="outline" size="sm" @click="showExample = true">{{
-                t('Explore sample dashboard', 'Explorar panel de ejemplo')
-            }}</Button>
+            <div class="flex flex-wrap items-center gap-2">
+                <WorkspaceTour v-if="!showExample" :account-id="tourAccountId" />
+                <Button v-if="platformAdmin" as-child variant="outline" size="sm"
+                    ><Link href="/platform">{{ t('Platform admin', 'Administración de plataforma') }}</Link></Button
+                >
+                <Button v-if="showExample" variant="outline" size="sm" @click="showExample = false">{{
+                    t('Back to workspace overview', 'Volver al resumen del espacio')
+                }}</Button>
+                <Button v-else variant="outline" size="sm" @click="showExample = true">{{
+                    t('Explore sample dashboard', 'Explorar panel de ejemplo')
+                }}</Button>
+            </div>
         </template>
 
         <template v-if="showExample">
@@ -90,16 +95,18 @@ function publishingUrl() {
 
         <template v-else>
             <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="flex min-w-0 flex-col gap-1">
+                <div data-workspace-tour="workspace" class="flex min-w-0 flex-col gap-1">
                     <p class="text-sm text-muted-foreground">{{ t('Current workspace', 'Espacio actual') }}</p>
                     <h1 class="text-2xl font-semibold break-words">{{ activeWorkspace.name }}</h1>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button as-child>
-                        <Link :href="publishingUrl()">{{ t('Create a publication', 'Crear publicación') }}</Link>
+                        <Link :href="publishingUrl()" data-workspace-tour="publishing">{{
+                            t('Create a publication', 'Crear publicación')
+                        }}</Link>
                     </Button>
                     <Button as-child variant="outline"
-                        ><Link :href="workspaceUrl()">{{
+                        ><Link :href="workspaceUrl()" data-workspace-tour="settings">{{
                             t('Workspace settings', 'Configuración del espacio')
                         }}</Link></Button
                     >

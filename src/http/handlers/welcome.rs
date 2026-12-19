@@ -31,6 +31,7 @@ pub(crate) async fn show(Authenticated(user): Authenticated<User>, session: Sess
         props! {
             laravelVersion => laravel::VERSION,
             activeWorkspace => active,
+            tourAccountId => user.id.to_string(),
             overview => overview,
             workspaces => &spaces,
             platformAdmin => platform_admin,
