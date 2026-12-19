@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { t } from '@/lib/locale';
+import { cn } from '@/lib/utils';
 
 type DocumentStatus = 'Done' | 'In Process';
 
@@ -686,17 +687,20 @@ defineExpose({ addSection });
                                 <span
                                     class="inline-flex min-h-6 items-center gap-1.5 rounded-md border px-2 text-xs"
                                     :class="
-                                        row.status === 'Done'
-                                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                            : 'border-border bg-muted/50 text-muted-foreground'
+                                        cn(
+                                            row.status === 'Done' &&
+                                                'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+                                            row.status !== 'Done' && 'border-border bg-muted/50 text-muted-foreground',
+                                        )
                                     "
                                 >
                                     <span
                                         class="size-1.5 rounded-full"
                                         :class="
-                                            row.status === 'Done'
-                                                ? 'bg-emerald-600 dark:bg-emerald-400'
-                                                : 'bg-muted-foreground'
+                                            cn(
+                                                row.status === 'Done' && 'bg-emerald-600 dark:bg-emerald-400',
+                                                row.status !== 'Done' && 'bg-muted-foreground',
+                                            )
                                         "
                                     ></span>
                                     {{ localizedText(row.status) }}
