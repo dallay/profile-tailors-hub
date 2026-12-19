@@ -29,7 +29,7 @@ tracing = "0.1"
 url = "2"
 
 [dev-dependencies]
-tokio-postgres = "0.7"
+tokio-postgres = "=0.7.19"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
