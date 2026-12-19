@@ -2817,6 +2817,7 @@ name = "links-redirect"
 version = "0.1.0"
 dependencies = [
  "laravel-rust",
+ "profile-tailors-hub",
  "serde",
 ]
 
