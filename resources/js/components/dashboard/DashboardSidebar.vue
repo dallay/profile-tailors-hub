@@ -2,16 +2,13 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     ChevronsUpDown,
-    Languages,
     Link2,
     Mail,
     MessageCircle,
     LayoutDashboard,
     LogOut,
-    Moon,
     Send,
     Settings2,
-    Sun,
     UsersRound,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -40,8 +37,7 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { message, post } from '@/lib/workspace-requests';
-import { changeLanguage, t } from '@/lib/locale';
-import { dark, toggleTheme } from '@/lib/theme';
+import { t } from '@/lib/locale';
 
 type Workspace = { id: number; name: string; role: string };
 const page = usePage<{
@@ -196,32 +192,6 @@ async function selectWorkspace(id: number) {
                                     >
                                         <Settings2 />{{ t('Workspace settings', 'Configuración del espacio') }}
                                     </Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    :aria-label="
-                                        t('Español. Switch language to Spanish', 'English. Cambiar idioma a inglés')
-                                    "
-                                    @select="changeLanguage"
-                                >
-                                    <Languages aria-hidden="true" />{{ t('Español', 'English') }}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    :aria-label="
-                                        dark
-                                            ? t(
-                                                  'Light theme. Switch to light theme',
-                                                  'Tema claro. Cambiar al tema claro',
-                                              )
-                                            : t(
-                                                  'Dark theme. Switch to dark theme',
-                                                  'Tema oscuro. Cambiar al tema oscuro',
-                                              )
-                                    "
-                                    @select="toggleTheme"
-                                >
-                                    <Sun v-if="dark" aria-hidden="true" />
-                                    <Moon v-else aria-hidden="true" />
-                                    {{ dark ? t('Light theme', 'Tema claro') : t('Dark theme', 'Tema oscuro') }}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem @select="router.post('/logout')">
                                     <LogOut />{{ t('Sign out', 'Cerrar sesión') }}

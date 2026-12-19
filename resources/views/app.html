@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1" name="viewport">
-  <meta content="light" name="color-scheme">
+  <meta content="light dark" name="color-scheme">
 
   <script>
+    const root = document.documentElement
+    let theme
     try {
-      const root = document.documentElement
-      const dark = localStorage.getItem('theme') === 'dark'
-      root.classList.toggle('dark', dark)
-      root.style.colorScheme = dark ? 'dark' : 'light'
+      theme = localStorage.getItem('theme')
       root.lang = localStorage.getItem('language') === 'es' ? 'es' : 'en'
     } catch {}
+    const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+    root.classList.toggle('dark', dark)
+    root.style.colorScheme = dark ? 'dark' : 'light'
   </script>
 
   {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}

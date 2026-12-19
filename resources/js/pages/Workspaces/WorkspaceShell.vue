@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
+import ThemeSwitcher from '@/components/ThemeSwitcher.vue';
 import DashboardSidebar from '@/components/dashboard/DashboardSidebar.vue';
 import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
@@ -14,11 +16,15 @@ defineProps<{ title: string; section?: string }>();
     <SidebarProvider>
         <DashboardSidebar />
         <SidebarInset class="min-w-0">
-            <header class="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
+            <header class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 sm:px-6">
                 <SidebarTrigger :aria-label="t('Toggle navigation', 'Alternar navegación')" />
                 <Separator orientation="vertical" class="data-[orientation=vertical]:h-4" />
-                <span class="truncate text-sm font-medium">{{ section ?? title }}</span>
-                <div v-if="$slots.toolbar" class="ml-auto"><slot name="toolbar" /></div>
+                <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ section ?? title }}</span>
+                <div v-if="$slots.toolbar" class="max-w-full"><slot name="toolbar" /></div>
+                <div class="ml-auto flex shrink-0 items-center gap-2">
+                    <LanguageSwitcher />
+                    <ThemeSwitcher />
+                </div>
             </header>
             <div class="@container/main flex min-w-0 flex-col gap-6 p-4 sm:p-6">
                 <slot />

@@ -25,8 +25,4 @@ export function setLanguage(value: 'en' | 'es') {
     }
 }
 
-export function changeLanguage() {
-    setLanguage(spanish.value ? 'en' : 'es');
-}
-
 if (typeof document !== 'undefined') document.documentElement.lang = t('en', 'es');

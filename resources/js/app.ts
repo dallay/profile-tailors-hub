@@ -1,5 +1,8 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/vue3';
+import { initializeTheme } from '@/lib/theme';
+
+initializeTheme();
 
 void createInertiaApp({
     serverHead: true,
