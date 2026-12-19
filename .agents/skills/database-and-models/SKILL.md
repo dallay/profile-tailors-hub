@@ -70,7 +70,9 @@ pub struct Post {
   a migration that has already run in a shared or production environment; write a new forward
   migration instead. During local development before deploy, you can edit an unshipped migration and
   rebuild with `laravel migrate:fresh`.
-  **Why**: The repository ships no rollback path, so a deployed schema change must stay additive.
+  **Why**: The repository ships no rollback path, so a deployed migration stays unchanged and the
+  schema moves forward through a new migration. A forward migration may also replace a constraint,
+  as `2026_12_18_030000_newsletter_consent.rs` does.
   Enforced by: cargo test · conventions::migrations_are_forward_only
 - Accept `&mut AnyTransaction<'_>` by default so Laravel runs the migration inside a transaction.
   Accept `&AnyConnection` only when a statement cannot run in a transaction (such as a concurrent

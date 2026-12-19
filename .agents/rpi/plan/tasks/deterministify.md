@@ -51,8 +51,37 @@ only, and the rules had to follow the new layout:
   `shared/`.
 - The local change in `tests/newsletter_webhooks.rs` was stashed for the merge and restored after it.
 
+## Review round
 
-## Baselines
+The pull request review asked the rules to read code instead of text. Every finding was checked
+against the current source before the change, and the rules now parse what they need:
+
+- The Axum extractors come from the import paths, and a mention inside a comment does not count.
+- The workflow scan reads the `.yml` and the `.yaml` extension, and a directory that cannot be read
+  fails the rule instead of scanning nothing. The same applies to the migrations, the models, the
+  outbox sources, the environment scan and the handler scan.
+- A handler counts as routed when it is `pub`, `pub(crate)` or `pub(in crate)`; `pub(super)` and
+  `pub(self)` stay out. A field counts the same way, so `pub(crate) email` is reported.
+- The payload of an event resolves through the module of the implementation and its import, so an
+  unrelated struct with the same name is not reported. An ambiguous payload stays unresolved.
+- The credential rule serializes a populated user and asserts that neither key appears, instead of
+  reading the line before a field.
+- The `down` function, the `refresh_database()` call and the module declarations are matched as
+  code, so a comment or an inline module does not pass.
+- The class attribute is read through its closing quote and the conditional is a ternary, so the
+  optional chaining is not a violation.
+- The shared imports accept both quote styles, and the props rule needs a typed `defineProps`.
+- Every UI component folder needs an `index.ts` entry point.
+
+Evidence after the change:
+
+- GREEN — `cargo test --workspace` — 27 binaries, 0 failed; the convention suite has 29 tests.
+- GREEN — `pnpm --filter @profiletailors/hub run test` — 46 passed, 0 failed.
+- GREEN — `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `vp check`,
+  `pnpm run types:check` (93 files), `markdownlint-cli2`, `yamllint --strict`, `actionlint`.
+- GREEN — every `Enforced by:` reference still resolves: 21 references checked.
+
+
 
 - `tests/conventions.rs` — 33 handler verbs in 6 handler files (CRUD-only rule).
 - `tests/frontend/conventions.test.mjs` — 9 raw `<form>` elements in 7 files, 1 internal raw `<a>` in `Newsletters.vue`.

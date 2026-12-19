@@ -2,17 +2,142 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                collect_rs_files(&path, out);
-            } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
-                out.push(path);
+/// Removes the comments from Rust source while keeping the string literals and the line breaks, so
+/// a rule never matches a mention that only lives inside a comment.
+fn strip_rust_comments(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut stripped = String::with_capacity(source.len());
+    let mut index = 0;
+
+    while index < chars.len() {
+        let current = chars[index];
+        let next = chars.get(index + 1).copied();
+
+        if current == '/' && next == Some('/') {
+            while index < chars.len() && chars[index] != '\n' {
+                index += 1;
             }
+            continue;
+        }
+        if current == '/' && next == Some('*') {
+            let mut depth = 1;
+            index += 2;
+            while index < chars.len() && depth > 0 {
+                if chars[index] == '/' && chars.get(index + 1) == Some(&'*') {
+                    depth += 1;
+                    index += 2;
+                    continue;
+                }
+                if chars[index] == '*' && chars.get(index + 1) == Some(&'/') {
+                    depth -= 1;
+                    index += 2;
+                    continue;
+                }
+                if chars[index] == '\n' {
+                    stripped.push('\n');
+                }
+                index += 1;
+            }
+            continue;
+        }
+        if current == '"' {
+            stripped.push(current);
+            index += 1;
+            while index < chars.len() {
+                let character = chars[index];
+                stripped.push(character);
+                index += 1;
+                if character == '\\' {
+                    if let Some(escaped) = chars.get(index) {
+                        stripped.push(*escaped);
+                        index += 1;
+                    }
+                    continue;
+                }
+                if character == '"' {
+                    break;
+                }
+            }
+            continue;
+        }
+        if current == '\'' && is_char_literal(&chars, index) {
+            stripped.push(current);
+            index += 1;
+            while index < chars.len() {
+                let character = chars[index];
+                stripped.push(character);
+                index += 1;
+                if character == '\\' {
+                    if let Some(escaped) = chars.get(index) {
+                        stripped.push(*escaped);
+                        index += 1;
+                    }
+                    continue;
+                }
+                if character == '\'' {
+                    break;
+                }
+            }
+            continue;
+        }
+
+        stripped.push(current);
+        index += 1;
+    }
+
+    stripped
+}
+
+/// A character literal is `'x'`, `'\n'` or `'\u{1F600}'`; a lifetime such as `'a` is not one.
+fn is_char_literal(chars: &[char], index: usize) -> bool {
+    let mut cursor = index + 1;
+    if chars.get(cursor) == Some(&'\\') {
+        cursor += 1;
+        if chars.get(cursor) == Some(&'u') {
+            cursor += 1;
+            if chars.get(cursor) == Some(&'{') {
+                while cursor < chars.len() && chars[cursor] != '}' {
+                    cursor += 1;
+                }
+                cursor += 1;
+            }
+        } else {
+            cursor += 1;
+        }
+        return chars.get(cursor) == Some(&'\'');
+    }
+
+    match chars.get(index + 1) {
+        Some(character) if *character != '\\' => chars.get(index + 2) == Some(&'\''),
+        _ => false,
+    }
+}
+
+/// Collects the files with one of the given extensions. A directory that cannot be read is an
+/// error, never an empty result, so a rule cannot pass by scanning nothing.
+fn collect_files(dir: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let mut files = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("{}: {error}", dir.display()))?;
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(collect_files(&path, extensions)?);
+        } else if let Some(extension) = path.extension().and_then(|extension| extension.to_str())
+            && extensions.contains(&extension)
+        {
+            files.push(path);
         }
     }
+
+    Ok(files)
+}
+
+fn collect_rust_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = collect_files(dir, &["rs"])?;
+    files.sort();
+    Ok(files)
 }
 
 /// Convention: Keep [lib] name = "app" in Cargo.toml (AGENTS.md)
@@ -28,8 +153,7 @@ fn cargo_toml_keeps_lib_name_as_app() {
 /// Convention: Avoid catch-all helpers, common, or utils modules (AGENTS.md)
 #[test]
 fn no_catch_all_helper_common_or_utils_modules() {
-    let mut files = Vec::new();
-    collect_rs_files(Path::new("src"), &mut files);
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
 
     let mut violations = Vec::new();
     for file in files {
@@ -58,8 +182,7 @@ fn policies_and_factories_live_in_model_files() {
         "src/factories directory must not exist. Factories belong in src/models/<model>.rs. Convention: AGENTS.md"
     );
 
-    let mut files = Vec::new();
-    collect_rs_files(Path::new("src"), &mut files);
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
 
     let mut misplaced_policies = Vec::new();
     for file in files {
@@ -86,20 +209,65 @@ fn ui_components_live_in_dedicated_subdirectories() {
     if !ui_dir.exists() {
         return;
     }
+
     let mut loose_vue_files = Vec::new();
-    if let Ok(entries) = fs::read_dir(ui_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() && path.extension().and_then(|ext| ext.to_str()) == Some("vue") {
+    let mut component_folders: Vec<(String, Vec<String>)> = Vec::new();
+    let entries = fs::read_dir(ui_dir).expect("the UI component directory must be readable");
+    for entry in entries {
+        let entry = entry.expect("the UI component directory must be readable");
+        let path = entry.path();
+        if path.is_file() {
+            if path.extension().and_then(|extension| extension.to_str()) == Some("vue") {
                 loose_vue_files.push(path);
             }
+            continue;
         }
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let files = fs::read_dir(&path)
+            .expect("the UI component folder must be readable")
+            .map(|file| {
+                file.expect("the UI component folder must be readable")
+                    .file_name()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        component_folders.push((name, files));
     }
+
     assert!(
         loose_vue_files.is_empty(),
         "Found loose .vue component files in resources/js/components/ui/: {:?}. Components must live in resources/js/components/ui/<component>/ with index.ts. Convention: components.json",
         loose_vue_files
     );
+
+    let missing = missing_entry_points(&component_folders);
+    assert!(
+        missing.is_empty(),
+        "Every UI component folder needs an index.ts entry point. Missing: {missing:?}. Convention: components.json"
+    );
+}
+
+#[test]
+fn ui_component_check_flags_a_folder_without_an_entry_point() {
+    let folders = vec![
+        (
+            "button".to_string(),
+            vec!["Button.vue".to_string(), "index.ts".to_string()],
+        ),
+        ("card".to_string(), vec!["Card.vue".to_string()]),
+    ];
+
+    assert_eq!(missing_entry_points(&folders), vec!["card".to_string()]);
+}
+
+/// The component folders that have no `index.ts` entry point.
+fn missing_entry_points(component_folders: &[(String, Vec<String>)]) -> Vec<String> {
+    component_folders
+        .iter()
+        .filter(|(_, files)| !files.iter().any(|file| file == "index.ts"))
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 const CRUD_VERBS: [&str; 7] = ["index", "show", "create", "store", "edit", "update", "destroy"];
@@ -165,26 +333,6 @@ const SECRET_FIELD_MARKERS: [&str; 8] = [
     "hash",
 ];
 
-fn collect_files(dir: &Path, extension: &str, out: &mut Vec<PathBuf>) {
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                collect_files(&path, extension, out);
-            } else if path.extension().and_then(|ext| ext.to_str()) == Some(extension) {
-                out.push(path);
-            }
-        }
-    }
-}
-
-fn collect_rust_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    collect_files(dir, "rs", &mut files);
-    files.sort();
-    files
-}
-
 fn read_file(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("{} should be readable: {error}", path.display()))
 }
@@ -192,9 +340,14 @@ fn read_file(path: &Path) -> String {
 /// Convention: GitHub Actions are pinned to a full commit SHA with a version comment (pinned-tag)
 #[test]
 fn github_actions_are_pinned_to_commit_shas() {
-    let mut files = Vec::new();
-    collect_files(Path::new("../../.github/workflows"), "yml", &mut files);
+    let mut files = collect_files(Path::new("../../.github/workflows"), &["yml", "yaml"])
+        .expect("the workflow directory must be readable");
     files.sort();
+
+    assert!(
+        !files.is_empty(),
+        "The workflow directory must contain at least one workflow. Convention: pinned-tag"
+    );
 
     let mut violations = Vec::new();
     for file in files {
@@ -276,8 +429,13 @@ fn has_version_comment(comment: &str) -> bool {
 /// Convention: Migrations are forward-only (database-and-models)
 #[test]
 fn migrations_are_forward_only() {
-    let mut files = Vec::new();
-    collect_files(Path::new("database/migrations"), "rs", &mut files);
+    let files =
+        collect_files(Path::new("database/migrations"), &["rs"]).expect("the migration directory must be readable");
+
+    assert!(
+        !files.is_empty(),
+        "The migration directory must contain at least one migration. Convention: database-and-models"
+    );
 
     let mut violations = Vec::new();
     for file in files {
@@ -296,10 +454,31 @@ fn migrations_are_forward_only() {
 fn migration_check_flags_a_down_function() {
     assert!(defines_down("pub async fn down() {}"));
     assert!(!defines_down("pub async fn up() {}"));
+    assert!(!defines_down("// pub async fn down() {}"));
+    assert!(!defines_down("/* pub async fn down() {} */"));
+    assert!(!defines_down("pub async fn download() {}"));
 }
 
+/// A migration defines a `down` function when the source has a function item named `down`. A
+/// mention inside a comment or a longer name does not count.
 fn defines_down(source: &str) -> bool {
-    source.contains("fn down")
+    let code = strip_rust_comments(source);
+    let mut index = 0;
+
+    while let Some(position) = code[index..].find("fn down") {
+        let start = index + position;
+        let after = &code[start + "fn down".len()..];
+        let is_function_item = after
+            .chars()
+            .next()
+            .is_none_or(|character| !character.is_alphanumeric() && character != '_');
+        if is_function_item {
+            return true;
+        }
+        index = start + "fn down".len();
+    }
+
+    false
 }
 
 /// Convention: The test harness keeps `refresh_database()` enabled (testing-laravel-rust-apps)
@@ -307,21 +486,36 @@ fn defines_down(source: &str) -> bool {
 fn tests_refresh_the_database() {
     let testing = read_file(Path::new("src/testing.rs"));
     assert!(
-        testing.contains("refresh_database"),
-        "src/testing.rs must keep `refresh_database()` enabled. Convention: testing-laravel-rust-apps"
+        calls_refresh_database(&testing),
+        "src/testing.rs must keep the `.refresh_database()` builder call enabled. Convention: testing-laravel-rust-apps"
     );
+}
+
+#[test]
+fn refresh_database_check_flags_a_commented_call() {
+    assert!(calls_refresh_database(
+        "fn configure() {\n    builder().refresh_database()\n}"
+    ));
+    assert!(!calls_refresh_database("// builder().refresh_database()"));
+    assert!(!calls_refresh_database("fn configure() {\n    builder()\n}"));
+}
+
+/// The harness calls the builder method when the source has the active call, not when it only
+/// mentions the name in a comment.
+fn calls_refresh_database(source: &str) -> bool {
+    strip_rust_comments(source).contains(".refresh_database(")
 }
 
 /// Convention: Never use Axum's `Form`, `Json` or `Query` extractors (validation-and-input)
 #[test]
 fn no_axum_extractors() {
-    let mut files = collect_rust_files(Path::new("src"));
-    files.extend(collect_rust_files(Path::new("../../crates")));
+    let mut files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+    files.extend(collect_rust_files(Path::new("../../crates")).expect("the workspace crates must be readable"));
 
     let mut violations = Vec::new();
     for file in files {
-        if mentions_axum(&read_file(&file)) {
-            violations.push(file.display().to_string());
+        for extractor in axum_extractors(&read_file(&file)) {
+            violations.push(format!("{}: {extractor}", file.display()));
         }
     }
 
@@ -333,25 +527,84 @@ fn no_axum_extractors() {
 
 #[test]
 fn extractor_check_flags_an_axum_import() {
-    assert!(mentions_axum("use axum::extract::Form;"));
-    assert!(!mentions_axum("use laravel::http::Json;"));
+    assert_eq!(
+        axum_extractors("use axum::extract::Form;"),
+        vec!["Form".to_string()],
+        "the Form extractor must be reported"
+    );
+    assert_eq!(
+        axum_extractors("use axum::extract::{Form, Json};"),
+        vec!["Form".to_string(), "Json".to_string()],
+        "a grouped import must report every extractor"
+    );
+    assert!(
+        axum_extractors("use laravel::http::Json;").is_empty(),
+        "the Laravel extractor must pass"
+    );
+    assert!(
+        axum_extractors("// use axum::extract::Query;").is_empty(),
+        "a commented import must pass"
+    );
+    assert!(
+        axum_extractors("use axum::routing::get;").is_empty(),
+        "an Axum import that is not an extractor must pass"
+    );
 }
 
-fn mentions_axum(source: &str) -> bool {
-    source.contains("axum")
+/// The Axum extractors that the convention forbids. The check reads the import paths, so a mention
+/// of Axum in a comment or in prose never counts.
+fn axum_extractors(source: &str) -> Vec<String> {
+    let code = strip_rust_comments(source);
+    let mut found: Vec<String> = Vec::new();
+    let mut index = 0;
+
+    while let Some(position) = code[index..].find("axum::") {
+        let start = index + position;
+        let is_path_start = code[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|character| !character.is_alphanumeric() && character != '_');
+        if is_path_start {
+            let tail = &code[start + "axum::".len()..];
+            let end = tail.find([';', '\n']).unwrap_or(tail.len());
+            for segment in path_segments(&tail[..end]) {
+                if ["Form", "Json", "Query"].contains(&segment.as_str()) && !found.contains(&segment) {
+                    found.push(segment);
+                }
+            }
+        }
+        index = start + "axum::".len();
+    }
+
+    found
+}
+
+fn path_segments(path: &str) -> Vec<String> {
+    path.replace(['{', '}', ','], "::")
+        .split("::")
+        .map(|segment| segment.trim().to_string())
+        .filter(|segment| !segment.is_empty())
+        .collect()
 }
 
 /// Convention: Every module file is declared, so the compiler never skips it silently
 /// (queues-and-workflows)
 #[test]
 fn every_module_file_is_declared() {
+    for root in ["src/lib.rs", "src/main.rs"] {
+        assert!(
+            Path::new(root).exists(),
+            "{root} must exist. Convention: queues-and-workflows"
+        );
+    }
+
     let mut violations = Vec::new();
     for root in [
         "src/lib.rs",
         "src/main.rs",
-        "crates/links-core/src/lib.rs",
-        "crates/links-redirect/src/lib.rs",
-        "crates/media-dedup/src/lib.rs",
+        "../../crates/links-core/src/lib.rs",
+        "../../crates/media-dedup/src/lib.rs",
+        "../../apps/links-redirect/src/lib.rs",
     ] {
         let path = Path::new(root);
         if !path.exists() {
@@ -378,10 +631,20 @@ fn every_module_file_is_declared() {
 
 fn collect_module_violations(directory: &Path, owners: &[PathBuf], violations: &mut Vec<String>) {
     let declared: BTreeSet<String> = owners.iter().flat_map(|owner| declared_modules(owner)).collect();
-    let Ok(entries) = fs::read_dir(directory) else {
-        return;
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) => {
+            violations.push(format!("{}: {error}", directory.display()));
+            return;
+        }
     };
-    let mut children: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    let mut children: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) => children.push(entry.path()),
+            Err(error) => violations.push(format!("{}: {error}", directory.display())),
+        }
+    }
     children.sort();
 
     let mut names: Vec<String> = Vec::new();
@@ -414,29 +677,40 @@ fn collect_module_violations(directory: &Path, owners: &[PathBuf], violations: &
 
 #[test]
 fn module_declaration_check_flags_an_undeclared_file() {
-    let declared = declared_modules_in("pub mod app;\npub(crate) mod config;\n");
+    let declared = declared_modules_in("pub mod app;\npub(crate) mod config;\nmod inline {}\n// mod commented;\n");
     let undeclared = undeclared_module_names(&["app".to_string(), "orphan".to_string()], &declared);
 
     assert_eq!(undeclared, vec!["orphan".to_string()]);
+    assert!(!declared.contains("inline"), "an inline module declares no file");
+    assert!(
+        !declared.contains("commented"),
+        "a commented declaration declares no file"
+    );
 }
 
 fn declared_modules(owner: &Path) -> BTreeSet<String> {
     declared_modules_in(&read_file(owner))
 }
 
+/// The out-of-line module declarations of a file. A declaration only counts when it names a module
+/// file; an inline module and a commented declaration declare nothing.
 fn declared_modules_in(source: &str) -> BTreeSet<String> {
     let mut declared = BTreeSet::new();
 
-    for line in source.lines() {
+    for line in strip_rust_comments(source).lines() {
         let line = line.trim();
         let Some(position) = line.find("mod ") else {
             continue;
         };
-        let name: String = line[position + 4..]
+        let rest = &line[position + "mod ".len()..];
+        let name: String = rest
             .chars()
             .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
             .collect();
-        if !name.is_empty() {
+        if name.is_empty() {
+            continue;
+        }
+        if rest[name.len()..].trim_start().starts_with(';') {
             declared.insert(name);
         }
     }
@@ -477,19 +751,38 @@ fn rate_limit_check_flags_an_unthrottled_login() {
             .any(|violation| violation.contains("/login has no Throttle")),
         "an unthrottled login must be reported: {violations:?}"
     );
+
+    let commented = "route.post(\"/login\", auth::login); // Throttle::per_minute(5)";
+
+    assert!(
+        rate_limited_violations(commented)
+            .iter()
+            .any(|violation| violation.contains("/login has no Throttle")),
+        "a throttle that only lives in a comment must be reported"
+    );
+
+    let throttled = "route\n    .post(\"/login\", auth::login)\n    .middleware(Throttle::per_minute(5));";
+
+    assert!(
+        !rate_limited_violations(throttled)
+            .iter()
+            .any(|violation| violation.contains("/login has no Throttle")),
+        "a throttled login must pass"
+    );
 }
 
 fn rate_limited_violations(routes: &str) -> Vec<String> {
     let mut violations = Vec::new();
+    let code = strip_rust_comments(routes);
 
     for (path, verb) in THROTTLED_AUTH_PATHS {
         let mut checked = false;
-        for statement in routes.split(';') {
+        for statement in code.split(';') {
             if !statement.contains(&format!("\"{path}\"")) || !statement.contains(verb) {
                 continue;
             }
             checked = true;
-            if !statement.contains("Throttle") {
+            if !attaches_throttle(statement) {
                 violations.push(format!("{path} has no Throttle middleware"));
             }
         }
@@ -501,62 +794,54 @@ fn rate_limited_violations(routes: &str) -> Vec<String> {
     violations
 }
 
+/// The route registration attaches the throttle when the statement carries the middleware call. A
+/// mention of the word in a comment does not count.
+fn attaches_throttle(statement: &str) -> bool {
+    statement.contains("Throttle") && statement.contains("middleware(")
+}
+
 /// Convention: Credentials never reach a serialized user (auth-and-authorization)
+///
+/// The check serializes a populated user, so it proves the payload itself. A field that loses its
+/// skip attribute cannot compile, because neither `PasswordHash` nor `RememberToken` implements
+/// `Serialize`.
 #[test]
 fn user_model_hides_credentials_from_serialization() {
-    let violations = credential_violations(&read_file(Path::new("src/models/user.rs")));
+    let user = app::models::User {
+        id: 1,
+        name: "Ada Lovelace".to_string(),
+        email: "ada@example.com".to_string(),
+        email_verified_at: None,
+        password: laravel::hash::PasswordHash::from("secret"),
+        remember_token: Some(laravel::auth::RememberToken("token".to_string())),
+        created_at: laravel::time::Timestamp::now(),
+        updated_at: laravel::time::Timestamp::now(),
+        __connection: Default::default(),
+    };
+
+    let payload = serde_json::to_value(&user).expect("the user model serializes");
+    let object = payload.as_object().expect("the user model serializes to an object");
 
     assert!(
-        violations.is_empty(),
-        "Password and remember token must stay out of every serialized payload. Violations: {violations:?}. Convention: auth-and-authorization"
+        !object.contains_key("password"),
+        "The password must stay out of every serialized payload. Convention: auth-and-authorization"
     );
-}
-
-#[test]
-fn credential_check_flags_a_serialized_password() {
-    let model = "pub struct User {\n    pub id: u64,\n    pub password: String,\n    pub remember_token: String,\n}\n";
-
-    let violations = credential_violations(model);
-
-    assert_eq!(
-        violations.len(),
-        2,
-        "both credentials need `#[serde(skip)]`: {violations:?}"
+    assert!(
+        !object.contains_key("remember_token"),
+        "The remember token must stay out of every serialized payload. Convention: auth-and-authorization"
     );
-}
-
-fn credential_violations(source: &str) -> Vec<String> {
-    let mut violations = Vec::new();
-    let lines: Vec<&str> = source.lines().collect();
-
-    for field in ["password", "remember_token"] {
-        let Some(line) = lines
-            .iter()
-            .position(|line| line.contains(&format!("pub {field}:")) || line.contains(&format!("pub(crate) {field}:")))
-        else {
-            violations.push(format!("`{field}` is missing from the User model"));
-            continue;
-        };
-        let attribute = lines[..line]
-            .iter()
-            .rev()
-            .find(|candidate| !candidate.trim().is_empty())
-            .copied()
-            .unwrap_or_default();
-        if !attribute.contains("serde(skip)") {
-            violations.push(format!("`{field}` needs `#[serde(skip)]`"));
-        }
-    }
-
-    violations
 }
 
 /// Convention: The `#[model]` macro already derives Clone, Debug and Serialize
 /// (database-and-models)
 #[test]
 fn models_do_not_rederive_framework_derives() {
-    let mut files = Vec::new();
-    collect_files(Path::new("src/models"), "rs", &mut files);
+    let files = collect_files(Path::new("src/models"), &["rs"]).expect("src/models/ must be readable");
+
+    assert!(
+        !files.is_empty(),
+        "src/models/ must contain at least one model. Convention: database-and-models"
+    );
 
     let mut violations = Vec::new();
     for file in files {
@@ -614,8 +899,8 @@ fn model_derive_violations(source: &str) -> Vec<String> {
 /// (identity-and-workspaces)
 #[test]
 fn outbox_event_payloads_exclude_secrets() {
-    let mut files = collect_rust_files(Path::new("src"));
-    files.extend(collect_rust_files(Path::new("../../crates")));
+    let mut files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+    files.extend(collect_rust_files(Path::new("../../crates")).expect("the workspace crates must be readable"));
 
     let sources: Vec<(String, String)> = files
         .iter()
@@ -647,23 +932,201 @@ fn outbox_payload_check_flags_a_secret_field_declared_in_a_different_file() {
     assert_eq!(violations.len(), 1, "the payload carries an email: {violations:?}");
 }
 
+#[test]
+fn outbox_payload_check_ignores_an_unrelated_struct_with_the_same_name() {
+    let sources = [
+        (
+            "src/publishing/laravel_adapter.rs".to_string(),
+            "use crate::publishing::domain::Changed;\nimpl DomainEvent for Changed {}".to_string(),
+        ),
+        (
+            "src/publishing/domain.rs".to_string(),
+            "struct Changed {\n    workspace_id: u64,\n    post_id: u64,\n}".to_string(),
+        ),
+        (
+            "src/newsletters/mod.rs".to_string(),
+            "struct Changed {\n    workspace_id: u64,\n    email: String,\n}".to_string(),
+        ),
+    ];
+
+    let violations = secret_field_violations_in_sources(&sources);
+
+    assert!(
+        violations.is_empty(),
+        "the payload resolves through its import, so the other struct must not be reported: {violations:?}"
+    );
+}
+
+#[test]
+fn outbox_payload_check_skips_an_ambiguous_payload() {
+    let sources = [
+        (
+            "src/events.rs".to_string(),
+            "impl DomainEvent for Changed {}".to_string(),
+        ),
+        (
+            "src/publishing/domain.rs".to_string(),
+            "struct Changed {\n    workspace_id: u64,\n    email: String,\n}".to_string(),
+        ),
+        (
+            "src/newsletters/mod.rs".to_string(),
+            "struct Changed {\n    workspace_id: u64,\n    email: String,\n}".to_string(),
+        ),
+    ];
+
+    let violations = secret_field_violations_in_sources(&sources);
+
+    assert!(
+        violations.is_empty(),
+        "an ambiguous payload must not be reported: {violations:?}"
+    );
+}
+
+#[test]
+fn outbox_payload_check_reports_a_crate_visible_field() {
+    let sources = [
+        (
+            "src/events.rs".to_string(),
+            "impl DomainEvent for Registered {}".to_string(),
+        ),
+        (
+            "src/identity.rs".to_string(),
+            "struct Registered {\n    account_id: u64,\n    email: String,\n    pub(crate) token: String,\n}"
+                .to_string(),
+        ),
+    ];
+
+    let violations = secret_field_violations_in_sources(&sources);
+
+    assert_eq!(
+        violations.len(),
+        2,
+        "the private and the crate-visible secret fields must be reported: {violations:?}"
+    );
+}
+
 fn secret_field_violations_in_sources(sources: &[(String, String)]) -> Vec<String> {
     let mut violations = Vec::new();
 
     for (event_file, event_source) in sources {
         for event in domain_event_types(event_source) {
-            for (struct_file, struct_source) in sources {
-                for field in struct_fields(struct_source, &event) {
-                    let lowered = field.to_lowercase();
-                    if SECRET_FIELD_MARKERS.iter().any(|marker| lowered.contains(marker)) {
-                        violations.push(format!("{event_file} {struct_file}: {event}.{field}"));
-                    }
+            let Some((payload_file, payload_source)) =
+                resolve_payload_source(sources, event_file, event_source, &event)
+            else {
+                continue;
+            };
+            for field in struct_fields(payload_source, &event) {
+                let lowered = field.to_lowercase();
+                if SECRET_FIELD_MARKERS.iter().any(|marker| lowered.contains(marker)) {
+                    violations.push(format!("{event_file} {payload_file}: {event}.{field}"));
                 }
             }
         }
     }
 
     violations
+}
+
+/// The payload of an event is the struct of the file that implements the event, or the struct that
+/// the import of the implementation points to. A type that several files declare stays
+/// unresolved, so an unrelated struct with the same name never counts as the payload.
+fn resolve_payload_source<'a>(
+    sources: &'a [(String, String)],
+    event_file: &'a str,
+    event_source: &'a str,
+    event_type: &str,
+) -> Option<(&'a str, &'a str)> {
+    if declares_struct(event_source, event_type) {
+        return Some((event_file, event_source));
+    }
+
+    for module in imported_modules(event_source, event_type) {
+        let candidates: Vec<&'a (String, String)> = sources
+            .iter()
+            .filter(|(file, _)| file.ends_with(&format!("{module}.rs")))
+            .collect();
+        if candidates.len() == 1 {
+            let (file, source) = candidates[0];
+            return Some((file.as_str(), source.as_str()));
+        }
+    }
+
+    let candidates: Vec<&'a (String, String)> = sources
+        .iter()
+        .filter(|(_, source)| declares_struct(source, event_type))
+        .collect();
+    if candidates.len() == 1 {
+        let (file, source) = candidates[0];
+        return Some((file.as_str(), source.as_str()));
+    }
+
+    None
+}
+
+/// The source declares the struct when it has a struct item with that name.
+fn declares_struct(source: &str, name: &str) -> bool {
+    let code = strip_rust_comments(source);
+    let pattern = format!("struct {name} ");
+    let mut index = 0;
+
+    while let Some(position) = code[index..].find(&pattern) {
+        let start = index + position;
+        let after = &code[start + pattern.len()..];
+        let starts_an_item = after.trim_start().starts_with('{') || after.trim_start().starts_with('<');
+        if starts_an_item {
+            return true;
+        }
+        index = start + pattern.len();
+    }
+
+    false
+}
+
+/// The modules that a `use` statement imports the type from, so a payload in another file resolves
+/// through its import.
+fn imported_modules(source: &str, type_name: &str) -> Vec<String> {
+    let mut modules = Vec::new();
+
+    for statement in strip_rust_comments(source).split(';') {
+        let statement = statement.trim();
+        let Some(rest) = statement.strip_prefix("use ") else {
+            continue;
+        };
+        let rest = rest.trim();
+
+        let (path, items) = match rest.split_once("::{") {
+            Some((path, items)) => (path, Some(items.trim_end_matches('}'))),
+            None => (rest, None),
+        };
+        let segments: Vec<&str> = path.split("::").map(str::trim).collect();
+
+        match items {
+            Some(items) => {
+                let Some(module) = segments.last() else {
+                    continue;
+                };
+                for item in items.split(',') {
+                    let name = item.trim().split(" as ").next().unwrap_or_default().trim();
+                    if name == type_name {
+                        modules.push((*module).to_string());
+                    }
+                }
+            }
+            None => {
+                let Some(name) = segments.last() else {
+                    continue;
+                };
+                let Some(module) = segments.len().checked_sub(2).and_then(|index| segments.get(index)) else {
+                    continue;
+                };
+                if *name == type_name {
+                    modules.push((*module).to_string());
+                }
+            }
+        }
+    }
+
+    modules
 }
 
 fn domain_event_types(source: &str) -> Vec<String> {
@@ -687,7 +1150,8 @@ fn domain_event_types(source: &str) -> Vec<String> {
 
 fn struct_fields(source: &str, name: &str) -> Vec<String> {
     let mut fields = Vec::new();
-    let mut rest = source;
+    let code = strip_rust_comments(source);
+    let mut rest = code.as_str();
 
     loop {
         let Some(position) = rest.find(&format!("struct {name} ")) else {
@@ -706,7 +1170,7 @@ fn struct_fields(source: &str, name: &str) -> Vec<String> {
             let Some((field, _)) = line.split_once(':') else {
                 continue;
             };
-            let field = field.trim().trim_start_matches("pub ").trim();
+            let field = strip_field_visibility(field.trim());
             if !field.is_empty()
                 && field
                     .chars()
@@ -719,16 +1183,42 @@ fn struct_fields(source: &str, name: &str) -> Vec<String> {
     }
 }
 
+/// The name of a field without its visibility, so `email` and `pub(crate) email` name the same
+/// field.
+fn strip_field_visibility(field: &str) -> &str {
+    let mut rest = field.trim();
+
+    loop {
+        let Some(after) = rest.strip_prefix("pub") else {
+            return rest;
+        };
+        if let Some(after_parenthesis) = after.strip_prefix('(') {
+            let Some(end) = after_parenthesis.find(')') else {
+                return rest;
+            };
+            rest = after_parenthesis[end + 1..].trim_start();
+            continue;
+        }
+        if after.starts_with(char::is_whitespace) {
+            rest = after.trim_start();
+            continue;
+        }
+        return rest;
+    }
+}
+
 /// Convention: Workspace crates read neither the environment nor the system clock (rust)
 #[test]
 fn crates_do_not_read_environment_or_clock() {
     let mut violations = Vec::new();
-    for crate_root in [
-        "crates/links-core/src",
-        "crates/links-redirect/src",
-        "crates/media-dedup/src",
-    ] {
-        for file in collect_rust_files(Path::new(crate_root)) {
+    for crate_root in ["../../crates/links-core/src", "../../crates/media-dedup/src"] {
+        let files = collect_rust_files(Path::new(crate_root))
+            .unwrap_or_else(|error| panic!("{crate_root} must be readable: {error}"));
+        assert!(
+            !files.is_empty(),
+            "{crate_root} must contain at least one Rust file. Convention: rust"
+        );
+        for file in files {
             for violation in environment_violations(&read_file(&file)) {
                 violations.push(format!("{}: {violation}", file.display()));
             }
@@ -765,9 +1255,14 @@ fn environment_violations(source: &str) -> Vec<String> {
 /// Convention: Handlers expose the standard CRUD verbs only (AGENTS.md)
 #[test]
 fn handler_modules_expose_only_crud_verbs() {
-    let mut files = Vec::new();
-    collect_files(Path::new("src/http/handlers"), "rs", &mut files);
+    let mut files =
+        collect_files(Path::new("src/http/handlers"), &["rs"]).expect("the handler directory must be readable");
     files.sort();
+
+    assert!(
+        !files.is_empty(),
+        "The handler directory must contain at least one handler module. Convention: AGENTS.md"
+    );
 
     let baseline: BTreeSet<(String, String)> = HANDLER_VERB_BASELINE
         .iter()
@@ -805,12 +1300,9 @@ fn handler_modules_expose_only_crud_verbs() {
 fn public_handler_functions(source: &str) -> Vec<String> {
     let mut names = Vec::new();
 
-    for line in source.lines() {
+    for line in strip_rust_comments(source).lines() {
         let trimmed = line.trim_start();
-        let Some(rest) = trimmed
-            .strip_prefix("pub(crate) ")
-            .or_else(|| trimmed.strip_prefix("pub "))
-        else {
+        let Some(rest) = strip_visibility(trimmed) else {
             continue;
         };
         let rest = rest.strip_prefix("async ").unwrap_or(rest);
@@ -829,9 +1321,26 @@ fn public_handler_functions(source: &str) -> Vec<String> {
     names
 }
 
+/// The remainder of a declaration that a route can reach: `pub`, `pub(crate)` and `pub(in crate)`
+/// are crate-visible, while `pub(super)` and `pub(self)` stay inside the parent module.
+fn strip_visibility(trimmed: &str) -> Option<&str> {
+    let rest = trimmed.strip_prefix("pub")?;
+
+    if let Some(after_parenthesis) = rest.strip_prefix('(') {
+        let end = after_parenthesis.find(')')?;
+        let scope = after_parenthesis[..end].trim();
+        let is_crate_visible = scope == "crate" || scope == "in crate";
+        return is_crate_visible.then(|| after_parenthesis[end + 1..].trim_start());
+    }
+
+    let rest = rest.trim_start();
+    let starts_a_function = rest.starts_with("fn ") || rest.starts_with("async ") || rest.starts_with("unsafe ");
+    starts_a_function.then_some(rest)
+}
+
 #[test]
 fn handler_verb_check_flags_a_custom_verb() {
-    let source = "pub(crate) async fn index() {}\npub(crate) async fn issue() {}\npub(super) fn helper() {}\n";
+    let source = "pub(crate) async fn index() {}\npub(in crate) async fn issue() {}\npub(super) fn helper() {}\npub(self) fn local() {}\n";
 
     let custom = custom_handler_verbs(source);
 
