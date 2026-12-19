@@ -1,0 +1,9 @@
+{
+  "ci": {
+    "collect": {
+      "startServerCommand": "pnpm --filter marketing exec astro preview --host 127.0.0.1 --port 14321",
+      "startServerReadyPattern": "14321",
+      "startServerReadyTimeout": 30000
+    }
+  }
+}

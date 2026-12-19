@@ -29,21 +29,21 @@ describe('i18n utils', () => {
       {
         pathname: 'https://example.com/',
         expectedLangSwitch: 'ES',
-        expectedHeroLabel: 'LINKEDIN · EARLY ACCESS',
+        expectedHeroHeadline: 'Automate the routine.\nKeep your voice.',
         scenario: 'root URL',
       },
       {
         pathname: 'https://example.com/es/',
         expectedLangSwitch: 'EN',
-        expectedHeroLabel: 'LINKEDIN · ACCESO ANTICIPADO',
+        expectedHeroHeadline: 'Automatiza la rutina.\nConserva tu voz.',
         scenario: '/es/',
       },
-    ])('returns translations for $scenario', ({ pathname, expectedLangSwitch, expectedHeroLabel }) => {
+    ])('returns translations for $scenario', ({ pathname, expectedLangSwitch, expectedHeroHeadline }) => {
       const url = new URL(pathname);
       const t = useTranslations(url);
 
       expect(t.nav.langSwitch).toBe(expectedLangSwitch);
-      expect(t.hero.label).toBe(expectedHeroLabel);
+      expect(t.hero.headline).toBe(expectedHeroHeadline);
     });
   });
 
@@ -234,33 +234,49 @@ describe('i18n utils', () => {
   });
 
   describe('marketing claims', () => {
-    it('does not advertise unverified integrations, fake demand, pricing, or worldwide availability', () => {
+    it('keeps the home-page promise clear and limits claims to verified product scope', () => {
       const tEn = useTranslations(new URL('https://example.com/'));
       const tEs = useTranslations(new URL('https://example.com/es/'));
       const marketingCopy = JSON.stringify({
-        en: { hero: tEn.hero, features: tEn.features, meta: tEn.meta },
-        es: { hero: tEs.hero, features: tEs.features, meta: tEs.meta },
+        en: {
+          hero: tEn.hero,
+          demo: tEn.demo,
+          features: tEn.features,
+          product: tEn.product,
+          scope: tEn.scope,
+          faq: tEn.faq,
+          meta: tEn.meta,
+        },
+        es: {
+          hero: tEs.hero,
+          demo: tEs.demo,
+          features: tEs.features,
+          product: tEs.product,
+          scope: tEs.scope,
+          faq: tEs.faq,
+          meta: tEs.meta,
+        },
       });
       const unsupportedClaims = [
         'Twitter/X',
         'Facebook',
         '847',
         'Worldwide',
-        'not open yet',
-        'todavía no está abierta',
+        'guaranteed results',
+        'resultados garantizados',
       ];
 
       for (const claim of unsupportedClaims) {
         expect(marketingCopy).not.toContain(claim);
       }
-      expect(tEn.hero.roadmap).toBe(
-        'Roadmap: LinkedIn publishing once validated, then Threads. Instagram only after Threads works.'
-      );
-      expect(tEs.hero.roadmap).toBe(
-        'Hoja de ruta: publicación en LinkedIn tras la validación, luego Threads. Instagram solo cuando Threads funcione.'
-      );
-      const instagramMentions = marketingCopy.split('Instagram').length - 1;
-      expect(instagramMentions).toBe(2);
+      expect(tEn.hero.headline).toContain('Keep your voice');
+      expect(tEs.hero.headline).toContain('Conserva tu voz');
+      expect(tEn.hero.roadmap).toContain('Threads');
+      expect(tEs.hero.roadmap).toContain('Threads');
+      expect(tEn.hero.roadmap).toMatch(/LinkedIn.*validat/i);
+      expect(tEs.hero.roadmap).toMatch(/LinkedIn.*valid/i);
+      expect(tEn.faq.items[1].a).toContain('Publishing remains gated');
+      expect(tEs.faq.items[1].a).toContain('publicación sigue restringida');
       expect(tEn.hero.status).toContain('JavaScript is required');
       expect(tEs.hero.status).toContain('Hace falta JavaScript');
       expect(tEn.meta.description.length).toBeGreaterThanOrEqual(120);
@@ -356,7 +372,7 @@ describe('i18n utils', () => {
   });
 
   describe('seo guard — Lighthouse budget recorded', () => {
-    it('lighthouse baseline exists and covers 12 URLs', async (): Promise<void> => {
+    it('lighthouse baseline exists and covers 14 unique URLs', async (): Promise<void> => {
       const { existsSync, readFileSync } = await import('node:fs');
       const { join } = await import('node:path');
       const baseline: string = join(process.cwd(), '..', '..', '..', 'docs', 'marketing', 'lighthouse', 'baseline.json');
@@ -367,7 +383,9 @@ describe('i18n utils', () => {
       const data: { urls?: unknown[] } & unknown[] = JSON.parse(readFileSync(found as string, 'utf8'));
       expect(Array.isArray((data as { urls?: unknown[] }).urls) || Array.isArray(data)).toBe(true);
       const urls: unknown[] = Array.isArray(data) ? (data as unknown[]) : ((data as { urls: unknown[] }).urls as unknown[]);
-      expect(urls.length).toBeGreaterThanOrEqual(12);
+      expect(urls).toHaveLength(14);
+      expect(new Set(urls).size).toBe(14);
+      expect(urls.every((url: unknown): boolean => typeof url === 'string' && url.startsWith('https://profiletailors.com/'))).toBe(true);
     });
   });
 

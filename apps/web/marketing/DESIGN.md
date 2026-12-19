@@ -1,7 +1,7 @@
 ---
 name: Profile Tailors
 version: "2.0"
-description: "Design system for Profile Tailors dashboard app (apps/web/app) built on shadcn-vue preset a2YOAc (reka-vega, Inter, neutral OKLCH surfaces with crimson primary accent). Marketing and admin surfaces remain on legacy styling until explicitly migrated."
+description: "Design system for the Profile Tailors dashboard app (apps/web/app) plus a scoped visual direction for the marketing homepage. Marketing legal/changelog and admin surfaces retain their existing styling."
 
 preset:
   provider: "shadcn-vue"
@@ -93,8 +93,12 @@ radius:
 - **`apps/web/app` (Dashboard SPA):** Approved visual direction uses **shadcn-vue preset `a2YOAc`**
   (`reka-vega` style, `Inter` typography, neutral OKLCH surface hierarchy, crimson primary accent,
   `default-translucent` menus, `pointer: true`, Lucide icons).
-- **`apps/web/marketing` and `apps/web/admin`:** Visual alignment remains `Undecided`; they retain
-  their existing styling until explicitly migrated.
+- **`apps/web/marketing` homepage:** Approved editorial direction uses a forest-green and pear
+  accent palette, locally hosted Space Grotesk and Space Mono, and a single sample workspace as its
+  product visual. The palette is scoped by `Layout`'s `marketing-home` surface so legal and
+  changelog pages keep their existing styling.
+- **`apps/web/marketing` legal/changelog pages and `apps/web/admin`:** Visual alignment remains
+  `Undecided`; they retain their existing styling until explicitly migrated.
 
 For design work, resolve guidance in this order:
 
@@ -103,6 +107,15 @@ For design work, resolve guidance in this order:
 3. `shadcn-vue` owns component primitives, composition, semantic tokens, and CLI rules.
 4. `impeccable` owns design process, UI critique, audit, and polish.
 5. `frontend-design` provides generic inspiration only when explicitly requested.
+
+## Marketing Homepage
+
+- Keep the promise specific: organize content, preserve the user's voice, and disclose that LinkedIn
+  publishing remains under validation.
+- Prefer editorial rows and a single realistic workspace preview over equal card grids, decorative
+  metrics, or generic background patterns.
+- Keep the homepage palette and tokens in `src/styles/global.css`, scoped to the `marketing-home`
+  surface. Do not change the dashboard's shadcn-vue tokens here.
 
 ## Philosophy
 

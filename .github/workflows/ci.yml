@@ -125,6 +125,88 @@ jobs:
               env:
                   CODECOV_TOKEN: ${{ github.event_name == 'push' && secrets.CODECOV_TOKEN || '' }}
 
+            - name: Prepare Lighthouse URLs
+              id: lighthouse-urls
+              run: |
+                  node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+                  import { readFileSync } from 'node:fs';
+
+                  const { urls } = JSON.parse(readFileSync('docs/marketing/lighthouse/baseline.json', 'utf8'));
+                  const expectedOrigin = 'https://profiletailors.com';
+
+                  if (!Array.isArray(urls) || urls.length === 0) {
+                    throw new Error('Lighthouse baseline must contain at least one URL.');
+                  }
+
+                  const paths = urls.map((value) => {
+                    const url = new URL(value);
+                    if (url.origin !== expectedOrigin) {
+                      throw new Error(`Unexpected Lighthouse baseline origin: ${url.origin}`);
+                    }
+                    return url.pathname;
+                  });
+
+                  console.log('urls<<LHCI_URLS');
+                  for (const path of paths) console.log(`http://127.0.0.1:14321${path}`);
+                  console.log('LHCI_URLS');
+                  NODE
+
+            - name: Measure marketing scores with Lighthouse
+              id: lighthouse
+              uses: treosh/lighthouse-ci-action@f7fbad214a576787230bb9581f4137bc3cbef008 # v13
+              with:
+                  urls: ${{ steps.lighthouse-urls.outputs.urls }}
+                  configPath: docs/marketing/lighthouse/lighthouserc.json
+                  uploadArtifacts: true
+                  runs: 1
+
+            - name: Add Lighthouse scores to the job summary
+              env:
+                  LIGHTHOUSE_RESULTS_PATH: ${{ steps.lighthouse.outputs.resultsPath }}
+              run: |
+                  node --input-type=module <<'NODE'
+                  import { appendFileSync, readFileSync } from 'node:fs';
+                  import { join } from 'node:path';
+
+                  const resultsPath = process.env.LIGHTHOUSE_RESULTS_PATH;
+                  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+                  if (!resultsPath || !summaryPath) throw new Error('Lighthouse results or job summary path is missing.');
+
+                  const manifest = JSON.parse(readFileSync(join(resultsPath, 'manifest.json'), 'utf8'));
+                  const reports = manifest.filter((report) => report.isRepresentativeRun);
+                  if (reports.length === 0) throw new Error('Lighthouse produced no representative reports.');
+
+                  const categories = [
+                    ['Performance', 'performance'],
+                    ['Accessibility', 'accessibility'],
+                    ['Best practices', 'best-practices'],
+                    ['SEO', 'seo'],
+                  ];
+                  const rows = reports.map((report) => {
+                    const route = new URL(report.url).pathname;
+                    const scores = categories.map(([label, key]) => {
+                      const score = report.summary?.[key];
+                      if (typeof score !== 'number' || !Number.isFinite(score)) {
+                        throw new Error(`Missing Lighthouse ${label} score for ${route}.`);
+                      }
+                      return `${Math.round(score * 100)}`;
+                    });
+                    return `| \`${route}\` | ${scores.join(' | ')} |`;
+                  });
+
+                  appendFileSync(summaryPath, [
+                    '### Lighthouse scores (mobile)',
+                    '',
+                    '| Route | Performance | Accessibility | Best practices | SEO |',
+                    '| --- | ---: | ---: | ---: | ---: |',
+                    ...rows,
+                    '',
+                    'Scores are percentages from one Lighthouse lab run per route.',
+                    'Full HTML and JSON reports are attached as the `lighthouse-results` workflow artifact.',
+                    '',
+                  ].join('\n'));
+                  NODE
+
     docs-quality:
         name: Documentation and configuration
         runs-on: ubuntu-latest
