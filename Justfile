@@ -1,0 +1,135 @@
+set dotenv-load
+
+# Keep these public tasks aligned with Makefile.
+
+# List available tasks.
+help:
+    @just --list
+
+# Start the Hub, queue, scheduler, Vite, links, and marketing services.
+dev:
+    pnpm dev
+
+# Start PostgreSQL, then all development services.
+dev-stack:
+    docker compose up -d db && pnpm dev
+
+# Start only the Hub server.
+dev-server:
+    pnpm run dev:server
+
+# Start only the queue worker.
+dev-queue:
+    pnpm run dev:queue
+
+# Start only the scheduler.
+dev-scheduler:
+    pnpm run dev:scheduler
+
+# Start only the Vite frontend server.
+dev-vite:
+    pnpm run dev:vite
+
+# Start only the links redirect server.
+dev-links:
+    pnpm run dev:links
+
+# Start only the marketing site.
+dev-marketing:
+    pnpm run dev:marketing
+
+# Start the local PostgreSQL container.
+db-up:
+    docker compose up -d db
+
+# Stop PostgreSQL without removing its data volume.
+db-down:
+    docker compose stop db
+
+# Follow PostgreSQL logs.
+db-logs:
+    docker compose logs --follow db
+
+# Apply pending application database migrations.
+migrate:
+    cargo run -- migrate
+
+# Run Rust formatting, lint, compile, frontend lint, and type checks.
+check:
+    cargo fmt --all -- --check && \
+    cargo clippy --workspace --all-targets && \
+    cargo check --workspace && \
+    pnpm check && \
+    pnpm types:check
+
+# Run Clippy across the Cargo workspace.
+clippy:
+    cargo clippy --workspace --all-targets
+
+# Format all Rust code.
+fmt:
+    cargo fmt --all
+
+# Check Rust formatting without changing files.
+fmt-check:
+    cargo fmt --all -- --check
+
+# Run the frontend lint and formatting checks.
+lint:
+    pnpm check
+
+# Lint Markdown files.
+lint-markdown:
+    pnpm lint:markdown
+
+# Lint YAML configuration files.
+lint-yaml:
+    pnpm lint:yaml
+
+# Lint GitHub Actions workflows.
+lint-actions:
+    pnpm lint:actions
+
+# Typecheck the frontend.
+types-check:
+    pnpm types:check
+
+# Run Rust and frontend tests.
+test:
+    cargo test --workspace && pnpm test
+
+# Run the Cargo workspace tests.
+test-rust:
+    cargo test --workspace
+
+# Run frontend unit tests.
+test-frontend:
+    pnpm test
+
+# Run the end-to-end smoke tests.
+test-e2e:
+    pnpm test:e2e
+
+# Build the frontend assets.
+build:
+    pnpm build
+
+# Build frontend assets and the SSR bundle.
+build-ssr:
+    pnpm build:ssr
+
+# Build all Rust workspace packages in release mode.
+build-rust:
+    cargo build --workspace --release
+
+# Build the marketing site.
+marketing-build:
+    pnpm --filter marketing build
+
+# Typecheck the marketing site.
+marketing-check:
+    pnpm --filter marketing check
+
+# Remove Cargo build artifacts.
+clean:
+    cargo clean

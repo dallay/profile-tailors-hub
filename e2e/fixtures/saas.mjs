@@ -19,7 +19,7 @@ export function logSince(offsets) {
         .replaceAll('&amp;', '&');
 }
 
-export async function enroll(page, { name, email, invite }) {
+export async function enroll(page, { name, email, invite, showTour = false }) {
     const logStart = logOffsets();
     await page.goto(invite ?? '/register');
     await page.getByLabel('Name', { exact: true }).fill(name);
@@ -49,6 +49,13 @@ export async function enroll(page, { name, email, invite }) {
         .toBe(true);
     const verified = await page.goto(verification);
     expect(verified?.ok()).toBe(true);
+    if (new URL(page.url()).pathname !== '/') await page.goto('/');
+    if (showTour) return;
+
+    // Other journeys begin after the first-visit tour has been skipped.
+    const tour = page.getByRole('dialog', { name: 'Your workspace' });
+    await tour.getByRole('button', { name: 'Close tour' }).click();
+    await expect(tour).toHaveCount(0);
     await page.goto('/workspaces');
     await expect(page.getByRole('row').filter({ hasText: 'Personal workspace' })).toBeVisible();
 }

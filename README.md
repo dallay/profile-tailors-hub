@@ -68,7 +68,14 @@ cargo run -- identity:bootstrap
 pnpm dev
 ```
 
-Open [http://localhost:8000/login](http://localhost:8000/login), sign in as the bootstrapped owner, and request an email verification link. The local log mailer writes verification mail to the queue process instead of sending email. After verifying the account, choose a workspace to start using the Hub. `pnpm dev` starts the web server, queue worker, scheduler, and Vite.
+Open `http://localhost:9890/login`, sign in as the bootstrapped owner, and request a
+verification link. The local log mailer writes the link to the queue process instead of
+sending real email. Once verified, choose a workspace, create a team and share a
+single-use link. The dashboard shows recent events and membership counts for the active
+workspace; it does not fabricate business metrics. `pnpm dev` starts the Hub at
+`http://localhost:9890`, the links redirect server at `http://localhost:9891`, the marketing
+site at `http://localhost:9892`, and Vite at `http://localhost:9893`, plus the queue worker and
+scheduler.
 
 ### Run the browser smoke test
 
