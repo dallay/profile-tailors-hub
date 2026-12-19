@@ -91,7 +91,11 @@ for _ in {1..30}; do
 done
 curl --silent --fail --max-time 2 "$SAAS_SMOKE_URL/up" >/dev/null
 for _ in {1..30}; do
-  kill -0 "$links_pid"
+  if ! kill -0 "$links_pid" 2>/dev/null; then
+    printf 'links-redirect exited before becoming healthy; startup log follows:\n' >&2
+    sed "s/$db_password/[redacted]/g" "$scratch/links.log" >&2
+    exit 1
+  fi
   if curl --silent --fail --max-time 2 "$LINKS_PUBLIC_URL/up" >/dev/null; then break; fi
   sleep 1
 done

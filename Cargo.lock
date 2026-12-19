@@ -2813,11 +2813,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "links-core"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "serde",
+ "url",
+]
+
+[[package]]
 name = "links-redirect"
 version = "0.1.0"
 dependencies = [
  "laravel-rust",
- "profile-tailors-hub",
+ "links-core",
  "serde",
 ]
 
@@ -3306,6 +3315,7 @@ dependencies = [
  "httpdate",
  "image",
  "laravel-rust",
+ "links-core",
  "media-dedup",
  "mimalloc",
  "reqwest",

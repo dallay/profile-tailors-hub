@@ -19,8 +19,8 @@ async fn redirect(
     laravel::routing::Params(params): laravel::routing::Params<Slug>,
 ) -> laravel::Result<laravel::http::Response> {
     use laravel::http::IntoResponse;
-    let destination = app::links::application::resolve(
-        &app::links::infrastructure::PostgresLinkStore,
+    let destination = links_core::application::resolve(
+        &links_core::infrastructure::PostgresLinkStore,
         &params.slug,
         laravel::now().timestamp().as_second(),
     )
