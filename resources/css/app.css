@@ -143,6 +143,14 @@
 
 /* The portfolio's top-down reveal, scoped to explicit theme changes. */
 @media (prefers-reduced-motion: no-preference) {
+    /* Snapshot the final palette instead of capturing interpolated component colors. */
+    :root[data-theme-transition],
+    :root[data-theme-transition] *,
+    :root[data-theme-transition] *::before,
+    :root[data-theme-transition] *::after {
+        transition-property: none;
+    }
+
     :root[data-theme-transition]::view-transition-group(root),
     :root[data-theme-transition]::view-transition-old(root) {
         animation: none;

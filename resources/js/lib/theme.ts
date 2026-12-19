@@ -12,6 +12,7 @@ export const dark = computed(() => mode.value === 'dark' || (mode.value === 'sys
 let initialized = false;
 let activeTransition: ViewTransition | undefined;
 let themeRevision = 0;
+let requestedMode: ThemeMode = 'system';
 
 function parseMode(value: string | null | undefined): ThemeMode {
     return value === 'light' || value === 'dark' ? value : 'system';
@@ -29,7 +30,8 @@ export function initializeTheme() {
     initialized = true;
     const system = window.matchMedia('(prefers-color-scheme: dark)');
     systemDark.value = system.matches;
-    mode.value = parseMode(document.documentElement.dataset.themeMode);
+    requestedMode = parseMode(document.documentElement.dataset.themeMode);
+    mode.value = requestedMode;
     renderTheme();
 
     system.addEventListener('change', (event) => {
@@ -38,9 +40,20 @@ export function initializeTheme() {
     });
     window.addEventListener('storage', (event) => {
         if (event.key !== null && event.key !== storageKey) return;
+        let storedMode: ThemeMode;
+        try {
+            const storage = window.localStorage;
+            if (event.storageArea !== storage) return;
+            // Another tab or a newer local choice can write again before this event is delivered.
+            storedMode = parseMode(storage.getItem(storageKey));
+        } catch {
+            return;
+        }
+        if (storedMode === requestedMode) return;
+        requestedMode = storedMode;
         themeRevision += 1;
         activeTransition?.skipTransition();
-        mode.value = parseMode(event.newValue);
+        mode.value = storedMode;
         renderTheme();
     });
 }
@@ -48,11 +61,13 @@ export function initializeTheme() {
 export function setTheme(value: ThemeMode) {
     if (typeof window === 'undefined') return;
     const revision = ++themeRevision;
+    requestedMode = value;
+    // Publish the choice now; the view transition may delay rendering it.
+    storePreference('theme', value);
     const apply = () => {
         if (revision !== themeRevision) return;
         mode.value = value;
         renderTheme();
-        storePreference('theme', value);
     };
 
     const nextDark = value === 'dark' || (value === 'system' && systemDark.value);

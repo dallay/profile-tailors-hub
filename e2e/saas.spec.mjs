@@ -463,7 +463,7 @@ test('official sidebar switches context and sample dashboard stays separate from
     await page.getByRole('menuitemradio', { name: 'Oscuro' }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
 
-    const contrast = await page.getByRole('button', { name: 'Nuevo espacio de trabajo' }).evaluate((element) => {
+    const palette = await page.getByRole('button', { name: 'Nuevo espacio de trabajo' }).evaluate((element) => {
         const rgb = (value) =>
             value
                 .match(/[\d.]+/g)
@@ -478,9 +478,13 @@ test('official sidebar switches context and sample dashboard stays separate from
         };
         const style = getComputedStyle(element);
         const colors = [luminance(style.backgroundColor), luminance(style.color)].sort((a, b) => b - a);
-        return (colors[0] + 0.05) / (colors[1] + 0.05);
+        return {
+            contrast: (colors[0] + 0.05) / (colors[1] + 0.05),
+            foreground: style.color,
+            background: style.backgroundColor,
+        };
     });
-    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    expect(palette.contrast, JSON.stringify(palette)).toBeGreaterThanOrEqual(4.5);
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
