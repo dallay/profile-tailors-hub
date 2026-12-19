@@ -113,7 +113,8 @@ when archived. Links accept HTTP or HTTPS destinations, an optional UTC expiry, 
 optimistic revision for changes. The list currently displays the newest 200 entries.
 
 Run the independently served public process with `cargo run -p links-redirect -- serve --port 8001`
-after applying migrations with the main application. Set `LINKS_PUBLIC_URL` in the console
+after applying migrations with the main application. The redirect process calls the shared Links
+resolution use case through its PostgreSQL adapter. Set `LINKS_PUBLIC_URL` in the console
 to the public origin of that process. In production give it a dedicated host and route `/up`
 to its health check. Both processes currently share the same PostgreSQL database and release
 workspace. The public process responds with a temporary redirect and increments a total

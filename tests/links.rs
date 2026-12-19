@@ -41,18 +41,53 @@ async fn management_requires_membership_and_checks_conflicts(app: Application) -
         .value::<u64>("id")
         .await?
         .unwrap();
+    let destination = app::links::application::resolve(
+        &app::links::infrastructure::PostgresLinkStore,
+        "my-link",
+        laravel::now().timestamp().as_second(),
+    )
+    .await?;
+    assert_eq!(destination.as_deref(), Some("https://example.com/path?x=1"));
+    app.assert_database_has("short_links", json!({"id":id,"clicks":1}))
+        .await;
     let item = format!("{path}/{id}");
     app.post(&item)
         .acting_as(&owner)
-        .json(json!({"action":"archive","revision":1}))
+        .json(json!({"destination":"https://example.org/updated","revision":1}))
+        .await
+        .assert_ok();
+    app.assert_database_has(
+        "short_links",
+        json!({"id":id,"destination":"https://example.org/updated","revision":2}),
+    )
+    .await;
+    let destination = app::links::application::resolve(
+        &app::links::infrastructure::PostgresLinkStore,
+        "my-link",
+        laravel::now().timestamp().as_second(),
+    )
+    .await?;
+    assert_eq!(destination.as_deref(), Some("https://example.org/updated"));
+    app.assert_database_has("short_links", json!({"id":id,"clicks":2}))
+        .await;
+    app.post(&item)
+        .acting_as(&owner)
+        .json(json!({"action":"archive","revision":2}))
         .await
         .assert_ok();
     app.post(&item)
         .acting_as(&owner)
-        .json(json!({"action":"restore","revision":1}))
+        .json(json!({"action":"restore","revision":2}))
         .await
         .assert_status(409);
     app.assert_database_has("short_links", json!({"id":id,"archived":true}))
         .await;
+    let destination = app::links::application::resolve(
+        &app::links::infrastructure::PostgresLinkStore,
+        "my-link",
+        laravel::now().timestamp().as_second(),
+    )
+    .await?;
+    assert_eq!(destination, None);
     Ok(())
 }
