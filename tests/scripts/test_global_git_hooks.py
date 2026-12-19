@@ -88,7 +88,7 @@ class GlobalGitHooksTests(unittest.TestCase):
 
             dispatcher = global_hooks / "hook_dispatch.py"
             shutil.copy2(DISPATCHER_SCRIPT, dispatcher)
-            os.chmod(dispatcher, 0o755)
+            os.chmod(dispatcher, 0o700)
             shutil.copy2(FILTER_SCRIPT, global_hooks / FILTER_SCRIPT.name)
             (global_hooks / "prepare-commit-msg").symlink_to(dispatcher.name)
 
@@ -103,7 +103,7 @@ class GlobalGitHooksTests(unittest.TestCase):
                 "    stream.write(b'Co-authored-by: Agent <junie@jetbrains.com>\\n')\n",
                 encoding="utf-8",
             )
-            os.chmod(local_hook, 0o755)
+            os.chmod(local_hook, 0o700)
 
             (repository / "tracked-file").write_text("content\n", encoding="utf-8")
             subprocess.run(

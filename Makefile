@@ -50,7 +50,7 @@ db-logs: ## Follow PostgreSQL logs
 	$(DOCKER_COMPOSE) logs --follow db
 
 migrate: ## Apply pending application database migrations
-	$(CARGO) run -- migrate
+	cd apps/hub && $(CARGO) run -- migrate
 
 check: ## Run Rust formatting, lint, compile, frontend lint, and type checks
 	$(CARGO) fmt --all -- --check && \

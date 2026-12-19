@@ -109,13 +109,15 @@ business mutation.
 
 ## Bounded contexts and adapters
 
+In this section, paths starting with `src/` or `database/` are relative to `apps/hub/`.
+
 | Context | Owns | Implementation boundary |
 | --- | --- | --- |
 | Identity | Accounts, enrollment, verification, and password recovery | `src/identity/domain.rs` and `application.rs` hold policy/use cases; `laravel_adapter.rs` implements `EnrollmentStore` with Laravel hashing and PostgreSQL. HTTP entry points are in `src/http/handlers/auth.rs`. |
 | Workspaces | Membership, roles, invitations, workspace selection, archive and recovery | `src/workspaces/domain.rs` holds framework-independent policy; `application.rs` defines reader/transaction traits; `laravel_adapter.rs` implements database access and emits events. |
 | Publishing | Posts, state transitions, connections, scheduling, and delivery attempts | `src/publishing/application.rs` owns transactions and author checks; `infrastructure.rs` selects OAuth/provider delivery; `worker.rs` claims due work and records results. |
 | Media | Workspace-scoped image bytes and per-author file references | `src/media/` validates, deduplicates, stores, and serves media using PostgreSQL; publishing author checks enforce workspace membership. |
-| Links | Workspace-scoped short-link management and redirect lookup | `src/links/domain.rs` owns link rules; `application.rs` defines management and resolution use cases with ports; `infrastructure.rs` implements PostgreSQL access. The Hub handlers and `crates/links-redirect/` call those use cases. |
+| Links | Workspace-scoped short-link management and redirect lookup | `src/links/domain.rs` owns link rules; `application.rs` defines management and resolution use cases with ports; `infrastructure.rs` implements PostgreSQL access. The Hub handlers and `apps/links-redirect/` call those use cases. |
 | Platform | Public waitlist intake, administrator authorization, and audit records | `src/platform/` contains SQL-backed use cases; `src/http/handlers/platform.rs` adapts API and Inertia requests. |
 | Outbox / activity | Versioned durable events and workspace activity projection | `src/outbox/` owns enqueue/dispatch mechanics; `src/listeners/workspace_activity.rs` is the current projection handler. |
 

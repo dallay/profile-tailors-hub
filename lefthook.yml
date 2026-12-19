@@ -6,12 +6,13 @@ pre-commit:
         rust-check:
             run: cargo check --all-targets
         frontend:
+            root: apps/hub/
             run: pnpm run check -- --no-error-on-unmatched-pattern {staged_files}
             glob:
-                - 'resources/js/*.{js,ts,vue,css,json}'
-                - 'resources/js/**/*.{js,ts,vue,css,json}'
-                - 'vite.config.ts'
-                - 'tsconfig.json'
+                - 'apps/hub/resources/js/*.{js,ts,vue,css,json}'
+                - 'apps/hub/resources/js/**/*.{js,ts,vue,css,json}'
+                - 'apps/hub/vite.config.ts'
+                - 'apps/hub/tsconfig*.json'
         cooldown-alignment:
             run: python3 .github/scripts/check-dependency-cooldowns.py {staged_files}
             glob:

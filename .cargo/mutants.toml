@@ -1,6 +1,6 @@
 # The first gate protects high-impact decisions with existing deterministic tests.
 # Expand deliberately; HTTP, serialization and SQL adapters are not covered here.
-examine_globs = ["src/identity/domain.rs", "src/workspaces/domain.rs"]
+examine_globs = ["apps/hub/src/identity/domain.rs", "apps/hub/src/workspaces/domain.rs"]
 examine_re = [
     "Enrollment::for_request",
     "valid_password_length",

@@ -68,7 +68,7 @@ reviews:
         - '!**/.DS_Store'
 
     path_instructions:
-        - path: 'src/**'
+        - path: 'apps/hub/src/**'
           instructions: |
               RUST APPLICATION — Follow .agents/AGENTS.md and the architecture documents.
               - Use the installed Laravel for Rust APIs; do not infer behavior from
@@ -97,7 +97,7 @@ reviews:
               errors over panics in recoverable paths. Avoid unsafe code unless there
               is a clear, documented need and the invariants are upheld.
 
-        - path: 'tests/**/*.rs'
+        - path: 'apps/hub/tests/**/*.rs'
           instructions: |
               TESTS — Prefer behavior assertions over implementation details. Cover
               relevant success, rejection, authorization, rollback and cleanup paths;
@@ -105,13 +105,13 @@ reviews:
               must use the configured disposable test database, never development or
               production data. Do not require tests for documentation-only changes.
 
-        - path: 'tests/frontend/**'
+        - path: 'apps/hub/tests/frontend/**'
           instructions: |
               FRONTEND TESTS — These use Node's built-in test runner. Assert observable
               behavior with deterministic inputs; avoid network access, timing-based
               assumptions and assertions coupled to incidental implementation details.
 
-        - path: 'database/migrations/**'
+        - path: 'apps/hub/database/migrations/**'
           instructions: |
               DATABASE MIGRATIONS — Preserve data and compatibility for existing
               installations as well as fresh databases. Avoid changing migrations
@@ -120,7 +120,7 @@ reviews:
               and tenant ownership. Keep schema changes consistent with their models
               and queries; call out destructive changes and retention implications.
 
-        - path: 'resources/js/**'
+        - path: 'apps/hub/resources/js/**'
           instructions: |
               APPLICATION FRONTEND — Vue 3, Inertia, TypeScript and shadcn-vue.
               Preserve server-side authorization and typed page contracts; frontend
@@ -135,7 +135,7 @@ reviews:
               introducing app-only dependencies or leaking secrets into shared code.
               Cover meaningful validation boundaries and malformed-input cases.
 
-        - path: 'apps/web/marketing/**'
+        - path: 'apps/marketing/**'
           instructions: |
               MARKETING SITE — This is an Astro site. Preserve static/build-time
               behavior, metadata and accessibility. Do not expose server secrets in
@@ -274,7 +274,7 @@ code_generation:
                   Prefer focused behavior tests using established Laravel for Rust
                   patterns, deterministic fakes and isolated test data. Cover rejection,
                   authorization and rollback when relevant.
-            - path: 'resources/js/**'
+            - path: 'apps/hub/resources/js/**'
               instructions: >-
                   Test user-visible Vue behavior, including loading, empty, error and
                   permission-denied states; prefer accessible, resilient selectors.

@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+root="$PWD"
 
 scratch="$(mktemp -d)"
 db_id=""
@@ -72,16 +73,16 @@ pnpm build
 WAITLIST_ENABLED=true WAITLIST_API_BASE="$APP_URL" pnpm --filter marketing build
 cargo build --locked --target-dir target --bin profile-tailors-hub
 cargo build --locked --target-dir target -p links-redirect
-"$SAAS_SMOKE_BIN" migrate --force
-"$SAAS_SMOKE_BIN" serve --host 127.0.0.1 --port "$app_port" >"$SAAS_SMOKE_LOG" 2>&1 &
+(cd apps/hub && exec "$SAAS_SMOKE_BIN" migrate --force)
+(cd apps/hub && exec "$SAAS_SMOKE_BIN" serve --host 127.0.0.1 --port "$app_port") >"$SAAS_SMOKE_LOG" 2>&1 &
 app_pid=$!
-"$SAAS_SMOKE_BIN" queue:work --sleep=1 >"$scratch/queue.log" 2>&1 &
+(cd apps/hub && exec "$SAAS_SMOKE_BIN" queue:work --sleep=1) >"$scratch/queue.log" 2>&1 &
 worker_pid=$!
-"$SAAS_SMOKE_BIN" schedule:work >"$scratch/scheduler.log" 2>&1 &
+(cd apps/hub && exec "$SAAS_SMOKE_BIN" schedule:work) >"$scratch/scheduler.log" 2>&1 &
 scheduler_pid=$!
-"$PWD/target/debug/links-redirect" serve --host 127.0.0.1 --port "$links_port" >"$scratch/links.log" 2>&1 &
+(cd apps/links-redirect && exec "$root/target/debug/links-redirect" serve --host 127.0.0.1 --port "$links_port") >"$scratch/links.log" 2>&1 &
 links_pid=$!
-python3 -m http.server "$marketing_port" --bind 127.0.0.1 --directory apps/web/marketing/dist >"$scratch/marketing.log" 2>&1 &
+python3 -m http.server "$marketing_port" --bind 127.0.0.1 --directory apps/marketing/dist >"$scratch/marketing.log" 2>&1 &
 marketing_pid=$!
 
 for _ in {1..30}; do

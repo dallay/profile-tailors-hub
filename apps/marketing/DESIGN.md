@@ -86,6 +86,10 @@ radius:
   2xl: "calc(var(--radius) * 1.8)"
 ---
 
+> The dashboard paths below refer to the former TypeScript monorepo. The current
+> Hub uses Laravel and Vue/Inertia under `apps/hub/`.
+
+
 # Profile Tailors — Design System
 
 ## Current status and precedence
@@ -93,11 +97,11 @@ radius:
 - **`apps/web/app` (Dashboard SPA):** Approved visual direction uses **shadcn-vue preset `a2YOAc`**
   (`reka-vega` style, `Inter` typography, neutral OKLCH surface hierarchy, crimson primary accent,
   `default-translucent` menus, `pointer: true`, Lucide icons).
-- **`apps/web/marketing` homepage:** Approved editorial direction uses a forest-green and pear
+- **`apps/marketing` homepage:** Approved editorial direction uses a forest-green and pear
   accent palette, locally hosted Space Grotesk and Space Mono, and a single sample workspace as its
   product visual. The palette is scoped by `Layout`'s `marketing-home` surface so legal and
   changelog pages keep their existing styling.
-- **`apps/web/marketing` legal/changelog pages and `apps/web/admin`:** Visual alignment remains
+- **`apps/marketing` legal/changelog pages and `apps/web/admin`:** Visual alignment remains
   `Undecided`; they retain their existing styling until explicitly migrated.
 
 For design work, resolve guidance in this order:
