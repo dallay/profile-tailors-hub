@@ -1,14 +1,8 @@
 name: Domain mutation tests
 
 on:
+    # Required by the main ruleset; do not skip the workflow by path.
     pull_request:
-        paths:
-            - 'apps/hub/src/identity/**'
-            - 'apps/hub/src/workspaces/**'
-            - 'Cargo.*'
-            - 'apps/hub/Cargo.toml'
-            - '.cargo/**'
-            - '.github/workflows/mutations.yml'
     workflow_dispatch:
         inputs:
             scope:
