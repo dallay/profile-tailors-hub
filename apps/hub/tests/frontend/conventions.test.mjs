@@ -82,8 +82,88 @@ function internalLinkCount(source) {
 }
 
 function conditionalClassCount(source) {
-    const bindings = source.match(/class\s*=\s*["'][^"']*["']/g) ?? [];
-    return bindings.filter((binding) => binding.includes('?')).length;
+    return classBindings(source).filter((value) => hasTernary(value)).length;
+}
+
+/**
+ * The value of every class attribute of a source. The value ends at the closing quote of the
+ * attribute, so an expression that carries quoted strings is read whole.
+ */
+function classBindings(source) {
+    const bindings = [];
+    const pattern = /(?:^|[\s:(])class\s*=\s*["']/g;
+    let match;
+
+    while ((match = pattern.exec(source)) !== null) {
+        const quote = match[0].at(-1);
+        const start = match.index + match[0].length;
+        const end = closingQuote(source, start, quote);
+        if (end === -1) {
+            continue;
+        }
+        bindings.push(source.slice(start, end));
+        pattern.lastIndex = end;
+    }
+
+    return bindings;
+}
+
+function closingQuote(source, start, quote) {
+    for (let index = start; index < source.length; index += 1) {
+        if (source[index] === '\\') {
+            index += 1;
+            continue;
+        }
+        if (source[index] === quote) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+/**
+ * A ternary is a question mark that opens a branch. The optional chaining (`?.`) and the nullish
+ * coalescing (`??`) are not conditionals.
+ */
+function hasTernary(value) {
+    const expression = stripLiterals(value);
+    for (let index = 0; index < expression.length; index += 1) {
+        if (expression[index] !== '?') {
+            continue;
+        }
+        const next = expression[index + 1];
+        if (next === '?' || next === '.') {
+            continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+function stripLiterals(value) {
+    let expression = '';
+    let quote = null;
+
+    for (let index = 0; index < value.length; index += 1) {
+        const character = value[index];
+        if (quote) {
+            if (character === '\\') {
+                index += 1;
+                continue;
+            }
+            if (character === quote) {
+                quote = null;
+            }
+            continue;
+        }
+        if (character === '"' || character === "'") {
+            quote = character;
+            continue;
+        }
+        expression += character;
+    }
+
+    return expression;
 }
 
 test('conventions::forms_use_inertia_form', () => {
@@ -144,6 +224,8 @@ test('conventions::conditional_classes_use_cn', () => {
 
 test('detector::conditional_class_count', () => {
     assert.equal(conditionalClassCount(":class=\"open ? 'a' : 'b'\""), 1);
+    assert.equal(conditionalClassCount(":class=\"status === 'active' ? 'on' : 'off'\""), 1);
+    assert.equal(conditionalClassCount(':class="selected?.active"'), 0);
     assert.equal(conditionalClassCount(':class="cn(open && \'a\')"'), 0);
     assert.equal(conditionalClassCount('class="grid gap-4"'), 0);
 });
@@ -172,6 +254,32 @@ test('conventions::tailwind_v4_tokens_only', () => {
     assert.deepEqual(deprecated, [], 'Tailwind v3 utilities are not available in v4.');
 });
 
+/**
+ * The dependencies that a shared module must not import. The patterns accept both quote styles, so
+ * a double-quoted import does not slip through.
+ */
+const FORBIDDEN_SHARED_IMPORTS = [
+    { pattern: /from\s+["']vue["']/, dependency: 'vue' },
+    { pattern: /import\s+["']vue["']/, dependency: 'vue' },
+    { pattern: /from\s+["']@\/[^"']*["']/, dependency: '@/…' },
+    { pattern: /import\s+["']@\/[^"']*["']/, dependency: '@/…' },
+    { pattern: /from\s+["']@inertiajs\/[^"']*["']/, dependency: '@inertiajs/…' },
+    { pattern: /import\s+["']@inertiajs\/[^"']*["']/, dependency: '@inertiajs/…' },
+];
+
+/**
+ * The framework dependencies that a source imports.
+ */
+function forbiddenSharedImports(source) {
+    const found = [];
+    for (const { pattern, dependency } of FORBIDDEN_SHARED_IMPORTS) {
+        if (pattern.test(source) && !found.includes(dependency)) {
+            found.push(dependency);
+        }
+    }
+    return found;
+}
+
 test('conventions::shared_web_stays_framework_agnostic', () => {
     const forbidden = [];
     const files = walk('shared/web', '.ts', ['node_modules/', 'coverage/']).filter(
@@ -179,11 +287,8 @@ test('conventions::shared_web_stays_framework_agnostic', () => {
     );
 
     for (const file of files) {
-        const source = read(file);
-        for (const pattern of ["from 'vue'", 'from "@inertiajs/', "from '@/", "from '@inertiajs/"]) {
-            if (source.includes(pattern)) {
-                forbidden.push(`${file} imports ${pattern}`);
-            }
+        for (const dependency of forbiddenSharedImports(read(file))) {
+            forbidden.push(`${file} imports ${dependency}`);
         }
     }
 
@@ -196,13 +301,60 @@ test('conventions::shared_web_stays_framework_agnostic', () => {
     }
 });
 
+test('detector::forbidden_shared_imports', () => {
+    assert.deepEqual(forbiddenSharedImports("import { ref } from 'vue';"), ['vue']);
+    assert.deepEqual(forbiddenSharedImports('import { ref } from "vue";'), ['vue']);
+    assert.deepEqual(forbiddenSharedImports('import { cn } from "@/lib/utils";'), ['@/…']);
+    assert.deepEqual(forbiddenSharedImports("import { cn } from '@/lib/utils';"), ['@/…']);
+    assert.deepEqual(forbiddenSharedImports('import { Link } from "@inertiajs/vue3";'), ['@inertiajs/…']);
+    assert.deepEqual(forbiddenSharedImports("import { z } from 'zod';"), []);
+});
+
+/**
+ * The page types its props when it declares them with a typed `defineProps`, either through the
+ * generic form or through the runtime object form. An untyped array declaration declares nothing.
+ */
+function hasTypedProps(source) {
+    const code = stripComments(source);
+    const pattern = /defineProps\s*([<(])/g;
+    let match;
+
+    while ((match = pattern.exec(code)) !== null) {
+        if (match[1] === '<') {
+            return true;
+        }
+        const argument = code.slice(match.index + match[0].length).trimStart();
+        if (argument.startsWith('{')) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function stripComments(source) {
+    return source
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+}
+
 test('conventions::pages_type_their_props', () => {
     const missing = [];
     for (const file of walk('apps/hub/resources/js/pages', '.vue')) {
-        if (!read(file).includes('defineProps')) {
+        if (!hasTypedProps(read(file))) {
             missing.push(relative(root, join(root, file)));
         }
     }
 
     assert.deepEqual(missing, [], 'Every page types its props with defineProps.');
+});
+
+test('detector::typed_props_declaration', () => {
+    assert.equal(hasTypedProps('const props = defineProps<{ id: number }>();'), true);
+    assert.equal(hasTypedProps('const props = defineProps({ id: { type: Number } });'), true);
+    assert.equal(hasTypedProps("const props = defineProps(['posts']);"), false);
+    assert.equal(hasTypedProps('// defineProps<{ id: number }>()'), false);
+    assert.equal(hasTypedProps('<!-- defineProps<{ id: number }> -->'), false);
+    assert.equal(hasTypedProps('const props = usePage().props;'), false);
 });
