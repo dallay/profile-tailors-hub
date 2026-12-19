@@ -15,7 +15,7 @@ test('auth pages inherit browser language and system theme without showing contr
             await expect(page.locator('html')).toHaveAttribute('lang', 'es');
             await expect(page.locator('html')).toHaveClass(/\bdark\b/);
             await expect(page.getByRole('button', { name: 'Cambiar tema' })).toHaveCount(0);
-            await expect(page.getByLabel('ES, Español', { exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Idioma: ES', exact: true })).toHaveCount(0);
         }
         await page.emulateMedia({ colorScheme: 'light' });
         await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
@@ -125,7 +125,27 @@ test('theme changes reveal the new view from the top without affecting language 
         return { foreground: style.color, background: style.backgroundColor };
     });
     expect(captured).toMatchObject(finalPalette);
-    await page.getByLabel('ES, Español', { exact: true }).click();
+    const languageButton = page.getByRole('button', { name: 'Language: EN', exact: true });
+    const languageButtonBounds = process.env.SAAS_SCREENSHOT_DIR ? await languageButton.boundingBox() : null;
+    await languageButton.click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menuitemradio', { name: 'English EN', exact: true })).toHaveAttribute(
+        'aria-checked',
+        'true',
+    );
+    const proposedLanguage = page.getByRole('menuitemradio', { name: 'Español ES', exact: true });
+    await expect(proposedLanguage).toHaveAttribute('aria-checked', 'false');
+    if (languageButtonBounds) {
+        const x = Math.max(0, languageButtonBounds.x - 132);
+        await page.screenshot({
+            path: process.env.SAAS_SCREENSHOT_DIR + '/after.png',
+            animations: 'disabled',
+            clip: { x, y: 0, width: Math.min(240, page.viewportSize().width - x), height: 165 },
+        });
+    }
+    await proposedLanguage.click();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Idioma: ES', exact: true })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
     expect(await page.evaluate(() => window.themeTransitionCalls)).toBe(1);
     await page.reload();
