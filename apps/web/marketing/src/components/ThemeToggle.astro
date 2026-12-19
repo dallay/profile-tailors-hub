@@ -1,84 +1,88 @@
 ---
-import {Icon} from "@dallay/astro-icon/components";
+import type { Locale } from '@i18n/utils'
+interface Props {
+  locale: Locale
+}
+const { locale } = Astro.props
+const spanish = locale === 'es'
 ---
 
-<button
+<select
   id="theme-toggle"
-  aria-label="Switch to light mode"
-  class="font-mono text-xs tracking-widest text-text-secondary hover:text-text-display transition-colors duration-200 flex items-center gap-1.5 cursor-pointer min-h-[44px] min-w-[44px] justify-center"
+  aria-label={spanish ? 'Tema' : 'Theme'}
+  class="min-h-[44px] max-w-24 cursor-pointer rounded-md border border-border/40 bg-bg-primary px-2 font-mono text-xs text-text-display"
 >
-  <Icon id="icon-moon" name="lucide:moon" width="14" height="14" aria-hidden="true" />
-  <Icon id="icon-sun" name="lucide:sun" width="14" height="14" aria-hidden="true" />
-</button>
+  <option value="system">{spanish ? 'Sistema' : 'System'}</option>
+  <option value="light">{spanish ? 'Claro' : 'Light'}</option>
+  <option value="dark">{spanish ? 'Oscuro' : 'Dark'}</option>
+</select>
 
 <script>
-  const toggle = document.getElementById('theme-toggle') as HTMLButtonElement;
-  const iconMoon = document.getElementById('icon-moon') as unknown as SVGElement;
-  const iconSun = document.getElementById('icon-sun') as unknown as SVGElement;
+  type ThemeMode = 'light' | 'dark' | 'system'
 
-  function getTheme(): 'dark' | 'light' {
-    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const toggle = document.querySelector<HTMLSelectElement>('#theme-toggle')!
+  const root = document.documentElement
+  const system = matchMedia('(prefers-color-scheme: dark)')
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+  function isDark(mode: ThemeMode): boolean {
+    return mode === 'dark' || (mode === 'system' && system.matches)
   }
 
-  function syncUI(theme: 'dark' | 'light') {
-    if (theme === 'light') {
-      iconMoon.classList.add('hidden');
-      iconSun.classList.remove('hidden');
-      toggle.setAttribute('aria-label', 'Switch to dark mode');
-    } else {
-      iconSun.classList.add('hidden');
-      iconMoon.classList.remove('hidden');
-      toggle.setAttribute('aria-label', 'Switch to light mode');
-    }
+  function apply(mode: ThemeMode): void {
+    const dark = isDark(mode)
+    root.dataset.themeMode = mode
+    root.dataset.theme = dark ? 'dark' : 'light'
+    root.classList.toggle('dark', dark)
+    root.style.colorScheme = dark ? 'dark' : 'light'
   }
 
-  function applyTheme(next: 'dark' | 'light') {
-    if (next === 'dark') {
-      document.documentElement.removeAttribute('data-theme');
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.remove('dark');
-    }
-    localStorage.setItem('theme', next);
-    syncUI(next);
+  function persist(mode: ThemeMode): void {
+    const secure = location.protocol === 'https:'
+    const shared = secure && (location.hostname === 'profiletailors.com' || location.hostname.endsWith('.profiletailors.com'))
+    try {
+      document.cookie = 'pt_theme=' + mode + '; Path=/; Max-Age=31536000; SameSite=Lax' +
+        (secure ? '; Secure' : '') + (shared ? '; Domain=profiletailors.com' : '')
+    } catch {}
+    try { localStorage.setItem('theme', mode) } catch {}
   }
 
-  function animateThemeChange(next: 'dark' | 'light') {
-    const fromTop = next === 'light';
-    const clipStart = fromTop ? 'inset(0 0 100% 0)' : 'inset(100% 0 0 0)';
-    const clipEnd = 'inset(0 0 0% 0)';
+  toggle.value = root.dataset.themeMode ?? 'system'
+  system.addEventListener('change', () => {
+    if (root.dataset.themeMode === 'system') apply('system')
+  })
 
-    if (!document.startViewTransition) {
-      applyTheme(next);
-      return;
+  let active: ViewTransition | undefined
+  let revision = 0
+
+  toggle.addEventListener('change', () => {
+    const mode = toggle.value
+    if (mode !== 'light' && mode !== 'dark' && mode !== 'system') return
+    const choice = ++revision
+    persist(mode)
+    const update = () => { if (choice === revision) apply(mode) }
+    if (active) {
+      active.skipTransition()
+      update()
+      return
     }
-
-    if (globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      applyTheme(next);
-      return;
+    if (!document.startViewTransition || reducedMotion.matches || isDark(mode) === root.classList.contains('dark')) {
+      update()
+      return
     }
-
-    const transition = document.startViewTransition(() => {
-      applyTheme(next);
-    });
-
-    transition.ready.then(() => {
-      document.documentElement.animate(
-        { clipPath: [clipStart, clipEnd] },
-        {
-          duration: 600,
-          easing: 'ease-in-out',
-          pseudoElement: '::view-transition-new(root)',
-        },
-      );
-    });
-  }
-
-  syncUI(getTheme());
-
-  toggle.addEventListener('click', () => {
-    const current = getTheme();
-    animateThemeChange(current === 'dark' ? 'light' : 'dark');
-  });
+    root.setAttribute('data-theme-transition', '')
+    try {
+      const transition = document.startViewTransition(update)
+      active = transition
+      const finish = () => {
+        active = undefined
+        root.removeAttribute('data-theme-transition')
+      }
+      void transition.ready.catch(() => {})
+      void transition.finished.then(finish, finish)
+    } catch {
+      root.removeAttribute('data-theme-transition')
+      update()
+    }
+  })
 </script>

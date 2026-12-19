@@ -77,12 +77,11 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         const lightA11y = await new AxeBuilder({ page: member }).analyze();
         expect(lightA11y.violations).toEqual([]);
 
-        await member.getByRole('button', { name: 'Open account menu' }).click();
-        await member.getByRole('menuitem', { name: 'Switch language to Spanish' }).click();
+        await member.getByLabel('ES, Español', { exact: true }).click();
         await expect(member.locator('html')).toHaveAttribute('lang', 'es');
         await expect(member.getByRole('heading', { name: 'Aún no hay publicaciones' })).toBeVisible();
-        await member.getByRole('button', { name: 'Abrir menú de cuenta' }).click();
-        await member.getByRole('menuitem', { name: 'Cambiar al tema oscuro' }).click();
+        await member.getByRole('button', { name: 'Cambiar tema' }).click();
+        await member.getByRole('menuitemradio', { name: 'Oscuro' }).click();
         await expect(member.locator('html')).toHaveClass(/dark/);
         await expect(member.getByRole('menu')).toBeHidden();
         const darkA11y = await new AxeBuilder({ page: member }).analyze();
@@ -125,13 +124,14 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         await expect(member.getByText('Publicada', { exact: true })).toBeVisible();
         await expect(member.getByText(/simulated:\d+/)).toBeVisible();
 
-        await member.getByRole('button', { name: 'Abrir menú de cuenta' }).click();
-        await member.getByRole('menuitem', { name: 'Cambiar idioma a inglés' }).click();
-        await member.getByRole('button', { name: 'Open account menu' }).click();
-        await member.getByRole('menuitem', { name: 'Switch to light theme' }).click();
+        await member.getByLabel('EN, English', { exact: true }).click();
+        await member.getByRole('button', { name: 'Change theme' }).click();
+        await member.getByRole('menuitemradio', { name: 'Light' }).click();
         await member.setViewportSize({ width: 390, height: 844 });
         await member.goto('/');
 
+        await expect(member.getByRole('button', { name: 'Change theme' })).toBeVisible();
+        await expect(member.getByLabel('ES, Español', { exact: true })).toBeVisible();
         await member.getByRole('button', { name: 'Toggle navigation' }).click();
         await member.getByRole('link', { name: 'Workspaces', exact: true }).click();
         await expect(member).toHaveURL(/\/workspaces$/);
@@ -451,18 +451,16 @@ test('official sidebar switches context and sample dashboard stays separate from
     await page.goto('/workspaces');
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    const accountMenu = page.getByRole('button', { name: 'Open account menu' });
-    await accountMenu.focus();
-    await page.keyboard.press('Enter');
-    const spanish = page.getByRole('menuitem', { name: 'Switch language to Spanish' });
-    await page.keyboard.press('ArrowDown');
+    await page.getByLabel('EN, English', { exact: true }).focus();
+    const spanish = page.getByLabel('ES, Español', { exact: true });
+    await page.keyboard.press('ArrowRight');
     await expect(spanish).toBeFocused();
     await page.keyboard.press('Enter');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
-    await page.getByRole('button', { name: 'Abrir menú de cuenta' }).click();
-    await page.getByRole('menuitem', { name: 'Cambiar al tema oscuro' }).click();
+    await page.getByRole('button', { name: 'Cambiar tema' }).click();
+    await page.getByRole('menuitemradio', { name: 'Oscuro' }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
 
     const contrast = await page.getByRole('button', { name: 'Nuevo espacio de trabajo' }).evaluate((element) => {

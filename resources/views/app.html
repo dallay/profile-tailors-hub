@@ -3,16 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1" name="viewport">
-  <meta content="light" name="color-scheme">
+  <meta content="light dark" name="color-scheme">
 
   <script>
+    const root = document.documentElement
+    let language
+    let theme
     try {
-      const root = document.documentElement
-      const dark = localStorage.getItem('theme') === 'dark'
-      root.classList.toggle('dark', dark)
-      root.style.colorScheme = dark ? 'dark' : 'light'
-      root.lang = localStorage.getItem('language') === 'es' ? 'es' : 'en'
+      language = localStorage.getItem('language')
+      theme = localStorage.getItem('theme')
     } catch {}
+    try {
+      language = document.cookie.match(/(?:^|;\s*)pt_language=(en|es)(?:;|$)/)?.[1] ?? language
+      theme = document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? theme
+    } catch {}
+    const supported = (navigator.languages?.length ? navigator.languages : [navigator.language])
+      .map(value => value?.toLowerCase().split('-')[0])
+      .find(value => value === 'es' || value === 'en')
+    root.lang = language === 'en' || language === 'es' ? language : (supported ?? 'en')
+    root.dataset.themeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
+    const dark = root.dataset.themeMode === 'dark' ||
+      (root.dataset.themeMode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+    root.classList.toggle('dark', dark)
+    root.style.colorScheme = dark ? 'dark' : 'light'
   </script>
 
   {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
