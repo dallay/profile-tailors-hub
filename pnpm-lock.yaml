@@ -186,6 +186,7 @@ overrides:
   glob@<=14.0.5: ^15.0.0
   minimatch@>=7.0.0 <11.0.1: ^11.0.1
   minimatch@>=7.4.0 <=11.0.7: ^11.0.8
+  '@codecov/vite-plugin>vite:peer': 4.x || 5.x || 6.x || 8.x
   undici-types: 8.14.1
   zod@<4.6.6: ^4.6.6
   katex: 0.19.1
@@ -749,7 +750,7 @@ packages:
     resolution: {integrity: sha512-w7nGA9SSc0WECzn05yRrw3uN8293I620Kd9x97I0kyyxUjtWxCMmlgmAbS364gJZYvljd0A6iQyAigVV2dOX9A==}
     engines: {node: '>=20.0.0'}
     peerDependencies:
-      vite: 4.x || 5.x || 6.x
+      vite: 4.x || 5.x || 6.x || 8.x
 
   '@cyberalien/svg-utils@1.2.21':
     resolution: {integrity: sha512-exLnXg7+DfTRHD6Qm0SbWLXAICO0L4SdYevvY3irn3bU6zJ+WvIS6ogomE3T7EXE3krJjCpUKmkiRq4Mp/HoTw==}
