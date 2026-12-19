@@ -11,24 +11,24 @@ jobs:
         timeout-minutes: 10
 
         steps:
-            - name: Descargar código
+            - name: Checkout code
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Validar sintaxis de Docker Compose
+            - name: Validate Docker Compose syntax
               run: docker compose config --quiet
 
-            - name: Construir y levantar servicios
+            - name: Build and start services
               run: docker compose up -d --wait --wait-timeout 60
 
-            - name: Comprobar estado y conexión a PostgreSQL
+            - name: Check service status and PostgreSQL connection
               run: |
                   docker compose ps
                   docker compose exec -T db pg_isready -U postgres -d laravel
 
-            - name: Mostrar logs si algo falla
+            - name: Show logs on failure
               if: failure()
               run: docker compose logs
 
-            - name: Detener y limpiar contenedores
+            - name: Stop and clean up containers
               if: always()
               run: docker compose down -v
