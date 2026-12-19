@@ -24,6 +24,14 @@ documentation bundled with the installed `laravel-rust` version.
 - Keep asynchronous work bounded and avoid holding locks or database transactions across unrelated
   network I/O.
 
+## Workspace Crates
+
+- Crates under `crates/` read neither the environment nor the system clock.
+  **Why**: The application reads configuration through `src/config/` and the time through
+  `laravel::now()` so tests can travel in time; a crate that reads the environment or the clock on
+  its own breaks that contract.
+  Enforced by: cargo test · conventions::crates_do_not_read_environment_or_clock
+
 ## Cargo and Dependencies
 
 - Follow the repository's Rust edition, minimum toolchain, dependency versions, and sibling code

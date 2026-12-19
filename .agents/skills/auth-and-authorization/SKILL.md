@@ -13,9 +13,10 @@ Consult the installed framework docs (locate via
 
 - Your user model derives `Authenticatable` (wired to the session guard in `src/app.rs` via
   `auth.session::<model::Users<User>>()`).
-- Neither `PasswordHash` nor `RememberToken` implements `Serialize`, so always annotate both with
-  `#[serde(skip)]` on `User`—this prevents secrets from leaking into Inertia props or JSON
-  responses.
+- Annotate `PasswordHash` and `RememberToken` with `#[serde(skip)]` on `User`.
+  **Why**: Neither type implements `Serialize`, and skipping them keeps credentials out of Inertia
+  props and JSON responses.
+  Enforced by: cargo test · conventions::user_model_hides_credentials_from_serialization
 - Mark core auth page handlers with `#[laravel::auth::page(...)]` (e.g.,
   `#[laravel::auth::page(login)]`) only for the pages your app uses so guest redirects, password
   resets, and email verification links resolve to the right routes.
@@ -25,6 +26,9 @@ Consult the installed framework docs (locate via
 - Register one session guard for one `User` type. Represent roles (like admin) on `User` and check
   them in policies rather than adding extra guards.
 - Apply rate limiting to login, password reset, and verification endpoints.
+  **Why**: These endpoints answer to credential guessing, so an unthrottled attempt is cheap to
+  automate.
+  Enforced by: cargo test · conventions::authentication_endpoints_are_rate_limited
 
 ## Authorization & Policies
 

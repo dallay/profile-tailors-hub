@@ -5,9 +5,10 @@ description: Use when resolving GitHub Actions tags to immutable commit SHAs, ad
 
 # Pinning GitHub Action Tags
 
-Use full commit SHAs to make GitHub Action references immutable. Keep the original version tag in a
-comment so maintainers can review and update the pin. This reduces risk from a tag being moved; it
-does not prove that the action's code is safe.
+Pin GitHub Action references to full commit SHAs, and keep the original version tag in a comment.
+  **Why**: A tag can move after review; the SHA keeps the reference immutable. The version comment
+  lets maintainers review and update the pin.
+  Enforced by: cargo test · conventions::github_actions_are_pinned_to_commit_shas
 
 ## Resolve a Tag
 

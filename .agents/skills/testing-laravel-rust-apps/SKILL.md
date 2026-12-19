@@ -96,9 +96,10 @@ async fn users_can_create_a_post(app: Application) -> laravel::Result<()> {
 
 ## 2. Database, Factories & Seeders
 
-- Always keep `refresh_database()` enabled in `src/testing.rs`. Every test runs in a rolled-back
-  transaction on an isolated database copy, so never write manual table-cleanup code or create
-  tables inside tests (define schema changes in migrations).
+- Always keep `refresh_database()` enabled in `src/testing.rs`.
+  **Why**: Every test runs in a rolled-back transaction on an isolated database copy, so tests never
+  write manual table-cleanup code or create tables (define schema changes in migrations).
+  Enforced by: cargo test · conventions::tests_refresh_the_database
 - Never hardcode auto-increment IDs like `1` in assertions—transaction rollbacks do not reset
   database sequences, so always reference the created model's actual `id`.
 - Create per-test records inline using model factories and named states (e.g.,

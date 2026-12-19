@@ -37,11 +37,16 @@ invitation persistence, and outbox writes. It commits each state change and its 
 database transaction.
 
 Local authorization invariants do not depend on delivery timing. A failed workspace or event
-write rolls back its identity operation. Event payloads are identifiers and state transitions:
-no passwords, tokens, email addresses, or session data. Email verification and password
+write rolls back its identity operation. Email verification and password
 reset use framework-generated short-lived links and the framework's encrypted queued mail.
 Production replicas must share a database/Redis backed cache and session store and an
 operational queue; the development log transport is local only.
+
+Event payloads carry identifiers and state transitions only: no passwords, tokens, email
+addresses, or session data.
+  **Why**: The outbox is durable and retried, so a secret inside a payload outlives the request
+  that created it.
+  Enforced by: cargo test · conventions::outbox_event_payloads_exclude_secrets
 
 Workspace state changes are serialized by the workspace row. The last owner transfers before
 leaving if members remain. Leaving an empty workspace archives it for 30 days; a sole owner

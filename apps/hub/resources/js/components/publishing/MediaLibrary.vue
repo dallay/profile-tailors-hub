@@ -4,6 +4,7 @@ import { ref, useId } from 'vue';
 import { ImagePlus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
+import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
 export type MediaFile = { id: number; name: string; size: number; attached: boolean };
@@ -80,13 +81,13 @@ async function remove(file: MediaFile) {
         <div
             v-else
             class="grid grid-cols-2 gap-3"
-            :class="picker ? 'max-h-52 overflow-y-auto sm:grid-cols-3' : 'sm:grid-cols-3 lg:grid-cols-5'"
+            :class="cn(picker && 'max-h-52 overflow-y-auto sm:grid-cols-3', !picker && 'sm:grid-cols-3 lg:grid-cols-5')"
         >
             <article
                 v-for="file in files"
                 :key="file.id"
                 class="min-w-0 overflow-hidden rounded-lg border"
-                :class="selected === file.id ? 'border-primary' : ''"
+                :class="cn(selected === file.id && 'border-primary')"
             >
                 <button
                     class="block w-full text-left hover:bg-muted"

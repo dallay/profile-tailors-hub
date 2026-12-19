@@ -12,6 +12,7 @@ import { post } from '@/lib/workspace-requests';
 import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
+import { cn } from '@/lib/utils';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 
 type Entry = {
@@ -93,6 +94,9 @@ function formatCalendarDate(date: CalendarDate, options: Intl.DateTimeFormatOpti
 }
 function isInCurrentMonth(date: CalendarDate) {
     return view.value !== 'month' || (date.year === cursor.value.year && date.month === cursor.value.month);
+}
+function isToday(date: CalendarDate) {
+    return date.compare(todayDate.value) === 0;
 }
 function calendarDate(value: string) {
     const [year, month, day] = value.split('-').map(Number);
@@ -341,13 +345,13 @@ async function submit(action: string) {
                             type="button"
                             class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
                             :class="
-                                day.compare(todayDate) === 0
-                                    ? 'font-bold text-primary'
-                                    : isInCurrentMonth(day)
-                                      ? 'text-foreground'
-                                      : 'text-muted-foreground'
+                                cn(
+                                    isToday(day) && 'font-bold text-primary',
+                                    !isToday(day) && isInCurrentMonth(day) && 'text-foreground',
+                                    !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
+                                )
                             "
-                            :aria-current="day.compare(todayDate) === 0 ? 'date' : undefined"
+                            :aria-current="isToday(day) ? 'date' : undefined"
                             :aria-label="formatCalendarDate(day, { dateStyle: 'full' })"
                             @click="editor(undefined, day.toString())"
                         >

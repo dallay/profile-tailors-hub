@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
+import { cn } from '@/lib/utils';
 
 type CalendarEntry = {
     id: number;
@@ -204,7 +205,10 @@ onUnmounted(() => clearInterval(clockTimer));
                     class="min-w-0 border-r p-2 text-center last:border-r-0"
                     :aria-current="isToday(date) ? 'date' : undefined"
                     :class="
-                        isToday(date) ? 'border-b-2 border-b-primary bg-muted/40 text-primary' : 'text-muted-foreground'
+                        cn(
+                            isToday(date) && 'border-b-2 border-b-primary bg-muted/40 text-primary',
+                            !isToday(date) && 'text-muted-foreground',
+                        )
                     "
                 >
                     <span class="block truncate font-medium">
@@ -230,7 +234,7 @@ onUnmounted(() => clearInterval(clockTimer));
                     :key="`${date.toString()}-${hour}`"
                     role="cell"
                     class="relative min-w-0 border-r last:border-r-0"
-                    :class="isToday(date) ? 'bg-primary/[0.02]' : 'bg-background'"
+                    :class="cn(isToday(date) && 'bg-primary/[0.02]', !isToday(date) && 'bg-background')"
                 >
                     <button
                         type="button"

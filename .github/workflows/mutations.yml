@@ -45,7 +45,7 @@ jobs:
             CARGO_INCREMENTAL: 1
             CARGO_TERM_COLOR: always
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
@@ -79,7 +79,7 @@ jobs:
 
             - name: Upload mutation evidence
               if: always()
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: domain-mutation-results
                   path: |

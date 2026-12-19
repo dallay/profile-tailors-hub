@@ -69,11 +69,19 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   disciplined about creating new folders—organize cleanly by domain, keep a model's factory and
   policy in the same file as the model, and group small sets of events or listeners together rather
   than splitting every type into its own file.
+  **Why**: Each domain keeps its code in one place, so the structure stays checkable instead of
+  depending on reviewer memory.
   Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
   Enforced by: cargo test · conventions::no_catch_all_helper_common_or_utils_modules
-- Keep handlers lean and resource-oriented, using standard CRUD actions (`index`, `show`, `create`,
-  `store`, `edit`, `update`, `destroy`). When an operation doesn't fit those verbs, create a focused
-  sub-resource handler module rather than adding custom verb functions to an existing resource.
+- Keep handlers lean and resource-oriented, using standard CRUD actions. When an operation doesn't
+  fit those verbs, create a focused sub-resource handler module rather than adding custom verb
+  functions to an existing resource.
+  **Why**: One verb per operation keeps a resource module short and makes its routes obvious.
+  Enforced by: cargo test · conventions::handler_modules_expose_only_crud_verbs
+- Keep `shared/web/` framework-agnostic: no Vue, Inertia, or `@/` imports, and validate with Zod.
+  **Why**: The package is consumed by the app and by other surfaces, so it cannot depend on the app
+  framework.
+  Enforced by: node --test · conventions::shared_web_stays_framework_agnostic
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and
   shallow structure over layers of indirection (no speculative repositories or abstract wrappers).
   Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.

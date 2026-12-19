@@ -134,6 +134,7 @@ reviews:
               consumers. Preserve explicit Zod validation and typed contracts; avoid
               introducing app-only dependencies or leaking secrets into shared code.
               Cover meaningful validation boundaries and malformed-input cases.
+              Enforced by: node --test · conventions::shared_web_stays_framework_agnostic
 
         - path: 'apps/marketing/**'
           instructions: |
@@ -149,6 +150,7 @@ reviews:
               Preserve required CI gates and coverage behavior. Never execute untrusted
               fork code with pull_request_target. Defer deterministic actionlint or
               zizmor findings to CI unless the change adds relevant context.
+              Enforced by: cargo test · conventions::github_actions_are_pinned_to_commit_shas
 
         - path: '**/Cargo.toml'
           instructions: |
