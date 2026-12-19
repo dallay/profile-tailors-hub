@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
+import { CalendarDate } from '@internationalized/date';
 import { router } from '@inertiajs/vue3';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
-import { computed, ref, onUnmounted, onMounted } from 'vue';
+import { computed, ref, shallowRef, onUnmounted, onMounted } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { post } from '@/lib/workspace-requests';
+import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
@@ -49,17 +52,24 @@ const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZon
 const view = ref<'list' | 'week' | 'month'>('list');
 const entries = computed(() => props.posts.filter((p) => !p.idea));
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
-const cursor = ref(today());
+const cursor = shallowRef(calendarDate(today()));
 const editable = computed(
     () => !selected.value || ['draft', 'failed', 'cancelled', 'scheduled'].includes(selected.value.state),
 );
-const dates = computed(() => {
-    const date = new Date(cursor.value + 'T00:00Z');
-    const month = view.value === 'month';
-    if (month) date.setUTCDate(1);
-    const first = date.getTime() - ((date.getUTCDay() + 6) % 7) * 86400000;
-    return Array.from({ length: month ? 42 : 7 }, (_, i) => new Date(first + i * 86400000).toISOString().slice(0, 10));
+const dates = computed(() => plannerDates(cursor.value, view.value === 'month' ? 'month' : 'week'));
+const weekdays = computed(() =>
+    plannerDates(new CalendarDate(2024, 1, 7), 'week').map((date) => formatCalendarDate(date, { weekday: 'short' })),
+);
+const periodLabel = computed(() => {
+    if (view.value === 'month') return formatCalendarDate(cursor.value, { month: 'long', year: 'numeric' });
+    const first = dates.value[0];
+    const last = dates.value[6];
+    if (first.year === last.year && first.month === last.month) {
+        return `${formatCalendarDate(first, { month: 'short' })} ${first.day} – ${last.day}, ${last.year}`;
+    }
+    return `${formatCalendarDate(first, { month: 'short', day: 'numeric' })} – ${formatCalendarDate(last, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 });
+const todayDate = computed(() => calendarDate(today()));
 const calendar = computed(() => {
     const days = new Map<string, Entry[]>();
     for (const entry of props.posts) {
@@ -68,13 +78,25 @@ const calendar = computed(() => {
         if (!days.has(day)) days.set(day, []);
         days.get(day)?.push(entry);
     }
+    for (const dayEntries of days.values()) dayEntries.sort((left, right) => (left.due_at ?? 0) - (right.due_at ?? 0));
     return days;
 });
+const hasVisibleCalendarEntries = computed(() => dates.value.some((date) => calendar.value.has(date.toString())));
 function move(n: number) {
-    const date = new Date(cursor.value + 'T00:00Z');
-    if (view.value === 'month') date.setUTCMonth(date.getUTCMonth() + n, 1);
-    else date.setUTCDate(date.getUTCDate() + 7 * n);
-    cursor.value = date.toISOString().slice(0, 10);
+    cursor.value = movePlannerDate(cursor.value, view.value === 'month' ? 'month' : 'week', n);
+}
+function goToday() {
+    cursor.value = todayDate.value;
+}
+function formatCalendarDate(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
+    return new Intl.DateTimeFormat(t('en-US', 'es-ES'), { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
+}
+function isInCurrentMonth(date: CalendarDate) {
+    return view.value !== 'month' || (date.year === cursor.value.year && date.month === cursor.value.month);
+}
+function calendarDate(value: string) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new CalendarDate(year, month, day);
 }
 function label(state: string) {
     const labels: Record<string, [string, string]> = {
@@ -95,14 +117,25 @@ function label(state: string) {
     const translation = labels[state];
     return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
 }
-function editor(entry?: Entry, day?: string) {
+function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
     mediaId.value = entry?.media_id ?? undefined;
     requestKey = crypto.randomUUID();
     error.value = '';
     body.value = entry?.body ?? '';
-    local.value = entry?.due_at ? wallTime(entry.due_at, zone.value) : day ? day + 'T09:00' : '';
+    local.value = entry?.due_at
+        ? wallTime(entry.due_at, zone.value)
+        : day
+          ? `${day}T${String(hour ?? 9).padStart(2, '0')}:00`
+          : '';
     open.value = true;
+}
+function createFromSlot(day: string, hour: number) {
+    editor(undefined, day, hour);
+}
+function editEntry(id: number) {
+    const entry = props.posts.find((item) => item.id === id);
+    if (entry) editor(entry);
 }
 function refresh() {
     router.reload({ only: ['posts', 'connected', 'driver', 'media'] });
@@ -156,7 +189,7 @@ async function submit(action: string) {
             window.location.assign(result.next);
             return;
         }
-        if (action === 'schedule') cursor.value = local.value.slice(0, 10);
+        if (action === 'schedule') cursor.value = calendarDate(local.value.slice(0, 10));
         if (action === 'save') view.value = 'list';
         open.value = false;
         refresh();
@@ -206,25 +239,39 @@ async function submit(action: string) {
             >
         </section>
         <p v-if="error && !open" role="alert">{{ error }}</p>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground">
-                <Button
-                    v-for="mode in ['list', 'week', 'month']"
-                    :key="mode"
-                    :variant="view === mode ? 'outline' : 'ghost'"
-                    size="sm"
-                    :aria-pressed="view === mode"
-                    @click="view = mode"
-                    >{{ label(mode) }}</Button
-                >
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+            <div v-if="view !== 'list'" class="flex min-w-0 flex-wrap items-center gap-1">
+                <Button size="icon" variant="ghost" :aria-label="t('Previous', 'Anterior')" @click="move(-1)">
+                    <ChevronLeft />
+                </Button>
+                <span data-testid="calendar-period" aria-live="polite" class="min-w-0 px-1 text-sm font-medium sm:px-2">
+                    {{ periodLabel }}
+                </span>
+                <Button size="icon" variant="ghost" :aria-label="t('Next', 'Siguiente')" @click="move(1)">
+                    <ChevronRight />
+                </Button>
+                <Button variant="outline" size="sm" @click="goToday">{{ t('Today', 'Hoy') }}</Button>
             </div>
-            <select
-                v-model="zone"
-                class="max-w-full rounded-md border bg-background p-2 text-sm"
-                :aria-label="t('Time zone', 'Zona horaria')"
-            >
-                <option v-for="item in zones" :key="item">{{ item }}</option>
-            </select>
+            <div class="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+                <div class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground">
+                    <Button
+                        v-for="mode in ['list', 'week', 'month']"
+                        :key="mode"
+                        :variant="view === mode ? 'outline' : 'ghost'"
+                        size="sm"
+                        :aria-pressed="view === mode"
+                        @click="view = mode"
+                        >{{ label(mode) }}</Button
+                    >
+                </div>
+                <select
+                    v-model="zone"
+                    class="h-9 max-w-full rounded-md border bg-background px-3 text-sm"
+                    :aria-label="t('Time zone', 'Zona horaria')"
+                >
+                    <option v-for="item in zones" :key="item">{{ item }}</option>
+                </select>
+            </div>
         </div>
         <div v-if="view === 'list'" class="divide-y rounded-xl border">
             <button
@@ -261,44 +308,78 @@ async function submit(action: string) {
             </div>
         </div>
         <section v-else>
-            <div class="mb-3 flex items-center justify-between">
-                <Button size="icon" variant="outline" :aria-label="t('Previous', 'Anterior')" @click="move(-1)"
-                    ><ChevronLeft
-                /></Button>
-                <span class="font-medium">{{
-                    view === 'month' ? cursor.slice(0, 7) : dates[0] + ' – ' + dates[6]
-                }}</span>
-                <Button size="icon" variant="outline" :aria-label="t('Next', 'Siguiente')" @click="move(1)"
-                    ><ChevronRight
-                /></Button>
-            </div>
-            <div class="grid gap-px overflow-hidden rounded-lg border bg-border @2xl/main:grid-cols-7">
-                <div v-for="day in dates" :key="day" class="min-w-0 bg-background p-2 @2xl/main:min-h-24">
-                    <button
-                        class="text-sm hover:underline"
-                        :class="day === today() ? 'text-primary font-bold' : 'text-muted-foreground'"
-                        :aria-label="day"
-                        @click="editor(undefined, day)"
+            <p v-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
+                {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
+            </p>
+            <PublishingWeekCalendar
+                v-if="view === 'week'"
+                :dates="dates"
+                :entries="entries"
+                :zone="zone"
+                :network-name="networkName"
+                :state-label="label"
+                @create="createFromSlot"
+                @edit="editEntry"
+            />
+            <template v-else>
+                <div class="mb-1 grid grid-cols-7 gap-px" aria-hidden="true">
+                    <div
+                        v-for="weekday in weekdays"
+                        :key="weekday"
+                        class="min-w-0 p-1 text-center text-xs text-muted-foreground"
                     >
-                        {{
-                            new Date(day).toLocaleDateString(t('en', 'es'), {
-                                weekday: 'short',
-                                day: 'numeric',
-                                month: 'short',
-                                timeZone: 'UTC',
-                            })
-                        }}
-                    </button>
-                    <button
-                        v-for="entry in calendar.get(day)"
-                        :key="entry.id"
-                        class="mt-1 block w-full truncate rounded bg-primary/10 p-1 text-left text-xs"
-                        @click="editor(entry)"
-                    >
-                        {{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }} · {{ entry.body }}
-                    </button>
+                        {{ weekday }}
+                    </div>
                 </div>
-            </div>
+                <div class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
+                    <div
+                        v-for="day in dates"
+                        :key="day.toString()"
+                        class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-24 sm:p-2"
+                    >
+                        <button
+                            type="button"
+                            class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
+                            :class="
+                                day.compare(todayDate) === 0
+                                    ? 'font-bold text-primary'
+                                    : isInCurrentMonth(day)
+                                      ? 'text-foreground'
+                                      : 'text-muted-foreground'
+                            "
+                            :aria-current="day.compare(todayDate) === 0 ? 'date' : undefined"
+                            :aria-label="formatCalendarDate(day, { dateStyle: 'full' })"
+                            @click="editor(undefined, day.toString())"
+                        >
+                            {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' }) }}
+                        </button>
+                        <button
+                            v-for="entry in calendar.get(day.toString())"
+                            :key="entry.id"
+                            type="button"
+                            class="block w-full min-w-0 overflow-hidden rounded bg-primary/10 px-1 py-1 text-left text-xs"
+                            :aria-label="`${formatCalendarDate(day, { dateStyle: 'full' })}, ${wallTime(entry.due_at!, zone).slice(11)}, ${label(entry.state)}: ${entry.body}`"
+                            @click="editor(entry)"
+                        >
+                            <span class="block truncate"
+                                >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
+                            >
+                            <span class="block truncate text-foreground">{{ entry.body }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="mt-auto inline-flex size-6 items-center justify-center self-start rounded text-muted-foreground hover:bg-muted"
+                            :aria-label="
+                                t('Create draft for ', 'Crear borrador para ') +
+                                formatCalendarDate(day, { dateStyle: 'full' })
+                            "
+                            @click="editor(undefined, day.toString())"
+                        >
+                            <Plus class="size-4" />
+                        </button>
+                    </div>
+                </div>
+            </template>
         </section>
         <Dialog v-model:open="open"
             ><DialogContent class="max-h-[90dvh] overflow-y-auto">

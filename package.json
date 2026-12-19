@@ -2,10 +2,12 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "concurrently --kill-others --names server,queue,scheduler,vite --prefix-colors blue,green,yellow,magenta \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:scheduler\" \"pnpm run dev:vite\"",
+        "dev": "concurrently --kill-others --names server,queue,scheduler,vite,links,marketing --prefix-colors blue,green,yellow,magenta,cyan,red \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:scheduler\" \"pnpm run dev:vite\" \"pnpm run dev:links\" \"pnpm run dev:marketing\"",
         "dev:server": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run\"",
         "dev:queue": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- queue:work\"",
         "dev:vite": "vp -C . dev",
+        "dev:links": "cargo run -p links-redirect -- serve --port 9891",
+        "dev:marketing": "pnpm --filter marketing run dev",
         "build": "vp -C . build",
         "build:ssr": "vp -C . build && vp -C . build --ssr",
         "ssr": "node bootstrap/ssr/app.js",

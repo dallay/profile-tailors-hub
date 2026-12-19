@@ -16,6 +16,16 @@ const buildInfo = computeBuildInfo(
   fileURLToPath(new URL('./package.json', import.meta.url))
 )
 const codecovToken = process.env.CODECOV_TOKEN || undefined
+// Codecov declares support through Vite 6; its plugin also builds with this app's Vite 8.
+const codecovPlugins = /** @type {import('vite').PluginOption[]} */ (
+  /** @type {unknown} */ (
+    codecovVitePlugin({
+      enableBundleAnalysis: Boolean(codecovToken),
+      bundleName: 'marketing',
+      uploadToken: codecovToken,
+    })
+  )
+)
 
 const MIME_TYPES = /** @type {Record<string, string>} */ ({
   '.ico': 'image/x-icon',
@@ -65,7 +75,7 @@ export default defineConfig({
   },
 
   server: {
-    port: process.env.PORT ? parseInt(process.env.PORT) : 4321,
+    port: process.env.PORT ? parseInt(process.env.PORT) : 9892,
     host: process.env.HOST || 'localhost',
   },
 
@@ -78,11 +88,7 @@ export default defineConfig({
     plugins: [
       tailwindcss(),
       sharedAssetsPlugin,
-      codecovVitePlugin({
-        enableBundleAnalysis: Boolean(codecovToken),
-        bundleName: 'marketing',
-        uploadToken: codecovToken,
-      }),
+      ...codecovPlugins,
     ],
     resolve: {
       alias: {
@@ -90,6 +96,7 @@ export default defineConfig({
       },
     },
     server: {
+      strictPort: true,
       watch: {
         usePolling: true,
         interval: 1000,

@@ -112,7 +112,7 @@ create and edit links in that workspace. A short name is globally unique and rem
 when archived. Links accept HTTP or HTTPS destinations, an optional UTC expiry, and an
 optimistic revision for changes. The list currently displays the newest 200 entries.
 
-Run the independently served public process with `cargo run -p links-redirect -- serve --port 8001`
+Run the independently served public process with `cargo run -p links-redirect -- serve --port 9891`
 after applying migrations with the main application. Set `LINKS_PUBLIC_URL` in the console
 to the public origin of that process. In production give it a dedicated host and route `/up`
 to its health check. Both processes currently share the same PostgreSQL database and release

@@ -1,10 +1,6 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
-## Use this template
-
-Start with the [adoption guide](docs/adopting-the-template.md) to create your own SaaS,
-or load the [optional local demo](docs/adopting-the-template.md#2-explore-with-optional-demo-data)
-to explore two accounts, workspace roles and activity without sending mail.
+## Documentation
 
 See the [documentation index](docs/README.md) for product scope, architecture, contracts,
 development, testing, and operations.
@@ -53,12 +49,14 @@ cargo run -- identity:bootstrap
 pnpm dev
 ```
 
-Open `http://localhost:8000/login`, sign in as the bootstrapped owner, and request a
+Open `http://localhost:9890/login`, sign in as the bootstrapped owner, and request a
 verification link. The local log mailer writes the link to the queue process instead of
 sending real email. Once verified, choose a workspace, create a team and share a
 single-use link. The dashboard shows recent events and membership counts for the active
-workspace; it does not fabricate business metrics. `pnpm dev` starts the web server,
-queue worker, scheduler and Vite.
+workspace; it does not fabricate business metrics. `pnpm dev` starts the Hub at
+`http://localhost:9890`, the links redirect server at `http://localhost:9891`, the marketing
+site at `http://localhost:9892`, and Vite at `http://localhost:9893`, plus the queue worker and
+scheduler.
 
 Run the production-built browser smoke without using your development database:
 

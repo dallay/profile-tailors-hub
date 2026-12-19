@@ -108,9 +108,37 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         const calendarEntry = member.getByRole('button', { name: /Publicación editada para LinkedIn/ });
         await expect(calendarEntry).toBeVisible();
         await member.getByRole('button', { name: 'Semana', exact: true }).click();
-        await expect(member.getByRole('button', { name: /Publicación editada para LinkedIn/ })).toBeVisible();
+        const weekCalendar = member.getByRole('region', { name: 'Calendario semanal de publicaciones' });
+        await expect(weekCalendar.getByRole('rowheader')).toHaveCount(24);
+        await expect(weekCalendar.locator('[role="columnheader"]')).toHaveCount(8);
+        await expect(weekCalendar.locator('[role="columnheader"][aria-current="date"]')).toHaveCount(1);
+        await expect(calendarEntry).toBeVisible();
+        await expect(calendarEntry.locator('xpath=..').locator('[data-calendar-slot]')).toHaveAttribute(
+            'data-calendar-slot',
+            `${scheduled.value.slice(0, 10)}-${Number(scheduled.value.slice(11, 13))}`,
+        );
+        if (process.env.SAAS_SCREENSHOT_DIR)
+            await member.screenshot({
+                path: `${process.env.SAAS_SCREENSHOT_DIR}/publishing-calendar.png`,
+                animations: 'disabled',
+            });
+        await member.getByRole('button', { name: 'Siguiente', exact: true }).click();
+        const nextWeekSlot = weekCalendar.locator('[data-calendar-slot][tabindex="0"]');
+        await expect(nextWeekSlot).toBeEnabled();
+        const nextSlot = /^([\d-]+)-(\d{1,2})$/.exec((await nextWeekSlot.getAttribute('data-calendar-slot')) ?? '');
+        expect(nextSlot).not.toBeNull();
+        await nextWeekSlot.click();
+        await expect(member.getByLabel('Programar para')).toHaveValue(
+            `${nextSlot[1]}T${String(nextSlot[2]).padStart(2, '0')}:00`,
+        );
+        await member.keyboard.press('Escape');
+        await member.getByRole('button', { name: 'Anterior', exact: true }).click();
+        await expect(calendarEntry).toBeVisible();
         await expect(member.getByRole('button', { name: 'Nueva publicación' })).toBeVisible();
         expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+        await member.setViewportSize({ width: 390, height: 844 });
+        expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await member.setViewportSize({ width: 1280, height: 900 });
 
         await member.waitForTimeout(Math.max(0, scheduled.epoch - Date.now() + 1000));
         await expect

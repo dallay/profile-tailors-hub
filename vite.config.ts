@@ -16,6 +16,7 @@ export default defineConfig({
             'shared/web/**',
             'deploy/**',
             '.agents/**',
+            '.github/skills/**',
         ],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
@@ -32,6 +33,7 @@ export default defineConfig({
             'scripts/compute-build-info.mjs',
             'deploy/**',
             '.agents/**',
+            '.github/skills/**',
             'crates/**',
         ],
     },
@@ -53,6 +55,8 @@ export default defineConfig({
     },
     server: {
         host: 'localhost',
+        port: 9893,
+        strictPort: true,
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
         watch: { ignored: ['**/storage/**', '**/target/**'] },
     },

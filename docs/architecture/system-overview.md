@@ -2,7 +2,7 @@
 
 This page describes the current repository as implemented. Product rollout decisions and detailed
 provider procedures are recorded in the [Hub architecture guide](profile-tailors-rust-suite.md);
-local onboarding and hosting checks are in the [adoption guide](../adopting-the-template.md) and
+local setup is in the [README](../../README.md), and hosting checks are in the
 [readiness checklist](mini-saas-readiness.md).
 
 ## Product scope
@@ -174,8 +174,8 @@ See [Identity and workspaces](identity-and-workspaces.md) for transaction and ev
 
 ## Development, testing, and operations
 
-- Follow the [local setup](../../README.md#run-the-mini-saas-locally) and [adoption guide](../adopting-the-template.md)
-  to bootstrap an operator without enabling public signup.
+- Follow the [local setup](../../README.md#run-the-mini-saas-locally) to bootstrap an operator
+  without enabling public signup.
 - Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and backend tests with a
   disposable PostgreSQL database. Run `pnpm test`, `pnpm types:check`, `pnpm check`, and `pnpm build`
   for frontend changes; `pnpm test:e2e` covers the production-built browser flow.

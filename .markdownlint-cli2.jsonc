@@ -9,5 +9,13 @@
         "MD041": false,
     },
     "globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
-    "ignores": ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "LICENSE.md", ".github/copilot-instructions.md"],
+    "ignores": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+        "LICENSE.md",
+        ".github/copilot-instructions.md",
+        ".github/skills/impeccable/**",
+        ".github/agents/impeccable-*.agent.md",
+    ],
 }
