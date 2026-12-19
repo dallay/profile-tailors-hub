@@ -6,7 +6,7 @@
 2. Install the Rust toolchain declared in `Cargo.toml`, the Node and pnpm versions in
    `package.json`, and Docker with Compose. Keep the lockfiles and install dependencies with
    `pnpm install --frozen-lockfile`.
-3. Follow the [local setup](../README.md#run-the-mini-saas-locally). Generate an application
+3. Follow the [local setup](../README.md#get-started). Generate an application
    key once, migrate, and bootstrap the first operator. This is the real onboarding path.
    Do not run `db:seed` on a fresh install: its starter test user would prevent first-owner
    bootstrap. Registration stays invitation-only until you explicitly opt in.
