@@ -77,7 +77,8 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         const lightA11y = await new AxeBuilder({ page: member }).analyze();
         expect(lightA11y.violations).toEqual([]);
 
-        await member.getByLabel('ES, Español', { exact: true }).click();
+        await member.getByRole('button', { name: 'Language: EN', exact: true }).click();
+        await member.getByRole('menuitemradio', { name: 'Español ES', exact: true }).click();
         await expect(member.locator('html')).toHaveAttribute('lang', 'es');
         await expect(member.getByRole('heading', { name: 'Aún no hay publicaciones' })).toBeVisible();
         await member.getByRole('button', { name: 'Cambiar tema' }).click();
@@ -124,14 +125,15 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         await expect(member.getByText('Publicada', { exact: true })).toBeVisible();
         await expect(member.getByText(/simulated:\d+/)).toBeVisible();
 
-        await member.getByLabel('EN, English', { exact: true }).click();
+        await member.getByRole('button', { name: 'Idioma: ES', exact: true }).click();
+        await member.getByRole('menuitemradio', { name: 'English EN', exact: true }).click();
         await member.getByRole('button', { name: 'Change theme' }).click();
         await member.getByRole('menuitemradio', { name: 'Light' }).click();
         await member.setViewportSize({ width: 390, height: 844 });
         await member.goto('/');
 
         await expect(member.getByRole('button', { name: 'Change theme' })).toBeVisible();
-        await expect(member.getByLabel('ES, Español', { exact: true })).toBeVisible();
+        await expect(member.getByRole('button', { name: 'Language: EN', exact: true })).toBeVisible();
         await member.getByRole('button', { name: 'Toggle navigation' }).click();
         await member.getByRole('link', { name: 'Workspaces', exact: true }).click();
         await expect(member).toHaveURL(/\/workspaces$/);
@@ -451,9 +453,10 @@ test('official sidebar switches context and sample dashboard stays separate from
     await page.goto('/workspaces');
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.getByLabel('EN, English', { exact: true }).focus();
-    const spanish = page.getByLabel('ES, Español', { exact: true });
-    await page.keyboard.press('ArrowRight');
+    await page.getByRole('button', { name: 'Language: EN', exact: true }).press('Enter');
+    const spanish = page.getByRole('menuitemradio', { name: 'Español ES', exact: true });
+    await expect(spanish).toBeVisible();
+    await page.keyboard.press('End');
     await expect(spanish).toBeFocused();
     await page.keyboard.press('Enter');
 
