@@ -375,9 +375,9 @@ describe('i18n utils', () => {
     it('lighthouse baseline exists and covers 14 unique URLs', async (): Promise<void> => {
       const { existsSync, readFileSync } = await import('node:fs');
       const { join } = await import('node:path');
-      const baseline: string = join(process.cwd(), '..', '..', '..', 'docs', 'marketing', 'lighthouse', 'baseline.json');
+      const baseline: string = join(process.cwd(), '..', '..', 'docs', 'marketing', 'lighthouse', 'baseline.json');
       const alt: string = join(process.cwd(), 'docs', 'marketing', 'lighthouse', 'baseline.json');
-      const candidates: string[] = [baseline, alt, join(process.cwd(), 'apps/web/marketing/docs/marketing/lighthouse/baseline.json')];
+      const candidates: string[] = [baseline, alt];
       const found: string | undefined = candidates.find((p: string): boolean => existsSync(p));
       expect(found, 'lighthouse baseline.json missing').toBeTruthy();
       const data: { urls?: unknown[] } & unknown[] = JSON.parse(readFileSync(found as string, 'utf8'));

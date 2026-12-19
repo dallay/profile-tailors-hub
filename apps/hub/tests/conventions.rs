@@ -193,7 +193,7 @@ fn read_file(path: &Path) -> String {
 #[test]
 fn github_actions_are_pinned_to_commit_shas() {
     let mut files = Vec::new();
-    collect_files(Path::new(".github/workflows"), "yml", &mut files);
+    collect_files(Path::new("../../.github/workflows"), "yml", &mut files);
     files.sort();
 
     let mut violations = Vec::new();
@@ -316,7 +316,7 @@ fn tests_refresh_the_database() {
 #[test]
 fn no_axum_extractors() {
     let mut files = collect_rust_files(Path::new("src"));
-    files.extend(collect_rust_files(Path::new("crates")));
+    files.extend(collect_rust_files(Path::new("../../crates")));
 
     let mut violations = Vec::new();
     for file in files {
@@ -615,7 +615,7 @@ fn model_derive_violations(source: &str) -> Vec<String> {
 #[test]
 fn outbox_event_payloads_exclude_secrets() {
     let mut files = collect_rust_files(Path::new("src"));
-    files.extend(collect_rust_files(Path::new("crates")));
+    files.extend(collect_rust_files(Path::new("../../crates")));
 
     let sources: Vec<(String, String)> = files
         .iter()

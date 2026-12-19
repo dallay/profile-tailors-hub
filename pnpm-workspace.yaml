@@ -19,5 +19,5 @@ allowBuilds:
     lefthook: false
 
 packages:
-    - apps/web/*
+    - apps/*
     - shared/web

@@ -248,6 +248,9 @@ jobs:
                   chmod 0755 "$RUNNER_TEMP/actionlint"
                   echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
+            - name: Test repository Git hook tooling
+              run: python -B -m unittest discover -s tests/scripts -p 'test_*.py'
+
             - name: Lint Markdown
               run: pnpm lint:markdown
 

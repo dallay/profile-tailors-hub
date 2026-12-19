@@ -8,8 +8,6 @@ function getDesignPath(): string {
   const candidates = [
     resolve(process.cwd(), 'DESIGN.md'),
     resolve(process.cwd(), '../../.agents/DESIGN.md'),
-    resolve(process.cwd(), '../../../.agents/DESIGN.md'),
-    resolve(currentDir, '../../../../../.agents/DESIGN.md'),
     resolve(currentDir, '../../../../.agents/DESIGN.md'),
     resolve(currentDir, '../../../.agents/DESIGN.md'),
     resolve(currentDir, '../../.agents/DESIGN.md'),

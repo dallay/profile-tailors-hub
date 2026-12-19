@@ -40,6 +40,6 @@ the main data, HTTP, and event contracts.
 ## Source of truth
 
 Documentation distinguishes current implementation from intended rollout. Route registration is in
-`src/routes/`, persistence contracts and constraints are in `database/migrations/`, and runnable
+`apps/hub/src/routes/`, persistence contracts and constraints are in `apps/hub/database/migrations/`, and runnable
 checks are declared in `package.json`, `Cargo.toml`, and `.github/workflows/`. When docs and code
 disagree, verify behavior against these sources and keep the documentation aligned.

@@ -10,7 +10,7 @@ A session's selected workspace is a navigation preference, never a permission gr
 
 Public signup is disabled unless `REGISTRATION_OPEN=true`. Opening it changes enrollment only;
 it does not disable email verification. The operator bootstraps the first owner via
-`cargo run -- identity:bootstrap`. Open signup and invite enrollment create one personal workspace
+`pnpm hub identity:bootstrap`. Open signup and invite enrollment create one personal workspace
 in the same transaction as the account. A private invitation also joins the invited workspace;
 a copied link is not proof of mailbox ownership. The account must verify its current email
 before workspace routes are accessible. Existing users accept only invitations for their

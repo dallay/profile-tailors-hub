@@ -7,10 +7,10 @@ import { codecovVitePlugin } from '@codecov/vite-plugin'
 import { resolve, join, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cpSync, createReadStream, existsSync, statSync, writeFileSync } from 'node:fs'
-import { computeBuildInfo } from '../../../scripts/compute-build-info.mjs'
+import { computeBuildInfo } from '../../scripts/compute-build-info.mjs'
 
-const SHARED_ASSETS = resolve('../../../shared/assets')
-const SHARED_WEB_ASSETS = resolve('../../../shared/assets/web')
+const SHARED_ASSETS = resolve('../../shared/assets')
+const SHARED_WEB_ASSETS = resolve('../../shared/assets/web')
 
 const buildInfo = computeBuildInfo(
   fileURLToPath(new URL('./package.json', import.meta.url))

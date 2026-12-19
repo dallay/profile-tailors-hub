@@ -39,8 +39,9 @@ flag_management:
     individual_flags:
         - name: rust
           paths:
-              - 'src/**'
+              - 'apps/hub/src/**'
               - 'crates/**'
+              - 'apps/links-redirect/**'
           carryforward: true
         - name: shared-web
           paths:
@@ -60,8 +61,9 @@ component_management:
         - component_id: backend
           name: backend
           paths:
-              - 'src/**'
+              - 'apps/hub/src/**'
               - 'crates/**'
+              - 'apps/links-redirect/**'
         - component_id: shared-web
           name: shared-web
           paths:
@@ -79,7 +81,7 @@ comment:
 ignore:
     - '**/node_modules/**'
     - '**/coverage/**'
-    - 'apps/web/marketing/dist/**'
+    - 'apps/marketing/dist/**'
     - 'target/**'
     - '**/*.test.ts'
     - '**/*.spec.ts'

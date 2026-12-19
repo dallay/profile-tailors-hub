@@ -36,6 +36,22 @@ Direct inline. The user accepted the proposed rules, baselines, one-line fixes, 
 - PRE-EXISTING — `vp check` still reports formatting drift in `docs/marketing/lighthouse/baseline.json` and `docs/marketing/lighthouse/lighthouserc.json`; those files are untouched by this work.
 - Working tree already contained a user change in `tests/newsletter_webhooks.rs`; it was left untouched and stays out of the pull request.
 
+## Conflict resolution
+
+`main` advanced with the monorepo layout change (pull request #35), which moved the application
+into `apps/hub/` and renamed the test locations. The merge conflicted on the frontend rule suite
+only, and the rules had to follow the new layout:
+
+- `tests/conventions.rs` became `apps/hub/tests/conventions.rs`; the rules that reach outside the
+  application now use `../../.github/workflows` and `../../crates`.
+- `tests/frontend/conventions.test.mjs` became `apps/hub/tests/frontend/conventions.test.mjs`; the
+  suite now anchors on the repository root and names the application files `apps/hub/resources/...`.
+- The layout line for `shared/web/` was removed from the application-relative list in
+  `.agents/AGENTS.md`, because `main` already states that the reusable code lives in `crates/` and
+  `shared/`.
+- The local change in `tests/newsletter_webhooks.rs` was stashed for the merge and restored after it.
+
+
 ## Baselines
 
 - `tests/conventions.rs` — 33 handler verbs in 6 handler files (CRUD-only rule).

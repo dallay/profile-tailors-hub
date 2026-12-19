@@ -31,14 +31,15 @@ Public self-service registration is closed by default. Billing, subscription ent
 
 ## Architecture
 
-Profile Tailors Hub is a modular monolith with a separate public link redirect process:
+This monorepo contains a modular Laravel application, an independent redirect binary, and a static marketing site:
 
-- **Application:** Rust with [Laravel for Rust](https://laravel.com/rust).
+- **Application:** `apps/hub` uses Rust with [Laravel for Rust](https://laravel.com/rust).
 - **Product UI:** Vue 3, TypeScript, Inertia, and Tailwind CSS.
 - **Persistence:** PostgreSQL, shared by the Hub and redirect process.
 - **Background work:** Web server, queue worker, and scheduler run from the Hub application build.
-- **Marketing:** Astro site built independently from the application.
-- **Redirects:** `crates/links-redirect` provides the public short-link process.
+- **Marketing:** `apps/marketing` is built and shipped independently.
+- **Redirects:** `apps/links-redirect` provides the public short-link process.
+- **Shared code:** Cargo libraries live in `crates/`; reusable web code and assets live in `shared/`.
 
 The system overview documents module boundaries, data ownership, and current contracts. See the [product architecture guide](docs/architecture/profile-tailors-rust-suite.md) for provider and rollout decisions.
 
@@ -56,17 +57,22 @@ The system overview documents module boundaries, data ownership, and current con
 From the repository root:
 
 ```sh
-test -f .env || cp .env.example .env
+test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
 pnpm install --frozen-lockfile
 docker compose up -d --wait db
 
 # Generate a key only for a new local environment; keep existing keys stable.
-if grep -qx 'APP_KEY=' .env; then cargo run -- key:generate; fi
+if grep -qx 'APP_KEY=' apps/hub/.env; then pnpm hub key:generate; fi
 
-cargo run -- migrate
-cargo run -- identity:bootstrap
+pnpm hub migrate
+pnpm hub identity:bootstrap
 pnpm dev
 ```
+
+If updating an existing checkout, copy its root `.env` to `apps/hub/.env` instead of generating
+a new application key. The redirect process reuses the Hub environment during local development;
+configure its database connection explicitly when deploying it separately. The application-specific
+`laravel` and shadcn-vue CLIs should be run from `apps/hub`.
 
 Open `http://localhost:9890/login`, sign in as the bootstrapped owner, and request a
 verification link. The local log mailer writes the link to the queue process instead of

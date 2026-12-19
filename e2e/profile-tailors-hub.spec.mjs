@@ -63,7 +63,7 @@ test('two accounts share an invited workspace without leaking the owner’s priv
         await expect(member).toHaveURL(new URL('/', base).href);
         await expect(member.getByRole('heading', { name: 'Invitations', exact: true })).toHaveCount(0);
 
-        execFileSync(process.env.SAAS_SMOKE_BIN, ['outbox:dispatch'], { stdio: 'ignore' });
+        execFileSync(process.env.SAAS_SMOKE_BIN, ['outbox:dispatch'], { cwd: 'apps/hub', stdio: 'ignore' });
         await member.goto('/');
         await expect(member.getByRole('heading', { name: 'Shared Space' })).toBeVisible();
         await expect(member.getByText('Invitation accepted', { exact: true })).toBeVisible();

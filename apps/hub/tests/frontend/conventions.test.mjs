@@ -4,20 +4,21 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
+// The repository root: the conventions span the hub app, the shared package and the workflows.
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /**
  * Raw forms that predate the Inertia-only rule. This list only shrinks: every entry must still
  * contain the number of raw forms it declares, so a converted form has to leave the list.
  */
 const FORM_BASELINE = {
-    'resources/js/components/dashboard/CreateWorkspaceDialog.vue': 1,
-    'resources/js/pages/Links.vue': 1,
-    'resources/js/pages/NewsletterPublic.vue': 1,
-    'resources/js/pages/NewsletterUnsubscribe.vue': 1,
-    'resources/js/pages/Newsletters.vue': 2,
-    'resources/js/pages/Workspaces/Index.vue': 1,
-    'resources/js/pages/Workspaces/Settings.vue': 2,
+    'apps/hub/resources/js/components/dashboard/CreateWorkspaceDialog.vue': 1,
+    'apps/hub/resources/js/pages/Links.vue': 1,
+    'apps/hub/resources/js/pages/NewsletterPublic.vue': 1,
+    'apps/hub/resources/js/pages/NewsletterUnsubscribe.vue': 1,
+    'apps/hub/resources/js/pages/Newsletters.vue': 2,
+    'apps/hub/resources/js/pages/Workspaces/Index.vue': 1,
+    'apps/hub/resources/js/pages/Workspaces/Settings.vue': 2,
 };
 
 /**
@@ -25,7 +26,7 @@ const FORM_BASELINE = {
  * subscription page in a new tab, where an Inertia visit would be wrong.
  */
 const LINK_BASELINE = {
-    'resources/js/pages/Newsletters.vue': 1,
+    'apps/hub/resources/js/pages/Newsletters.vue': 1,
 };
 
 const DEPRECATED_TAILWIND_UTILITIES = ['bg-opacity-', 'flex-shrink-', 'flex-grow-'];
@@ -57,7 +58,7 @@ function read(relativePath) {
 }
 
 function appVueFiles() {
-    return walk('resources/js', '.vue', ['resources/js/components/ui/']);
+    return walk('apps/hub/resources/js', '.vue', ['apps/hub/resources/js/components/ui/']);
 }
 
 function countMatches(source, pattern) {
@@ -148,18 +149,18 @@ test('detector::conditional_class_count', () => {
 });
 
 test('conventions::tailwind_v4_tokens_only', () => {
-    assert.equal(existsSync(join(root, 'tailwind.config.js')), false, 'Tailwind v4 has no tailwind.config.js');
-    assert.equal(existsSync(join(root, 'tailwind.config.ts')), false, 'Tailwind v4 has no tailwind.config.ts');
+    assert.equal(existsSync(join(root, 'apps/hub/tailwind.config.js')), false, 'Tailwind v4 has no tailwind.config.js');
+    assert.equal(existsSync(join(root, 'apps/hub/tailwind.config.ts')), false, 'Tailwind v4 has no tailwind.config.ts');
 
-    const stylesheets = readdirSync(join(root, 'resources/css')).filter((name) => name.endsWith('.css'));
+    const stylesheets = readdirSync(join(root, 'apps/hub/resources/css')).filter((name) => name.endsWith('.css'));
     assert.deepEqual(stylesheets, ['app.css'], 'resources/css/app.css is the only stylesheet.');
 
-    const css = read('resources/css/app.css');
+    const css = read('apps/hub/resources/css/app.css');
     assert.ok(css.includes("@import 'tailwindcss'"), 'app.css imports Tailwind v4');
     assert.ok(css.includes('@theme'), 'app.css declares the v4 theme tokens');
 
     const deprecated = [];
-    for (const file of [...walk('resources/js', '.vue'), ...walk('resources/css', '.css')]) {
+    for (const file of [...walk('apps/hub/resources/js', '.vue'), ...walk('apps/hub/resources/css', '.css')]) {
         const source = read(file);
         for (const utility of DEPRECATED_TAILWIND_UTILITIES) {
             if (source.includes(utility)) {
@@ -197,7 +198,7 @@ test('conventions::shared_web_stays_framework_agnostic', () => {
 
 test('conventions::pages_type_their_props', () => {
     const missing = [];
-    for (const file of walk('resources/js/pages', '.vue')) {
+    for (const file of walk('apps/hub/resources/js/pages', '.vue')) {
         if (!read(file).includes('defineProps')) {
             missing.push(relative(root, join(root, file)));
         }

@@ -52,7 +52,7 @@ db-logs:
 
 # Apply pending application database migrations.
 migrate:
-    cargo run -- migrate
+    cd apps/hub && cargo run -- migrate
 
 # Run Rust formatting, lint, compile, frontend lint, and type checks.
 check:

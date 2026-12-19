@@ -65,8 +65,8 @@ export SAAS_SMOKE_BIN="$PWD/target/debug/profile-tailors-hub"
 
 pnpm build
 cargo build --locked --target-dir target --bin profile-tailors-hub
-"$SAAS_SMOKE_BIN" migrate --force
-"$SAAS_SMOKE_BIN" serve --host 127.0.0.1 --port "$app_port" >"$SAAS_SMOKE_LOG" 2>&1 &
+(cd apps/hub && exec "$SAAS_SMOKE_BIN" migrate --force)
+(cd apps/hub && exec "$SAAS_SMOKE_BIN" serve --host 127.0.0.1 --port "$app_port") >"$SAAS_SMOKE_LOG" 2>&1 &
 app_pid=$!
 
 for _ in {1..30}; do

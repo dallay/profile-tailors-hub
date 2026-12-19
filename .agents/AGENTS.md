@@ -41,16 +41,19 @@ frontend that uses shadcn-vue components.
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
-- `shared/web/` — Framework-agnostic shared web contracts and validation.
 - `database/migrations/` — SQL migrations.
 - `resources/js/pages/` — Inertia Vue single-file page components.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
+
+The Laravel paths above are relative to `apps/hub/`. The standalone redirect and marketing
+projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code stays in
+`crates/` and `shared/`. Run app-specific CLIs from their app directories.
 
 ## Commands
 
 - Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`,
-  `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
+  `laravel migrate`) from `apps/hub`, or `pnpm hub <command>` from the workspace root
 - Lint Rust: `cargo clippy --all-targets`
 - Format Rust: `cargo fmt`
 - Typecheck frontend: `pnpm types:check`

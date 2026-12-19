@@ -1,19 +1,8 @@
 name: Stress testing
 
 on:
+    # Required by the main ruleset; do not skip the workflow by path.
     pull_request:
-        paths:
-            - 'src/**'
-            - 'database/**'
-            - 'resources/**'
-            - 'Cargo.*'
-            - 'package.json'
-            - 'pnpm-lock.yaml'
-            - 'scripts/saas-db-bridge.mjs'
-            - '.github/workflows/ci.yml'
-            - 'scripts/stress/**'
-            - 'e2e/fixtures/saas.mjs'
-            - '.github/workflows/stress.yml'
     workflow_dispatch:
         inputs:
             profile:
