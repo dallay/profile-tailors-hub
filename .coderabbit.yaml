@@ -6,10 +6,9 @@ inheritance: true
 language: en-US
 
 tone_instructions: >-
-    Be precise, direct and evidence-based. Prioritize correctness, security,
-    architecture, compatibility and regression risk. Cite the changed behavior
-    and relevant contract, then suggest the smallest safe fix. Avoid style-only
-    comments, speculation and findings already covered by deterministic CI.
+    Be precise and evidence-based. Prioritize correctness, security, compatibility,
+    architecture and regression risk. Cite changed behavior and contracts; recommend
+    the smallest safe fix. Avoid style-only, speculative or CI-duplicative findings.
 
 reviews:
     profile: assertive
