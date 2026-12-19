@@ -82,7 +82,7 @@ describe('initHeroAnimations', () => {
   })
 
   // -------------------------------------------------------------------------
-  // Scenario 1: reduced motion — snapVisible called on all elements
+  // Scenario 1: reduced motion — snapVisible called on hero content
   // -------------------------------------------------------------------------
   it('calls snapVisible on all hero elements when prefers-reduced-motion is active', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
@@ -91,14 +91,12 @@ describe('initHeroAnimations', () => {
       removeEventListener: vi.fn(),
     }))
 
-    const label = document.createElement('div')
     const headline = document.createElement('div')
     const sub = document.createElement('div')
     const form = document.createElement('div')
 
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-label]': return label
         case '[data-hero-headline]': return headline
         case '[data-hero-sub]': return sub
         case '[data-hero-form]': return form
@@ -109,17 +107,15 @@ describe('initHeroAnimations', () => {
     initHeroAnimations()
 
     // snapVisible sets opacity/transform/filter to final values
-    expect(label.style.opacity).toBe('1')
-    expect(label.style.transform).toBe('none')
     expect(headline.style.opacity).toBe('1')
     expect(sub.style.opacity).toBe('1')
     expect(form.style.opacity).toBe('1')
   })
 
   // -------------------------------------------------------------------------
-  // Scenario 2: no hero-label in DOM — returns early
+  // Scenario 2: missing hero content — returns early
   // -------------------------------------------------------------------------
-  it('returns early when no [data-hero-label] exists', () => {
+  it('returns early when the headline or subcopy is missing', () => {
     document.body.innerHTML = '<div>no hero</div>'
     expect(() => initHeroAnimations()).not.toThrow()
   })
@@ -128,8 +124,6 @@ describe('initHeroAnimations', () => {
   // Scenario 3: hero elements exist, motion OK — animate called
   // -------------------------------------------------------------------------
   it('calls element.animate when hero elements are present and motion is allowed', async () => {
-    const label = document.createElement('div')
-    label.textContent = 'Label'
     const headline = document.createElement('div')
     headline.textContent = 'Headline'
     const sub = document.createElement('div')
@@ -137,7 +131,6 @@ describe('initHeroAnimations', () => {
 
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-label]': return label
         case '[data-hero-headline]': return headline
         case '[data-hero-sub]': return sub
         case '[data-hero-form]': return null
@@ -149,14 +142,11 @@ describe('initHeroAnimations', () => {
     await vi.runAllTimersAsync()
     await animPromise
 
-    // animate is called on label (animateLabel) and headline (animateHeadline)
-    // The global waapiMock spy tracks all calls
+    // The global waapiMock spy tracks the headline animation.
     expect(waapiMock).toHaveBeenCalled()
  })
 
   it('waits for the form animation before completing setup', async () => {
-    const label = document.createElement('div')
-    label.textContent = 'Label'
     const headline = document.createElement('div')
     headline.textContent = 'Headline'
     const sub = document.createElement('div')
@@ -166,7 +156,6 @@ describe('initHeroAnimations', () => {
     vi.spyOn(form, 'animate').mockReturnValue(formAnimation as Animation)
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-label]': return label
         case '[data-hero-headline]': return headline
         case '[data-hero-sub]': return sub
         case '[data-hero-form]': return form
@@ -185,11 +174,9 @@ describe('initHeroAnimations', () => {
   })
 
   // -------------------------------------------------------------------------
-  // Scenario 4: status is null — graceful handling
+  // Scenario 4: optional form — graceful handling
   // -------------------------------------------------------------------------
-  it('does not throw when status is absent', async () => {
-    const label = document.createElement('div')
-    label.textContent = 'Label'
+  it('does not throw when the optional form is absent', async () => {
     const headline = document.createElement('div')
     headline.textContent = 'Headline'
     const sub = document.createElement('div')
@@ -197,7 +184,6 @@ describe('initHeroAnimations', () => {
 
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-label]': return label
         case '[data-hero-headline]': return headline
         case '[data-hero-sub]': return sub
         case '[data-hero-form]': return null

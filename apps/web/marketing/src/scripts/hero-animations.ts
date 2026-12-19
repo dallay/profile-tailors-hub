@@ -46,19 +46,6 @@ function snapVisible(el: HTMLElement): void {
   el.style.filter = 'none'
 }
 
-async function animateLabel(el: HTMLElement, delayMs: number): Promise<void> {
-  el.style.opacity = '0'
-  const anim = el.animate(
-    [
-      { opacity: 0, transform: 'scale(0.96)' },
-      { opacity: 1, transform: 'scale(1)' },
-    ],
-    { delay: delayMs, duration: 240, easing: EASING_SPRING, fill: 'forwards' }
-  )
-  await anim.finished
-  commitAndCancel(anim, el)
-}
-
 function animateHeadline(el: HTMLElement, delayMs: number): Promise<void> {
   const chars = splitToChars(el)
   const Y_TRAVEL = 9
@@ -139,19 +126,16 @@ async function animateFade(el: HTMLElement, delayMs: number): Promise<void> {
 export async function initHeroAnimations(): Promise<void> {
   const prefersReduced = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const label = document.querySelector<HTMLElement>('[data-hero-label]')
   const headline = document.querySelector<HTMLElement>('[data-hero-headline]')
   const sub = document.querySelector<HTMLElement>('[data-hero-sub]')
   const form = document.querySelector<HTMLElement>('[data-hero-form]')
 
-  if (!label || !headline || !sub) return
+  if (!headline || !sub) return
 
   if (prefersReduced) {
-    ;[label, headline, sub, form].forEach((el) => el && snapVisible(el))
+    ;[headline, sub, form].forEach((el) => el && snapVisible(el))
     return
   }
-
-  await animateLabel(label, 0)
 
   await animateHeadline(headline, 0)
 

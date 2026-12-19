@@ -5,8 +5,6 @@ import Hero from '@components/Hero.astro'
 import DemoWorkspace from '@components/DemoWorkspace.astro'
 import Scope from '@components/Scope.astro'
 import Features from '@components/Features.astro'
-import ProductShowcase from '@components/ProductShowcase.astro'
-import LinkedInFirst from '@components/LinkedInFirst.astro'
 import Trust from '@components/Trust.astro'
 import Faq from '@components/Faq.astro'
 import FinalCta from '@components/FinalCta.astro'
@@ -24,9 +22,8 @@ const langHref = locale === 'en' ? '/es/' : '/'
 const langLabel = t.nav.langSwitchLabel
 ---
 
-<Layout title={t.meta.title} description={t.meta.description} lang={locale} hideVersionBadge includeAppJsonLd>
-  <div class="fixed inset-0 dot-grid pointer-events-none opacity-[0.06] dark:opacity-[0.14] -z-10" aria-hidden="true"></div>
-  <main id="main-content" class="fade-in relative" tabindex="-1">
+<Layout title={t.meta.title} description={t.meta.description} lang={locale} hideVersionBadge includeAppJsonLd surface="marketing-home">
+  <main id="main-content" class="relative" data-surface="marketing-home" tabindex="-1">
     <Nav
       langSwitch={t.nav.langSwitch}
       langHref={langHref}
@@ -46,15 +43,7 @@ const langLabel = t.nav.langSwitchLabel
 
     <div class="border-t border-border max-w-5xl mx-auto"></div>
 
-    <Features title={t.features.title} items={t.features.items} />
-
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
-
-    <ProductShowcase locale={locale} />
-
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
-
-    <LinkedInFirst locale={locale} />
+    <Features id="product" title={t.features.title} items={t.features.items} />
 
     <div class="border-t border-border max-w-5xl mx-auto"></div>
 
