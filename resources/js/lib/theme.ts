@@ -1,4 +1,5 @@
 import { computed, nextTick, ref } from 'vue';
+import { storePreference } from './preferences';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -12,12 +13,13 @@ let initialized = false;
 let activeTransition: ViewTransition | undefined;
 let themeRevision = 0;
 
-function parseMode(value: string | null): ThemeMode {
+function parseMode(value: string | null | undefined): ThemeMode {
     return value === 'light' || value === 'dark' ? value : 'system';
 }
 
 function renderTheme() {
     const root = document.documentElement;
+    root.dataset.themeMode = mode.value;
     root.classList.toggle('dark', dark.value);
     root.style.colorScheme = dark.value ? 'dark' : 'light';
 }
@@ -27,11 +29,7 @@ export function initializeTheme() {
     initialized = true;
     const system = window.matchMedia('(prefers-color-scheme: dark)');
     systemDark.value = system.matches;
-    try {
-        mode.value = parseMode(window.localStorage.getItem(storageKey));
-    } catch {
-        // Follow the system even if persistence is unavailable.
-    }
+    mode.value = parseMode(document.documentElement.dataset.themeMode);
     renderTheme();
 
     system.addEventListener('change', (event) => {
@@ -54,12 +52,7 @@ export function setTheme(value: ThemeMode) {
         if (revision !== themeRevision) return;
         mode.value = value;
         renderTheme();
-        try {
-            if (value === 'system') window.localStorage.removeItem(storageKey);
-            else window.localStorage.setItem(storageKey, value);
-        } catch {
-            // Keep the new preference for this tab.
-        }
+        storePreference('theme', value);
     };
 
     const nextDark = value === 'dark' || (value === 'system' && systemDark.value);
