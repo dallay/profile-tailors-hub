@@ -22,10 +22,11 @@ Consult the installed framework docs (locate via
 
 ## Critical Footguns & Conventions
 
-- Laravel discovers `#[job]`, `#[workflow]`, `#[listener]`, `#[command]`, and `#[schedule::tasks]`
-  automatically across your crate, **only** in modules that Rust compiles. Always declare new
-  modules in `src/lib.rs` and submodules in `mod.rs`—if you forget a `mod` line, Rust skips the file
-  without a warning and nothing in it runs.
+- Always declare new modules in `src/lib.rs` and submodules in `mod.rs`.
+  **Why**: Laravel discovers `#[job]`, `#[workflow]`, `#[listener]`, `#[command]`, and
+  `#[schedule::tasks]` only in modules that Rust compiles; an undeclared file is skipped without a
+  warning and nothing in it runs.
+  Enforced by: cargo test · conventions::every_module_file_is_declared
 - Store owned values or IDs (never borrowed references) in job, workflow, and event structs. Derive
   `Queueable` on jobs and workflows, and `Event` on events.
 - When using database-backed queues or workflows, add migrations using `laravel::queue::tables!()`

@@ -1,6 +1,9 @@
-# Enforced conventions from AGENTS.md
+# Enforced conventions from .agents/skills/writing-laravel-rust-apps/SKILL.md
+# The crates under crates/ do not inherit the workspace lints, so the same rule is checked for
+# them by a convention test.
+# Enforced by: cargo test · conventions::crates_do_not_read_environment_or_clock
 disallowed-methods = [
-    { path = "std::time::SystemTime::now", reason = "Read current time via `laravel::now()` so tests can control time with app.travel(...). Convention: AGENTS.md" },
-    { path = "std::env::var", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: AGENTS.md" },
-    { path = "std::env::var_os", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: AGENTS.md" },
+    { path = "std::time::SystemTime::now", reason = "Read current time via `laravel::now()` so tests can control time with app.travel(...). Convention: writing-laravel-rust-apps" },
+    { path = "std::env::var", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: writing-laravel-rust-apps" },
+    { path = "std::env::var_os", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: writing-laravel-rust-apps" },
 ]

@@ -47,7 +47,10 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 - **Use `truncate` shorthand.** Not `overflow-hidden text-ellipsis whitespace-nowrap`.
 - **No manual `dark:` color overrides.** Use semantic tokens (`bg-background`,
   `text-muted-foreground`).
-- **Use `cn()` for conditional classes.** Don't write manual template literal ternaries.
+- **Use `cn()` for conditional classes.**
+  **Why**: `cn()` merges the conditional class lists that manual template literal ternaries break
+  when one side is empty.
+  Enforced by: node --test · conventions::conditional_classes_use_cn
 - **No manual `z-index` on overlay components.** Dialog, Sheet, Popover, etc. handle their own
   stacking.
 
@@ -69,6 +72,11 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 
 ### Component Structure → [composition.md](./rules/composition.md)
 
+- **Each UI component lives in its own folder** under `resources/js/components/ui/`, with an
+  `index.ts` entry point.
+  **Why**: The shadcn-vue registry adds every component as a folder, and the project imports the
+  component through that folder.
+  Enforced by: cargo test · conventions::ui_components_live_in_dedicated_subdirectories
 - **Items always inside their Group.** `SelectItem` → `SelectGroup`. `DropdownMenuItem` →
   `DropdownMenuGroup`. `CommandItem` → `CommandGroup`.
 - **Dialog, Sheet, and Drawer always need a Title.** `DialogTitle`, `SheetTitle`, `DrawerTitle`

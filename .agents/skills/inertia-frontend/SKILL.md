@@ -49,21 +49,26 @@ shared types in `resources/js/types/`. Keep types used by only one page in the p
 ## Vue, Inertia v3 & Tailwind v4 Conventions
 
 - Type page props with `defineProps` to match the Rust `props! { ... }` payload.
-- Always use Inertia's `<Link>` component from `@inertiajs/vue3` (not `<a>` tags) for internal links
-  so navigation stays client-side.
-- Prefer Inertia's `<Form>` component from `@inertiajs/vue3` for form submissions (it handles CSRF,
-  validation errors, `processing`, and resets cleanly). Use `useForm` only when you need
-  programmatic control, and never submit raw `<form>` elements without Inertia.
+  **Why**: The page contract comes from the Rust payload, so an untyped prop drifts from it.
+  Enforced by: node --test · conventions::pages_type_their_props
+- Use Inertia's `<Link>` component from `@inertiajs/vue3` for internal links.
+  **Why**: A raw `<a>` tag drops client-side navigation and the Inertia partial reloads.
+  Enforced by: node --test · conventions::internal_links_use_inertia_link
+- Use Inertia's `<Form>` component from `@inertiajs/vue3` for form submissions; reach for `useForm`
+  only when you need programmatic control.
+  **Why**: `<Form>` handles CSRF, validation errors, `processing`, and resets cleanly, and a raw
+  `<form>` submits without Inertia.
+  Enforced by: node --test · conventions::forms_use_inertia_form
 - Use shadcn-vue components from `resources/js/components/ui/` before building equivalent controls
   by hand. Follow the project alias in `components.json` and the shadcn-vue component composition
   rules.
 - Always handle the initial `undefined` state with a loading or skeleton state when rendering
   deferred props.
-- Configure Tailwind CSS v4 theme tokens in `resources/css/app.css` with `@import "tailwindcss";`
-  and `@theme` (do not create a `tailwind.config.js`). Avoid deprecated v3 utilities
-  (`bg-opacity-*` → `bg-blue-500/50`, `flex-shrink-*` → `shrink-*`, `flex-grow-*` → `grow-*`),
-  prefer `gap-*` over margins for spacing between siblings, and match existing `dark:` variants if
-  the app supports dark mode.
+- Configure Tailwind CSS v4 theme tokens in `resources/css/app.css`; prefer `gap-*` over margins
+  for spacing between siblings, and match existing `dark:` variants if the app supports dark mode.
+  **Why**: Tailwind v4 configures theme tokens in CSS, so a config file and v3 utilities no longer
+  apply.
+  Enforced by: node --test · conventions::tailwind_v4_tokens_only
 - If SSR is enabled, keep initial server and client renders identical—pass timestamps, locale, or
   random values from Rust props, or initialize browser-only state inside `useEffect`.
 - If frontend changes aren't appearing or you hit a Vite manifest error, run `pnpm build` (or

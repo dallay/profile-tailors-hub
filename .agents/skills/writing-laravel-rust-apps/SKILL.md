@@ -99,19 +99,13 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
 ## 3. Resource-Oriented, Lean Handlers
 
 Organize `src/http/handlers/` by resource, keeping each module focused on standard CRUD actions
-(whether routes are registered individually or in groups):
-
-- `index` — list resources
-- `create` — show creation form
-- `store` — validate and create a resource
-- `show` — display a single resource
-- `edit` — show edit form
-- `update` — validate and update a resource
-- `destroy` — delete a resource
+(whether routes are registered individually or in groups).
+  **Why**: One verb per operation keeps a resource module short and makes its routes obvious.
+  Enforced by: cargo test · conventions::handler_modules_expose_only_crud_verbs
 
 ### Extract Sub-Resources Instead of Custom Verbs
 
-When an operation doesn't fit those seven actions, introduce a new resource module instead of adding
+When an operation doesn't fit those actions, introduce a new resource module instead of adding
 custom verbs like `publish`, `archive`, or `resend` to an existing handler module:
 
 - Publishing a post → `src/http/handlers/published_posts.rs` (`store`, `destroy`)

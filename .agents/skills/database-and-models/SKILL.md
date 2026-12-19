@@ -12,8 +12,10 @@ Consult the installed framework docs (locate via
 
 ## Models & Relationships
 
-- Annotate model structs with `#[model]`. The macro automatically derives `Clone`, `Debug`, and
-  `Serialize`—do not derive them again yourself.
+- Annotate model structs with `#[model]`; the macro derives `Clone`, `Debug`, and `Serialize` for
+  you.
+  **Why**: Re-deriving the same traits is redundant and hides what the macro already provides.
+  Enforced by: cargo test · conventions::models_do_not_rederive_framework_derives
 - Mark columns that have database defaults with `#[default]` so `create!` lets you omit them and
   returns the database-assigned values. Wrap nullable columns in `Option<T>`.
 - Keep each model, its model-specific enums, its authorization policy, and its factory together in
@@ -68,6 +70,8 @@ pub struct Post {
   a migration that has already run in a shared or production environment; write a new forward
   migration instead. During local development before deploy, you can edit an unshipped migration and
   rebuild with `laravel migrate:fresh`.
+  **Why**: The repository ships no rollback path, so a deployed schema change must stay additive.
+  Enforced by: cargo test · conventions::migrations_are_forward_only
 - Accept `&mut AnyTransaction<'_>` by default so Laravel runs the migration inside a transaction.
   Accept `&AnyConnection` only when a statement cannot run in a transaction (such as a concurrent
   PostgreSQL index build or a batched backfill).
