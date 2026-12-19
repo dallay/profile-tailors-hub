@@ -17,6 +17,7 @@ hmac = "0.13"
 httpdate = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "sqs"] }
+links-core = { path = "crates/links-core" }
 media-dedup = { path = "crates/media-dedup" }
 mimalloc = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "query", "rustls"] }
@@ -40,8 +41,8 @@ debug = false
 
 [workspace]
 resolver = "3"
-members = [".", "crates/media-dedup", "crates/links-redirect"]
-default-members = [".", "crates/media-dedup", "crates/links-redirect"]
+members = [".", "crates/links-core", "crates/media-dedup", "crates/links-redirect"]
+default-members = [".", "crates/links-core", "crates/media-dedup", "crates/links-redirect"]
 
 [lints.clippy]
 disallowed_methods = "deny"

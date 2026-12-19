@@ -7,7 +7,7 @@ the main data, HTTP, and event contracts.
 
 ## Start here
 
-- [Run the Hub locally](../README.md#run-the-mini-saas-locally) for a working development setup.
+- [Run the Hub locally](../README.md#get-started) for a working development setup.
 - [Contributing](../CONTRIBUTING.md) for local checks and pull-request expectations.
 
 ## Product and architecture

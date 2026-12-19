@@ -38,16 +38,12 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+            - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
                   components: rustfmt, clippy, llvm-tools-preview
 
             - name: Check formatting
               run: cargo fmt --check
-
-            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-              with:
-                  cache-on-failure: true
 
             - name: Lint
               run: cargo clippy --all-targets -- -D warnings
@@ -59,18 +55,17 @@ jobs:
               run: cargo llvm-cov --workspace --lcov --output-path coverage-rust.info
 
             - name: Upload Rust coverage to Codecov
-              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+              uses: dallay/common-actions/actions/codecov@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
+                  codecov-token: ${{ secrets.CODECOV_TOKEN }}
                   files: coverage-rust.info
                   flags: rust
-                  token: ${{ secrets.CODECOV_TOKEN }}
-                  fail_ci_if_error: false
 
-            - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+            - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  runtime: node@26
-                  cache: true
-                  install: false
+                  node-version: '26'
+                  pnpm-version: '12.29.0'
+                  install-deps: 'false'
 
             - name: Install browser test dependencies
               run: pnpm install --frozen-lockfile
@@ -87,11 +82,11 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+            - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  runtime: node@26
-                  cache: true
-                  install: false
+                  node-version: '26'
+                  pnpm-version: '12.29.0'
+                  install-deps: 'false'
 
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
@@ -113,12 +108,11 @@ jobs:
               run: pnpm --filter @profiletailors/shared-web test:coverage
 
             - name: Upload shared web coverage to Codecov
-              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+              uses: dallay/common-actions/actions/codecov@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
+                  codecov-token: ${{ secrets.CODECOV_TOKEN }}
                   files: shared/web/coverage/lcov.info
                   flags: shared-web
-                  token: ${{ secrets.CODECOV_TOKEN }}
-                  fail_ci_if_error: false
 
             - name: Lint and format
               run: pnpm check
@@ -137,11 +131,11 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+            - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  runtime: node@26
-                  cache: true
-                  install: false
+                  node-version: '26'
+                  pnpm-version: '12.29.0'
+                  install-deps: 'false'
 
             - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
               with:

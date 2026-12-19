@@ -1,0 +1,14 @@
+name: Lint PR title
+
+on:
+    pull_request:
+        types: [opened, edited, synchronize, reopened]
+
+permissions:
+    contents: read
+    pull-requests: write
+
+jobs:
+    lint:
+        name: Validate Conventional Commit title
+        uses: dallay/common-actions/.github/workflows/semantic-pr.yml@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5

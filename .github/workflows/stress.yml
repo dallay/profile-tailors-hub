@@ -37,15 +37,14 @@ jobs:
             STRESS_PROFILE: ${{ inputs.profile || 'smoke' }}
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+            - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  toolchain: stable
-            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-            - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e
+                  components: ''
+            - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  runtime: node@26
-                  install: false
-                  cache: true
+                  node-version: '26'
+                  pnpm-version: '12.29.0'
+                  install-deps: 'false'
             - run: pnpm install --frozen-lockfile
             - run: pnpm exec playwright install --with-deps chromium
             - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
