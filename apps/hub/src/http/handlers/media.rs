@@ -56,7 +56,8 @@ async fn image(author: Author, id: u64) -> laravel::Result<Response> {
     Ok(bytes
         .with_header("content-type", mime)
         .with_header("cache-control", "private, no-store")
-        .with_header("x-content-type-options", "nosniff"))
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("referrer-policy", "no-referrer"))
 }
 
 pub(crate) async fn show(

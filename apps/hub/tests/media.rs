@@ -52,7 +52,8 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
             .acting_as(&user)
             .await
             .assert_ok()
-            .assert_header("content-type", "image/png");
+            .assert_header("content-type", "image/png")
+            .assert_header("referrer-policy", "no-referrer");
         app.post(format!("{path}/{id}/delete"))
             .acting_as(&user)
             .json(json!({}))
