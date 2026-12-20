@@ -14,15 +14,21 @@ fn cors_app() -> Application {
         .create()
 }
 
-#[laravel::test]
-async fn the_api_only_answers_the_origins_the_allowlist_names(app: Application) -> laravel::Result<()> {
+fn no_cors_app() -> Application {
+    app::testing::configure().with_env("CORS_ALLOWED_ORIGINS", "").create()
+}
+
+#[laravel::test(app = no_cors_app)]
+async fn the_api_does_not_share_answers_with_unlisted_origins(app: Application) -> laravel::Result<()> {
     app.get("/api/version")
         .header("Origin", "https://profiletailors.com")
         .await
+        .assert_ok()
         .assert_header_missing("access-control-allow-origin");
     app.get("/api/version")
         .header("Origin", "https://attacker.test")
         .await
+        .assert_ok()
         .assert_header_missing("access-control-allow-origin");
     Ok(())
 }

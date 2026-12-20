@@ -6,6 +6,12 @@ fn secure_app() -> Application {
         .create()
 }
 
+fn plain_app() -> Application {
+    app::testing::configure()
+        .with_env("APP_URL", "http://localhost:9890")
+        .create()
+}
+
 #[laravel::test]
 async fn pages_carry_the_browser_hardening_headers(app: Application) -> laravel::Result<()> {
     let response = app.get("/login").await;
@@ -44,7 +50,7 @@ async fn secure_responses_ask_the_browser_to_pin_the_transport(app: Application)
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = plain_app)]
 async fn plain_responses_leave_the_transport_alone(app: Application) -> laravel::Result<()> {
     app.get("/login")
         .await
