@@ -23,6 +23,8 @@ apps/marketing/.astro/
 /target
 /tmp/
 Thumbs.db
+# The security scan artifacts stay on the machine that produced them.
+/.security/
 !/.agents/rpi/
 
 /.playwright-smoke/

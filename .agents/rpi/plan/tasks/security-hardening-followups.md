@@ -37,6 +37,8 @@ Target branch: `main` (commit `5fee084`, the merge of pull request #39).
   that nobody proved.
 - **F-11** follows the same rule the audit asked for and that F-01 already applied: the owner
   role guards the subscriber data.
+- **RPI-005** keeps the scan artifacts on the machine that produced them. The report is shared
+  outside the repository, and the directory is ignored from now on.
 
 ## Evidence
 
