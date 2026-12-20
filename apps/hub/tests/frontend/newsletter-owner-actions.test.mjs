@@ -27,3 +27,17 @@ test('newsletter page reads the owner role from the active workspace', () => {
     assert.match(source, /const isOwner = computed\(\(\) => props\.activeWorkspace\.role === 'owner'\);/);
     assert.match(source, /activeWorkspace: \{ id: number; role: string \};/);
 });
+
+test('newsletter page keeps the subscriber list owner-only', () => {
+    const list = [...source.matchAll(/<section\b[\s\S]*?<\/section>/g)]
+        .map(([section]) => section)
+        .find((section) => section.includes('subscriber.email'));
+    assert.ok(list, 'expected the subscriber list');
+    assert.match(list, /v-if="isOwner/);
+
+    const pagination = [...source.matchAll(/<nav\b[\s\S]*?<\/nav>/g)]
+        .map(([nav]) => nav)
+        .find((nav) => nav.includes('subscribers.previous_page_url'));
+    assert.ok(pagination, 'expected the subscriber pagination');
+    assert.match(pagination, /v-if="isOwner/);
+});
