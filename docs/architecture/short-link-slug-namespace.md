@@ -43,8 +43,9 @@ Cost: one table or one constant list, one extra check in the link creation path,
 about which names to hold. A workspace may already hold a name that the operator later wants to
 reserve, so the list needs a collision policy: the operator reserves only names that no workspace
 holds, the operator leaves the existing link serving and holds the name for new links only, or
-the operator renames the existing link, which breaks its published address. Published links do
-not move, and the resolution path does not change.
+the operator renames the existing link, which breaks its published address. The first two
+policies leave the published links where they are and the resolution path untouched; the third
+moves the published address of the affected links and needs a redirect for the old one.
 
 Consequence: workspaces still compete for the same names. The conflict message becomes clearer,
 but a workspace can still lose a name to another tenant, and it cannot tell whether the name is
@@ -90,7 +91,9 @@ the same change, not in a constraint edit.
 
 Option 1 adds a reserved-name check to `crates/links-core/src/domain.rs` and to the insert in
 `crates/links-core/src/infrastructure.rs`, plus a migration for the list if the operator grows it.
-The public path, the resolution query, and the existing rows stay as they are.
+The public path and the resolution query stay as they are. The existing rows stay as they are
+unless the operator chooses the collision policy that renames a link, and that policy adds a
+redirect for the affected address.
 
 Option 2 changes the constraint in a migration, changes the slug column to a per-workspace unique
 index, and changes the redirect route and the resolution query in
@@ -100,6 +103,8 @@ for the links already published, and a redirect map that keeps the old addresses
 ## Open questions for the product owner
 
 - Which names must the platform hold back, and does the operator add to the list over time?
+- When a workspace already holds a name that the platform wants to reserve, does the existing link
+  keep serving, does the name stay open for new links only, or does the link move?
 - Should a 409 explain that the name is taken, or that it is reserved, or only that it cannot be
   used?
 - If short links stay public handles, should a workspace be able to pick a name that a public

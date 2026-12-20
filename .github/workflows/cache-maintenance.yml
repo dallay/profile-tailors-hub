@@ -33,8 +33,9 @@ jobs:
         steps:
             # The shared cache maintenance workflow matches the cache keys by their first
             # segment, and this repository builds its pnpm cache with a key that starts with
-            # "node-cache". It also reads a single page of caches. This job pages through the
-            # list and matches a type anywhere in the key.
+            # "node-cache". It also reads a single page of caches. This job reads the list until
+            # it ends, matches a type anywhere in the key, and fails when the list does not end
+            # within the page bound.
             - name: Delete the expired caches
               uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
               env:
@@ -52,8 +53,13 @@ jobs:
                       const cutoff = new Date();
                       cutoff.setDate(cutoff.getDate() - retentionDays);
 
+                      // The list is read until it ends. The page bound is a safety net, and a
+                      // cleanup that stops early fails the job instead of leaving caches behind
+                      // without a word.
+                      const pageLimit = 1000;
                       const caches = [];
-                      for (let page = 1; page <= 100; page += 1) {
+                      let truncated = false;
+                      for (let page = 1; page <= pageLimit; page += 1) {
                           const response = await github.rest.actions.getActionsCacheList({
                               owner,
                               repo,
@@ -63,6 +69,7 @@ jobs:
                           const found = response.data.actions_caches;
                           caches.push(...found);
                           if (found.length < 100) break;
+                          if (page === pageLimit) truncated = true;
                       }
 
                       let deleted = 0;
@@ -94,3 +101,8 @@ jobs:
                               `Deleted ${deleted} caches older than ${retentionDays} days out of ${caches.length}. ${failed} failures.`
                           )
                           .write();
+                      if (truncated) {
+                          core.setFailed(
+                              `The cache list reached the ${pageLimit} page limit, so the cleanup is incomplete.`
+                          );
+                      }
