@@ -3,7 +3,9 @@ pub fn configure_redirects() -> ApplicationBuilder {
     laravel::Application::configure().with_routing(|routes, _| {
         routes
             .web(|route| {
-                route.get("/{slug}", redirect);
+                route
+                    .get("/{slug}", redirect)
+                    .middleware(laravel::http::middleware::Throttle::per_minute(60).bucket("redirect"));
                 route.fallback(async || laravel::abort(404));
             })
             .health("/up");
