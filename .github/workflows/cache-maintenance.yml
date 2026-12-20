@@ -1,0 +1,37 @@
+name: Cache maintenance
+
+on:
+    # GitHub blocks pull_request_target by default on public repositories, so the cleanup runs
+    # on a schedule and on demand instead of on every closed pull request.
+    schedule:
+        - cron: '17 3 * * 1'
+    workflow_dispatch:
+        inputs:
+            retention-days:
+                description: Delete caches older than this many days
+                type: number
+                default: 7
+                required: true
+            cache-types:
+                description: Cache types to clean (pnpm, playwright, build, or all)
+                type: choice
+                options:
+                    - all
+                    - pnpm
+                    - playwright
+                    - build
+                default: all
+                required: true
+
+permissions:
+    actions: write
+    contents: read
+
+jobs:
+    cleanup:
+        uses: dallay/common-actions/.github/workflows/cache-maintenance.yml@13a3239e57b0d5731c5e136a12b8912175cf1099 # v2.9.6
+        with:
+            retention-days: ${{ inputs.retention-days || 7 }}
+            cache-types: ${{ inputs.cache-types || 'all' }}
+        secrets:
+            github-token: ${{ secrets.GITHUB_TOKEN }}
