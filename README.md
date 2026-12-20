@@ -69,9 +69,13 @@ pnpm hub identity:bootstrap
 pnpm dev
 ```
 
-The example environment ships the production defaults, so set `APP_DEBUG=true` in
-`apps/hub/.env` for local development. Local development needs it because the Vite development
-server is only picked up while debugging is on.
+The example environment keeps the debug pages off and the session payload encrypted. Set
+`APP_DEBUG=true` in `apps/hub/.env` for local development. Local development needs it because the
+Vite development server is only picked up while debugging is on.
+
+The example environment also names the local marketing origin in `CORS_ALLOWED_ORIGINS`, because
+the marketing site posts its waitlist form to the Hub from the browser. A deployment has to name
+the real marketing origin there, and nothing else.
 
 If updating an existing checkout, copy its root `.env` to `apps/hub/.env` instead of generating
 a new application key. The redirect process reuses the Hub environment during local development;
