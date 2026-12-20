@@ -21,7 +21,7 @@ function firstPaint({ preference, language, cookie = '', languages = ['en-US'], 
         },
     };
     const media = (query) => ({ matches: query === '(prefers-color-scheme: dark)' && systemDark });
-    runInNewContext(template.match(/<script>([\s\S]*?)<\/script>/)[1], {
+    runInNewContext(template.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1], {
         document: { documentElement: root, cookie },
         navigator: { languages, language: languages[0] },
         localStorage: storage,
