@@ -51,7 +51,10 @@ Target branch: `main` (commit `5fee084`, the merge of pull request #39).
 - RPI-003: `docs/architecture/short-link-slug-namespace.md`.
 - RPI-004: `README.md` and `docs/architecture/mini-saas-readiness.md`.
 - RPI-006: the shared cache maintenance workflow was proved to start and succeed on a probe
-  branch before it replaced the blocked one.
+  branch before it replaced the blocked one. The review round of pull request #40 replaced it
+  with a local cleanup job, because the shared helper reads a single page of caches and matches
+  the cache type by the first segment of the key, which never matches the pnpm cache of this
+  repository.
 
 ## Gaps
 
