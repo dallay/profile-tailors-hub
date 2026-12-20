@@ -14,10 +14,11 @@ A short-link slug is a global name, not a workspace-scoped one.
 - `apps/links-redirect/src/lib.rs` resolves a link with `GET /{slug}`. The public path carries no
   workspace, so a slug can only resolve to one destination.
 
-The result is a cross-tenant availability problem, not a data leak. A member of one workspace can
-reserve a name that another workspace wants, and the 409 does not say whether the name is free,
-taken by another workspace, or held for the platform. Because the same names appear in published
-profiles, the namespace is also a squatting surface.
+The result is a cross-tenant availability problem. A member of one workspace can reserve a name
+that another workspace wants, and the 409 is an existence oracle: it discloses that the name is
+taken without saying which workspace holds it. The disclosure reaches archived links too, because
+an archived row keeps its name in the unique constraint while its public redirect answers 404.
+Because the same names appear in published profiles, the namespace is also a squatting surface.
 
 ## The decision
 
@@ -39,7 +40,11 @@ itself: `up`, `api`, `admin`, `login`, `www`, `mail`, and any other route the op
 publish. A reserved name fails with its own error instead of a generic conflict.
 
 Cost: one table or one constant list, one extra check in the link creation path, and a decision
-about which names to hold. Published links do not move, and the resolution path does not change.
+about which names to hold. A workspace may already hold a name that the operator later wants to
+reserve, so the list needs a collision policy: the operator reserves only names that no workspace
+holds, the operator leaves the existing link serving and holds the name for new links only, or
+the operator renames the existing link, which breaks its published address. Published links do
+not move, and the resolution path does not change.
 
 Consequence: workspaces still compete for the same names. The conflict message becomes clearer,
 but a workspace can still lose a name to another tenant, and it cannot tell whether the name is

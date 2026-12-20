@@ -31,8 +31,11 @@ single-use link, while account verification and recovery use the configured mail
    a trusted reverse proxy without trusting arbitrary forwarded headers. Keep registration
    closed unless the product requires self-service signup.
 2. Use a private, backed-up PostgreSQL database, and shared database/Redis caches and
-   sessions. Run schema changes once before rolling web replicas. Rehearse restoring
-   a copy in an isolated environment before accepting real data.
+   sessions. Run schema changes once before rolling web replicas. A migration that renames or
+   drops a column the running release still uses needs a coordinated deployment instead: stop
+   the web processes, run the migration, and start the new release.
+   `2026_12_20_010000_waitlist_marketing_request` is the first migration of that kind.
+   Rehearse restoring a copy in an isolated environment before accepting real data.
 3. Run a web process, a queue worker for mail and a scheduler for the outbox and
    workspace retention. Use a real authenticated mail transport instead of the log
    mailer; verify delivery on the deployed instance with approved test addresses.

@@ -13,25 +13,84 @@ on:
                 default: 7
                 required: true
             cache-types:
-                description: Cache types to clean (pnpm, playwright, build, or all)
+                description: Cache types to clean (all, pnpm, rust, bun)
                 type: choice
                 options:
                     - all
                     - pnpm
-                    - playwright
-                    - build
+                    - rust
+                    - bun
                 default: all
                 required: true
 
 permissions:
     actions: write
-    contents: read
 
 jobs:
     cleanup:
-        uses: dallay/common-actions/.github/workflows/cache-maintenance.yml@13a3239e57b0d5731c5e136a12b8912175cf1099 # v2.9.6
-        with:
-            retention-days: ${{ inputs.retention-days || 7 }}
-            cache-types: ${{ inputs.cache-types || 'all' }}
-        secrets:
-            github-token: ${{ secrets.GITHUB_TOKEN }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            # The shared cache maintenance workflow matches the cache keys by their first
+            # segment, and this repository builds its pnpm cache with a key that starts with
+            # "node-cache". It also reads a single page of caches. This job pages through the
+            # list and matches a type anywhere in the key.
+            - name: Delete the expired caches
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              env:
+                  RETENTION_DAYS: ${{ inputs.retention-days || 7 }}
+                  CACHE_TYPES: ${{ inputs.cache-types || 'all' }}
+              with:
+                  script: |
+                      const { owner, repo } = context.repo;
+                      const retentionDays = parseInt(process.env.RETENTION_DAYS || '7', 10);
+                      const cacheTypes = (process.env.CACHE_TYPES || 'all')
+                          .split(',')
+                          .map((type) => type.trim())
+                          .filter(Boolean);
+
+                      const cutoff = new Date();
+                      cutoff.setDate(cutoff.getDate() - retentionDays);
+
+                      const caches = [];
+                      for (let page = 1; page <= 100; page += 1) {
+                          const response = await github.rest.actions.getActionsCacheList({
+                              owner,
+                              repo,
+                              per_page: 100,
+                              page
+                          });
+                          const found = response.data.actions_caches;
+                          caches.push(...found);
+                          if (found.length < 100) break;
+                      }
+
+                      let deleted = 0;
+                      let failed = 0;
+                      for (const cache of caches) {
+                          const key = String(cache.key || '');
+                          const segments = key.split('-');
+                          const selected =
+                              cacheTypes.includes('all') ||
+                              cacheTypes.some((type) => segments.includes(type));
+                          if (!selected || new Date(cache.created_at) >= cutoff) continue;
+                          try {
+                              await github.rest.actions.deleteActionsCacheById({
+                                  owner,
+                                  repo,
+                                  cache_id: cache.id
+                              });
+                              deleted += 1;
+                              core.info(`Deleted cache ${key}`);
+                          } catch (error) {
+                              failed += 1;
+                              core.warning(`Failed to delete cache ${key}: ${error.message}`);
+                          }
+                      }
+
+                      core.info(`Deleted ${deleted} caches of ${caches.length}, ${failed} failures.`);
+                      await core.summary
+                          .addRaw(
+                              `Deleted ${deleted} caches older than ${retentionDays} days out of ${caches.length}. ${failed} failures.`
+                          )
+                          .write();
