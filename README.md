@@ -69,6 +69,10 @@ pnpm hub identity:bootstrap
 pnpm dev
 ```
 
+The example environment ships the production defaults, so set `APP_DEBUG=true` in
+`apps/hub/.env` for local development. Local development needs it because the Vite development
+server is only picked up while debugging is on.
+
 If updating an existing checkout, copy its root `.env` to `apps/hub/.env` instead of generating
 a new application key. The redirect process reuses the Hub environment during local development;
 configure its database connection explicitly when deploying it separately. The application-specific
