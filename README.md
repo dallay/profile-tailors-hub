@@ -75,7 +75,11 @@ Vite development server is only picked up while debugging is on.
 
 The example environment also names the local marketing origin in `CORS_ALLOWED_ORIGINS`, because
 the marketing site posts its waitlist form to the Hub from the browser. A deployment has to name
-the real marketing origin there, and nothing else.
+the real marketing origin there, and nothing else. The cache store has to be shared as well: the
+redirect process counts its public throttle in `CACHE_STORE`, so an in-memory store gives every
+instance its own counter. The [operator checklist](docs/architecture/mini-saas-readiness.md) covers
+the deployment requirements of the security hardening, including the procedure that reissues the
+unsubscribe links the one-year expiry invalidated.
 
 If updating an existing checkout, copy its root `.env` to `apps/hub/.env` instead of generating
 a new application key. The redirect process reuses the Hub environment during local development;
@@ -127,6 +131,8 @@ Use a reachable, disposable PostgreSQL database for Rust tests; never point `TES
 - [Product architecture and rollout](docs/architecture/profile-tailors-rust-suite.md) — provider integrations and product decisions.
 - [Identity and workspaces](docs/architecture/identity-and-workspaces.md) — account, membership, and authorization boundaries.
 - [Operator checklist](docs/architecture/mini-saas-readiness.md) — readiness checks before hosting.
+- [Short-link slug namespace](docs/architecture/short-link-slug-namespace.md) — decision brief for the
+  shared link name space.
 - [Accessibility](ACCESSIBILITY.md) — accessibility standards and checks.
 
 ## Contributing
