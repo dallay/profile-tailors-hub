@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('marketing waitlist submits consent to the Hub', async ({ page }) => {
+test('marketing waitlist submits a marketing request to the Hub', async ({ page }) => {
     await page.goto(process.env.MARKETING_SMOKE_URL);
     const form = page.locator('[data-waitlist-form]').first();
     await expect(form).toBeVisible();

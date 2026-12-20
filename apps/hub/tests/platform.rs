@@ -5,7 +5,7 @@ use laravel::{
 };
 
 #[laravel::test]
-async fn waitlist_requires_consent_and_preserves_original_choice(app: Application) -> laravel::Result<()> {
+async fn waitlist_requires_early_access_and_preserves_the_original_request(app: Application) -> laravel::Result<()> {
     let path = "/api/waitlists/profile-tailors-launch/entries";
     app.post(path)
         .json(json!({"email":"bad","locale":"en","consent":{"earlyAccess":true,"marketing":false}}))
@@ -26,7 +26,7 @@ async fn waitlist_requires_consent_and_preserves_original_choice(app: Applicatio
     app.assert_database_count("waitlist_entries", 1).await;
     app.assert_database_has(
         "waitlist_entries",
-        json!({"email":"p@example.test","locale":"es","marketing_consent":false}),
+        json!({"email":"p@example.test","locale":"es","marketing_requested":false}),
     )
     .await;
     Ok(())
@@ -45,7 +45,7 @@ async fn platform_access_requires_verified_administrator_and_audits_changes(app:
         .assert_status(403);
     db::transaction(async move |tx|{
         tx.query("INSERT INTO platform_administrators(user_id) VALUES($1)").bind(admin.id).statement().await?;
-        tx.query("INSERT INTO waitlist_entries(email,locale,marketing_consent,consented_at,consent_version) VALUES('private@example.test','en',false,1,'1')").statement().await?;
+        tx.query("INSERT INTO waitlist_entries(email,locale,marketing_requested,requested_at,request_version) VALUES('private@example.test','en',false,1,'1')").statement().await?;
         Ok(())
     }).await?;
     let id = db::table("waitlist_entries")
@@ -57,7 +57,11 @@ async fn platform_access_requires_verified_administrator_and_audits_changes(app:
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("PlatformAdmin");
+        .component("PlatformAdmin")
+        .equals("waitlist.0.marketing_requested", false)
+        .equals("waitlist.0.requested_at", 1)
+        .missing("waitlist.0.marketing_consent")
+        .missing("waitlist.0.consented_at");
     app.post(format!("/platform/waitlist/{id}"))
         .acting_as(&admin)
         .json(json!({"action":"invited"}))
