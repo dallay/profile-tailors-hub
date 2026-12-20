@@ -27,3 +27,25 @@ test('newsletter page reads the owner role from the active workspace', () => {
     assert.match(source, /const isOwner = computed\(\(\) => props\.activeWorkspace\.role === 'owner'\);/);
     assert.match(source, /activeWorkspace: \{ id: number; role: string \};/);
 });
+
+test('newsletter page keeps the subscriber list owner-only', () => {
+    const list = [...source.matchAll(/<section\b[\s\S]*?<\/section>/g)]
+        .map(([section]) => section)
+        .find((section) => section.includes('subscriber.email'));
+    assert.ok(list, 'expected the subscriber list');
+
+    // The guard has to sit on the section itself: a descendant button can carry the same
+    // condition and would keep this test green after the section loses its guard.
+    const listOpening = list.match(/<section\b[^>]*>/);
+    assert.ok(listOpening, 'expected the subscriber list to open with a section tag');
+    assert.match(listOpening[0], /v-if="isOwner\s*&&\s*subscribers"/);
+
+    const pagination = [...source.matchAll(/<nav\b[\s\S]*?<\/nav>/g)]
+        .map(([nav]) => nav)
+        .find((nav) => nav.includes('subscribers.previous_page_url'));
+    assert.ok(pagination, 'expected the subscriber pagination');
+
+    const paginationOpening = pagination.match(/<nav\b[^>]*>/);
+    assert.ok(paginationOpening, 'expected the pagination to open with a nav tag');
+    assert.match(paginationOpening[0], /v-if="isOwner\s*&&\s*subscribers/);
+});

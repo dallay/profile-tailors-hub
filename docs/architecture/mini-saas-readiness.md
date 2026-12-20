@@ -31,8 +31,11 @@ single-use link, while account verification and recovery use the configured mail
    a trusted reverse proxy without trusting arbitrary forwarded headers. Keep registration
    closed unless the product requires self-service signup.
 2. Use a private, backed-up PostgreSQL database, and shared database/Redis caches and
-   sessions. Run schema changes once before rolling web replicas. Rehearse restoring
-   a copy in an isolated environment before accepting real data.
+   sessions. Run schema changes once before rolling web replicas. A migration that renames or
+   drops a column the running release still uses needs a coordinated deployment instead: stop
+   the web processes, run the migration, and start the new release.
+   `2026_12_20_010000_waitlist_marketing_request` is the first migration of that kind.
+   Rehearse restoring a copy in an isolated environment before accepting real data.
 3. Run a web process, a queue worker for mail and a scheduler for the outbox and
    workspace retention. Use a real authenticated mail transport instead of the log
    mailer; verify delivery on the deployed instance with approved test addresses.
@@ -43,6 +46,30 @@ single-use link, while account verification and recovery use the configured mail
 5. Define retention for backups and operator logs. Do not log invitation or password
    reset URLs, credentials or session data. Do not turn on the development log mailer in
    production.
+6. Name the real marketing origin in `CORS_ALLOWED_ORIGINS`, and nothing else. The
+   marketing site posts its waitlist form to the Hub from the browser, so a missing or
+   wrong origin breaks that form, and the same allowlist limits who can read answers from
+   `api/*`.
+7. Point `CACHE_STORE` at a shared store for every instance, the redirect process
+   included. The redirect service counts its public throttle in the cache store, and the
+   in-memory default gives each instance its own counter, so the effective limit grows
+   with the number of replicas.
+
+## Runbook: reissuing the unsubscribe links
+
+An unsubscribe link carries a one-year expiry, so a link recovered from an old message
+stops working on purpose. The links that were issued before that expiry landed carry no
+expiry date, and the service reads them as expired: the link shows the expired page and
+the request answers 404. The change is deliberate, and it needs an operator procedure.
+
+1. Tell the workspace owner that the old links no longer work. The owner still records
+   an unsubscribe from the workspace screen, and a subscriber can ask for it there.
+2. To restore the normal path, resend the affected campaign. Copy its subject and body
+   into a new draft and queue it: every delivery builds a fresh unsubscribe link, while
+   the old message keeps pointing at the expired one. The resend reaches every
+   subscribed contact of the workspace, not only the recipients of the old message.
+3. Do not extend the old links. A capability that a mailbox or a log archive already
+   holds must not gain a second year of life.
 
 Payments, plan entitlements, product APIs, production DNS, and provider credentials
 belong to the adopting application.

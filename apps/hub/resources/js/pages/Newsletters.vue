@@ -30,7 +30,7 @@ const props = defineProps<{
     activeWorkspace: { id: number; role: string };
     mailDriver: string;
     csrfToken: string;
-    subscribers: Paginated<Subscriber>;
+    subscribers: Paginated<Subscriber> | null;
     campaigns: Paginated<Campaign>;
 }>();
 const path = '/w/' + props.activeWorkspace.id + '/newsletters';
@@ -83,7 +83,7 @@ const formError = computed(
 
 function mutationUrl(url: string) {
     const state = new URLSearchParams({
-        subscribers_page: String(props.subscribers.current_page),
+        subscribers_page: String(props.subscribers?.current_page ?? 1),
         campaigns_page: String(props.campaigns.current_page),
         tab: tab.value,
     });
@@ -360,7 +360,7 @@ function send(campaign: Campaign) {
                     t('Add subscriber', 'Añadir suscriptor')
                 }}</Button>
             </form>
-            <section class="max-w-2xl divide-y rounded-lg border">
+            <section v-if="isOwner && subscribers" class="max-w-2xl divide-y rounded-lg border">
                 <p v-if="!subscribers.data.length" class="p-4 text-sm text-muted-foreground">
                     {{ t('No subscribers yet.', 'Todavía no hay suscriptores.') }}
                 </p>
@@ -393,7 +393,7 @@ function send(campaign: Campaign) {
                 </div>
             </section>
             <nav
-                v-if="subscribers.previous_page_url || subscribers.next_page_url"
+                v-if="isOwner && subscribers && (subscribers.previous_page_url || subscribers.next_page_url)"
                 class="flex max-w-2xl justify-between"
                 :aria-label="t('Subscriber pages', 'Páginas de suscriptores')"
             >

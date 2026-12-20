@@ -9,8 +9,8 @@ type Entry = {
     id: number;
     email: string;
     locale: string;
-    marketing_consent: boolean;
-    consented_at: number;
+    marketing_requested: boolean;
+    requested_at: number;
     status: string;
 };
 type Account = { id: number; name: string; email: string; verified: boolean; admin: boolean };
@@ -43,10 +43,7 @@ async function change(entry: Entry, action: string) {
     if (
         action === 'delete' &&
         !window.confirm(
-            t(
-                'Delete this waitlist entry and its consent record?',
-                '¿Eliminar esta solicitud y su registro de consentimiento?',
-            ),
+            t('Delete this waitlist entry and its request record?', '¿Eliminar esta solicitud y su registro asociado?'),
         )
     )
         return;
@@ -124,9 +121,10 @@ function statusLabel(value: string) {
                 <div class="min-w-0">
                     <p class="break-all font-medium">{{ entry.email }}</p>
                     <p class="text-sm text-muted-foreground">
-                        {{ statusLabel(entry.status) }} · {{ entry.locale }} · {{ t('marketing', 'marketing') }}
-                        {{ entry.marketing_consent ? t('allowed', 'permitido') : t('not allowed', 'no permitido') }} ·
-                        {{ new Date(entry.consented_at * 1000).toLocaleDateString(language) }}
+                        {{ statusLabel(entry.status) }} · {{ entry.locale }} ·
+                        {{ t('marketing request', 'solicitud de marketing') }}
+                        {{ entry.marketing_requested ? t('received', 'recibida') : t('not received', 'no recibida') }} ·
+                        {{ new Date(entry.requested_at * 1000).toLocaleDateString(language) }}
                     </p>
                 </div>
                 <div class="flex gap-2">

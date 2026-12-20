@@ -35,8 +35,8 @@ pub(crate) async fn join(input: Signup) -> laravel::Result<()> {
     }
     let locale = locale.to_owned();
     db::transaction(async move |tx|{
-        // A repeated signup never silently changes an existing consent decision.
-        tx.query("INSERT INTO waitlist_entries(email,locale,marketing_consent,consented_at,consent_version) VALUES($1,$2,$3,$4,'1') ON CONFLICT(email) DO NOTHING")
+        // A repeated signup never silently changes an existing request.
+        tx.query("INSERT INTO waitlist_entries(email,locale,marketing_requested,requested_at,request_version) VALUES($1,$2,$3,$4,'1') ON CONFLICT(email) DO NOTHING")
             .bind(email).bind(locale).bind(input.consent.marketing).bind(laravel::now().timestamp().as_second()).statement().await?;
         Ok(())
     }).await
@@ -56,8 +56,8 @@ pub(crate) struct WaitlistEntry {
     id: u64,
     email: String,
     locale: String,
-    marketing_consent: bool,
-    consented_at: i64,
+    marketing_requested: bool,
+    requested_at: i64,
     status: String,
 }
 #[derive(FromRow, Serialize)]
@@ -80,7 +80,7 @@ pub(crate) struct Audit {
 pub(crate) async fn dashboard(user: u64) -> laravel::Result<(Vec<WaitlistEntry>, Vec<Account>, Vec<Audit>)> {
     db::transaction(async move |tx| {
         require_admin(tx,user).await?;
-        let waitlist=tx.query("SELECT id,email,locale,marketing_consent,consented_at,status FROM waitlist_entries ORDER BY id DESC LIMIT 200").select_as().await?;
+        let waitlist=tx.query("SELECT id,email,locale,marketing_requested,requested_at,status FROM waitlist_entries ORDER BY id DESC LIMIT 200").select_as().await?;
         let accounts=tx.query("SELECT u.id,u.name,u.email,(u.email_verified_at IS NOT NULL) AS verified,EXISTS(SELECT FROM platform_administrators a WHERE a.user_id=u.id) AS admin FROM users u ORDER BY u.id DESC LIMIT 200").select_as().await?;
         let audit=tx.query("SELECT id,actor_id,action,subject_id,occurred_at FROM platform_audit ORDER BY id DESC LIMIT 200").select_as().await?;
         Ok((waitlist,accounts,audit))

@@ -20,6 +20,8 @@ the main data, HTTP, and event contracts.
   membership lifecycle, and transactional outbox rules.
 - [Mini-SaaS readiness](architecture/mini-saas-readiness.md) — acceptance checks and the operator
   checklist before hosting.
+- [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
+  the shared short-link name space, with the cost of each option.
 
 ## Testing and quality
 

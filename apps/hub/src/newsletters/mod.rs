@@ -97,10 +97,19 @@ pub(crate) fn list_url(workspace: u64, subscribers_page: u64, campaigns_page: u6
     )
 }
 
-async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
-    tx.query("SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-        .bind(workspace).bind(user).select_one().await?.ok_or_else(||laravel::abort(404))?;
-    Ok(())
+async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<Role> {
+    let row = tx
+        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
+        .bind(workspace)
+        .bind(user)
+        .select_one()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    match row.try_get::<String>("role")?.as_str() {
+        "owner" => Ok(Role::Owner),
+        "member" => Ok(Role::Member),
+        _ => Err(laravel::abort(500)),
+    }
 }
 
 /// Sending to the subscriber list and suppressing a subscriber are owner actions, because both
@@ -137,25 +146,29 @@ pub(crate) async fn list(
     user: u64,
     subscribers_page: u64,
     campaigns_page: u64,
-) -> laravel::Result<(Page<Subscriber>, Page<Campaign>)> {
+) -> laravel::Result<(Option<Page<Subscriber>>, Page<Campaign>)> {
     db::transaction(async move |tx| {
-        authorize(tx,workspace,user).await?;
+        let role = authorize(tx, workspace, user).await?;
         let subscribers_page = subscribers_page.clamp(1, MAX_PAGE);
         let campaigns_page = campaigns_page.clamp(1, MAX_PAGE);
-        let subscriber_rows = tx
-            .query("SELECT id,email,consent_source,consented_at,status FROM newsletter_subscribers WHERE workspace_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3")
-            .bind(workspace)
-            .bind(PAGE_SIZE + 1)
-            .bind(((subscribers_page - 1) as i64) * PAGE_SIZE)
-            .select_as::<Subscriber>()
-            .await?;
-        let subscriber_has_more = subscriber_rows.len() > PAGE_SIZE as usize;
-        let subscribers = page(
-            subscriber_rows,
-            subscribers_page,
-            (subscribers_page > 1).then(|| page_url(workspace, subscribers_page - 1, campaigns_page, "subscribers")),
-            subscriber_has_more.then(|| page_url(workspace, subscribers_page + 1, campaigns_page, "subscribers")),
-        );
+        let subscribers = if role == Role::Owner {
+            let subscriber_rows = tx
+                .query("SELECT id,email,consent_source,consented_at,status FROM newsletter_subscribers WHERE workspace_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3")
+                .bind(workspace)
+                .bind(PAGE_SIZE + 1)
+                .bind(((subscribers_page - 1) as i64) * PAGE_SIZE)
+                .select_as::<Subscriber>()
+                .await?;
+            let subscriber_has_more = subscriber_rows.len() > PAGE_SIZE as usize;
+            Some(page(
+                subscriber_rows,
+                subscribers_page,
+                (subscribers_page > 1).then(|| page_url(workspace, subscribers_page - 1, campaigns_page, "subscribers")),
+                subscriber_has_more.then(|| page_url(workspace, subscribers_page + 1, campaigns_page, "subscribers")),
+            ))
+        } else {
+            None
+        };
         let campaign_rows = tx
             .query("SELECT c.id,c.subject,c.body,c.revision,c.state,c.updated_at,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,

@@ -82,6 +82,52 @@ async fn only_workspace_owners_can_queue_campaigns_and_suppress_subscribers(app:
 }
 
 #[laravel::test]
+async fn only_workspace_owners_can_read_the_subscriber_list(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post(urls::create_workspace()?)
+        .acting_as(&owner)
+        .json(json!({"name":"Owner gated subscriber list"}))
+        .await
+        .assert_ok();
+    let workspace = workspace_named("Owner gated subscriber list").await?;
+
+    let member = User::factory().create().await?;
+    db::table("workspace_memberships")
+        .insert(values! {
+            workspace_id: workspace,
+            user_id: member.id,
+            role: "member",
+        })
+        .await?;
+
+    app.post(urls::newsletter_subscribers(workspace)?)
+        .acting_as(&owner)
+        .header("X-Inertia", "true")
+        .form([
+            ("email", "private@example.test"),
+            ("consent_source", "Signup form"),
+            ("confirmed", "true"),
+        ])
+        .await
+        .assert_redirect();
+
+    let member_response = app.get(urls::newsletter_index(workspace)?).acting_as(&member).await;
+    member_response.assert_ok();
+    assert!(
+        !member_response.text().contains("private@example.test"),
+        "a member must not receive subscriber data"
+    );
+
+    let owner_response = app.get(urls::newsletter_index(workspace)?).acting_as(&owner).await;
+    owner_response.assert_ok();
+    assert!(
+        owner_response.text().contains("private@example.test"),
+        "the owner must receive subscriber data"
+    );
+    Ok(())
+}
+
+#[laravel::test]
 async fn workspace_members_keep_newsletter_read_and_draft_access(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     app.post(urls::create_workspace()?)
