@@ -341,8 +341,8 @@ behavior change started with a failing test and now ships with its passing count
 | ID | Change | Evidence |
 | --- | --- | --- |
 | F-01 | `queue_campaign` and `suppress` now require the owner role. The check runs in the same transaction as the write and answers 404 for a non-member, 403 for a member who is not the owner. The Vue page hides both actions for members. | `apps/hub/src/newsletters/mod.rs` (`authorize_owner`), `apps/hub/tests/newsletter_authorization.rs`, `apps/hub/tests/frontend/newsletter-owner-actions.test.mjs` |
-| F-02 | `api/*` answers only the origins in `CORS_ALLOWED_ORIGINS`, with `GET`, `POST`, `OPTIONS` and `Accept`, `Content-Type` as the allowed methods and headers. The default is same-origin only. | `apps/hub/src/config/cors.rs`, `apps/hub/tests/api.rs` |
-| F-03 | The Hub sends `Content-Security-Policy` with a per-request nonce, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, and `Strict-Transport-Security` on secure responses. The marketing site sends the same headers at the edge. | `apps/hub/src/http/middleware/response_headers.rs`, `apps/hub/resources/views/app.html`, `apps/marketing/public/_headers`, `apps/hub/tests/security_headers.rs` |
+| F-02 | The browser may only read answers from `api/*` for the origins in `CORS_ALLOWED_ORIGINS`. A request from an unlisted origin is still answered, but the answer carries no `Access-Control-Allow-Origin` header, so the browser refuses to share it with the calling page. The allowed methods are `GET`, `POST`, `OPTIONS` and the allowed headers are `Accept`, `Content-Type`. The default is same-origin only. | `apps/hub/src/config/cors.rs`, `apps/hub/tests/api.rs` |
+| F-03 | The Hub sends `Content-Security-Policy` with a per-request nonce, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, and `Strict-Transport-Security` on secure responses. The marketing site sends its own, weaker policy at the edge: `frame-ancestors`, `object-src` and `base-uri`, without a nonce and without a `script-src`. | `apps/hub/src/http/middleware/response_headers.rs`, `apps/hub/resources/views/app.html`, `apps/marketing/public/_headers`, `apps/hub/tests/security_headers.rs` |
 | F-05 | The redirect route is throttled to 60 requests per minute per client. | `apps/links-redirect/src/lib.rs`, `apps/links-redirect/tests/throttle.rs` |
 | F-06 | Unsubscribe capability links carry an expiry and stop working one year after they were issued. The unsubscribe form says the link expired. | `apps/hub/src/newsletters/unsubscribe.rs`, `apps/hub/tests/newsletter_capabilities.rs` |
 | F-07 | Media image responses send `referrer-policy: no-referrer`. | `apps/hub/src/http/handlers/media.rs`, `apps/hub/tests/media.rs` |
@@ -355,8 +355,9 @@ behavior change started with a failing test and now ships with its passing count
   changes the public redirect contract, so it needs a product decision.
 - **F-10** stays open. The waitlist consent basis is a legal decision.
 - **F-11** stays open. Whether a member may read the subscriber list is a product decision.
-- The marketing site's policy restricts framing, plugins, and base URLs, but not scripts.
-  A full `script-src` policy needs Astro's hash-based CSP, which cannot cover the Shiki
-  inline styles the changelog uses and the third-party analytics loader.
+- The marketing site does not send the Hub's nonce-based policy. Its own edge policy restricts
+  framing, plugins, and base URLs, but not scripts. A full `script-src` policy needs Astro's
+  hash-based CSP, which cannot cover the Shiki inline styles the changelog uses and the
+  third-party analytics loader.
 - The redirect service counts its throttle in the cache store, which defaults to `memory`.
   A deployment with more than one instance must set `CACHE_STORE` to a shared store.

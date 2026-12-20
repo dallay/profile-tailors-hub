@@ -67,7 +67,8 @@ Target branch: `main` (commit `daf24cf`).
 - `apps/hub/src/config/cors.rs` — `#[config::section] fn cors(env: &Env) -> Cors` reads
   `CORS_ALLOWED_ORIGINS`, allows `GET`, `POST`, `OPTIONS` and the headers `accept` and
   `content-type`, and keeps credentials off. The default is same-origin only.
-- `apps/hub/tests/api.rs` — 3 tests, including the cross-origin refusal and the allowed origin.
+- `apps/hub/tests/api.rs` — 3 tests, including that an unlisted origin gets no shared answer
+  (the request is still answered) and that a listed origin does.
 
 ### RPI-006 — Security response headers
 
