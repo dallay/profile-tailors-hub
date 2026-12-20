@@ -5,7 +5,7 @@
   <meta content="width=device-width, initial-scale=1" name="viewport">
   <meta content="light dark" name="color-scheme">
 
-  <script>
+  <script{% if csp_nonce() %} nonce="{{ csp_nonce() }}"{% endif %}>
     const root = document.documentElement
     let language
     let theme

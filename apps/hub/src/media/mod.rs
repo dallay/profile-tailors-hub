@@ -201,7 +201,8 @@ mod tests {
         app.get(&path)
             .await
             .assert_ok()
-            .assert_header("content-type", "image/jpeg");
+            .assert_header("content-type", "image/jpeg")
+            .assert_header("referrer-policy", "no-referrer");
         app.get(format!("{path}a")).await.assert_not_found();
         app.travel(6.minutes());
         app.get(&path).await.assert_not_found();

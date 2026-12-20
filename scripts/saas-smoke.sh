@@ -61,6 +61,9 @@ export MARGINDROP_APP_URL=""
 export DATABASE_URL="postgres://postgres:$db_password@127.0.0.1:$db_port/$db_name"
 export DB_WRITE_URL="$DATABASE_URL" DB_READ_HOSTS="$DATABASE_URL" LARAVEL_CLOUD=false
 export APP_URL="http://127.0.0.1:$app_port" APP_ENV=local APP_DEBUG=false
+# The marketing site posts the waitlist form to the Hub from the browser, so the Hub has to
+# share its answer with the marketing origin.
+export CORS_ALLOWED_ORIGINS="http://127.0.0.1:$marketing_port"
 export APP_KEY="base64:$(openssl rand -base64 32)"
 export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYPT_ROUNDS=4
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database

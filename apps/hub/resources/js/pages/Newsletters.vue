@@ -27,13 +27,15 @@ type Paginated<T> = {
     next_page_url: string | null;
 };
 const props = defineProps<{
-    activeWorkspace: { id: number };
+    activeWorkspace: { id: number; role: string };
     mailDriver: string;
     csrfToken: string;
     subscribers: Paginated<Subscriber>;
     campaigns: Paginated<Campaign>;
 }>();
 const path = '/w/' + props.activeWorkspace.id + '/newsletters';
+// Sending to the subscriber list and recording an unsubscribe are owner actions.
+const isOwner = computed(() => props.activeWorkspace.role === 'owner');
 const options = { headers: { 'X-CSRF-TOKEN': props.csrfToken }, preserveScroll: true };
 const page = usePage();
 const activeTab = new URLSearchParams(page.url.split('?')[1] ?? '').get('tab');
@@ -226,7 +228,7 @@ function send(campaign: Campaign) {
                         t('Save draft', 'Guardar borrador')
                     }}</Button
                     ><Button
-                        v-if="editing && editing.state === 'draft'"
+                        v-if="isOwner && editing && editing.state === 'draft'"
                         type="button"
                         variant="outline"
                         :disabled="
@@ -381,7 +383,7 @@ function send(campaign: Campaign) {
                         </p>
                     </div>
                     <Button
-                        v-if="subscriber.status !== 'unsubscribed'"
+                        v-if="isOwner && subscriber.status !== 'unsubscribed'"
                         size="sm"
                         variant="outline"
                         :disabled="busy"

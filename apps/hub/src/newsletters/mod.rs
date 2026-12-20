@@ -4,6 +4,8 @@ use laravel::{
 };
 use serde::Serialize;
 
+use crate::workspaces::Role;
+
 #[derive(Serialize)]
 struct Changed {
     workspace_id: u64,
@@ -98,6 +100,29 @@ pub(crate) fn list_url(workspace: u64, subscribers_page: u64, campaigns_page: u6
 async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
     tx.query("SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace).bind(user).select_one().await?.ok_or_else(||laravel::abort(404))?;
+    Ok(())
+}
+
+/// Sending to the subscriber list and suppressing a subscriber are owner actions, because both
+/// act on every contact of the workspace from its own sending identity.
+async fn authorize_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+    let row = tx
+        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
+        .bind(workspace)
+        .bind(user)
+        .select_one()
+        .await?;
+    let Some(row) = row else {
+        return Err(laravel::abort(404));
+    };
+    let role = match row.try_get::<String>("role")?.as_str() {
+        "owner" => Role::Owner,
+        "member" => Role::Member,
+        _ => return Err(laravel::abort(500)),
+    };
+    if role != Role::Owner {
+        return Err(laravel::abort(403));
+    }
     Ok(())
 }
 pub(crate) async fn lock_address(tx: &mut Transaction<'_>, email: &str) -> laravel::Result<()> {
@@ -196,7 +221,7 @@ pub(crate) async fn subscribe(workspace: u64, user: u64, input: NewSubscriber) -
 }
 pub(crate) async fn suppress(workspace: u64, user: u64, id: u64) -> laravel::Result<()> {
     db::transaction(async move |tx| {
-        authorize(tx,workspace,user).await?;
+        authorize_owner(tx,workspace,user).await?;
         tx.query("UPDATE newsletter_subscribers SET status='unsubscribed',unsubscribed_at=COALESCE(unsubscribed_at,$1) WHERE id=$2 AND workspace_id=$3 RETURNING id")
             .bind(laravel::now().timestamp().as_second()).bind(id).bind(workspace).select_one().await?.ok_or_else(||laravel::abort(404))?;
         crate::outbox::enqueue(tx,&Changed{workspace_id:workspace,action:"subscriber_unsubscribed"}).await?;
@@ -247,7 +272,7 @@ pub(crate) struct SendCampaign {
 }
 pub(crate) async fn queue_campaign(workspace: u64, user: u64, id: u64, input: SendCampaign) -> laravel::Result<()> {
     db::transaction(async move |tx|{
-        authorize(tx,workspace,user).await?;
+        authorize_owner(tx,workspace,user).await?;
         let row=tx.query("UPDATE newsletter_campaigns SET state='queued',revision=revision+1 WHERE id=$1 AND workspace_id=$2 AND revision=$3 AND state='draft' RETURNING id")
             .bind(id).bind(workspace).bind(input.revision).select_one().await?;
         if row.is_none(){return Err(laravel::abort(409))}

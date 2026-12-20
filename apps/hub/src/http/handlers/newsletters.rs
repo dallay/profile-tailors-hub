@@ -150,9 +150,13 @@ pub(crate) struct Token {
     token: String,
 }
 pub(crate) async fn unsubscribe_form(Params(token): Params<Token>) -> laravel::Result<Response> {
+    let expired = matches!(
+        newsletters::unsubscribe::open_link(&token.token),
+        Err(newsletters::unsubscribe::LinkState::Expired)
+    );
     Ok(inertia::render(
         "NewsletterUnsubscribe",
-        props! {token=>token.token,csrfToken=>laravel::session::csrf_token()?},
+        props! {token=>token.token,csrfToken=>laravel::session::csrf_token()?,expired=>expired},
     )
     .into_response()
     .with_header("referrer-policy", "no-referrer")
