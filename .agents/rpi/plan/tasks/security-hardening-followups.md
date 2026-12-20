@@ -20,12 +20,12 @@ Target branch: `main` (commit `5fee084`, the merge of pull request #39).
 
 ## Tasks
 
-- [ ] **RPI-001** — Owner-only access to the subscriber list (F-11).
-- [ ] **RPI-002** — The waitlist records a marketing request instead of a consent (F-10).
-- [ ] **RPI-003** — Decision brief for the short-link slug namespace (F-04).
-- [ ] **RPI-004** — Deployment requirements and the unsubscribe reissue procedure.
-- [ ] **RPI-005** — The security scan artifacts leave version control.
-- [ ] **RPI-006** — The cache cleanup workflow runs on a trigger GitHub still allows.
+- [x] **RPI-001** — Owner-only access to the subscriber list (F-11).
+- [x] **RPI-002** — The waitlist records a marketing request instead of a consent (F-10).
+- [x] **RPI-003** — Decision brief for the short-link slug namespace (F-04).
+- [x] **RPI-004** — Deployment requirements and the unsubscribe reissue procedure.
+- [x] **RPI-005** — The security scan artifacts leave version control.
+- [x] **RPI-006** — The cache cleanup workflow runs on a trigger GitHub still allows.
 
 ## Notes
 
@@ -43,9 +43,19 @@ Target branch: `main` (commit `5fee084`, the merge of pull request #39).
 ## Evidence
 
 - RPI-001: `apps/hub/tests/newsletter_authorization.rs` — a member gets no subscriber rows,
-  an owner gets them.
+  an owner gets them. The frontend contract is in
+  `apps/hub/tests/frontend/newsletter-owner-actions.test.mjs`.
 - RPI-002: `apps/hub/tests/platform.rs` — the waitlist entry carries the request field, and
-  the platform administration screen names it as a request.
+  the platform administration screen names it as a request. The frontend contract is in
+  `apps/hub/tests/frontend/platform-admin.test.mjs`.
+- RPI-003: `docs/architecture/short-link-slug-namespace.md`.
 - RPI-004: `README.md` and `docs/architecture/mini-saas-readiness.md`.
 - RPI-006: the shared cache maintenance workflow was proved to start and succeed on a probe
   branch before it replaced the blocked one.
+
+## Gaps
+
+- **F-04** stays open as a product decision. The brief ships the options and a
+  recommendation; the constraint moves when the owner picks one.
+- The privacy policy wording for the waitlist states what the system does today. A legal
+  review still has to confirm that it matches the operator's actual sending practice.
