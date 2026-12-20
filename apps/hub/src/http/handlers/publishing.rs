@@ -144,7 +144,7 @@ pub(crate) async fn callback(
         .ok_or_else(|| laravel::abort(403))?;
     if author.user != user.id
         || provider.provider != author.network()
-        || state != query.state
+        || !crate::publishing::oauth::state_matches(&state, &query.state)
         || expires <= now()
         || !matches!(driver(author.threads), "linkedin" | "threads")
     {
