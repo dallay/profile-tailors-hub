@@ -1,35 +1,37 @@
 ---
-import Layout from '@layouts/Layout.astro'
-import Nav from '@components/Nav.astro'
-import Hero from '@components/Hero.astro'
-import DemoWorkspace from '@components/DemoWorkspace.astro'
-import Scope from '@components/Scope.astro'
-import Features from '@components/Features.astro'
-import Trust from '@components/Trust.astro'
-import Faq from '@components/Faq.astro'
-import FinalCta from '@components/FinalCta.astro'
-import { useTranslations } from '@i18n/utils'
-import type { Locale } from '@i18n/utils'
+import Layout from "@layouts/Layout.astro";
+import Nav from "@components/Nav.astro";
+import Hero from "@components/Hero.astro";
+import DemoWorkspace from "@components/DemoWorkspace.astro";
+import Scope from "@components/Scope.astro";
+import Features from "@components/Features.astro";
+import Trust from "@components/Trust.astro";
+import Faq from "@components/Faq.astro";
+import FinalCta from "@components/FinalCta.astro";
+import { useTranslations } from "@i18n/utils";
+import type { Locale } from "@i18n/utils";
 
 interface Props {
-  locale: Locale
+  locale: Locale;
 }
 
-const { locale } = Astro.props
-const t = useTranslations(locale)
+const { locale } = Astro.props;
+const t = useTranslations(locale);
 
-const langHref = locale === 'en' ? '/es/' : '/'
-const langLabel = t.nav.langSwitchLabel
+const langHref = locale === "en" ? "/es/" : "/";
+const langLabel = t.nav.langSwitchLabel;
 ---
 
-<Layout title={t.meta.title} description={t.meta.description} lang={locale} hideVersionBadge includeAppJsonLd surface="marketing-home">
+<Layout
+  title={t.meta.title}
+  description={t.meta.description}
+  lang={locale}
+  hideVersionBadge
+  includeAppJsonLd
+  surface="marketing-home"
+>
   <main id="main-content" class="relative" data-surface="marketing-home" tabindex="-1">
-    <Nav
-      langSwitch={t.nav.langSwitch}
-      langHref={langHref}
-      langLabel={langLabel}
-      locale={locale}
-    />
+    <Nav langSwitch={t.nav.langSwitch} langHref={langHref} langLabel={langLabel} locale={locale} />
 
     <Hero locale={locale} />
 

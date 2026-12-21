@@ -1,0 +1,760 @@
+{
+  "\u0000rolldown/runtime.js": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/css/app.css": [],
+  "resources/js/app.ts": [],
+  "resources/js/components/auth/AuthCard.vue": ["/build/assets/AuthCard-kdHdTTJc.js"],
+  "resources/js/components/auth/AuthCard.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/AuthCard-kdHdTTJc.js"
+  ],
+  "resources/js/components/auth/AuthField.vue": ["/build/assets/AuthField-DeEv5e3r.js"],
+  "resources/js/components/auth/AuthField.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/AuthField-DeEv5e3r.js"
+  ],
+  "resources/js/components/dashboard/CreateWorkspaceDialog.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/dashboard/CreateWorkspaceDialog.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/dashboard/DashboardChart.vue": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/DashboardChart.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/DashboardChart.vue?vue&type=style&index=0&lang.css": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/DashboardExample.vue": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/DashboardExample.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/DashboardSidebar.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/dashboard/DashboardSidebar.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/dashboard/DashboardTable.vue": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/DashboardTable.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/components/dashboard/WorkspaceSwitcher.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/dashboard/WorkspaceSwitcher.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialog.vue": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/alert-dialog/AlertDialog.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogAction.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogAction.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogCancel.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogCancel.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogContent.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogDescription.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogFooter.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogFooter.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogHeader.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogMedia.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogMedia.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogTitle.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogTrigger.vue": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/AlertDialogTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/alert-dialog/index.ts": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/alert/Alert.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/alert/Alert.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/alert/AlertAction.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/alert/AlertAction.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/alert/AlertDescription.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/alert/AlertDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/alert/AlertTitle.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/alert/AlertTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/alert/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/avatar/Avatar.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/avatar/Avatar.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarBadge.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/avatar/AvatarBadge.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarFallback.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarFallback.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarGroup.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/avatar/AvatarGroup.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarGroupCount.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarGroupCount.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/AvatarImage.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/avatar/AvatarImage.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/avatar/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/badge/Badge.vue": ["/build/assets/badge-7rz90_qd.js"],
+  "resources/js/components/ui/badge/Badge.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/badge-7rz90_qd.js"
+  ],
+  "resources/js/components/ui/badge/index.ts": ["/build/assets/badge-7rz90_qd.js"],
+  "resources/js/components/ui/button/Button.vue": ["/build/assets/button-DRvOIy9J.js"],
+  "resources/js/components/ui/button/Button.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/button-DRvOIy9J.js"
+  ],
+  "resources/js/components/ui/button/index.ts": ["/build/assets/button-DRvOIy9J.js"],
+  "resources/js/components/ui/card/Card.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/Card.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/CardAction.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/CardAction.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/CardContent.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/CardContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/CardDescription.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/CardDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/CardFooter.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/CardFooter.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/CardHeader.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/CardHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/CardTitle.vue": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/card/CardTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/card-B8FGPQNu.js"
+  ],
+  "resources/js/components/ui/card/index.ts": ["/build/assets/card-B8FGPQNu.js"],
+  "resources/js/components/ui/dialog/Dialog.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/dialog/Dialog.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogClose.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/dialog/DialogClose.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogDescription.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogFooter.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogFooter.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogHeader.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogOverlay.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogOverlay.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogScrollContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogScrollContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogTitle.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/dialog/DialogTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogTrigger.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/DialogTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dialog/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/dropdown-menu/DropdownMenu.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenu.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuCheckboxItem.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuCheckboxItem.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuGroup.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuGroup.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuItem.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuItem.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuLabel.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuLabel.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuRadioGroup.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuRadioGroup.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuRadioItem.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuRadioItem.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSeparator.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSeparator.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuShortcut.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuShortcut.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSub.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSub.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSubContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSubContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSubTrigger.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuSubTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuTrigger.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/DropdownMenuTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/dropdown-menu/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/empty/Empty.vue": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/empty/Empty.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/empty-b5aHQr8O.js"
+  ],
+  "resources/js/components/ui/empty/EmptyContent.vue": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/empty/EmptyContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/empty-b5aHQr8O.js"
+  ],
+  "resources/js/components/ui/empty/EmptyDescription.vue": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/empty/EmptyDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/empty-b5aHQr8O.js"
+  ],
+  "resources/js/components/ui/empty/EmptyHeader.vue": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/empty/EmptyHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/empty-b5aHQr8O.js"
+  ],
+  "resources/js/components/ui/empty/EmptyMedia.vue": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/empty/EmptyMedia.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/empty-b5aHQr8O.js"
+  ],
+  "resources/js/components/ui/empty/EmptyTitle.vue": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/empty/EmptyTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/empty-b5aHQr8O.js"
+  ],
+  "resources/js/components/ui/empty/index.ts": ["/build/assets/empty-b5aHQr8O.js"],
+  "resources/js/components/ui/field/Field.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/Field.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldContent.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldDescription.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldError.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldError.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldGroup.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldGroup.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldLabel.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldLabel.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldLegend.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldLegend.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldSeparator.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldSeparator.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldSet.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldSet.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/FieldTitle.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/field/FieldTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/field/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/input/Input.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/input/Input.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/input/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/separator/Separator.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/separator/Separator.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/separator/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/Sheet.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/Sheet.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetClose.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetClose.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetContent.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetDescription.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetDescription.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetFooter.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetFooter.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetHeader.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetOverlay.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetOverlay.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetTitle.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetTitle.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/SheetTrigger.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sheet/SheetTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sheet/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sidebar/Sidebar.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sidebar/Sidebar.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarFooter.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarFooter.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroup.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroup.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroupAction.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroupAction.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroupContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroupContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroupLabel.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarGroupLabel.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarHeader.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarInset.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarInset.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenu.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenu.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuAction.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuAction.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuBadge.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuBadge.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuButton.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuButton.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuButtonChild.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuButtonChild.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuItem.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuItem.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuSub.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuSub.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuSubButton.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuSubButton.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuSubItem.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarMenuSubItem.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarProvider.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarProvider.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarRail.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarRail.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarSeparator.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarSeparator.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarTrigger.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/SidebarTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/sidebar/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/sidebar/utils.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/table/Table.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/Table.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableBody.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableBody.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableCaption.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableCaption.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableCell.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableCell.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableEmpty.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableEmpty.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableFooter.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableFooter.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableHead.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableHead.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableHeader.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableHeader.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/TableRow.vue": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/table/TableRow.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/table-YU1JDJb3.js"
+  ],
+  "resources/js/components/ui/table/index.ts": ["/build/assets/table-YU1JDJb3.js"],
+  "resources/js/components/ui/tabs/Tabs.vue": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/tabs/Tabs.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/tabs/TabsContent.vue": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/tabs/TabsContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/tabs/TabsList.vue": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/tabs/TabsList.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/tabs/TabsTrigger.vue": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/tabs/TabsTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/components/ui/tabs/index.ts": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/components/ui/tooltip/Tooltip.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/components/ui/tooltip/Tooltip.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/TooltipContent.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/TooltipContent.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/TooltipProvider.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/TooltipProvider.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/TooltipTrigger.vue": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/TooltipTrigger.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ],
+  "resources/js/components/ui/tooltip/index.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/lib/dashboard-chart.ts": [
+    "/build/assets/DashboardExample-DFWhFPhj.js",
+    "/build/assets/DashboardExample-lsvP16Fw.css"
+  ],
+  "resources/js/lib/head-text.ts": ["/build/assets/head-text-CjzcJYet.js"],
+  "resources/js/lib/locale.ts": ["/build/assets/locale-BA1VkC-f.js"],
+  "resources/js/lib/newsletter-flash.ts": ["/build/assets/newsletter-flash-DcEyYdzH.js"],
+  "resources/js/lib/newsletter-validation.ts": ["/build/assets/Newsletters-z6WuRvWj.js"],
+  "resources/js/lib/publishing-time.ts": ["/build/assets/Publishing-Cbz8Fy9e.js"],
+  "resources/js/lib/theme.ts": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/lib/workspace-requests.ts": ["/build/assets/workspace-requests-40ahzLnc.js"],
+  "resources/js/pages/Auth/ForgotPassword.vue": ["/build/assets/ForgotPassword-DbQRwFyo.js"],
+  "resources/js/pages/Auth/ForgotPassword.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/ForgotPassword-DbQRwFyo.js"
+  ],
+  "resources/js/pages/Auth/Login.vue": ["/build/assets/Login-BTbx6xt9.js"],
+  "resources/js/pages/Auth/Login.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Login-BTbx6xt9.js"
+  ],
+  "resources/js/pages/Auth/Register.vue": ["/build/assets/Register-CXW32YrH.js"],
+  "resources/js/pages/Auth/Register.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Register-CXW32YrH.js"
+  ],
+  "resources/js/pages/Auth/ResetPassword.vue": ["/build/assets/ResetPassword-xGwu9TLE.js"],
+  "resources/js/pages/Auth/ResetPassword.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/ResetPassword-xGwu9TLE.js"
+  ],
+  "resources/js/pages/Auth/VerifyEmail.vue": ["/build/assets/VerifyEmail-DnBx05gv.js"],
+  "resources/js/pages/Auth/VerifyEmail.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/VerifyEmail-DnBx05gv.js"
+  ],
+  "resources/js/pages/Dashboard.vue": ["/build/assets/Dashboard-V-ftO7Yo.js"],
+  "resources/js/pages/Dashboard.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Dashboard-V-ftO7Yo.js"
+  ],
+  "resources/js/pages/Error.vue": ["/build/assets/Error-BmUIbhFq.js"],
+  "resources/js/pages/Error.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Error-BmUIbhFq.js"
+  ],
+  "resources/js/pages/Feedback.vue": ["/build/assets/Feedback-mUpZpeqt.js"],
+  "resources/js/pages/Feedback.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Feedback-mUpZpeqt.js"
+  ],
+  "resources/js/pages/Links.vue": ["/build/assets/Links-BgVubW_U.js"],
+  "resources/js/pages/Links.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Links-BgVubW_U.js"
+  ],
+  "resources/js/pages/NewsletterPublic.vue": ["/build/assets/NewsletterPublic-RbI75Oj_.js"],
+  "resources/js/pages/NewsletterPublic.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/NewsletterPublic-RbI75Oj_.js"
+  ],
+  "resources/js/pages/NewsletterUnsubscribe.vue": [
+    "/build/assets/NewsletterUnsubscribe-VVwAKSG4.js"
+  ],
+  "resources/js/pages/NewsletterUnsubscribe.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/NewsletterUnsubscribe-VVwAKSG4.js"
+  ],
+  "resources/js/pages/Newsletters.vue": ["/build/assets/Newsletters-z6WuRvWj.js"],
+  "resources/js/pages/Newsletters.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Newsletters-z6WuRvWj.js"
+  ],
+  "resources/js/pages/PlatformAdmin.vue": ["/build/assets/PlatformAdmin-B6KleF5f.js"],
+  "resources/js/pages/PlatformAdmin.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/PlatformAdmin-B6KleF5f.js"
+  ],
+  "resources/js/pages/Publishing.vue": ["/build/assets/Publishing-Cbz8Fy9e.js"],
+  "resources/js/pages/Publishing.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Publishing-Cbz8Fy9e.js"
+  ],
+  "resources/js/pages/Workspaces/Archived.vue": ["/build/assets/Archived-BAg-9Clr.js"],
+  "resources/js/pages/Workspaces/Archived.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Archived-BAg-9Clr.js"
+  ],
+  "resources/js/pages/Workspaces/Index.vue": ["/build/assets/Index-CCgryHj5.js"],
+  "resources/js/pages/Workspaces/Index.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Index-CCgryHj5.js"
+  ],
+  "resources/js/pages/Workspaces/Settings.vue": ["/build/assets/Settings-DC4p8WQ_.js"],
+  "resources/js/pages/Workspaces/Settings.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/Settings-DC4p8WQ_.js"
+  ],
+  "resources/js/pages/Workspaces/WorkspaceShell.vue": ["/build/assets/WorkspaceShell-QCwadQ_a.js"],
+  "resources/js/pages/Workspaces/WorkspaceShell.vue?vue&type=script&setup=true&lang.ts": [
+    "/build/assets/WorkspaceShell-QCwadQ_a.js"
+  ]
+}

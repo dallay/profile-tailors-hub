@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 
 password="$(openssl rand -hex 18)"
-container="$(docker run --detach --rm --network none --label dev.dallay.saas-smoke=true \
+container="$(docker run --detach --rm --network none --label dev.dallay.pt-hub-smoke=true \
   --env POSTGRES_DB=rehearsal_source --env POSTGRES_PASSWORD="$password" \
   public.ecr.aws/docker/library/postgres:19-alpine)"
 for _ in {1..30}; do
@@ -23,7 +23,7 @@ for _ in {1..30}; do
   sleep 1
 done
 docker exec --env PGPASSWORD="$password" "$container" psql --no-password -h 127.0.0.1 -U postgres -d rehearsal_source -Atqc 'SELECT 1' >/dev/null
-node scripts/saas-db-bridge.mjs "$container" >"$scratch/port" &
+node scripts/pt-hub-db-bridge.mjs "$container" >"$scratch/port" &
 bridge_pid=$!
 for _ in {1..10}; do
   kill -0 "$bridge_pid"

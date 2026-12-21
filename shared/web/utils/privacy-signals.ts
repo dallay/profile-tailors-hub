@@ -1,9 +1,9 @@
 interface PrivacyControlNavigator extends Navigator {
-  globalPrivacyControl?: boolean
+  globalPrivacyControl?: boolean;
 }
 
 interface LegacyDoNotTrackWindow extends Window {
-  doNotTrack?: string | null
+  doNotTrack?: string | null;
 }
 
 /**
@@ -11,14 +11,14 @@ interface LegacyDoNotTrackWindow extends Window {
  * Returns false in SSR context.
  */
 export function isDNTEnabled(): boolean {
-  if (typeof navigator === 'undefined') {
-    return false
+  if (typeof navigator === "undefined") {
+    return false;
   }
 
   const legacyWindowDnt =
-    typeof window === 'undefined' ? undefined : (window as LegacyDoNotTrackWindow).doNotTrack
+    typeof window === "undefined" ? undefined : (window as LegacyDoNotTrackWindow).doNotTrack;
 
-  return navigator.doNotTrack === '1' || navigator.doNotTrack === 'yes' || legacyWindowDnt === '1'
+  return navigator.doNotTrack === "1" || navigator.doNotTrack === "yes" || legacyWindowDnt === "1";
 }
 
 /**
@@ -26,11 +26,11 @@ export function isDNTEnabled(): boolean {
  * Returns false in SSR context.
  */
 export function isGPCEnabled(): boolean {
-  if (typeof navigator === 'undefined') {
-    return false
+  if (typeof navigator === "undefined") {
+    return false;
   }
 
-  return (navigator as PrivacyControlNavigator).globalPrivacyControl === true
+  return (navigator as PrivacyControlNavigator).globalPrivacyControl === true;
 }
 
 /**
@@ -38,5 +38,5 @@ export function isGPCEnabled(): boolean {
  * Returns true if either signal is present.
  */
 export function hasPrivacySignal(): boolean {
-  return isDNTEnabled() || isGPCEnabled()
+  return isDNTEnabled() || isGPCEnabled();
 }

@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Consent check: must run before Analytics -->
+    <script>
+      // ─────────────────────────────────────────────────────────────────────────────
+      // PROFILE TAILORS — CONSENT CHECK (Inline, Synchronous)
+      // Must run before Analytics.astro or any third-party scripts
+      // ─────────────────────────────────────────────────────────────────────────────
+
+      (() => {
+        // ── Constants ─────────────────────────────────────────────────────────────
+        const CONSENT_KEY = "pt-consent";
+        const CONSENT_VERSION = 1;
+        const ANALYTICS_FLAG = "__PT_CONSENT_ANALYTICS";
+        const CURRENT_POLICY_VERSION = "2026-07-23";
+
+        // ── DNT/GPC Detection ──────────────────────────────────────────────────────
+        function isDNTEnabled() {
+          return (
+            navigator.doNotTrack === "1" ||
+            navigator.doNotTrack === "yes" ||
+            window.doNotTrack === "1"
+          );
+        }
+
+        function isGPCEnabled() {
+          return navigator.globalPrivacyControl === true;
+        }
+
+        function hasPrivacySignal() {
+          return isDNTEnabled() || isGPCEnabled();
+        }
+
+        // ── Schema Validation ──────────────────────────────────────────────────────
+        function isValidReceipt(receipt) {
+          if (!receipt || typeof receipt !== "object") return false;
+          if (typeof receipt.consentVersion !== "number") return false;
+          if (receipt.consentVersion !== CONSENT_VERSION) return false;
+          if (typeof receipt.policyVersion !== "string") return false;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt.policyVersion)) return false;
+          if (receipt.policyVersion !== CURRENT_POLICY_VERSION) return false;
+          if (typeof receipt.timestamp !== "string") return false;
+          if (typeof receipt.region !== "string") return false;
+          if (receipt.region.length !== 2) return false;
+          if (typeof receipt.categories !== "object") return false;
+          if (receipt.categories.necessary !== true) return false;
+          if (typeof receipt.categories.analytics !== "boolean") return false;
+          if (typeof receipt.dnt !== "boolean") return false;
+          if (!["banner", "settings"].includes(receipt.source)) return false;
+          return true;
+        }
+
+        // ── Main Consent Check ─────────────────────────────────────────────────────
+        function checkConsent() {
+          let analyticsAllowed = false;
+          const dntSignal = hasPrivacySignal();
+          let stored = null;
+          let receipt = null;
+
+          try {
+            stored = localStorage.getItem(CONSENT_KEY);
+
+            if (stored) {
+              receipt = JSON.parse(stored);
+
+              if (isValidReceipt(receipt)) {
+                // Valid receipt exists — check if analytics consented
+                analyticsAllowed = receipt.categories.analytics === true;
+              }
+              // Invalid receipt falls through to default: analyticsAllowed = false
+              // Ensure current policyVersion matches the shared constant for consistency
+              if (
+                receipt &&
+                typeof receipt.policyVersion === "string" &&
+                receipt.policyVersion !== CURRENT_POLICY_VERSION
+              ) {
+                analyticsAllowed = false;
+              }
+            }
+            // No receipt: analyticsAllowed = false (restrictive default)
+          } catch (e) {
+            // JSON parse error or localStorage unavailable — block by default
+            console.warn("[Consent] Error reading consent receipt:", e);
+          }
+
+          // Set global flag for Analytics.astro to read
+          window[ANALYTICS_FLAG] = analyticsAllowed;
+
+          // Also expose privacy signal state for UI
+          window.__PT_DNT = dntSignal;
+
+          // Dispatch custom event for reactive UI
+          window.dispatchEvent(
+            new CustomEvent("consentReady", {
+              detail: {
+                analytics: analyticsAllowed,
+                dnt: dntSignal,
+              },
+            }),
+          );
+        }
+
+        // ── Execute ────────────────────────────────────────────────────────────────
+        checkConsent();
+      })();
+    </script>
+    <!-- Theme: must run synchronously before first paint to prevent FOUC -->
+    <script>
+      (() => {
+        var root = document.documentElement;
+        var secure = location.protocol === "https:";
+        var shared =
+          secure &&
+          (location.hostname === "profiletailors.com" ||
+            location.hostname.endsWith(".profiletailors.com"));
+        var language = root.lang === "es" ? "es" : "en";
+        var saved;
+        try {
+          saved = localStorage.getItem("theme");
+          localStorage.setItem("language", language);
+        } catch {}
+        try {
+          saved =
+            document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? saved;
+          document.cookie =
+            "pt_language=" +
+            language +
+            "; Path=/; Max-Age=31536000; SameSite=Lax" +
+            (secure ? "; Secure" : "") +
+            (shared ? "; Domain=profiletailors.com" : "");
+        } catch {}
+        var mode = saved === "light" || saved === "dark" ? saved : "system";
+        var dark =
+          mode === "dark" ||
+          (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        root.dataset.themeMode = mode;
+        root.dataset.theme = dark ? "dark" : "light";
+        root.classList.toggle("dark", dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
+    <noscript
+      ><style>
+        html [data-hero-label],
+        html [data-hero-headline],
+        html [data-hero-sub],
+        html [data-hero-form] {
+          opacity: 1;
+        }
+        html [data-animate-scroll] {
+          opacity: 1;
+          transform: none;
+        }
+      </style></noscript
+    >
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content="Astro v7.5.2" />
+    <meta
+      name="description"
+      content="Rules for acceptable use of the operator-hosted Profile Tailors instance, including prohibited conduct, enforcement actions, and how to report violations."
+    />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta name="googlebot" content="noindex,nofollow,noarchive" />
+    <!-- Canonical -->
+    <link rel="canonical" href="https://profiletailors.com/acceptable-use/" />
+    <!-- hreflang alternates -->
+    <link rel="alternate" hreflang="en" href="https://profiletailors.com/acceptable-use/" />
+    <link rel="alternate" hreflang="es" href="https://profiletailors.com/es/acceptable-use/" />
+    <link rel="alternate" hreflang="x-default" href="https://profiletailors.com/acceptable-use/" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="Product Changelog — Profile Tailors"
+      href="https://profiletailors.com/changelog/rss.xml"
+    />
+    <!-- Open Graph -->
+    <meta property="og:title" content="Acceptable Use Policy — Profile Tailors" />
+    <meta
+      property="og:description"
+      content="Rules for acceptable use of the operator-hosted Profile Tailors instance, including prohibited conduct, enforcement actions, and how to report violations."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://profiletailors.com/acceptable-use/" />
+    <meta property="og:site_name" content="Profile Tailors" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta property="og:image" content="https://profiletailors.com/og-en.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Acceptable Use Policy — Profile Tailors" />
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@profiletailors" />
+    <meta name="twitter:title" content="Acceptable Use Policy — Profile Tailors" />
+    <meta
+      name="twitter:description"
+      content="Rules for acceptable use of the operator-hosted Profile Tailors instance, including prohibited conduct, enforcement actions, and how to report violations."
+    />
+    <meta name="twitter:url" content="https://profiletailors.com/acceptable-use/" />
+    <meta name="twitter:image" content="https://profiletailors.com/og-en.png" />
+    <meta name="twitter:image:alt" content="Acceptable Use Policy — Profile Tailors" />
+    <!-- Favicon -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Acceptable Use Policy — Profile Tailors</title>
+    <!-- JSON-LD Structured Data -->
+    <!-- Speculation Rules API for instant page loads -->
+    <script type="speculationrules">
+      {
+        "prerender": [
+          {
+            "where": {
+              "and": [
+                { "href_matches": "/*" },
+                { "not": { "href_matches": "/logout" } },
+                { "not": { "selector_matches": "[rel~=nofollow]" } },
+                { "not": { "selector_matches": "[data-no-prerender]" } }
+              ]
+            },
+            "eagerness": "moderate"
+          }
+        ]
+      }
+    </script>
+    <link rel="stylesheet" href="/_astro/Nav.DmX6S6GW.css" />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <main id="main-content" class="fade-in" tabindex="-1">
+      <nav
+        aria-label="Main"
+        class="flex items-center justify-between gap-4 px-6 py-4 max-w-6xl mx-auto border-b border-border/40 min-h-16"
+      >
+        <a href="/" class="inline-flex items-center gap-2 group" aria-label="Profile Tailors"
+          ><svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 528 584"
+            xml:space="preserve"
+            xmlns:serif="http://www.serif.com/"
+            fill="currentColor"
+            style="
+              fill-rule: evenodd;
+              clip-rule: evenodd;
+              stroke-linejoin: round;
+              stroke-miterlimit: 2;
+            "
+            aria-hidden="true"
+            class="flex-shrink-0 transition-transform duration-300 group-hover:scale-105 text-text-display w-7 h-7"
+          >
+            <g transform="matrix(1,0,0,1,-536.083185,-50.043178)">
+              <g id="Background" transform="matrix(2.362208,0,0,2.362208,-424.679087,-302.78122)">
+                <path
+                  d="M483.502,158.088C477.906,158.078 477.896,158.029 472.421,159.179C469.53,159.786 464.231,162.151 461.368,164.316C448.812,173.81 448.159,184.412 447.325,190.473C446.648,195.39 441.983,195.455 439.849,193.185C437.164,190.329 440.177,175.155 447.745,165.695C457.797,153.132 469.811,150.982 471.516,150.563C478.016,148.966 478.121,149.449 549.5,149.378C568.108,149.359 575.568,149.072 585.572,152.293C608.796,159.771 627.794,180.783 629.788,208.477C631.45,231.555 621.078,246.017 619.958,247.797C607.722,267.259 589.144,272.868 586.592,273.759C582.309,275.252 582.242,274.95 580.468,275.366C572.353,277.264 569.417,276.959 543.498,276.944C525.994,276.934 526.019,277.037 524.499,277.004C516.494,276.834 516.508,277.142 508.498,276.939C501.503,276.762 501.742,278.41 495.194,287.289C487.309,297.982 476.383,313.814 475.259,315.321C471.843,319.898 472.012,320.003 468.637,324.595C467.318,326.39 467.417,326.431 466.115,328.211C457.835,339.532 457.525,340.564 454.131,345.216C450.357,350.391 450.555,350.515 446.783,355.692C442.123,362.088 442.291,362.191 437.646,368.602C436.401,370.322 420.515,393.049 419.243,394.212C413.516,399.446 402.757,394.961 408.23,384.373C409.253,382.395 475.46,234.804 475.98,233.75C479.965,225.68 480.342,223.218 483.747,218.677C493.645,205.474 506.38,203.98 509.502,203.518C512.113,203.132 512.124,203.276 542.498,203.288C547.358,203.29 547.714,203.658 549.561,201.553C554.483,195.943 563.966,198.616 565.059,205.556C566.259,213.173 559.287,217.541 553.44,215.676C551.196,214.96 549.567,212.961 549.308,212.644C547.623,210.577 547.197,211.083 540.499,211.086C513.786,211.1 513.8,211.042 511.479,211.098C506.042,211.231 498.688,214.29 494.297,218.283C486.985,224.931 486.161,229.565 482.064,238.303C476.87,249.38 466.095,274.102 447.943,313.712C440.55,329.846 440.692,329.899 440.029,331.292C436.769,338.144 434.216,344.292 434.184,344.357C432.117,348.448 429.376,354.865 429.16,355.352C420.168,375.694 420.003,375.615 419.256,377.398C416.654,383.615 413.964,386.975 413.928,388.43C413.923,388.625 414.767,389.444 415.331,389.123C416.221,388.615 418.595,384.131 421.335,380.376C425.998,373.984 425.672,373.773 430.335,367.38C437.519,357.534 448.571,341.279 449.75,339.672C450.475,338.686 462.828,320.909 463.252,320.328C467.037,315.143 472.893,306.553 473.584,305.561C480.739,295.286 480.711,295.281 481.343,294.395C484.304,290.249 495.556,273.934 496.19,273.231C498.274,270.922 499.367,270.633 500.309,270.117C504.348,267.908 506.428,268.683 565.5,268.539C574.692,268.516 582.119,266.366 582.421,266.264C586.43,264.905 595.521,262.141 604.918,252.923C617.939,240.152 620.246,224.836 620.671,222.533C621.482,218.148 621.377,207.679 620.498,203.5C618.764,195.263 616.171,188.613 611.027,180.826C610.004,179.277 604.624,173.041 602.095,170.997C588.336,159.875 577.092,159.118 574.469,158.703C568.308,157.729 568.296,158.092 555.501,158.085C531.501,158.086 507.502,158.087 483.502,158.088Z"
+                />
+              </g>
+            </g></svg
+          ><span
+            class="font-display font-medium text-text-display tracking-tight whitespace-nowrap text-base"
+            >Profile Tailors</span
+          ></a
+        >
+        <div class="flex items-center gap-3 sm:gap-5">
+          <a
+            href="/#product"
+            class="hidden md:inline-flex items-center min-h-[44px] font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200"
+            >Product</a
+          ><a
+            href="/#how"
+            class="hidden md:inline-flex items-center min-h-[44px] font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200"
+            >How it works</a
+          ><a
+            href="/changelog/"
+            class="hidden md:inline-flex items-center min-h-[44px] font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200"
+            >Changelog</a
+          ><select
+            id="theme-toggle"
+            aria-label="Theme"
+            class="min-h-[44px] max-w-24 cursor-pointer rounded-md border border-border/40 bg-bg-primary px-2 font-mono text-xs text-text-display"
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option></select
+          ><script type="module">
+            var e = document.querySelector(`#theme-toggle`),
+              t = document.documentElement,
+              n = matchMedia(`(prefers-color-scheme: dark)`),
+              r = matchMedia(`(prefers-reduced-motion: reduce)`);
+            function i(e) {
+              return e === `dark` || (e === `system` && n.matches);
+            }
+            function a(e) {
+              let n = i(e);
+              ((t.dataset.themeMode = e),
+                (t.dataset.theme = n ? `dark` : `light`),
+                t.classList.toggle(`dark`, n),
+                (t.style.colorScheme = n ? `dark` : `light`));
+            }
+            function o(e) {
+              let t = location.protocol === `https:`,
+                n =
+                  t &&
+                  (location.hostname === `profiletailors.com` ||
+                    location.hostname.endsWith(`.profiletailors.com`));
+              try {
+                document.cookie =
+                  `pt_theme=` +
+                  e +
+                  `; Path=/; Max-Age=31536000; SameSite=Lax` +
+                  (t ? `; Secure` : ``) +
+                  (n ? `; Domain=profiletailors.com` : ``);
+              } catch {}
+              try {
+                localStorage.setItem(`theme`, e);
+              } catch {}
+            }
+            ((e.value = t.dataset.themeMode ?? `system`),
+              n.addEventListener(`change`, () => {
+                t.dataset.themeMode === `system` && a(`system`);
+              }));
+            var s,
+              c = 0;
+            e.addEventListener(`change`, () => {
+              let n = e.value;
+              if (n !== `light` && n !== `dark` && n !== `system`) return;
+              let l = ++c;
+              o(n);
+              let u = () => {
+                l === c && a(n);
+              };
+              if (s) (s.skipTransition(), u());
+              else if (
+                !document.startViewTransition ||
+                r.matches ||
+                i(n) === t.classList.contains(`dark`)
+              )
+                u();
+              else {
+                t.setAttribute(`data-theme-transition`, ``);
+                try {
+                  let e = document.startViewTransition(u);
+                  s = e;
+                  let n = () => {
+                    ((s = void 0), t.removeAttribute(`data-theme-transition`));
+                  };
+                  (e.ready.catch(() => {}), e.finished.then(n, n));
+                } catch {
+                  (t.removeAttribute(`data-theme-transition`), u());
+                }
+              }
+            });
+          </script
+          ><a
+            href="/es/acceptable-use/"
+            class="font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2"
+            aria-label="ES — Switch to Spanish"
+            >ES</a
+          ><a
+            href="/#waitlist"
+            class="inline-flex items-center justify-center min-h-[44px] px-4 font-mono text-xs font-bold uppercase tracking-[0.06em] bg-text-display text-bg-primary rounded-full hover:opacity-90 active:scale-[0.98] transition-all duration-150"
+            >Join</a
+          >
+        </div>
+      </nav>
+      <article
+        class="max-w-3xl mx-auto px-6 py-16 sm:py-24"
+        aria-labelledby="legal-unavailable-title"
+      >
+        <header class="mb-8">
+          <p class="font-mono text-xs text-text-muted tracking-wide uppercase">
+            Acceptable Use Policy — Profile Tailors
+          </p>
+          <h1
+            id="legal-unavailable-title"
+            class="font-display text-3xl sm:text-4xl font-bold text-text-display mt-3"
+          >
+            Legal document not yet available
+          </h1>
+        </header>
+        <p class="leading-relaxed text-text-secondary max-w-2xl">
+          This document is undergoing factual and qualified legal review. It is not in effect and
+          has not been approved for publication. Profile Tailors is not accepting reliance on or
+          agreement to a draft policy.
+        </p>
+        <a
+          href="/"
+          class="inline-flex mt-8 underline text-text-secondary hover:text-text-display transition-colors duration-200"
+          >Return to the home page</a
+        >
+      </article>
+    </main>
+    <footer class="px-6 py-12 max-w-4xl mx-auto">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div data-animate-scroll>
+          <p
+            class="font-mono text-xs text-text-display font-semibold tracking-widest uppercase mb-1"
+          >
+            PROFILE TAILORS
+          </p>
+          <p class="font-display text-sm text-text-secondary">
+            A LinkedIn-first workspace for deliberate content.
+          </p>
+        </div>
+        <p class="font-mono text-xs text-text-secondary">Profile Tailors. Early access waitlist.</p>
+      </div>
+      <nav
+        aria-label="Legal information and source code"
+        class="border-t border-border mt-8 pt-6 flex flex-wrap gap-x-6 gap-y-2"
+      >
+        <a
+          href="/privacy/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Privacy Policy</a
+        ><a
+          href="/terms/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Terms of Service</a
+        ><a
+          href="/cookies/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Cookie Policy</a
+        ><a
+          href="/acceptable-use/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Acceptable Use</a
+        ><a
+          href="/accessibility/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Accessibility</a
+        ><a
+          href="/changelog/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Changelog</a
+        ><a
+          href="https://github.com/dallay/profiletailors.com/commit/34c2019"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Source code</a
+        ><button
+          type="button"
+          id="cookie-settings-link"
+          class="font-mono text-xs text-text-secondary hover:text-text-display underline transition-colors duration-200 inline-flex items-center min-h-[44px] cursor-pointer bg-transparent border-0 p-0"
+        >
+          Cookie settings
+        </button>
+        <script type="module">
+          function e() {
+            let e = document.getElementById(`cookie-settings-link`);
+            e &&
+              e.addEventListener(`click`, () => {
+                let e = document.getElementById(`consent-banner`);
+                e &&
+                  (e.removeAttribute(`hidden`),
+                  e.dispatchEvent(new CustomEvent(`consent-open-settings`)));
+              });
+          }
+          document.readyState === `loading`
+            ? document.addEventListener(`DOMContentLoaded`, e)
+            : e();
+        </script>
+      </nav>
+      <div class="mt-6 flex justify-end">
+        <span
+          class="font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary"
+          title="2026-12-19T14:49:43.089Z"
+          data-testid="version-badge"
+          aria-hidden="true"
+          >v0.2.28 (34c2019)</span
+        >
+      </div>
+    </footer>
+    <script>
+      (function () {
+        const AHREFS_ANALYTICS_KEY = undefined;
+
+        // Only load analytics if consent is given
+        if (window.__PT_CONSENT_ANALYTICS === true && AHREFS_ANALYTICS_KEY) {
+          const script = document.createElement("script");
+          script.type = "text/partytown";
+          script.src = "https://analytics.ahrefs.com/analytics.js";
+          script.setAttribute("data-key", AHREFS_ANALYTICS_KEY);
+          script.async = true;
+          document.head.appendChild(script);
+        }
+      })();
+    </script>
+    <aside
+      id="consent-banner"
+      data-testid="consent-banner"
+      aria-labelledby="consent-heading"
+      aria-describedby="consent-description"
+      hidden
+      data-astro-cid-2bljwwrb
+    >
+      <div class="consent-container" data-astro-cid-2bljwwrb>
+        <h2 id="consent-heading" data-astro-cid-2bljwwrb>We use cookies</h2>
+        <p id="consent-description" class="consent-description" data-astro-cid-2bljwwrb>
+          We use cookies to improve your experience. You can read our
+          <a href="/privacy/">privacy policy</a> for more details.
+        </p>
+        <div class="consent-actions" data-consent-summary data-astro-cid-2bljwwrb>
+          <button
+            type="button"
+            data-consent-reject-all
+            class="consent-button"
+            data-astro-cid-2bljwwrb
+          >
+            Reject all</button
+          ><button
+            type="button"
+            data-consent-customize
+            aria-controls="consent-customize-panel"
+            aria-expanded="false"
+            class="consent-button"
+            data-astro-cid-2bljwwrb
+          >
+            Customize</button
+          ><button
+            type="button"
+            data-consent-accept-all
+            class="consent-button"
+            data-astro-cid-2bljwwrb
+          >
+            Accept all
+          </button>
+        </div>
+        <div
+          id="consent-customize-panel"
+          data-consent-customize-panel
+          hidden
+          data-astro-cid-2bljwwrb
+        >
+          <div class="consent-category consent-category--disabled" data-astro-cid-2bljwwrb>
+            <div class="consent-category-info" data-astro-cid-2bljwwrb>
+              <label class="consent-category-label" for="consent-necessary" data-astro-cid-2bljwwrb
+                >Necessary cookies</label
+              ><span class="consent-category-desc" data-astro-cid-2bljwwrb
+                >Required for authentication, security, and basic site functionality.</span
+              >
+            </div>
+            <input
+              type="checkbox"
+              id="consent-necessary"
+              checked
+              disabled
+              aria-disabled="true"
+              class="consent-checkbox"
+              data-astro-cid-2bljwwrb
+            />
+          </div>
+          <div class="consent-category" data-astro-cid-2bljwwrb>
+            <div class="consent-category-info" data-astro-cid-2bljwwrb>
+              <span class="consent-category-label" data-astro-cid-2bljwwrb>Analytics cookies</span
+              ><span class="consent-category-desc" data-astro-cid-2bljwwrb
+                >Help us understand how you use the site to improve your experience.</span
+              >
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-label="Analytics cookies"
+              data-consent-analytics
+              class="consent-toggle"
+              data-astro-cid-2bljwwrb
+            >
+              <span class="consent-toggle-thumb" data-astro-cid-2bljwwrb></span>
+            </button>
+          </div>
+          <div class="consent-actions consent-actions--customize" data-astro-cid-2bljwwrb>
+            <button type="button" data-consent-back class="consent-button" data-astro-cid-2bljwwrb>
+              Back</button
+            ><button type="button" data-consent-save class="consent-button" data-astro-cid-2bljwwrb>
+              Save preferences
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <script
+      type="module"
+      src="/_astro/ConsentBanner.astro_astro_type_script_index_0_lang.BnGgQrwY.js"
+    ></script>
+  </body>
+</html>

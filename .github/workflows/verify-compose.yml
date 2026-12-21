@@ -22,8 +22,8 @@ jobs:
 
             - name: Check service status and PostgreSQL connection
               run: |
-                  docker compose ps
-                  docker compose exec -T db pg_isready -U postgres -d laravel
+                docker compose ps
+                docker compose exec -T db pg_isready -U postgres -d laravel
 
             - name: Show logs on failure
               if: failure()

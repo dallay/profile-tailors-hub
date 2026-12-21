@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
+    CalendarDays,
+    CircleCheck,
+    Clock3,
     ChevronsUpDown,
+    FileText,
+    Image,
     Link2,
+    Lightbulb,
     Mail,
     MessageCircle,
     LayoutDashboard,
     LogOut,
     Send,
     Settings2,
+    ShieldCheck,
     UsersRound,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, type Component } from 'vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -37,19 +44,49 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { message, post } from '@/lib/workspace-requests';
+import {
+    contextNavigation,
+    isContextItemActive,
+    platformAdminNavigationItem,
+    productForUrl,
+    type NavigationIcon,
+} from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 
 type Workspace = { id: number; name: string; role: string };
+type Publication = { id: number; name: string };
 const page = usePage<{
     activeWorkspace?: Workspace | null;
+    activePublication?: Publication | null;
     workspaces?: Workspace[];
     accountName?: string;
+    platformAdmin?: boolean;
     csrfToken: string;
 }>();
 const { isMobile, setOpenMobile } = useSidebar();
 const createOpen = ref(false);
 const busy = ref(false);
 const error = ref('');
+const groups = computed(() =>
+    contextNavigation(productForUrl(page.url), page.props.activeWorkspace?.id, page.props.activePublication?.id),
+);
+const platformAdminItem = computed(() => platformAdminNavigationItem(page.props.platformAdmin === true));
+const icons: Record<NavigationIcon, Component> = {
+    calendar: CalendarDays,
+    check: CircleCheck,
+    clock: Clock3,
+    dashboard: LayoutDashboard,
+    file: FileText,
+    image: Image,
+    lightbulb: Lightbulb,
+    links: Link2,
+    mail: Mail,
+    message: MessageCircle,
+    send: Send,
+    users: UsersRound,
+    settings: Settings2,
+    shield: ShieldCheck,
+};
 const initials = computed(() =>
     (page.props.accountName ?? '')
         .trim()
@@ -59,8 +96,6 @@ const initials = computed(() =>
         .join('')
         .toUpperCase(),
 );
-const current = computed(() => page.url.split(/[?#]/)[0]);
-
 function createWorkspace() {
     setOpenMobile(false);
     createOpen.value = true;
@@ -83,7 +118,7 @@ async function selectWorkspace(id: number) {
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="inset">
+    <Sidebar collapsible="icon" variant="sidebar" class="md:left-16">
         <SidebarHeader>
             <WorkspaceSwitcher
                 :active="page.props.activeWorkspace"
@@ -94,74 +129,25 @@ async function selectWorkspace(id: number) {
             />
             <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
         </SidebarHeader>
-        <SidebarContent role="navigation" :aria-label="t('Workspace navigation', 'Navegación del espacio')">
-            <SidebarGroup>
-                <SidebarGroupLabel>{{ t('Platform', 'Plataforma') }}</SidebarGroupLabel>
+        <SidebarContent role="navigation" :aria-label="t('Product navigation', 'Navegación del producto')">
+            <SidebarGroup v-for="group in groups" :key="group.id">
+                <SidebarGroupLabel>{{ t(...group.label) }}</SidebarGroupLabel>
                 <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton as-child :tooltip="t('Overview', 'Resumen')" :is-active="current === '/'">
-                            <Link href="/" :on-success="() => setOpenMobile(false)"
-                                ><LayoutDashboard /><span>{{ t('Overview', 'Resumen') }}</span></Link
-                            >
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem v-if="page.props.activeWorkspace">
+                    <SidebarMenuItem v-for="item in group.items" :key="item.id">
                         <SidebarMenuButton
                             as-child
-                            :tooltip="t('Publishing', 'Publicaciones')"
-                            :is-active="current.startsWith('/w/' + page.props.activeWorkspace.id + '/publishing')"
+                            :tooltip="t(...item.label)"
+                            :is-active="isContextItemActive(page.url, item)"
                         >
                             <Link
-                                :href="'/w/' + page.props.activeWorkspace.id + '/publishing'"
+                                :href="item.href"
+                                :aria-label="t(...item.label)"
+                                :aria-current="isContextItemActive(page.url, item) ? 'page' : undefined"
                                 :on-success="() => setOpenMobile(false)"
-                                ><Send /><span>{{ t('Publishing', 'Publicaciones') }}</span></Link
                             >
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem v-if="page.props.activeWorkspace">
-                        <SidebarMenuButton
-                            as-child
-                            :tooltip="t('Newsletters', 'Boletines')"
-                            :is-active="current.endsWith('/newsletters')"
-                        >
-                            <Link
-                                :href="'/w/' + page.props.activeWorkspace.id + '/newsletters'"
-                                :on-success="() => setOpenMobile(false)"
-                                ><Mail /><span>{{ t('Newsletters', 'Boletines') }}</span></Link
-                            >
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem v-if="page.props.activeWorkspace">
-                        <SidebarMenuButton as-child :tooltip="'Margindrop'" :is-active="current.endsWith('/feedback')">
-                            <Link
-                                :href="'/w/' + page.props.activeWorkspace.id + '/feedback'"
-                                :on-success="() => setOpenMobile(false)"
-                                ><MessageCircle /><span>Margindrop</span></Link
-                            >
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem v-if="page.props.activeWorkspace">
-                        <SidebarMenuButton
-                            as-child
-                            :tooltip="t('Links', 'Enlaces')"
-                            :is-active="current.endsWith('/links')"
-                        >
-                            <Link
-                                :href="'/w/' + page.props.activeWorkspace.id + '/links'"
-                                :on-success="() => setOpenMobile(false)"
-                                ><Link2 /><span>{{ t('Links', 'Enlaces') }}</span></Link
-                            >
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton
-                            as-child
-                            :tooltip="t('Workspaces', 'Espacios de trabajo')"
-                            :is-active="current.startsWith('/workspaces')"
-                        >
-                            <Link href="/workspaces" :on-success="() => setOpenMobile(false)"
-                                ><UsersRound /><span>{{ t('Workspaces', 'Espacios de trabajo') }}</span></Link
-                            >
+                                <component :is="icons[item.icon]" aria-hidden="true" />
+                                <span>{{ t(...item.label) }}</span>
+                            </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
@@ -185,12 +171,9 @@ async function selectWorkspace(id: number) {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" :side="isMobile ? 'bottom' : 'right'" class="min-w-48">
                             <DropdownMenuGroup>
-                                <DropdownMenuItem v-if="page.props.activeWorkspace" as-child>
-                                    <Link
-                                        :href="'/workspaces/' + page.props.activeWorkspace.id"
-                                        :on-success="() => setOpenMobile(false)"
-                                    >
-                                        <Settings2 />{{ t('Workspace settings', 'Configuración del espacio') }}
+                                <DropdownMenuItem v-if="platformAdminItem" as-child>
+                                    <Link :href="platformAdminItem.href" :on-success="() => setOpenMobile(false)">
+                                        <ShieldCheck aria-hidden="true" />{{ t(...platformAdminItem.label) }}
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem @select="router.post('/logout')">

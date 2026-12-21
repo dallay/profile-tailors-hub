@@ -25,6 +25,8 @@ defineProps<{
             required
             class="h-10 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive"
         />
-        <p v-if="error" :id="`${name}-error`" role="alert" class="text-sm text-destructive">{{ error }}</p>
+        <p v-if="error" :id="`${name}-error`" role="alert" class="text-sm text-destructive">
+            {{ error }}
+        </p>
     </div>
 </template>

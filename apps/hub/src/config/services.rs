@@ -52,6 +52,8 @@ pub struct ResendWebhook {
 pub struct ResendReconciliation {
     #[env("RESEND_API_KEY")]
     pub key: Option<String>,
+    #[env("RESEND_API_BASE_URL")]
+    pub api_base_url: Option<String>,
     #[env("MAIL_MAILER")]
     pub mailer: Option<String>,
 }

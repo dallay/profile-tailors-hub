@@ -1,8 +1,10 @@
 mod laravel_mail;
 pub mod operations;
 pub mod reconciliation_store;
+pub(crate) mod resend_api;
 mod resend_reconciliation;
 pub mod resend_webhook;
+pub(crate) mod workspace_resend_transport;
 
 use laravel::Result;
 
@@ -25,8 +27,20 @@ pub async fn deliver_one() -> Result<bool> {
     delivery::deliver_one_with(&laravel_mail::LaravelMailer).await
 }
 
-pub(crate) async fn request_subscription(workspace: u64, input: public::Request) -> Result<()> {
-    public::request(workspace, input, &laravel_mail::LaravelMailer).await
+pub(crate) async fn request_subscription(
+    workspace: u64,
+    publication_id: Option<u64>,
+    referral_code: Option<String>,
+    input: public::Request,
+) -> Result<()> {
+    public::request(
+        workspace,
+        publication_id,
+        referral_code,
+        input,
+        &laravel_mail::LaravelMailer,
+    )
+    .await
 }
 
 /// Reconciliation is only valid for messages sent through the configured Resend account.

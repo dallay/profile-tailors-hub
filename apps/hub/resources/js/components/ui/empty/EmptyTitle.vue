@@ -2,13 +2,21 @@
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
-const props = defineProps<{
-    class?: HTMLAttributes['class'];
-}>();
+const props = withDefaults(
+    defineProps<{
+        as?: 'div' | 'h2' | 'h3';
+        class?: HTMLAttributes['class'];
+    }>(),
+    { as: 'div' },
+);
 </script>
 
 <template>
-    <div data-slot="empty-title" :class="cn('text-sm font-medium tracking-tight cn-font-heading', props.class)">
+    <component
+        :is="props.as"
+        data-slot="empty-title"
+        :class="cn('text-sm font-medium tracking-tight cn-font-heading', props.class)"
+    >
         <slot />
-    </div>
+    </component>
 </template>

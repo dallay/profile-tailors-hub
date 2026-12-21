@@ -68,9 +68,7 @@ ask the user about adding a custom CSS variable to the theme
 **Incorrect:**
 
 ```html
-<Button class="border border-input bg-transparent hover:bg-accent">
-  Click me
-</Button>
+<Button class="border border-input bg-transparent hover:bg-accent">Click me</Button>
 ```
 
 **Correct:**
@@ -117,8 +115,8 @@ Use `gap-*` instead. `space-y-4` → `flex flex-col gap-4`. `space-x-2` → `fle
 
 ```html
 <div class="flex flex-col gap-4">
-  <Input/>
-  <Input/>
+  <Input />
+  <Input />
   <Button>Submit</Button>
 </div>
 ```

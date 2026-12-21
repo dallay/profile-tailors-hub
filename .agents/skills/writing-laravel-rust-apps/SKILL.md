@@ -21,7 +21,7 @@ Start with `<docs>/documentation.md` for the full table of contents, or open the
 directly:
 
 | Topic                                                      | Guide                                                                                                 |
-|------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | App layout, config, prelude                                | `structure.md`, `configuration.md`, `prelude.md`                                                      |
 | Routing, handlers, middleware, requests, responses         | `routing.md`, `handlers.md`, `middleware.md`, `requests.md`, `responses.md`, `urls.md`                |
 | Validation & errors                                        | `validation.md`, `errors.md`                                                                          |
@@ -61,25 +61,25 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
   blocks.
 - Use comments sparingly—almost never. Let clear names and small functions explain the code; never
   write comments that narrate what a block does. When a rare `//` implementation comment is
-  genuinely warranted for a non-obvious *why* (such as an external API quirk or subtle invariant),
+  genuinely warranted for a non-obvious _why_ (such as an external API quirk or subtle invariant),
   prefer a concise single line ending with `...`.
 - Be disciplined about creating new folders and files—split a module when it holds distinct
   responsibilities, not when it crosses a line count, and remember Rust doesn't require one type per
   file:
-    - Keep a model, its model-specific enums, its authorization policy, and its factory together in
-      the same model file (e.g., `src/models/post.rs`), ordered top-down as model, then policy, then
-      factory.
-      Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
-    - Group related events by domain in a single file; if an app only has a handful of events or
-      listeners, keeping them in one `events` or `listeners` file is completely fine. Split into
-      domain files only when a file actually grows large.
-    - Stick to the skeleton's directory structure and organize neatly by domain; don't create
-      unsolicited documentation files.
+  - Keep a model, its model-specific enums, its authorization policy, and its factory together in
+    the same model file (e.g., `src/models/post.rs`), ordered top-down as model, then policy, then
+    factory.
+    Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
+  - Group related events by domain in a single file; if an app only has a handful of events or
+    listeners, keeping them in one `events` or `listeners` file is completely fine. Split into
+    domain files only when a file actually grows large.
+  - Stick to the skeleton's directory structure and organize neatly by domain; don't create
+    unsolicited documentation files.
 
 ### Where Things Live
 
 | Thing                                                       | Location                                                                                    |
-|-------------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Routes & rate limiters                                      | `src/routes/` (`web.rs`, `api.rs`, `channels.rs`), or `src/app.rs` for global rate limiters |
 | Resource handlers                                           | `src/http/handlers/`                                                                        |
 | Reusable HTTP middleware                                    | `src/http/middleware/`                                                                      |
@@ -100,8 +100,8 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
 
 Organize `src/http/handlers/` by resource, keeping each module focused on standard CRUD actions
 (whether routes are registered individually or in groups).
-  **Why**: One verb per operation keeps a resource module short and makes its routes obvious.
-  Enforced by: cargo test · conventions::handler_modules_expose_only_crud_verbs
+**Why**: One verb per operation keeps a resource module short and makes its routes obvious.
+Enforced by: cargo test · conventions::handler_modules_expose_only_crud_verbs
 
 ### Extract Sub-Resources Instead of Custom Verbs
 

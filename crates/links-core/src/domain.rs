@@ -9,6 +9,7 @@ pub struct LinkInput {
     pub slug: Option<String>,
     pub destination: Option<String>,
     pub expires_at: Option<i64>,
+    pub collection_id: Option<u64>,
     pub action: Option<String>,
     pub revision: Option<i64>,
 }
@@ -19,12 +20,14 @@ pub enum LinkChange {
         slug: String,
         destination: String,
         expires_at: Option<i64>,
+        collection_id: Option<u64>,
         created_at: i64,
     },
     Update {
         id: u64,
         destination: String,
         expires_at: Option<i64>,
+        collection_id: Option<u64>,
     },
     SetArchived {
         id: u64,
@@ -81,6 +84,7 @@ pub fn prepare_change(
             id,
             destination,
             expires_at: input.expires_at,
+            collection_id: input.collection_id,
         });
     }
 
@@ -101,6 +105,7 @@ pub fn prepare_change(
         slug,
         destination,
         expires_at: input.expires_at,
+        collection_id: input.collection_id,
         created_at: now,
     })
 }
@@ -114,6 +119,7 @@ mod tests {
             slug: slug.map(str::to_owned),
             destination: destination.map(str::to_owned),
             expires_at: None,
+            collection_id: None,
             action: None,
             revision: None,
         }

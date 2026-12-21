@@ -1,12 +1,21 @@
 use std::future::Future;
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliveryMode {
     Immediate,
     Queued,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OutboundMessage {
+    pub workspace_id: u64,
+    pub publication_id: u64,
+    pub idempotency_key: String,
+    pub from_name: Option<String>,
+    pub from_email: Option<String>,
+    pub sender_domain_verified: bool,
     pub recipient: String,
     pub subject: String,
     pub text: String,

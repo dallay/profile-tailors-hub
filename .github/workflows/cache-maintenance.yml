@@ -4,7 +4,7 @@ on:
     # GitHub blocks pull_request_target by default on public repositories, so the cleanup runs
     # on a schedule and on demand instead of on every closed pull request.
     schedule:
-        - cron: '17 3 * * 1'
+        - cron: "17 3 * * 1"
     workflow_dispatch:
         inputs:
             retention-days:
@@ -43,66 +43,66 @@ jobs:
                   CACHE_TYPES: ${{ inputs.cache-types || 'all' }}
               with:
                   script: |
-                      const { owner, repo } = context.repo;
-                      const retentionDays = parseInt(process.env.RETENTION_DAYS || '7', 10);
-                      const cacheTypes = (process.env.CACHE_TYPES || 'all')
-                          .split(',')
-                          .map((type) => type.trim())
-                          .filter(Boolean);
+                    const { owner, repo } = context.repo;
+                    const retentionDays = parseInt(process.env.RETENTION_DAYS || '7', 10);
+                    const cacheTypes = (process.env.CACHE_TYPES || 'all')
+                        .split(',')
+                        .map((type) => type.trim())
+                        .filter(Boolean);
 
-                      const cutoff = new Date();
-                      cutoff.setDate(cutoff.getDate() - retentionDays);
+                    const cutoff = new Date();
+                    cutoff.setDate(cutoff.getDate() - retentionDays);
 
-                      // The list is read until it ends. The page bound is a safety net, and a
-                      // cleanup that stops early fails the job instead of leaving caches behind
-                      // without a word.
-                      const pageLimit = 1000;
-                      const caches = [];
-                      let truncated = false;
-                      for (let page = 1; page <= pageLimit; page += 1) {
-                          const response = await github.rest.actions.getActionsCacheList({
-                              owner,
-                              repo,
-                              per_page: 100,
-                              page
-                          });
-                          const found = response.data.actions_caches;
-                          caches.push(...found);
-                          if (found.length < 100) break;
-                          if (page === pageLimit) truncated = true;
-                      }
+                    // The list is read until it ends. The page bound is a safety net, and a
+                    // cleanup that stops early fails the job instead of leaving caches behind
+                    // without a word.
+                    const pageLimit = 1000;
+                    const caches = [];
+                    let truncated = false;
+                    for (let page = 1; page <= pageLimit; page += 1) {
+                        const response = await github.rest.actions.getActionsCacheList({
+                            owner,
+                            repo,
+                            per_page: 100,
+                            page
+                        });
+                        const found = response.data.actions_caches;
+                        caches.push(...found);
+                        if (found.length < 100) break;
+                        if (page === pageLimit) truncated = true;
+                    }
 
-                      let deleted = 0;
-                      let failed = 0;
-                      for (const cache of caches) {
-                          const key = String(cache.key || '');
-                          const segments = key.split('-');
-                          const selected =
-                              cacheTypes.includes('all') ||
-                              cacheTypes.some((type) => segments.includes(type));
-                          if (!selected || new Date(cache.created_at) >= cutoff) continue;
-                          try {
-                              await github.rest.actions.deleteActionsCacheById({
-                                  owner,
-                                  repo,
-                                  cache_id: cache.id
-                              });
-                              deleted += 1;
-                              core.info(`Deleted cache ${key}`);
-                          } catch (error) {
-                              failed += 1;
-                              core.warning(`Failed to delete cache ${key}: ${error.message}`);
-                          }
-                      }
+                    let deleted = 0;
+                    let failed = 0;
+                    for (const cache of caches) {
+                        const key = String(cache.key || '');
+                        const segments = key.split('-');
+                        const selected =
+                            cacheTypes.includes('all') ||
+                            cacheTypes.some((type) => segments.includes(type));
+                        if (!selected || new Date(cache.created_at) >= cutoff) continue;
+                        try {
+                            await github.rest.actions.deleteActionsCacheById({
+                                owner,
+                                repo,
+                                cache_id: cache.id
+                            });
+                            deleted += 1;
+                            core.info(`Deleted cache ${key}`);
+                        } catch (error) {
+                            failed += 1;
+                            core.warning(`Failed to delete cache ${key}: ${error.message}`);
+                        }
+                    }
 
-                      core.info(`Deleted ${deleted} caches of ${caches.length}, ${failed} failures.`);
-                      await core.summary
-                          .addRaw(
-                              `Deleted ${deleted} caches older than ${retentionDays} days out of ${caches.length}. ${failed} failures.`
-                          )
-                          .write();
-                      if (truncated) {
-                          core.setFailed(
-                              `The cache list reached the ${pageLimit} page limit, so the cleanup is incomplete.`
-                          );
-                      }
+                    core.info(`Deleted ${deleted} caches of ${caches.length}, ${failed} failures.`);
+                    await core.summary
+                        .addRaw(
+                            `Deleted ${deleted} caches older than ${retentionDays} days out of ${caches.length}. ${failed} failures.`
+                        )
+                        .write();
+                    if (truncated) {
+                        core.setFailed(
+                            `The cache list reached the ${pageLimit} page limit, so the cleanup is incomplete.`
+                        );
+                    }

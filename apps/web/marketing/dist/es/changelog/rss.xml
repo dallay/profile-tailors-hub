@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>Registro de cambios — Profile Tailors</title>
+<link>https://profiletailors.com/es/changelog/</link>
+<description>Sigue las novedades de producto, mejoras de flujo y avances de seguridad publicados en Profile Tailors para planificar LinkedIn y Threads.</description>
+<language>es</language>
+<atom:link href="https://profiletailors.com/es/changelog/rss.xml" rel="self" type="application/rss+xml" />
+<item><title>Enlaces cortos y analítica de clics por espacio de trabajo</title><link>https://profiletailors.com/es/changelog/2026-10-09-workspace-shortlinks-and-click-analytics/</link><guid isPermaLink="true">https://profiletailors.com/es/changelog/2026-10-09-workspace-shortlinks-and-click-analytics/</guid><pubDate>Fri, 09 Oct 2026 00:00:00 GMT</pubDate><description>Las nuevas publicaciones acortan automáticamente las URLs distintas al enviarse, con avisos no bloqueantes y analítica paginada de clics.</description><category>feature</category><category>improvement</category></item>
+<item><title>Integración con Threads y filtrado multicanal en el calendario</title><link>https://profiletailors.com/es/changelog/2026-10-02-threads-integration-and-multi-channel-filtering/</link><guid isPermaLink="true">https://profiletailors.com/es/changelog/2026-10-02-threads-integration-and-multi-channel-filtering/</guid><pubDate>Fri, 02 Oct 2026 00:00:00 GMT</pubDate><description>Conecta perfiles personales de Threads junto a LinkedIn y filtra tus vistas de semana, día, mes y lista por canal.</description><category>feature</category></item>
+<item><title>Biblioteca de medios y progreso de carga no bloqueante</title><link>https://profiletailors.com/es/changelog/2026-09-24-media-library-and-upload-progress/</link><guid isPermaLink="true">https://profiletailors.com/es/changelog/2026-09-24-media-library-and-upload-progress/</guid><pubDate>Thu, 24 Sep 2026 00:00:00 GMT</pubDate><description>Sube, explora y adjunta recursos visuales desde una biblioteca de medios dedicada con seguimiento de progreso en segundo plano.</description><category>feature</category><category>improvement</category></item>
+<item><title>Espacio de calendario y seguridad de sesión BFF</title><link>https://profiletailors.com/es/changelog/2026-09-15-calendar-workspace-and-security-foundation/</link><guid isPermaLink="true">https://profiletailors.com/es/changelog/2026-09-15-calendar-workspace-and-security-foundation/</guid><pubDate>Tue, 15 Sep 2026 00:00:00 GMT</pubDate><description>Planifica contenido de LinkedIn en vistas de semana, día, mes y lista con autenticación BFF respaldada por Keycloak y cookies HttpOnly.</description><category>feature</category><category>security</category></item>
+</channel>
+</rss>

@@ -29,7 +29,7 @@ Most colors follow the `name` / `name-foreground` convention. The base variable 
 `-foreground` is for text/icons on that background.
 
 | Variable                                 | Purpose                                                                  |
-|------------------------------------------|--------------------------------------------------------------------------|
+| ---------------------------------------- | ------------------------------------------------------------------------ |
 | `--background` / `--foreground`          | Page background and default text                                         |
 | `--card` / `--card-foreground`           | Card surfaces                                                            |
 | `--popover` / `--popover-foreground`     | Popover, DropdownMenu and other floating surfaces                        |
@@ -146,7 +146,7 @@ module.exports = {
       },
     },
   },
-}
+};
 ```
 
 ```html
@@ -184,9 +184,7 @@ Prefer these approaches in order:
 ### 1. Built-in variants
 
 ```html
-<Button variant="outline" size="sm">
-  Click
-</Button>
+<Button variant="outline" size="sm">Click</Button>
 ```
 
 ### 2. Tailwind classes via `class`

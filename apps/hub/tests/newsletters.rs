@@ -36,6 +36,24 @@ async fn direct_postgres_connection(url: &str) -> laravel::Result<tokio_postgres
     Ok(client)
 }
 
+async fn main_publication(tx: &mut laravel::db::Transaction<'_>, workspace: u64) -> laravel::Result<u64> {
+    let now = laravel::now().timestamp().as_second();
+    tx.query(
+        "INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at)
+         VALUES($1,'Main publication',$2,$2) ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(now)
+    .statement()
+    .await?;
+    tx.query("SELECT id FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id LIMIT 1")
+        .bind(workspace)
+        .select_one()
+        .await?
+        .ok_or_else(|| laravel::abort(500))?
+        .try_get("id")
+}
+
 #[laravel::test]
 async fn public_newsletter_page_shares_an_empty_account_name_for_guests(app: Application) -> laravel::Result<()> {
     app.get(urls::newsletter_subscribe_form(1)?)
@@ -71,6 +89,11 @@ async fn public_subscription_uses_an_inertia_redirect(app: Application) -> larav
         .value::<u64>("id")
         .await?
         .unwrap();
+    app.get(format!("/w/{workspace}/newsletters"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Newsletters");
     let mail = laravel::mail::fake();
 
     app.post(urls::newsletter_subscribe(workspace)?)
@@ -336,6 +359,11 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
         .value::<u64>("id")
         .await?
         .unwrap();
+    app.get(format!("/w/{workspace}/newsletters"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Newsletters");
     let mail = laravel::mail::fake();
     let signup = urls::newsletter_subscribe(workspace)?;
     app.post(&signup)
@@ -396,8 +424,10 @@ async fn confirmation_expiry_is_checked_after_waiting_for_the_address_lock(app: 
             .await?
             .unwrap()
             .try_get("id")?;
-        tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,'public form',$3,'pending',$4,$5)")
+        let publication = main_publication(tx, workspace).await?;
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,$3,'public form',$4,'pending',$5,$6)")
             .bind(workspace)
+            .bind(publication)
             .bind(email)
             .bind(now)
             .bind(token_hash)
@@ -497,6 +527,11 @@ async fn public_signup_after_suppression_release_clears_the_local_delivery_block
         .value::<u64>("id")
         .await?
         .unwrap();
+    app.get(format!("/w/{workspace}/newsletters"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Newsletters");
     let email = "released@example.test";
     let signup = urls::newsletter_subscribe(workspace)?;
     let mail = laravel::mail::fake();
@@ -594,8 +629,10 @@ async fn repeated_confirmation_request_preserves_the_previous_digest(app: Applic
             .await?
             .unwrap()
             .try_get("id")?;
-        tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,'public form',$3,'pending',$4,$5)")
+        let publication = main_publication(tx, workspace).await?;
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,$3,'public form',$4,'pending',$5,$6)")
             .bind(workspace)
+            .bind(publication)
             .bind(email)
             .bind(now)
             .bind(existing_digest)
@@ -638,15 +675,18 @@ async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Applicatio
         .value::<u64>("id")
         .await?
         .unwrap();
+    let publication = db::transaction(async move |tx| main_publication(tx, workspace).await).await?;
     let now = laravel::now().timestamp().as_second();
     db::transaction(async move |tx| {
-        tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) SELECT $1,'subscriber-' || item || '@example.test','test',$2,'subscribed' FROM generate_series(1,205) AS item")
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) SELECT $1,$2,'subscriber-' || item || '@example.test','test',$3,'subscribed' FROM generate_series(1,205) AS item")
             .bind(workspace)
+            .bind(publication)
             .bind(now)
             .statement()
             .await?;
-        tx.query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) SELECT $1,'Campaign ' || item,'Body',1,'draft',$2,$2 FROM generate_series(1,205) AS item")
+        tx.query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) SELECT $1,$2,'Campaign ' || item,'Body',1,'draft',$3,$3 FROM generate_series(1,205) AS item")
             .bind(workspace)
+            .bind(publication)
             .bind(now)
             .statement()
             .await?;
@@ -655,10 +695,10 @@ async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Applicatio
     .await?;
 
     let url = format!(
-        "{}?subscribers_page=3&campaigns_page=4",
+        "{}?publicationId={publication}&subscribers_page=3&campaigns_page=4&tab=drafts",
         urls::newsletter_index(workspace)?
     );
-    let root = format!("/w/{workspace}/newsletters");
+    let root = format!("/w/{workspace}/newsletters?publicationId={publication}");
     app.get(url)
         .acting_as(&owner)
         .await
@@ -669,22 +709,22 @@ async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Applicatio
         .equals("subscribers.current_page", 3)
         .equals(
             "subscribers.previous_page_url",
-            format!("{root}?subscribers_page=2&campaigns_page=4&tab=subscribers"),
+            format!("{root}&subscribers_page=2&campaigns_page=4&tab=subscribers"),
         )
         .equals(
             "subscribers.next_page_url",
-            format!("{root}?subscribers_page=4&campaigns_page=4&tab=subscribers"),
+            format!("{root}&subscribers_page=4&campaigns_page=4&tab=subscribers"),
         )
         .has_count("campaigns.data", 50)
         .equals("campaigns.data.0.subject", "Campaign 55")
         .equals("campaigns.current_page", 4)
         .equals(
             "campaigns.previous_page_url",
-            format!("{root}?subscribers_page=3&campaigns_page=3&tab=campaigns"),
+            format!("{root}&subscribers_page=3&campaigns_page=3&tab=drafts"),
         )
         .equals(
             "campaigns.next_page_url",
-            format!("{root}?subscribers_page=3&campaigns_page=5&tab=campaigns"),
+            format!("{root}&subscribers_page=3&campaigns_page=5&tab=drafts"),
         );
     Ok(())
 }
@@ -749,6 +789,11 @@ async fn global_provider_suppression_rejects_an_existing_confirmation_token(app:
         .value::<u64>("id")
         .await?
         .unwrap();
+    app.get(format!("/w/{workspace}/newsletters"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Newsletters");
     let mail = laravel::mail::fake();
     app.post(urls::newsletter_subscribe(workspace)?)
         .form([("email", "visitor@example.test"), ("consent", "true")])
@@ -871,9 +916,11 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
             .await?
             .unwrap()
             .try_get("id")?;
+        let publication = main_publication(tx, workspace).await?;
         let subscriber: u64 = tx
-            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("in-flight@example.test")
             .bind(now)
             .select_one()
@@ -881,8 +928,9 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
             .unwrap()
             .try_get("id")?;
         let campaign: u64 = tx
-            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,'Hello','Body',1,'queued',$2,$2) RETURNING id")
+            .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,'Hello','Body',1,'queued',$3,$3) RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind(now)
             .select_one()
             .await?
@@ -928,9 +976,11 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .await?
             .unwrap()
             .try_get("id")?;
+        let publication = main_publication(tx, workspace).await?;
         let subscriber: u64 = tx
-            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("refused@example.test")
             .bind(now)
             .select_one()
@@ -938,8 +988,9 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .unwrap()
             .try_get("id")?;
         let rate_limited_subscriber: u64 = tx
-            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("rate-limited@example.test")
             .bind(now)
             .select_one()
@@ -947,8 +998,9 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .unwrap()
             .try_get("id")?;
         let timeout_subscriber: u64 = tx
-            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("timeout@example.test")
             .bind(now)
             .select_one()
@@ -956,8 +1008,9 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .unwrap()
             .try_get("id")?;
         let campaign: u64 = tx
-            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,'Hello','Body',1,'queued',$2,$2) RETURNING id")
+            .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,'Hello','Body',1,'queued',$3,$3) RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind(now)
             .select_one()
             .await?
@@ -1031,9 +1084,11 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
             .await?
             .unwrap()
             .try_get("id")?;
+        let publication = main_publication(tx, workspace).await?;
         let subscriber: u64 = tx
-            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,'confirmed signup',$3,'subscribed') RETURNING id")
+            .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("retry-after@example.test")
             .bind(now)
             .select_one()
@@ -1041,8 +1096,9 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
             .unwrap()
             .try_get("id")?;
         let campaign: u64 = tx
-            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,'Hello','Body',1,'queued',$2,$2) RETURNING id")
+            .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,'Hello','Body',1,'queued',$3,$3) RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind(now)
             .select_one()
             .await?
@@ -1248,9 +1304,11 @@ async fn delivery_preparation_failure_does_not_consume_the_claim(app: Applicatio
             .await?
             .unwrap()
             .try_get("id")?;
+        let publication = main_publication(tx, workspace).await?;
         let subscriber: u64 = tx
-            .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,$4,'subscribed') RETURNING id")
+            .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,$4,$5,'subscribed') RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("preparation@example.test")
             .bind("confirmed")
             .bind(now)
@@ -1259,8 +1317,9 @@ async fn delivery_preparation_failure_does_not_consume_the_claim(app: Applicatio
             .unwrap()
             .try_get("id")?;
         let campaign: u64 = tx
-            .query("INSERT INTO newsletter_campaigns(workspace_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,$3,1,'queued',$4,$4) RETURNING id")
+            .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,$3,$4,1,'queued',$5,$5) RETURNING id")
             .bind(workspace)
+            .bind(publication)
             .bind("Hello")
             .bind("Body")
             .bind(now)

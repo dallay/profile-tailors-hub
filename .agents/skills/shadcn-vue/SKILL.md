@@ -141,26 +141,34 @@ the linked rule files above.
 </Button>
 
 <!-- Spacing: gap-*, not space-y-*. -->
-<div class="flex flex-col gap-4">  <!-- correct -->
-<div class="space-y-4">           <!-- wrong -->
+<div class="flex flex-col gap-4">
+  <!-- correct -->
+  <div class="space-y-4">
+    <!-- wrong -->
 
-<!-- Equal dimensions: size-*, not w-* h-*. -->
-<div class="size-10">   <!-- correct -->
-<div class="w-10 h-10"> <!-- wrong -->
+    <!-- Equal dimensions: size-*, not w-* h-*. -->
+    <div class="size-10">
+      <!-- correct -->
+      <div class="w-10 h-10">
+        <!-- wrong -->
 
-<!-- Component sizes: use the size prop when it exists (reka-* styles). -->
-<Avatar size="lg">       <!-- correct -->
-<Avatar class="size-10"> <!-- only when the style has no size prop -->
+        <!-- Component sizes: use the size prop when it exists (reka-* styles). -->
+        <Avatar size="lg">
+          <!-- correct -->
+          <Avatar class="size-10">
+            <!-- only when the style has no size prop -->
 
-<!-- Status colors: Badge variants or semantic tokens, not raw colors. -->
-<Badge variant="secondary">+20.1%</Badge>    <!-- correct -->
-<span class="text-emerald-600">+20.1%</span> <!-- wrong -->
+            <!-- Status colors: Badge variants or semantic tokens, not raw colors. -->
+            <Badge variant="secondary">+20.1%</Badge>
+            <!-- correct -->
+            <span class="text-emerald-600">+20.1%</span>
+            <!-- wrong -->
 ```
 
 ## Component Selection
 
 | Need                       | Use                                                                                                     |
-|----------------------------|---------------------------------------------------------------------------------------------------------|
+| -------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Button/action              | `Button` with appropriate variant                                                                       |
 | Form inputs                | `Input`, `Select`, `Combobox`, `Switch`, `Checkbox`, `RadioGroup`, `Textarea`, `InputOTP`, `Slider`     |
 | Toggle between 2–7 options | `ToggleGroup` + `ToggleGroupItem`                                                                       |
@@ -248,16 +256,16 @@ rather than guessing.
    specifying `@shadcn`, etc.), ask which registry to use. Never default to a registry on behalf of
    the user.
 9. **Switching presets** — Ask the user first: **overwrite**, **merge**, or **skip**?
-    - **Overwrite**: `npx shadcn-vue@latest apply <code>`. Overwrites detected components, fonts,
-      and CSS variables.
-    - **Merge**: `npx shadcn-vue@latest init --preset <code> --force` (updates `components.json` and
-      CSS only — `init` never touches existing components), then [smart merge](#updating-components)
-      each installed component against the new style.
-    - **Skip**: `npx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS,
-      leaves components as-is.
-    - **Important**: Always run preset commands inside the user's project directory. `apply` only
-      works in an existing project with a `components.json` file and keeps the base from the current
-      `style`.
+   - **Overwrite**: `npx shadcn-vue@latest apply <code>`. Overwrites detected components, fonts,
+     and CSS variables.
+   - **Merge**: `npx shadcn-vue@latest init --preset <code> --force` (updates `components.json` and
+     CSS only — `init` never touches existing components), then [smart merge](#updating-components)
+     each installed component against the new style.
+   - **Skip**: `npx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS,
+     leaves components as-is.
+   - **Important**: Always run preset commands inside the user's project directory. `apply` only
+     works in an existing project with a `components.json` file and keeps the base from the current
+     `style`.
 
 ## Updating Components
 
@@ -272,10 +280,10 @@ to intelligently merge. **NEVER fetch raw files from GitHub manually — always 
 2. For each component, run `npx shadcn-vue@latest diff <component>` to see the line diff between the
    registry version (for the project's current `style`) and the local file.
 3. Decide per file based on the diff:
-    - No local changes → safe to overwrite with `npx shadcn-vue@latest add <component> --overwrite`.
-    - Has local changes → read the local file, analyze the diff, and apply upstream updates by hand
-      while preserving local modifications.
-    - User says "just update everything" → use `--overwrite`, but confirm first.
+   - No local changes → safe to overwrite with `npx shadcn-vue@latest add <component> --overwrite`.
+   - Has local changes → read the local file, analyze the diff, and apply upstream updates by hand
+     while preserving local modifications.
+   - User says "just update everything" → use `--overwrite`, but confirm first.
 4. **Never use `--overwrite` without the user's explicit approval.**
 
 `diff` only covers components from the default shadcn-vue registry. For items from other registries,

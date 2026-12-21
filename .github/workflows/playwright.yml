@@ -1,0 +1,33 @@
+name: Playwright Tests
+on:
+    push:
+        branches: [main, master]
+    pull_request:
+        branches: [main, master]
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        timeout-minutes: 60
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+              with:
+                  node-version: "26"
+                  pnpm-version: "12.30.1"
+                  install-deps: "false"
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+            - name: Install Playwright Browsers
+              run: pnpm exec playwright install --with-deps chromium
+            - name: Run Playwright tests
+              run: pnpm test:e2e
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+              if: ${{ !cancelled() }}
+              with:
+                  name: playwright-report
+                  path: .playwright-smoke/
+                  retention-days: 30

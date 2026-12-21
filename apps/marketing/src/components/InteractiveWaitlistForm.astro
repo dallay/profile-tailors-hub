@@ -1,11 +1,11 @@
 ---
-import type { ComponentProps } from 'astro/types'
-import WaitlistForm from './WaitlistForm.astro'
-import WaitlistFormIsland from './WaitlistFormIsland.vue'
+import type { ComponentProps } from "astro/types";
+import WaitlistForm from "./WaitlistForm.astro";
+import WaitlistFormIsland from "./WaitlistFormIsland.vue";
 
-type Props = ComponentProps<typeof WaitlistForm>
+type Props = ComponentProps<typeof WaitlistForm>;
 
-const props = Astro.props
+const props = Astro.props;
 ---
 
 <WaitlistFormIsland client:load>

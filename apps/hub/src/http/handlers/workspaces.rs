@@ -101,6 +101,7 @@ pub(crate) async fn settings(
     require_verified(&user)?;
     let id = params.workspace;
     let (name, owner, personal, members) = adapter::settings(user.id, id).await?;
+    session.put(SELECTED, id);
     let invitations = if owner && !personal {
         adapter::invitations(user.id, id).await?
     } else {

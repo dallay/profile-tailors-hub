@@ -9,6 +9,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("outbox:dispatch").every_minute();
     schedule.command("publishing:dispatch").every_minute();
     schedule.command("newsletters:dispatch").every_minute();
+    schedule.command("workflow:recover").every_minute();
     schedule
         .command("newsletters:reconcile")
         .every_minute()

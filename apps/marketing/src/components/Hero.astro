@@ -1,18 +1,18 @@
 ---
-import EarlyAccessStatus from './EarlyAccessStatus.astro'
-import InteractiveWaitlistForm from './InteractiveWaitlistForm.astro'
-import WorkspacePreview from './WorkspacePreview.astro'
-import type { Locale } from '@i18n/utils'
-import { useTranslations } from '@i18n/utils'
-import { WAITLIST_ENABLED } from 'astro:env/client'
+import EarlyAccessStatus from "./EarlyAccessStatus.astro";
+import InteractiveWaitlistForm from "./InteractiveWaitlistForm.astro";
+import WorkspacePreview from "./WorkspacePreview.astro";
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
+import { WAITLIST_ENABLED } from "astro:env/client";
 
 interface Props {
-  locale: Locale
+  locale: Locale;
 }
 
-const { locale } = Astro.props
-const t = useTranslations(locale)
-const showWaitlistForm = WAITLIST_ENABLED
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const showWaitlistForm = WAITLIST_ENABLED;
 ---
 
 <section class="px-6 pt-16 pb-24 sm:pt-24 max-w-6xl mx-auto">
@@ -33,7 +33,10 @@ const showWaitlistForm = WAITLIST_ENABLED
       </p>
 
       <p class="flex items-start gap-3 font-display text-sm text-text-secondary max-w-xl leading-relaxed mb-8">
-        <span class="mt-1.5 size-2 shrink-0 rounded-full bg-status-success" aria-hidden="true"></span>
+        <span
+          class="mt-1.5 size-2 shrink-0 rounded-full bg-status-success"
+          aria-hidden="true"
+        ></span>
         {t.hero.roadmap}
       </p>
 
@@ -67,9 +70,9 @@ const showWaitlistForm = WAITLIST_ENABLED
 </section>
 
 <script>
-  import { initHeroAnimations } from '../scripts/hero-animations'
+  import { initHeroAnimations } from "../scripts/hero-animations";
 
-  document.addEventListener('DOMContentLoaded', () => {
-    initHeroAnimations()
-  })
+  document.addEventListener("DOMContentLoaded", () => {
+    initHeroAnimations();
+  });
 </script>

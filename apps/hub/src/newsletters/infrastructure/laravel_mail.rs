@@ -4,7 +4,9 @@ use laravel::{
 };
 use std::time::UNIX_EPOCH;
 
+use super::workspace_resend_transport::WorkspaceSendContext;
 use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
+use crate::newsletters::providers;
 
 pub(crate) struct LaravelMailer;
 
@@ -51,26 +53,75 @@ fn classify_error(error: &laravel::Error) -> MailError {
 impl Mailer for LaravelMailer {
     async fn deliver(&self, outbound: OutboundMessage, mode: DeliveryMode) -> Result<MailReceipt, MailError> {
         let config = laravel::config();
-        if should_block_log_mailer(config.app.env.clone(), &config.mail.default) {
+        let OutboundMessage {
+            workspace_id,
+            idempotency_key,
+            from_name,
+            from_email,
+            sender_domain_verified,
+            recipient,
+            subject,
+            text,
+            headers,
+            tags,
+            ..
+        } = outbound;
+        let workspace_resend = providers::resend_configured(workspace_id)
+            .await
+            .map_err(|_| MailError::Ambiguous)?;
+        if from_email.is_some() && (!workspace_resend || !sender_domain_verified) {
             return Err(MailError::Rejected);
         }
-        let recipient = outbound.recipient;
-        let mut message = Message::new().subject(outbound.subject).text(outbound.text);
-        for (name, value) in outbound.headers {
+        if !workspace_resend && should_block_log_mailer(config.app.env.clone(), &config.mail.default) {
+            return Err(MailError::Rejected);
+        }
+        let workspace_context = WorkspaceSendContext {
+            workspace_id,
+            idempotency_key,
+            headers: headers.clone(),
+            tags: tags.clone(),
+        };
+        let mut message = Message::new().subject(subject).text(text);
+        if let Some(email) = from_email {
+            message = if let Some(name) = from_name {
+                message.from((email, name))
+            } else {
+                message.from(email)
+            };
+        }
+        for (name, value) in headers {
             message = message.header(name, value);
         }
-        for (name, value) in outbound.tags {
+        for (name, value) in tags {
             message = message.tag(name, value);
         }
+        if workspace_resend {
+            message = message.with(workspace_context);
+        }
 
-        let provider_message_id = match mode {
-            DeliveryMode::Immediate => mail::to(recipient)
+        let provider_message_id = match (workspace_resend, mode) {
+            (true, DeliveryMode::Immediate) => mail::mailer("workspace_resend")
+                .to(recipient)
                 .send(message)
                 .await
                 .map_err(|error| classify_error(&error))?
                 .id()
                 .map(str::to_owned),
-            DeliveryMode::Queued => {
+            (true, DeliveryMode::Queued) => {
+                mail::mailer("workspace_resend")
+                    .to(recipient)
+                    .queue(message)
+                    .await
+                    .map_err(|error| classify_error(&error))?;
+                None
+            }
+            (false, DeliveryMode::Immediate) => mail::to(recipient)
+                .send(message)
+                .await
+                .map_err(|error| classify_error(&error))?
+                .id()
+                .map(str::to_owned),
+            (false, DeliveryMode::Queued) => {
                 mail::to(recipient)
                     .queue(message)
                     .await

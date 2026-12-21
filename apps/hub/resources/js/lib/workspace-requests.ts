@@ -7,11 +7,11 @@ export class RequestError extends Error {
     }
 }
 
-export async function post(
+export async function post<T = { next?: string; path?: string }>(
     url: string,
-    data: Record<string, string | number | boolean>,
+    data: Record<string, string | number | boolean | null>,
     csrfToken: string,
-): Promise<{ next?: string; path?: string }> {
+): Promise<T> {
     const response = await fetch(url, {
         method: 'POST',
         headers: {
@@ -31,7 +31,7 @@ export async function post(
         };
         throw new RequestError(response.status, messages[response.status] || 'The request could not be completed.');
     }
-    return response.json();
+    return response.json() as Promise<T>;
 }
 
 export function message(error: unknown): string {

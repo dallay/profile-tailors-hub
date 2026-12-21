@@ -11,10 +11,10 @@
   `AGENTS.md`.
 
 - Skills: `.agents/skills/` is the canonical skills directory.
-    - `.claude/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
-    - `.codex/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
-    - `.gemini/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
-    - `.opencode/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+  - `.claude/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+  - `.codex/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+  - `.gemini/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+  - `.opencode/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
 
 - Commands: `.agents/commands/` is the canonical commands directory, `agentsync apply` populates
   command entries into `.claude/commands`, `.gemini/commands`, `.opencode/command`,
@@ -84,7 +84,7 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   Enforced by: node --test · conventions::shared_web_stays_framework_agnostic
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and
   shallow structure over layers of indirection (no speculative repositories or abstract wrappers).
-  Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
+  Use comments sparingly—only for a non-obvious _why_, never to narrate what the code does.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`,
   `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs,
   listeners, and scheduled logic directly in their own test files. Verify changes with real tests

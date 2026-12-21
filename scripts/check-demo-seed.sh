@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sourced by saas-smoke.sh, which owns and destroys the PostgreSQL container.
-run_demo_hub() (cd apps/hub && exec "$SAAS_SMOKE_BIN" "$@")
+# Sourced by pt-hub-smoke.sh, which owns and destroys the PostgreSQL container.
+run_demo_hub() (cd apps/hub && exec "$PT_HUB_SMOKE_BIN" "$@")
 
 check_demo_seed() (
   set -euo pipefail

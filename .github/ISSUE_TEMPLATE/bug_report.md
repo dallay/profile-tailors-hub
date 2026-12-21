@@ -1,9 +1,9 @@
 ---
 name: Bug report
 about: Report a reproducible problem or an accessibility barrier
-title: ''
-labels: ''
-assignees: ''
+title: ""
+labels: ""
+assignees: ""
 ---
 
 ## What happened?

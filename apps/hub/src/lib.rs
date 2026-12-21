@@ -21,3 +21,4 @@ pub use app::{configure, create};
 mod platform;
 
 pub mod newsletters;
+pub(crate) mod workflows;

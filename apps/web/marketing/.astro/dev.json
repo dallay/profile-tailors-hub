@@ -1,0 +1,12 @@
+{
+  "pid": 38273,
+  "port": 9892,
+  "url": "http://localhost:9892",
+  "urls": {
+    "local": ["http://localhost:9892/"],
+    "network": [],
+    "networkInterfaceNames": []
+  },
+  "background": false,
+  "startedAt": "2026-12-19T22:21:41.278Z"
+}

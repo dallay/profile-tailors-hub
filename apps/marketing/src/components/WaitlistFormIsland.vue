@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
-import { useWaitlistForm } from './useWaitlistForm'
+import { useTemplateRef } from "vue";
+import { useWaitlistForm } from "./useWaitlistForm";
 
-const root = useTemplateRef<HTMLElement>('root')
-useWaitlistForm(root)
+const root = useTemplateRef<HTMLElement>("root");
+useWaitlistForm(root);
 </script>
 
 <template>

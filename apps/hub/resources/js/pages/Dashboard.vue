@@ -5,6 +5,7 @@ import WorkspaceTour from '@/components/dashboard/WorkspaceTour.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
@@ -12,14 +13,57 @@ import { language, t } from '@/lib/locale';
 const DashboardExample = defineAsyncComponent(() => import('@/components/dashboard/DashboardExample.vue'));
 const showExample = ref(false);
 
+type SuiteProduct = 'social' | 'newsletters' | 'links' | 'feedback';
+type AttentionItem =
+    | {
+          id: string;
+          product: 'social';
+          kind: 'failed' | 'uncertain' | 'linkedin_disconnected' | 'threads_disconnected';
+          count: number;
+          href: string;
+      }
+    | {
+          id: string;
+          product: 'newsletters';
+          kind: 'failed' | 'uncertain';
+          count: number;
+          href: string;
+      };
+type UpcomingItem = {
+    id: string;
+    product: 'social';
+    title: string;
+    scheduledAt: number;
+    timeZone: string | null;
+    href: string;
+};
+type DraftSummary = { id: string; product: 'social' | 'newsletters'; title: string; href: string };
+type ProductMetric = {
+    id: 'social-published' | 'newsletter-sent' | 'links-clicks';
+    product: 'social' | 'newsletters' | 'links';
+    value: number;
+    period: 'last_7_days' | 'all_time';
+};
+type QuickAction = {
+    id: 'new-social-post' | 'new-newsletter' | 'create-link' | 'open-feedback';
+    product: SuiteProduct;
+    href: string;
+};
+
 const props = defineProps<{
-    platformAdmin: boolean;
     tourAccountId: string;
     activeWorkspace: { id: number; name: string; role: string };
     overview: {
         memberCount: number;
         pendingInvites: number | null;
         recentActivity: { eventId: number; action: string; occurredAt: number }[];
+        suite: {
+            attention: AttentionItem[];
+            upcoming: UpcomingItem[];
+            drafts: DraftSummary[];
+            performance: ProductMetric[];
+            quickActions: QuickAction[];
+        };
     };
 }>();
 
@@ -40,6 +84,40 @@ const actions: Record<string, [string, string]> = {
     account_registered: ['Personal workspace provisioned', 'Espacio personal creado'],
 };
 
+const productLabels: Record<SuiteProduct, [string, string]> = {
+    social: ['Social', 'Social'],
+    newsletters: ['Newsletters', 'Newsletters'],
+    links: ['Links', 'Enlaces'],
+    feedback: ['Feedback', 'Feedback'],
+};
+const attentionLabels: Record<
+    | 'social:failed'
+    | 'social:uncertain'
+    | 'social:linkedin_disconnected'
+    | 'social:threads_disconnected'
+    | 'newsletters:failed'
+    | 'newsletters:uncertain',
+    [string, string]
+> = {
+    'social:failed': ['Failed social posts', 'Publicaciones sociales fallidas'],
+    'social:uncertain': ['Social posts to review', 'Publicaciones sociales por revisar'],
+    'social:linkedin_disconnected': ['LinkedIn disconnected', 'LinkedIn desconectado'],
+    'social:threads_disconnected': ['Threads disconnected', 'Threads desconectado'],
+    'newsletters:failed': ['Failed newsletter deliveries', 'Entregas de boletines fallidas'],
+    'newsletters:uncertain': ['Newsletter deliveries to review', 'Entregas de boletines por revisar'],
+};
+const metricLabels: Record<ProductMetric['id'], [string, string]> = {
+    'social-published': ['Posts published', 'Publicaciones enviadas'],
+    'newsletter-sent': ['Newsletter deliveries sent', 'Entregas de boletines enviadas'],
+    'links-clicks': ['Link clicks', 'Clics en enlaces'],
+};
+const quickActionLabels: Record<QuickAction['id'], [string, string]> = {
+    'new-social-post': ['Create social post', 'Crear publicación social'],
+    'new-newsletter': ['Create newsletter', 'Crear boletín'],
+    'create-link': ['Create short link', 'Crear enlace corto'],
+    'open-feedback': ['Open Margindrop', 'Abrir Margindrop'],
+};
+
 const dateFormat = computed(() => new Intl.DateTimeFormat(language.value, { dateStyle: 'medium', timeStyle: 'short' }));
 function formatActivityTime(timestamp: number) {
     return dateFormat.value.format(new Date(timestamp * 1000));
@@ -48,11 +126,27 @@ function activityLabel(action: string) {
     const labels = actions[action];
     return labels ? t(...labels) : t('Workspace activity', 'Actividad del espacio');
 }
-function workspaceUrl() {
-    return '/workspaces/' + props.activeWorkspace.id;
+function productLabel(product: SuiteProduct) {
+    return t(...productLabels[product]);
 }
-function publishingUrl() {
-    return '/w/' + props.activeWorkspace.id + '/publishing';
+function attentionLabel(item: AttentionItem) {
+    return item.product === 'social'
+        ? t(...attentionLabels[`social:${item.kind}`])
+        : t(...attentionLabels[`newsletters:${item.kind}`]);
+}
+function metricLabel(metric: ProductMetric) {
+    return t(...metricLabels[metric.id]);
+}
+function metricPeriod(period: ProductMetric['period']) {
+    return period === 'last_7_days' ? t('Last 7 days', 'Últimos 7 días') : t('All time', 'Todo el período');
+}
+function quickActionLabel(action: QuickAction) {
+    return t(...quickActionLabels[action.id]);
+}
+function formatScheduledTime(timestamp: number, timeZone: string | null) {
+    const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
+    if (timeZone) options.timeZone = timeZone;
+    return new Intl.DateTimeFormat(language.value, options).format(new Date(timestamp * 1000));
 }
 </script>
 
@@ -65,9 +159,6 @@ function publishingUrl() {
         <template #toolbar>
             <div class="flex flex-wrap items-center gap-2">
                 <WorkspaceTour v-if="!showExample" :account-id="tourAccountId" />
-                <Button v-if="platformAdmin" as-child variant="outline" size="sm"
-                    ><Link href="/platform">{{ t('Platform admin', 'Administración de plataforma') }}</Link></Button
-                >
                 <Button v-if="showExample" variant="outline" size="sm" @click="showExample = false">{{
                     t('Back to workspace overview', 'Volver al resumen del espacio')
                 }}</Button>
@@ -80,7 +171,9 @@ function publishingUrl() {
         <template v-if="showExample">
             <div class="flex flex-col items-start gap-2">
                 <Badge variant="secondary">{{ t('Sample data', 'Datos de ejemplo') }}</Badge>
-                <h1 class="text-2xl font-semibold tracking-tight">{{ t('Sample dashboard', 'Panel de ejemplo') }}</h1>
+                <h1 class="text-2xl font-semibold tracking-tight">
+                    {{ t('Sample dashboard', 'Panel de ejemplo') }}
+                </h1>
                 <p class="text-sm text-muted-foreground">
                     {{
                         t(
@@ -94,107 +187,288 @@ function publishingUrl() {
         </template>
 
         <template v-else>
-            <div class="flex flex-wrap items-start justify-between gap-4">
-                <div data-workspace-tour="workspace" class="flex min-w-0 flex-col gap-1">
-                    <p class="text-sm text-muted-foreground">{{ t('Current workspace', 'Espacio actual') }}</p>
-                    <h1 class="text-2xl font-semibold break-words">{{ activeWorkspace.name }}</h1>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <Button as-child>
-                        <Link :href="publishingUrl()" data-workspace-tour="publishing">{{
-                            t('Create a publication', 'Crear publicación')
-                        }}</Link>
-                    </Button>
-                    <Button as-child variant="outline"
-                        ><Link :href="workspaceUrl()" data-workspace-tour="settings">{{
-                            t('Workspace settings', 'Configuración del espacio')
-                        }}</Link></Button
-                    >
+            <header class="flex flex-col gap-1">
+                <h1 class="text-2xl font-semibold tracking-tight">{{ t('Overview', 'Resumen') }}</h1>
+                <p data-workspace-tour="workspace" class="text-sm text-muted-foreground">
+                    {{ activeWorkspace.name }} ·
+                    {{ t('What needs your attention today?', '¿Qué necesita tu atención hoy?') }}
+                </p>
+            </header>
+
+            <div class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
+                <article>
+                    <Card class="h-full">
+                        <CardHeader>
+                            <CardTitle as="h2">{{ t('Needs attention', 'Requiere atención') }}</CardTitle>
+                            <CardDescription>{{
+                                t('Items that may need your review.', 'Elementos que pueden necesitar revisión.')
+                            }}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Empty v-if="!overview.suite.attention.length">
+                                <EmptyHeader>
+                                    <EmptyTitle>{{
+                                        t('Nothing needs attention', 'Nada requiere atención')
+                                    }}</EmptyTitle>
+                                    <EmptyDescription>{{
+                                        t(
+                                            'Failed or uncertain work will appear here.',
+                                            'El trabajo fallido o incierto aparecerá aquí.',
+                                        )
+                                    }}</EmptyDescription>
+                                </EmptyHeader>
+                            </Empty>
+                            <ul v-else class="grid gap-2">
+                                <li v-for="item in overview.suite.attention" :key="item.id">
+                                    <Link
+                                        :href="item.href"
+                                        class="flex items-center justify-between gap-3 rounded-md border p-3 hover:bg-muted"
+                                    >
+                                        <span>{{ attentionLabel(item) }}</span>
+                                        <Badge variant="secondary">{{ item.count }}</Badge>
+                                    </Link>
+                                </li>
+                            </ul>
+                        </CardContent>
+                    </Card>
+                </article>
+
+                <article>
+                    <Card class="h-full">
+                        <CardHeader>
+                            <CardTitle as="h2">{{ t('Upcoming', 'Próximamente') }}</CardTitle>
+                            <CardDescription>{{
+                                t('Scheduled work in this workspace.', 'Contenido programado en este espacio.')
+                            }}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Empty v-if="!overview.suite.upcoming.length">
+                                <EmptyHeader>
+                                    <EmptyTitle>{{ t('No upcoming activity', 'No hay actividad próxima') }}</EmptyTitle>
+                                    <EmptyDescription>{{
+                                        t(
+                                            'Scheduled Social posts will appear here.',
+                                            'Las publicaciones sociales programadas aparecerán aquí.',
+                                        )
+                                    }}</EmptyDescription>
+                                </EmptyHeader>
+                            </Empty>
+                            <ul v-else class="grid gap-2">
+                                <li v-for="item in overview.suite.upcoming" :key="item.id">
+                                    <Link :href="item.href" class="grid gap-1 rounded-md border p-3 hover:bg-muted">
+                                        <span class="font-medium">{{ item.title }}</span>
+                                        <time
+                                            class="text-sm text-muted-foreground"
+                                            :datetime="new Date(item.scheduledAt * 1000).toISOString()"
+                                        >
+                                            {{ formatScheduledTime(item.scheduledAt, item.timeZone) }}
+                                        </time>
+                                    </Link>
+                                </li>
+                            </ul>
+                        </CardContent>
+                    </Card>
+                </article>
+
+                <article>
+                    <Card class="h-full">
+                        <CardHeader>
+                            <CardTitle as="h2">{{ t('Continue working', 'Continuar trabajando') }}</CardTitle>
+                            <CardDescription>{{
+                                t(
+                                    'Drafts from products in this workspace.',
+                                    'Borradores de los productos de este espacio.',
+                                )
+                            }}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Empty v-if="!overview.suite.drafts.length">
+                                <EmptyHeader>
+                                    <EmptyTitle>{{ t('No drafts yet', 'Todavía no hay borradores') }}</EmptyTitle>
+                                    <EmptyDescription>{{
+                                        t(
+                                            'Social and Newsletter drafts will appear here.',
+                                            'Los borradores de Social y Newsletters aparecerán aquí.',
+                                        )
+                                    }}</EmptyDescription>
+                                </EmptyHeader>
+                            </Empty>
+                            <ul v-else class="grid gap-2">
+                                <li v-for="draft in overview.suite.drafts" :key="draft.id">
+                                    <Link
+                                        :href="draft.href"
+                                        class="flex items-center justify-between gap-3 rounded-md border p-3 hover:bg-muted"
+                                    >
+                                        <span class="min-w-0 truncate font-medium">{{ draft.title }}</span>
+                                        <Badge variant="outline">{{ productLabel(draft.product) }}</Badge>
+                                    </Link>
+                                </li>
+                            </ul>
+                        </CardContent>
+                    </Card>
+                </article>
+
+                <article>
+                    <Card class="h-full">
+                        <CardHeader>
+                            <CardTitle as="h2">{{ t('Performance', 'Rendimiento') }}</CardTitle>
+                            <CardDescription>{{
+                                t(
+                                    'Real product metrics and their reporting periods.',
+                                    'Métricas reales de los productos y sus períodos.',
+                                )
+                            }}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Empty v-if="!overview.suite.performance.length">
+                                <EmptyHeader>
+                                    <EmptyTitle>{{
+                                        t('No performance data yet', 'Todavía no hay datos de rendimiento')
+                                    }}</EmptyTitle>
+                                    <EmptyDescription>{{
+                                        t(
+                                            'Performance data will appear when products have activity.',
+                                            'Los datos aparecerán cuando los productos tengan actividad.',
+                                        )
+                                    }}</EmptyDescription>
+                                </EmptyHeader>
+                            </Empty>
+                            <dl v-else class="grid gap-4 sm:grid-cols-2">
+                                <div
+                                    v-for="metric in overview.suite.performance"
+                                    :key="metric.id"
+                                    class="rounded-md border p-3"
+                                >
+                                    <dt class="text-sm text-muted-foreground">{{ metricLabel(metric) }}</dt>
+                                    <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ metric.value }}</dd>
+                                    <dd class="mt-1 text-xs text-muted-foreground">
+                                        {{ metricPeriod(metric.period) }}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </CardContent>
+                    </Card>
+                </article>
+            </div>
+
+            <div class="grid gap-3">
+                <h2 id="quick-actions-title" class="text-lg font-semibold">
+                    {{ t('Quick actions', 'Acciones rápidas') }}
+                </h2>
+                <ul class="grid gap-2 sm:grid-cols-2 @4xl/main:grid-cols-4">
+                    <li v-for="action in overview.suite.quickActions" :key="action.id">
+                        <Button as-child variant="outline" class="w-full justify-start">
+                            <Link
+                                :href="action.href"
+                                :data-workspace-tour="action.id === 'new-social-post' ? 'publishing' : undefined"
+                                >{{ quickActionLabel(action) }}</Link
+                            >
+                        </Button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="grid gap-4">
+                <h2 id="workspace-metrics-title" class="text-lg font-semibold">
+                    {{ t('Workspace context', 'Contexto del espacio') }}
+                </h2>
+                <div class="grid min-w-0 gap-4 @lg/main:grid-cols-2 @4xl/main:grid-cols-4">
+                    <article>
+                        <Card class="bg-gradient-to-t from-primary/5 to-card">
+                            <CardHeader>
+                                <CardDescription>{{ t('Members', 'Miembros') }}</CardDescription>
+                                <CardTitle class="text-3xl tabular-nums">{{ overview.memberCount }}</CardTitle>
+                            </CardHeader>
+                            <CardFooter class="text-sm text-muted-foreground">{{
+                                t('People with access', 'Personas con acceso')
+                            }}</CardFooter>
+                        </Card>
+                    </article>
+                    <article v-if="overview.pendingInvites !== null">
+                        <Card class="bg-gradient-to-t from-primary/5 to-card">
+                            <CardHeader>
+                                <CardDescription>{{
+                                    t('Open invitations', 'Invitaciones pendientes')
+                                }}</CardDescription>
+                                <CardTitle class="text-3xl tabular-nums">{{ overview.pendingInvites }}</CardTitle>
+                            </CardHeader>
+                            <CardFooter class="text-sm text-muted-foreground">{{
+                                t('Waiting for a response', 'Esperando respuesta')
+                            }}</CardFooter>
+                        </Card>
+                    </article>
+                    <article>
+                        <Card class="bg-gradient-to-t from-primary/5 to-card">
+                            <CardHeader>
+                                <CardDescription>{{ t('Recent events', 'Eventos recientes') }}</CardDescription>
+                                <CardTitle class="text-3xl tabular-nums">{{
+                                    overview.recentActivity.length
+                                }}</CardTitle>
+                            </CardHeader>
+                            <CardFooter class="text-sm text-muted-foreground">{{
+                                t('Activity shown below', 'Actividad más abajo')
+                            }}</CardFooter>
+                        </Card>
+                    </article>
+                    <article>
+                        <Card class="bg-gradient-to-t from-primary/5 to-card">
+                            <CardHeader>
+                                <CardDescription>{{ t('Your role', 'Tu rol') }}</CardDescription>
+                                <CardTitle class="text-3xl capitalize">{{
+                                    activeWorkspace.role === 'owner'
+                                        ? t('Owner', 'Propietario')
+                                        : t('Member', 'Miembro')
+                                }}</CardTitle>
+                            </CardHeader>
+                            <CardFooter class="text-sm text-muted-foreground">{{
+                                t('In this workspace', 'En este espacio')
+                            }}</CardFooter>
+                        </Card>
+                    </article>
                 </div>
             </div>
 
-            <section
-                :aria-label="t('Workspace metrics', 'Métricas del espacio')"
-                class="grid min-w-0 gap-4 @lg/main:grid-cols-2 @4xl/main:grid-cols-4"
-            >
-                <Card class="bg-gradient-to-t from-primary/5 to-card">
-                    <CardHeader
-                        ><CardDescription>{{ t('Members', 'Miembros') }}</CardDescription
-                        ><CardTitle class="text-3xl tabular-nums">{{ overview.memberCount }}</CardTitle></CardHeader
-                    >
-                    <CardFooter class="text-sm text-muted-foreground">{{
-                        t('People with access', 'Personas con acceso')
-                    }}</CardFooter>
+            <article>
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h2">{{ t('Recent activity', 'Actividad reciente') }}</CardTitle>
+                        <CardDescription>{{
+                            t('Events from this workspace only', 'Solo eventos de este espacio')
+                        }}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Table v-if="overview.recentActivity.length">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{{ t('Activity', 'Actividad') }}</TableHead>
+                                    <TableHead>{{ t('Time', 'Hora') }}</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                <TableRow v-for="event in overview.recentActivity" :key="event.eventId">
+                                    <TableCell>{{ activityLabel(event.action) }}</TableCell>
+                                    <TableCell class="text-muted-foreground">
+                                        <time :datetime="new Date(event.occurredAt * 1000).toISOString()">{{
+                                            formatActivityTime(event.occurredAt)
+                                        }}</time>
+                                    </TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                        <Empty v-else>
+                            <EmptyHeader>
+                                <EmptyTitle>{{ t('No activity yet', 'Todavía no hay actividad') }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    t(
+                                        'New changes appear when events are processed.',
+                                        'Los cambios aparecerán al procesarse los eventos.',
+                                    )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                    </CardContent>
                 </Card>
-                <Card v-if="overview.pendingInvites !== null" class="bg-gradient-to-t from-primary/5 to-card">
-                    <CardHeader
-                        ><CardDescription>{{ t('Open invitations', 'Invitaciones pendientes') }}</CardDescription
-                        ><CardTitle class="text-3xl tabular-nums">{{ overview.pendingInvites }}</CardTitle></CardHeader
-                    >
-                    <CardFooter class="text-sm text-muted-foreground">{{
-                        t('Waiting for a response', 'Esperando respuesta')
-                    }}</CardFooter>
-                </Card>
-                <Card class="bg-gradient-to-t from-primary/5 to-card">
-                    <CardHeader
-                        ><CardDescription>{{ t('Recent events', 'Eventos recientes') }}</CardDescription
-                        ><CardTitle class="text-3xl tabular-nums">{{
-                            overview.recentActivity.length
-                        }}</CardTitle></CardHeader
-                    >
-                    <CardFooter class="text-sm text-muted-foreground">{{
-                        t('Activity shown below', 'Actividad más abajo')
-                    }}</CardFooter>
-                </Card>
-                <Card class="bg-gradient-to-t from-primary/5 to-card">
-                    <CardHeader
-                        ><CardDescription>{{ t('Your role', 'Tu rol') }}</CardDescription
-                        ><CardTitle class="text-3xl capitalize">{{
-                            activeWorkspace.role === 'owner' ? t('Owner', 'Propietario') : t('Member', 'Miembro')
-                        }}</CardTitle></CardHeader
-                    >
-                    <CardFooter class="text-sm text-muted-foreground">{{
-                        t('In this workspace', 'En este espacio')
-                    }}</CardFooter>
-                </Card>
-            </section>
-
-            <Card>
-                <CardHeader
-                    ><CardTitle>{{ t('Recent activity', 'Actividad reciente') }}</CardTitle
-                    ><CardDescription>{{
-                        t('Events from this workspace only', 'Solo eventos de este espacio')
-                    }}</CardDescription></CardHeader
-                >
-                <CardContent>
-                    <Table v-if="overview.recentActivity.length">
-                        <TableHeader
-                            ><TableRow
-                                ><TableHead>{{ t('Activity', 'Actividad') }}</TableHead
-                                ><TableHead>{{ t('Time', 'Hora') }}</TableHead></TableRow
-                            ></TableHeader
-                        >
-                        <TableBody>
-                            <TableRow v-for="event in overview.recentActivity" :key="event.eventId">
-                                <TableCell>{{ activityLabel(event.action) }}</TableCell>
-                                <TableCell class="text-muted-foreground"
-                                    ><time :datetime="new Date(event.occurredAt * 1000).toISOString()">{{
-                                        formatActivityTime(event.occurredAt)
-                                    }}</time></TableCell
-                                >
-                            </TableRow>
-                        </TableBody>
-                    </Table>
-                    <p v-else class="text-sm text-muted-foreground">
-                        {{
-                            t(
-                                'No activity yet. New changes appear when events are processed.',
-                                'Todavía no hay actividad. Los cambios aparecerán al procesarse los eventos.',
-                            )
-                        }}
-                    </p>
-                </CardContent>
-            </Card>
+            </article>
         </template>
     </WorkspaceShell>
 </template>

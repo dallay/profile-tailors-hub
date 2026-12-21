@@ -9,37 +9,37 @@ pre-commit:
             root: apps/hub/
             run: pnpm run check -- --no-error-on-unmatched-pattern {staged_files}
             glob:
-                - 'apps/hub/resources/js/*.{js,ts,vue,css,json}'
-                - 'apps/hub/resources/js/**/*.{js,ts,vue,css,json}'
-                - 'apps/hub/vite.config.ts'
-                - 'apps/hub/tsconfig*.json'
+                - "apps/hub/resources/js/*.{js,ts,vue,css,json}"
+                - "apps/hub/resources/js/**/*.{js,ts,vue,css,json}"
+                - "apps/hub/vite.config.ts"
+                - "apps/hub/tsconfig*.json"
         cooldown-alignment:
             run: python3 .github/scripts/check-dependency-cooldowns.py {staged_files}
             glob:
-                - 'renovate.json'
-                - 'pnpm-workspace.yaml'
-                - '.cargo/config.toml'
+                - "renovate.json"
+                - "pnpm-workspace.yaml"
+                - ".cargo/config.toml"
         markdown:
             run: pnpm lint:markdown
             glob:
-                - '*.md'
-                - 'docs/**/*.md'
-                - '.github/**/*.md'
+                - "*.md"
+                - "docs/**/*.md"
+                - ".github/**/*.md"
         yaml:
             run: pnpm lint:yaml
             glob:
-                - '.yamllint'
-                - '.coderabbit.yaml'
-                - '.github/ISSUE_TEMPLATE/*.yml'
-                - '.github/workflows/*.yml'
-                - 'codecov.yml'
-                - 'compose.yaml'
-                - 'lefthook.yml'
-                - 'pnpm-workspace.yaml'
+                - ".yamllint"
+                - ".coderabbit.yaml"
+                - ".github/ISSUE_TEMPLATE/*.yml"
+                - ".github/workflows/*.yml"
+                - "codecov.yml"
+                - "compose.yaml"
+                - "lefthook.yml"
+                - "pnpm-workspace.yaml"
         github-actions:
             run: pnpm lint:actions -- {staged_files}
             glob:
-                - '.github/workflows/*.yml'
+                - ".github/workflows/*.yml"
 
 pre-push:
     parallel: false

@@ -1,32 +1,30 @@
 ---
-import { render, type CollectionEntry } from 'astro:content'
-import Layout from '@layouts/Layout.astro'
-import Nav from '@components/Nav.astro'
-import type { Locale } from '@i18n/utils'
-import { useTranslations } from '@i18n/utils'
+import { render, type CollectionEntry } from "astro:content";
+import Layout from "@layouts/Layout.astro";
+import Nav from "@components/Nav.astro";
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
 import {
   buildChangelogEntryPath,
   buildChangelogIndexPath,
   formatChangelogDate,
-} from '@/lib/changelog'
+} from "@/lib/changelog";
 
 interface Props {
-  locale: Locale
-  entry: CollectionEntry<'changelog'>
-  previousEntry: CollectionEntry<'changelog'> | null
-  nextEntry: CollectionEntry<'changelog'> | null
+  locale: Locale;
+  entry: CollectionEntry<"changelog">;
+  previousEntry: CollectionEntry<"changelog"> | null;
+  nextEntry: CollectionEntry<"changelog"> | null;
 }
 
-const { locale, entry, previousEntry, nextEntry } = Astro.props
-const t = useTranslations(locale)
-const { Content } = await render(entry)
+const { locale, entry, previousEntry, nextEntry } = Astro.props;
+const t = useTranslations(locale);
+const { Content } = await render(entry);
 
-const indexHref = buildChangelogIndexPath(locale)
+const indexHref = buildChangelogIndexPath(locale);
 const counterpartHref =
-  locale === 'en'
-    ? `/es/changelog/${entry.data.slug}/`
-    : `/changelog/${entry.data.slug}/`
-const canonicalPath = `/changelog/${entry.data.slug}/`
+  locale === "en" ? `/es/changelog/${entry.data.slug}/` : `/changelog/${entry.data.slug}/`;
+const canonicalPath = `/changelog/${entry.data.slug}/`;
 ---
 
 <Layout
@@ -37,7 +35,10 @@ const canonicalPath = `/changelog/${entry.data.slug}/`
   image={entry.data.image}
   jsonLdType="WebPage"
 >
-  <div class="fixed inset-0 dot-grid pointer-events-none opacity-[0.06] dark:opacity-[0.14] -z-10" aria-hidden="true"></div>
+  <div
+    class="fixed inset-0 dot-grid pointer-events-none opacity-[0.06] dark:opacity-[0.14] -z-10"
+    aria-hidden="true"
+  ></div>
   <Nav
     langSwitch={t.nav.langSwitch}
     langHref={counterpartHref}
@@ -152,21 +153,21 @@ const canonicalPath = `/changelog/${entry.data.slug}/`
 </Layout>
 
 <script>
-  const copyButton = document.querySelector<HTMLButtonElement>('[data-copy-changelog-link]')
+  const copyButton = document.querySelector<HTMLButtonElement>("[data-copy-changelog-link]");
   if (copyButton) {
-    copyButton.addEventListener('click', async () => {
+    copyButton.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(globalThis.location.href)
-        const copiedLabel = copyButton.dataset.copiedLabel ?? 'Link copied'
-        const defaultLabel = copyButton.dataset.defaultLabel ?? 'Copy link'
-        copyButton.textContent = copiedLabel
+        await navigator.clipboard.writeText(globalThis.location.href);
+        const copiedLabel = copyButton.dataset.copiedLabel ?? "Link copied";
+        const defaultLabel = copyButton.dataset.defaultLabel ?? "Copy link";
+        copyButton.textContent = copiedLabel;
         globalThis.setTimeout(() => {
-          copyButton.textContent = defaultLabel
-        }, 2000)
+          copyButton.textContent = defaultLabel;
+        }, 2000);
       } catch {
-        return
+        return;
       }
-    })
+    });
   }
 </script>
 

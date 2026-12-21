@@ -1,32 +1,32 @@
 ---
-import type { Locale } from '@i18n/utils'
-import { WAITLIST_API_BASE } from 'astro:env/client'
-import { useTranslations } from '@i18n/utils'
-import { waitlistShareUrl } from './waitlist-share'
+import type { Locale } from "@i18n/utils";
+import { WAITLIST_API_BASE } from "astro:env/client";
+import { useTranslations } from "@i18n/utils";
+import { waitlistShareUrl } from "./waitlist-share";
 
 interface Props {
-  locale: Locale
-  waitlistKey?: string
-  source?: string
-  formId?: string
-  apiBase?: string
-  ariaLabel?: string
+  locale: Locale;
+  waitlistKey?: string;
+  source?: string;
+  formId?: string;
+  apiBase?: string;
+  ariaLabel?: string;
 }
 
-const { locale, waitlistKey, source, formId = 'waitlist-hero', apiBase, ariaLabel } = Astro.props
-const resolvedApiBase = apiBase ?? WAITLIST_API_BASE
-const t = useTranslations(locale)
-const wl = t.waitlist
-const resolvedAriaLabel = ariaLabel ?? wl.formAriaLabel
-const emailId = `${formId}-email`
-const marketingId = `${formId}-marketing`
-const errorId = `${formId}-error`
+const { locale, waitlistKey, source, formId = "waitlist-hero", apiBase, ariaLabel } = Astro.props;
+const resolvedApiBase = apiBase ?? WAITLIST_API_BASE;
+const t = useTranslations(locale);
+const wl = t.waitlist;
+const resolvedAriaLabel = ariaLabel ?? wl.formAriaLabel;
+const emailId = `${formId}-email`;
+const marketingId = `${formId}-marketing`;
+const errorId = `${formId}-error`;
 ---
 
 <form
   data-waitlist-form
-  data-waitlist-key={waitlistKey ?? 'profile-tailors-launch'}
-  data-waitlist-source={source ?? 'marketing-site'}
+  data-waitlist-key={waitlistKey ?? "profile-tailors-launch"}
+  data-waitlist-source={source ?? "marketing-site"}
   data-waitlist-form-id={formId}
   data-waitlist-locale={locale}
   data-waitlist-api-base={resolvedApiBase}
@@ -62,8 +62,12 @@ const errorId = `${formId}-error`
   </div>
 
   <p class="text-sm text-text-secondary">
-    {locale === 'es' ? 'Al unirte, aceptas recibir información sobre el acceso anticipado.' : 'By joining, you agree to receive early-access updates.'}
-    <a class="underline" href={locale === 'es' ? '/es/privacy/' : '/privacy/'}>{locale === 'es' ? 'Privacidad' : 'Privacy'}</a>
+    {locale === "es"
+      ? "Al unirte, aceptas recibir información sobre el acceso anticipado."
+      : "By joining, you agree to receive early-access updates."}
+    <a class="underline" href={locale === "es" ? "/es/privacy/" : "/privacy/"}>
+      {locale === "es" ? "Privacidad" : "Privacy"}
+    </a>
   </p>
 
   <div class="flex items-start gap-2.5 text-sm text-text-secondary">
@@ -73,7 +77,9 @@ const errorId = `${formId}-error`
       type="checkbox"
       class="mt-0.5 min-h-[20px] min-w-[20px] accent-text-display cursor-pointer"
     />
-    <label for={marketingId} class="cursor-pointer select-none leading-relaxed">{wl.consentMarketing.label}</label>
+    <label for={marketingId} class="cursor-pointer select-none leading-relaxed">
+      {wl.consentMarketing.label}
+    </label>
   </div>
 
   <p
@@ -84,7 +90,12 @@ const errorId = `${formId}-error`
     class="hidden text-sm text-error-text"
   ></p>
 
-  <div data-waitlist-success role="status" aria-live="polite" class="hidden text-sm text-text-display">
+  <div
+    data-waitlist-success
+    role="status"
+    aria-live="polite"
+    class="hidden text-sm text-text-display"
+  >
     <p>{wl.success}</p>
     <p class="text-text-secondary mt-1">{wl.successNext}</p>
     <button

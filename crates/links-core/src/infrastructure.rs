@@ -1,7 +1,7 @@
 use laravel::db::{self, FromRow, Transaction};
 
 use crate::{
-    application::{Link, LinkStore, RedirectStore},
+    application::{HostRedirectStore, Link, LinkStore, RedirectStore},
     domain::{LinkChange, LinkError},
 };
 
@@ -12,6 +12,8 @@ struct LinkRow {
     id: u64,
     slug: String,
     destination: String,
+    collection_id: Option<u64>,
+    collection_name: Option<String>,
     archived: bool,
     expires_at: Option<i64>,
     clicks: i64,
@@ -25,6 +27,8 @@ impl From<LinkRow> for Link {
             id: row.id,
             slug: row.slug,
             destination: row.destination,
+            collection_id: row.collection_id,
+            collection_name: row.collection_name,
             archived: row.archived,
             expires_at: row.expires_at,
             clicks: row.clicks,
@@ -53,7 +57,9 @@ impl LinkStore for PostgresLinkStore {
     async fn list(&self, workspace: u64, user: u64) -> laravel::Result<Vec<Link>> {
         let rows: Vec<LinkRow> = db::transaction(async move |tx| {
             authorize(tx, workspace, user).await?;
-            tx.query("SELECT id,slug,destination,archived,expires_at,clicks,revision,created_at FROM short_links WHERE workspace_id=$1 ORDER BY id DESC LIMIT 200")
+            tx.query("SELECT l.id,l.slug,l.destination,l.collection_id,c.name AS collection_name,l.archived,l.expires_at,l.clicks,l.revision,l.created_at
+                      FROM short_links l LEFT JOIN link_collections c ON c.id=l.collection_id AND c.workspace_id=l.workspace_id
+                      WHERE l.workspace_id=$1 ORDER BY l.id DESC LIMIT 200")
                 .bind(workspace).select_as().await
         })
         .await?;
@@ -98,15 +104,27 @@ impl LinkStore for PostgresLinkStore {
                     slug,
                     destination,
                     expires_at,
+                    collection_id,
                     created_at,
                 } => {
+                    if let Some(collection_id) = collection_id
+                        && tx.query("SELECT id FROM link_collections WHERE id=$1 AND workspace_id=$2")
+                            .bind(collection_id)
+                            .bind(workspace)
+                            .select_one()
+                            .await?
+                            .is_none()
+                    {
+                        return Ok(Err(LinkError::NotFound));
+                    }
                     let inserted = tx
-                        .query("INSERT INTO short_links(workspace_id,slug,destination,expires_at,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(slug) DO NOTHING RETURNING id")
+                        .query("INSERT INTO short_links(workspace_id,slug,destination,expires_at,created_at,collection_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(slug) DO NOTHING RETURNING id")
                         .bind(workspace)
                         .bind(slug)
                         .bind(destination)
                         .bind(expires_at)
                         .bind(created_at)
+                        .bind(collection_id)
                         .select_one()
                         .await?;
                     if inserted.is_none() {
@@ -117,11 +135,24 @@ impl LinkStore for PostgresLinkStore {
                     id,
                     destination,
                     expires_at,
+                    collection_id,
                 } => {
-                    tx.query("UPDATE short_links SET destination=$1,expires_at=$2,revision=revision+1 WHERE id=$3")
+                    if let Some(collection_id) = collection_id
+                        && tx.query("SELECT id FROM link_collections WHERE id=$1 AND workspace_id=$2")
+                            .bind(collection_id)
+                            .bind(workspace)
+                            .select_one()
+                            .await?
+                            .is_none()
+                    {
+                        return Ok(Err(LinkError::NotFound));
+                    }
+                    tx.query("UPDATE short_links SET destination=$1,expires_at=$2,collection_id=$3,revision=revision+1 WHERE id=$4 AND workspace_id=$5")
                         .bind(destination)
                         .bind(expires_at)
+                        .bind(collection_id)
                         .bind(id)
+                        .bind(workspace)
                         .statement()
                         .await?;
                 }
@@ -151,6 +182,27 @@ impl RedirectStore for PostgresLinkStore {
                 (SELECT 1 FROM workspaces WHERE id=workspace_id AND archived_at IS NULL)
                 RETURNING destination",
             )
+            .bind(slug)
+            .bind(now)
+            .scalar()
+            .await
+        })
+        .await
+    }
+}
+
+impl HostRedirectStore for PostgresLinkStore {
+    async fn resolve_for_host<'a>(&'a self, host: &'a str, slug: &'a str, now: i64) -> laravel::Result<Option<String>> {
+        db::transaction(async move |tx| {
+            tx.query(
+                "UPDATE short_links l SET clicks=clicks+1
+                 FROM link_domains d JOIN workspaces w ON w.id=d.workspace_id
+                 WHERE d.domain_name=$1 AND d.status='verified' AND w.archived_at IS NULL
+                   AND l.workspace_id=d.workspace_id AND l.slug=$2 AND NOT l.archived
+                   AND (l.expires_at IS NULL OR l.expires_at>$3)
+                 RETURNING l.destination",
+            )
+            .bind(host)
             .bind(slug)
             .bind(now)
             .scalar()

@@ -61,7 +61,11 @@ test('first paint uses saved preferences, then supported browser language and sy
         { dark: true, scheme: 'dark', language: 'en' },
     );
     assert.deepEqual(
-        firstPaint({ systemDark: false, cookie: 'pt_language=other; pt_theme=other', languages: ['fr-FR', 'es-ES'] }),
+        firstPaint({
+            systemDark: false,
+            cookie: 'pt_language=other; pt_theme=other',
+            languages: ['fr-FR', 'es-ES'],
+        }),
         { dark: false, scheme: 'light', language: 'es' },
     );
     assert.equal(firstPaint({ languages: ['ja-JP', 'fr-FR'] }).language, 'en');

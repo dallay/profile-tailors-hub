@@ -1,40 +1,41 @@
 {
-    "private": true,
-    "type": "module",
-    "scripts": {
-        "dev": "concurrently --kill-others --names server,queue,scheduler,vite,links,marketing --prefix-colors blue,green,yellow,magenta,cyan,red \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:scheduler\" \"pnpm run dev:vite\" \"pnpm run dev:links\" \"pnpm run dev:marketing\"",
-        "dev:server": "pnpm --filter @profiletailors/hub run dev:server",
-        "dev:queue": "pnpm --filter @profiletailors/hub run dev:queue",
-        "dev:vite": "pnpm --filter @profiletailors/hub run dev:vite",
-        "dev:links": "cd apps/hub && cargo run -p links-redirect -- serve --port 9891",
-        "dev:marketing": "pnpm --filter marketing run dev",
-        "build": "pnpm --filter @profiletailors/hub run build",
-        "build:ssr": "pnpm --filter @profiletailors/hub run build:ssr",
-        "ssr": "pnpm --filter @profiletailors/hub run ssr",
-        "types:check": "pnpm --filter @profiletailors/hub run types:check",
-        "check": "pnpm --filter @profiletailors/hub run check",
-        "check:fix": "pnpm --filter @profiletailors/hub run check:fix",
-        "lint:markdown": "markdownlint-cli2",
-        "lint:yaml": "yamllint --strict .yamllint .coderabbit.yaml .github/ISSUE_TEMPLATE/config.yml .github/workflows/*.yml codecov.yml compose.yaml lefthook.yml pnpm-workspace.yaml",
-        "lint:actions": "actionlint",
-        "test": "pnpm --filter @profiletailors/hub run test",
-        "hooks:install": "lefthook install",
-        "test:e2e": "bash scripts/saas-smoke.sh",
-        "dev:scheduler": "pnpm --filter @profiletailors/hub run dev:scheduler",
-        "hub": "cd apps/hub && cargo run --"
-    },
-    "devDependencies": {
-        "@axe-core/playwright": "4.14.1",
-        "@playwright/test": "1.66.0",
-        "concurrently": "^10.1.0",
-        "lefthook": "2.3.3",
-        "markdownlint-cli2": "0.24.2"
-    },
-    "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000"
-    },
-    "engines": {
-        "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
-    },
-    "packageManager": "pnpm@12.29.0"
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently --kill-others --names server,queue,scheduler,vite,links,marketing --prefix-colors blue,green,yellow,magenta,cyan,red \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:scheduler\" \"pnpm run dev:vite\" \"pnpm run dev:links\" \"pnpm run dev:marketing\"",
+    "dev:server": "pnpm --filter @profiletailors/hub run dev:server",
+    "dev:queue": "pnpm --filter @profiletailors/hub run dev:queue",
+    "dev:vite": "pnpm --filter @profiletailors/hub run dev:vite",
+    "dev:links": "cd apps/hub && cargo run -p links-redirect -- serve --port 9891",
+    "dev:marketing": "pnpm --filter marketing run dev",
+    "build": "pnpm --filter @profiletailors/hub run build",
+    "build:ssr": "pnpm --filter @profiletailors/hub run build:ssr",
+    "ssr": "pnpm --filter @profiletailors/hub run ssr",
+    "types:check": "pnpm --filter @profiletailors/hub run types:check",
+    "check": "pnpm --filter @profiletailors/hub run check",
+    "check:fix": "pnpm --filter @profiletailors/hub run check:fix",
+    "lint:markdown": "markdownlint-cli2",
+    "lint:yaml": "yamllint --strict .yamllint .coderabbit.yaml .github/ISSUE_TEMPLATE/config.yml .github/workflows/*.yml codecov.yml compose.yaml lefthook.yml pnpm-workspace.yaml",
+    "lint:actions": "actionlint",
+    "test": "pnpm --filter @profiletailors/hub run test",
+    "hooks:install": "lefthook install",
+    "test:e2e": "bash scripts/pt-hub-smoke.sh",
+    "dev:scheduler": "pnpm --filter @profiletailors/hub run dev:scheduler",
+    "hub": "cd apps/hub && cargo run --"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "lefthook": "2.3.3",
+    "markdownlint-cli2": "0.25.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

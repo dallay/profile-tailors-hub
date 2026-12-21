@@ -5,6 +5,7 @@ import { cn } from 'cn';
 const props = defineProps<{
     class?: HTMLAttributes['class'];
     for: string;
+    id?: string;
     text: string;
 }>();
 </script>
@@ -12,6 +13,7 @@ const props = defineProps<{
 <template>
     <label
         :for="props.for"
+        :id="props.id"
         data-slot="field-label"
         :class="
             cn(

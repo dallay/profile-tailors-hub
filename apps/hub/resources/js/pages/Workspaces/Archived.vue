@@ -10,7 +10,10 @@ import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
 
-const props = defineProps<{ archivedWorkspaces: { id: number; name: string }[]; csrfToken: string }>();
+const props = defineProps<{
+    archivedWorkspaces: { id: number; name: string }[];
+    csrfToken: string;
+}>();
 const busy = ref(false);
 const error = ref('');
 async function restore(id: number) {
@@ -30,7 +33,9 @@ async function restore(id: number) {
 <template>
     <WorkspaceShell :title="t('Archived workspaces', 'Espacios archivados')">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <h1 class="text-2xl font-semibold tracking-tight">{{ t('Archived workspaces', 'Espacios archivados') }}</h1>
+            <h1 class="text-2xl font-semibold tracking-tight">
+                {{ t('Archived workspaces', 'Espacios archivados') }}
+            </h1>
             <Button as-child variant="outline"
                 ><Link href="/workspaces">{{ t('All workspaces', 'Todos los espacios') }}</Link></Button
             >

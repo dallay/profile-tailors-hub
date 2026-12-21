@@ -21,13 +21,8 @@ const FORM_BASELINE = {
     'apps/hub/resources/js/pages/Workspaces/Settings.vue': 2,
 };
 
-/**
- * Internal links that predate the Inertia `<Link>` rule. The only entry opens the public
- * subscription page in a new tab, where an Inertia visit would be wrong.
- */
-const LINK_BASELINE = {
-    'apps/hub/resources/js/pages/Newsletters.vue': 1,
-};
+/** No raw internal links are intentionally exempt from the Inertia `<Link>` rule. */
+const LINK_BASELINE = {};
 
 const DEPRECATED_TAILWIND_UTILITIES = ['bg-opacity-', 'flex-shrink-', 'flex-grow-'];
 
@@ -297,7 +292,7 @@ test('conventions::shared_web_stays_framework_agnostic', () => {
     const validations = files.filter((file) => file.startsWith('shared/web/validation/'));
     assert.ok(validations.length > 0, 'shared/web keeps validation modules');
     for (const file of validations) {
-        assert.ok(read(file).includes("from 'zod'"), `${file} validates with zod`);
+        assert.match(read(file), /from\s+["']zod["']/, `${file} validates with zod`);
     }
 });
 

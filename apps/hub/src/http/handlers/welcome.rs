@@ -21,11 +21,6 @@ pub(crate) async fn show(Authenticated(user): Authenticated<User>, session: Sess
         return Ok(Redirect::to("/workspaces").into_response());
     };
     session.put(SELECTED, active.id);
-    let platform_admin = laravel::db::table("platform_administrators")
-        .filter(laravel::db::col("user_id").eq(user.id))
-        .value::<u64>("user_id")
-        .await?
-        .is_some();
     Ok(inertia::render(
         "Dashboard",
         props! {
@@ -34,7 +29,6 @@ pub(crate) async fn show(Authenticated(user): Authenticated<User>, session: Sess
             tourAccountId => user.id.to_string(),
             overview => overview,
             workspaces => &spaces,
-            platformAdmin => platform_admin,
             csrfToken => laravel::session::csrf_token()?,
         },
     )

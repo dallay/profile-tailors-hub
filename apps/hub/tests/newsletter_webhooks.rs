@@ -67,11 +67,17 @@ async fn create_workspace(app: &Application, owner: &User, name: &str) -> larave
         .json(json!({"name":name}))
         .await
         .assert_ok();
-    Ok(db::table("workspaces")
+    let workspace = db::table("workspaces")
         .filter(col("name").eq(name))
         .value::<u64>("id")
         .await?
-        .unwrap())
+        .unwrap();
+    app.get(format!("/w/{workspace}/newsletters"))
+        .acting_as(owner)
+        .await
+        .assert_inertia()
+        .component("Newsletters");
+    Ok(workspace)
 }
 
 #[laravel::test(app = test_app)]
@@ -931,25 +937,35 @@ async fn mismatched_reference_and_message_id_do_not_reconcile_delivery(app: Appl
 async fn members_can_page_beyond_two_hundred_records(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "History").await?;
+    let publication = db::table("newsletter_publications")
+        .filter(col("workspace_id").eq(workspace))
+        .value::<u64>("id")
+        .await?
+        .expect("main publication");
     db::transaction(async move |tx| {
         tx.query(
-            "INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at)
-         SELECT $1,i || '@example.test','form',1 FROM generate_series(1,201) i",
+            "INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at)
+         SELECT $1,$2,i || '@example.test','form',1 FROM generate_series(1,201) i",
         )
         .bind(workspace)
+        .bind(publication)
         .statement()
         .await?;
         tx.query(
-            "INSERT INTO newsletter_campaigns(workspace_id,subject,body,created_at,updated_at)
-         SELECT $1,'Draft ' || i,'Body',1,1 FROM generate_series(1,201) i",
+            "INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,created_at,updated_at)
+         SELECT $1,$2,'Draft ' || i,'Body',1,1 FROM generate_series(1,201) i",
         )
         .bind(workspace)
+        .bind(publication)
         .statement()
         .await?;
         Ok(())
     })
     .await?;
-    let url = route!(newsletters::index, workspace)?;
+    let url = format!(
+        "{}?publicationId={publication}&tab=drafts",
+        route!(newsletters::index, workspace)?
+    );
     app.get(&url)
         .acting_as(&owner)
         .await
@@ -957,7 +973,7 @@ async fn members_can_page_beyond_two_hundred_records(app: Application) -> larave
         .equals("accountName", &owner.name)
         .equals("campaigns.data.49.subject", "Draft 152")
         .equals("subscribers.data.49.email", "152@example.test");
-    app.get(format!("{url}?subscribers_page=5&campaigns_page=5"))
+    app.get(format!("{url}&subscribers_page=5&campaigns_page=5"))
         .acting_as(&owner)
         .await
         .assert_inertia()

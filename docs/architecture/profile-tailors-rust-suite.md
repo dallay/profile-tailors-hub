@@ -40,14 +40,14 @@ for scheduled and delivery state. The scheduler dispatches queue jobs from that 
 atomically claim ledger rows and record outcomes and outbox effects. Queue state is not the schedule
 source of truth; ambiguous provider responses become `uncertain` and are not automatically resent.
 
-| Existing capability | Decision |
-| --- | --- |
-| Identity and Keycloak BFF | Use verified Hub accounts and private invitations. Revisit SSO when another console needs it. |
-| Workspace navigation | Keep server-authorized membership, roles and the shared sidebar. |
-| Social scheduler | Keep the intended production rollout LinkedIn-first; current code also exposes Threads publishing. |
-| Media library and ideas | Media controls and post ideas exist in the current Publishing journey; decide separately whether to include them in a specific launch. |
+| Existing capability                          | Decision                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identity and Keycloak BFF                    | Use verified Hub accounts and private invitations. Revisit SSO when another console needs it.                                                          |
+| Workspace navigation                         | Keep server-authorized membership, roles and the shared sidebar.                                                                                       |
+| Social scheduler                             | Keep the intended production rollout LinkedIn-first; current code also exposes Threads publishing.                                                     |
+| Media library and ideas                      | Media controls and post ideas exist in the current Publishing journey; decide separately whether to include them in a specific launch.                 |
 | Astro marketing, waitlist and operator admin | Keep marketing/waitlist deployment separate; waitlist is build-time opt-in, and platform access is a separately granted role, not workspace ownership. |
-| Analytics | Defer until real measurements are available. |
+| Analytics                                    | Defer until real measurements are available.                                                                                                           |
 
 ## Ownership
 

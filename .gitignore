@@ -25,9 +25,19 @@ apps/marketing/.astro/
 Thumbs.db
 # The security scan artifacts stay on the machine that produced them.
 /.security/
-!/.agents/rpi/
-
+/.agents/rpi/
+/.impeccable/
 /.playwright-smoke/
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
 # START AI Agent Symlinks
 .agents/skills/*.bak
 .claude/commands

@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue';
 import DashboardSidebar from '@/components/dashboard/DashboardSidebar.vue';
+import ProductRail from '@/components/dashboard/ProductRail.vue';
 import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { escapeHeadText } from '@/lib/head-text';
@@ -13,7 +14,8 @@ defineProps<{ title: string; section?: string }>();
 
 <template>
     <Head><title>{{ escapeHeadText(title) }}</title></Head>
-    <SidebarProvider>
+    <SidebarProvider class="flex-col md:flex-row" style="--sidebar-width: 14rem">
+        <ProductRail />
         <DashboardSidebar />
         <SidebarInset class="min-w-0">
             <header class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 sm:px-6">

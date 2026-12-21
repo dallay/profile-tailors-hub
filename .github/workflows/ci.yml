@@ -25,15 +25,15 @@ jobs:
                 ports:
                     - 5432:5432
                 options: >-
-                    --health-cmd "pg_isready -U postgres"
-                    --health-interval 5s
-                    --health-timeout 5s
-                    --health-retries 10
+                  --health-cmd "pg_isready -U postgres"
+                  --health-interval 5s
+                  --health-timeout 5s
+                  --health-retries 10
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
-            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,9 +63,9 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: '26'
-                  pnpm-version: '12.29.0'
-                  install-deps: 'false'
+                  node-version: "26"
+                  pnpm-version: "12.30.1"
+                  install-deps: "false"
 
             - name: Install browser test dependencies
               run: pnpm install --frozen-lockfile
@@ -84,9 +84,9 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: '26'
-                  pnpm-version: '12.29.0'
-                  install-deps: 'false'
+                  node-version: "26"
+                  pnpm-version: "12.30.1"
+                  install-deps: "false"
 
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
@@ -128,28 +128,28 @@ jobs:
             - name: Prepare Lighthouse URLs
               id: lighthouse-urls
               run: |
-                  node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
-                  import { readFileSync } from 'node:fs';
+                node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+                import { readFileSync } from 'node:fs';
 
-                  const { urls } = JSON.parse(readFileSync('docs/marketing/lighthouse/baseline.json', 'utf8'));
-                  const expectedOrigin = 'https://profiletailors.com';
+                const { urls } = JSON.parse(readFileSync('docs/marketing/lighthouse/baseline.json', 'utf8'));
+                const expectedOrigin = 'https://profiletailors.com';
 
-                  if (!Array.isArray(urls) || urls.length === 0) {
-                    throw new Error('Lighthouse baseline must contain at least one URL.');
+                if (!Array.isArray(urls) || urls.length === 0) {
+                  throw new Error('Lighthouse baseline must contain at least one URL.');
+                }
+
+                const paths = urls.map((value) => {
+                  const url = new URL(value);
+                  if (url.origin !== expectedOrigin) {
+                    throw new Error(`Unexpected Lighthouse baseline origin: ${url.origin}`);
                   }
+                  return url.pathname;
+                });
 
-                  const paths = urls.map((value) => {
-                    const url = new URL(value);
-                    if (url.origin !== expectedOrigin) {
-                      throw new Error(`Unexpected Lighthouse baseline origin: ${url.origin}`);
-                    }
-                    return url.pathname;
-                  });
-
-                  console.log('urls<<LHCI_URLS');
-                  for (const path of paths) console.log(`http://127.0.0.1:14321${path}`);
-                  console.log('LHCI_URLS');
-                  NODE
+                console.log('urls<<LHCI_URLS');
+                for (const path of paths) console.log(`http://127.0.0.1:14321${path}`);
+                console.log('LHCI_URLS');
+                NODE
 
             - name: Measure marketing scores with Lighthouse
               id: lighthouse
@@ -164,48 +164,48 @@ jobs:
               env:
                   LIGHTHOUSE_RESULTS_PATH: ${{ steps.lighthouse.outputs.resultsPath }}
               run: |
-                  node --input-type=module <<'NODE'
-                  import { appendFileSync, readFileSync } from 'node:fs';
-                  import { join } from 'node:path';
+                node --input-type=module <<'NODE'
+                import { appendFileSync, readFileSync } from 'node:fs';
+                import { join } from 'node:path';
 
-                  const resultsPath = process.env.LIGHTHOUSE_RESULTS_PATH;
-                  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-                  if (!resultsPath || !summaryPath) throw new Error('Lighthouse results or job summary path is missing.');
+                const resultsPath = process.env.LIGHTHOUSE_RESULTS_PATH;
+                const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+                if (!resultsPath || !summaryPath) throw new Error('Lighthouse results or job summary path is missing.');
 
-                  const manifest = JSON.parse(readFileSync(join(resultsPath, 'manifest.json'), 'utf8'));
-                  const reports = manifest.filter((report) => report.isRepresentativeRun);
-                  if (reports.length === 0) throw new Error('Lighthouse produced no representative reports.');
+                const manifest = JSON.parse(readFileSync(join(resultsPath, 'manifest.json'), 'utf8'));
+                const reports = manifest.filter((report) => report.isRepresentativeRun);
+                if (reports.length === 0) throw new Error('Lighthouse produced no representative reports.');
 
-                  const categories = [
-                    ['Performance', 'performance'],
-                    ['Accessibility', 'accessibility'],
-                    ['Best practices', 'best-practices'],
-                    ['SEO', 'seo'],
-                  ];
-                  const rows = reports.map((report) => {
-                    const route = new URL(report.url).pathname;
-                    const scores = categories.map(([label, key]) => {
-                      const score = report.summary?.[key];
-                      if (typeof score !== 'number' || !Number.isFinite(score)) {
-                        throw new Error(`Missing Lighthouse ${label} score for ${route}.`);
-                      }
-                      return `${Math.round(score * 100)}`;
-                    });
-                    return `| \`${route}\` | ${scores.join(' | ')} |`;
+                const categories = [
+                  ['Performance', 'performance'],
+                  ['Accessibility', 'accessibility'],
+                  ['Best practices', 'best-practices'],
+                  ['SEO', 'seo'],
+                ];
+                const rows = reports.map((report) => {
+                  const route = new URL(report.url).pathname;
+                  const scores = categories.map(([label, key]) => {
+                    const score = report.summary?.[key];
+                    if (typeof score !== 'number' || !Number.isFinite(score)) {
+                      throw new Error(`Missing Lighthouse ${label} score for ${route}.`);
+                    }
+                    return `${Math.round(score * 100)}`;
                   });
+                  return `| \`${route}\` | ${scores.join(' | ')} |`;
+                });
 
-                  appendFileSync(summaryPath, [
-                    '### Lighthouse scores (mobile)',
-                    '',
-                    '| Route | Performance | Accessibility | Best practices | SEO |',
-                    '| --- | ---: | ---: | ---: | ---: |',
-                    ...rows,
-                    '',
-                    'Scores are percentages from one Lighthouse lab run per route.',
-                    'Full HTML and JSON reports are attached as the `lighthouse-results` workflow artifact.',
-                    '',
-                  ].join('\n'));
-                  NODE
+                appendFileSync(summaryPath, [
+                  '### Lighthouse scores (mobile)',
+                  '',
+                  '| Route | Performance | Accessibility | Best practices | SEO |',
+                  '| --- | ---: | ---: | ---: | ---: |',
+                  ...rows,
+                  '',
+                  'Scores are percentages from one Lighthouse lab run per route.',
+                  'Full HTML and JSON reports are attached as the `lighthouse-results` workflow artifact.',
+                  '',
+                ].join('\n'));
+                NODE
 
     docs-quality:
         name: Documentation and configuration
@@ -215,38 +215,38 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: '26'
-                  pnpm-version: '12.29.0'
-                  install-deps: 'false'
+                  node-version: "26"
+                  pnpm-version: "12.30.1"
+                  install-deps: "false"
 
             - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
               with:
-                  python-version: '3.15'
+                  python-version: "3.15"
 
             - name: Install lint dependencies
               run: |
-                  pnpm install --frozen-lockfile
-                  python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: yamllint==1.37.1
+                pnpm install --frozen-lockfile
+                python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: yamllint==1.37.1
 
             - name: Install actionlint
               shell: bash
               run: |
-                  version=1.7.12
-                  archive="actionlint_${version}_linux_amd64.tar.gz"
-                  base="https://github.com/rhysd/actionlint/releases/download/v${version}"
-                  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-                      --output "$RUNNER_TEMP/$archive" "$base/$archive"
-                  curl --fail --location --silent --show-error \
-                      --proto '=https' --proto-redir '=https' \
-                      --output "$RUNNER_TEMP/actionlint_checksums.txt" \
-                      "$base/actionlint_${version}_checksums.txt"
-                  (
-                      cd "$RUNNER_TEMP"
-                      sha256sum --ignore-missing --check actionlint_checksums.txt
-                      tar -xzf "$archive" actionlint
-                  )
-                  chmod 0755 "$RUNNER_TEMP/actionlint"
-                  echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+                version=1.7.12
+                archive="actionlint_${version}_linux_amd64.tar.gz"
+                base="https://github.com/rhysd/actionlint/releases/download/v${version}"
+                curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+                    --output "$RUNNER_TEMP/$archive" "$base/$archive"
+                curl --fail --location --silent --show-error \
+                    --proto '=https' --proto-redir '=https' \
+                    --output "$RUNNER_TEMP/actionlint_checksums.txt" \
+                    "$base/actionlint_${version}_checksums.txt"
+                (
+                    cd "$RUNNER_TEMP"
+                    sha256sum --ignore-missing --check actionlint_checksums.txt
+                    tar -xzf "$archive" actionlint
+                )
+                chmod 0755 "$RUNNER_TEMP/actionlint"
+                echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
             - name: Test repository Git hook tooling
               run: python -B -m unittest discover -s tests/scripts -p 'test_*.py'

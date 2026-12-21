@@ -1,8 +1,11 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
+use crate::config::services::ResendReconciliation;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware, security_headers};
 use crate::models::User;
+use crate::newsletters::infrastructure::workspace_resend_transport::WorkspaceResendTransport;
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -11,6 +14,17 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_config(|config, _| {
+            config
+                .mail
+                .add_mailer("workspace_resend", MailerConfig::custom("workspace_resend"));
+        })
+        .with_services(|app| {
+            app.mail().extend("workspace_resend", async |app, _mailer| {
+                let api_base_url = app.config().section::<ResendReconciliation>().api_base_url.clone();
+                Ok(WorkspaceResendTransport::new(api_base_url))
+            });
+        })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })

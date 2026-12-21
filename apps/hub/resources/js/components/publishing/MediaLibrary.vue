@@ -3,12 +3,19 @@ import { router } from '@inertiajs/vue3';
 import { ref, useId } from 'vue';
 import { ImagePlus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
 export type MediaFile = { id: number; name: string; size: number; attached: boolean };
-const props = defineProps<{ files: MediaFile[]; path: string; csrf: string; picker?: boolean; selected?: number }>();
+const props = defineProps<{
+    files: MediaFile[];
+    path: string;
+    csrf: string;
+    picker?: boolean;
+    selected?: number;
+}>();
 const emit = defineEmits<{ choose: [id: number] }>();
 const busy = ref(false),
     message = ref('');
@@ -64,20 +71,43 @@ async function remove(file: MediaFile) {
 }
 </script>
 <template>
-    <section class="min-w-0 space-y-3">
+    <section class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-semibold">{{ t('Image library', 'Biblioteca de imágenes') }}</h2>
-            <label :for="uploadInputId" class="sr-only">{{ t('Upload image', 'Subir imagen') }}</label>
-            <input :id="uploadInputId" ref="input" type="file" accept="image/jpeg,image/png" hidden @change="upload" />
-            <Button size="sm" variant="outline" :disabled="busy" @click="input?.click()"
-                ><ImagePlus />{{ t('Upload image', 'Subir imagen') }}</Button
+            <component :is="picker ? 'h3' : 'h2'" class="font-semibold">
+                {{ t('Image library', 'Biblioteca de imágenes') }}
+            </component>
+            <label :for="uploadInputId" class="sr-only">
+                {{ t('Image file to upload', 'Archivo de imagen para subir') }}
+            </label>
+            <input
+                :id="uploadInputId"
+                ref="input"
+                type="file"
+                name="image"
+                accept="image/jpeg,image/png"
+                class="sr-only peer"
+                @change="upload"
+            />
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                class="peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
+                :disabled="busy"
+                @click="input?.click()"
+                ><ImagePlus data-icon="inline-start" />{{ t('Upload image', 'Subir imagen') }}</Button
             >
         </div>
         <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
-        <p v-if="!files.length" class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            {{ t('Your private images for this workspace', 'Tus imágenes privadas de este espacio') }} · JPEG / PNG · 5
-            MiB
-        </p>
+        <Empty v-if="!files.length">
+            <EmptyHeader>
+                <EmptyTitle>{{ t('No images yet', 'Todavía no hay imágenes') }}</EmptyTitle>
+                <EmptyDescription>
+                    {{ t('Your private images for this workspace', 'Tus imágenes privadas de este espacio') }}
+                    · JPEG / PNG · 5 MiB
+                </EmptyDescription>
+            </EmptyHeader>
+        </Empty>
         <div
             v-else
             class="grid grid-cols-2 gap-3"
