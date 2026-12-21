@@ -69,10 +69,7 @@ const appJsonLd = {
       name: siteName,
       url: String(baseUrl),
       logo: new URL("/profiletailors-logotype.svg", baseUrl).href,
-      sameAs: [
-        "https://github.com/dallay/profiletailors.com",
-        "https://x.com/profiletailors",
-      ],
+      sameAs: ["https://github.com/dallay/profiletailors.com", "https://x.com/profiletailors"],
     },
     {
       "@type": "SoftwareApplication",
@@ -99,7 +96,10 @@ const appJsonLdString = JSON.stringify(appJsonLd);
       (() => {
         var root = document.documentElement;
         var secure = location.protocol === "https:";
-        var shared = secure && (location.hostname === "profiletailors.com" || location.hostname.endsWith(".profiletailors.com"));
+        var shared =
+          secure &&
+          (location.hostname === "profiletailors.com" ||
+            location.hostname.endsWith(".profiletailors.com"));
         var language = root.lang === "es" ? "es" : "en";
         var saved;
         try {
@@ -107,12 +107,19 @@ const appJsonLdString = JSON.stringify(appJsonLd);
           localStorage.setItem("language", language);
         } catch {}
         try {
-          saved = document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? saved;
-          document.cookie = "pt_language=" + language + "; Path=/; Max-Age=31536000; SameSite=Lax"
-            + (secure ? "; Secure" : "") + (shared ? "; Domain=profiletailors.com" : "");
+          saved =
+            document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? saved;
+          document.cookie =
+            "pt_language=" +
+            language +
+            "; Path=/; Max-Age=31536000; SameSite=Lax" +
+            (secure ? "; Secure" : "") +
+            (shared ? "; Domain=profiletailors.com" : "");
         } catch {}
         var mode = saved === "light" || saved === "dark" ? saved : "system";
-        var dark = mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var dark =
+          mode === "dark" ||
+          (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         root.dataset.themeMode = mode;
         root.dataset.theme = dark ? "dark" : "light";
         root.classList.toggle("dark", dark);
@@ -121,8 +128,15 @@ const appJsonLdString = JSON.stringify(appJsonLd);
     </script>
     <noscript>
       <style>
-        html [data-hero-headline], html [data-hero-sub], html [data-hero-form] { opacity: 1; }
-        html [data-animate-scroll] { opacity: 1; transform: none; }
+        html [data-hero-headline],
+        html [data-hero-sub],
+        html [data-hero-form] {
+          opacity: 1;
+        }
+        html [data-animate-scroll] {
+          opacity: 1;
+          transform: none;
+        }
       </style>
     </noscript>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -152,10 +166,7 @@ const appJsonLdString = JSON.stringify(appJsonLd);
     <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content={siteName} />
     <meta property="og:locale" content={lang === "en" ? "en_US" : "es_ES"} />
-    <meta
-      property="og:locale:alternate"
-      content={lang === "en" ? "es_ES" : "en_US"}
-    />
+    <meta property="og:locale:alternate" content={lang === "en" ? "es_ES" : "en_US"} />
     <meta property="og:image" content={new URL(ogImage, baseUrl).href} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -177,16 +188,10 @@ const appJsonLdString = JSON.stringify(appJsonLd);
     <title>{title}</title>
 
     <!-- JSON-LD Structured Data -->
-    {
-      includeStructuredData && (
-        <script is:inline type="application/ld+json" set:html={jsonLdString} />
-      )
-    }
-    {
-      includeAppJsonLd && (
-        <script is:inline type="application/ld+json" set:html={appJsonLdString} />
-      )
-    }
+    {includeStructuredData && (
+      <script is:inline type="application/ld+json" set:html={jsonLdString} />
+    )}
+    {includeAppJsonLd && <script is:inline type="application/ld+json" set:html={appJsonLdString} />}
 
     <!-- Speculation Rules API for instant page loads -->
     <script type="speculationrules" is:inline>
@@ -208,7 +213,9 @@ const appJsonLdString = JSON.stringify(appJsonLd);
     </script>
   </head>
   <body data-surface={surface}>
-    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <a href="#main-content" class="skip-link">
+      Skip to main content
+    </a>
     <slot />
     <Footer
       tagline={t.footer.tagline}

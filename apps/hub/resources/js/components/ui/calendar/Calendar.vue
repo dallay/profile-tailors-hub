@@ -26,7 +26,11 @@ import {
 
 const props = withDefaults(
     defineProps<
-        CalendarRootProps & { class?: HTMLAttributes['class']; layout?: LayoutTypes; yearRange?: DateValue[] }
+        CalendarRootProps & {
+            class?: HTMLAttributes['class'];
+            layout?: LayoutTypes;
+            yearRange?: DateValue[];
+        }
     >(),
     {
         modelValue: undefined,
@@ -91,7 +95,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                         :value="month.month"
                         :selected="date.month === month.month"
                     >
-                        {{ formatter.custom(toDate(month), { month: 'short', calendar: month.calendar.identifier }) }}
+                        {{
+                            formatter.custom(toDate(month), {
+                                month: 'short',
+                                calendar: month.calendar.identifier,
+                            })
+                        }}
                     </NativeSelectOption>
                 </NativeSelect>
             </div>
@@ -121,7 +130,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                         :value="year.year"
                         :selected="date.year === year.year"
                     >
-                        {{ formatter.custom(toDate(year), { year: 'numeric', calendar: year.calendar.identifier }) }}
+                        {{
+                            formatter.custom(toDate(year), {
+                                year: 'numeric',
+                                calendar: year.calendar.identifier,
+                            })
+                        }}
                     </NativeSelectOption>
                 </NativeSelect>
             </div>
@@ -151,7 +165,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                 <template v-else-if="layout === 'month-only'">
                     <div class="flex items-center justify-center gap-1">
                         <ReuseMonthTemplate :date="date" />
-                        {{ formatter.custom(toDate(date), { year: 'numeric', calendar: date.calendar.identifier }) }}
+                        {{
+                            formatter.custom(toDate(date), {
+                                year: 'numeric',
+                                calendar: date.calendar.identifier,
+                            })
+                        }}
                     </div>
                 </template>
                 <template v-else-if="layout === 'year-only'">

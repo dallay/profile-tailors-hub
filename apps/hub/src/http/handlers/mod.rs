@@ -1,9 +1,26 @@
 pub mod welcome;
 
 pub(crate) mod auth;
+pub(crate) mod link_collections;
+pub(crate) mod link_domain_verifications;
+pub(crate) mod link_domains;
+pub(crate) mod link_preferences;
 pub(crate) mod links;
 pub(crate) mod media;
+pub(crate) mod newsletter_archive;
+pub(crate) mod newsletter_domain_verifications;
+pub(crate) mod newsletter_domains;
+pub(crate) mod newsletter_publication_appearance;
+pub(crate) mod newsletter_publications;
+pub(crate) mod newsletter_recommendations;
+pub(crate) mod newsletter_resend_accounts;
+pub(crate) mod newsletter_segments;
+pub(crate) mod newsletter_senders;
+pub(crate) mod newsletter_sequence_statuses;
+pub(crate) mod newsletter_sequences;
+pub(crate) mod newsletter_templates;
 pub(crate) mod publishing;
+pub(crate) mod publishing_schedule;
 
 pub mod workspaces;
 

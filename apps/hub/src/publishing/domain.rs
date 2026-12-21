@@ -27,6 +27,7 @@ pub fn transition(state: &str, action: &str) -> Option<&'static str> {
         ("draft" | "cancelled" | "failed" | "scheduled" | "queued", "save") => Some("draft"),
         ("draft" | "cancelled", "delete") => Some("deleted"),
         ("draft" | "cancelled" | "failed" | "scheduled", "schedule") => Some("scheduled"),
+        ("draft" | "cancelled" | "failed" | "scheduled", "queue") => Some("scheduled"),
         ("draft" | "cancelled" | "failed" | "scheduled", "publish") => Some("queued"),
         ("scheduled" | "queued", "cancel") => Some("cancelled"),
         _ => None,

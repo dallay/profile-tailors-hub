@@ -86,4 +86,5 @@ Please review the [Root CONTRIBUTING.md](../../CONTRIBUTING.md) for workflow rul
 This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See the [Root LICENSE](../../LICENSE) for details.
 
 ---
+
 Back to [Root README](../../README.md)

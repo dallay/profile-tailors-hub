@@ -1,88 +1,103 @@
 ---
-import type { Locale } from '@i18n/utils'
+import type { Locale } from "@i18n/utils";
 interface Props {
-  locale: Locale
+  locale: Locale;
 }
-const { locale } = Astro.props
-const spanish = locale === 'es'
+const { locale } = Astro.props;
+const spanish = locale === "es";
 ---
 
 <select
   id="theme-toggle"
-  aria-label={spanish ? 'Tema' : 'Theme'}
+  aria-label={spanish ? "Tema" : "Theme"}
   class="min-h-[44px] max-w-20 cursor-pointer rounded-md border border-border/40 bg-bg-primary px-2 font-mono text-xs text-text-display"
 >
   <option value="system">Auto</option>
-  <option value="light">{spanish ? 'Claro' : 'Light'}</option>
-  <option value="dark">{spanish ? 'Oscuro' : 'Dark'}</option>
+  <option value="light">{spanish ? "Claro" : "Light"}</option>
+  <option value="dark">{spanish ? "Oscuro" : "Dark"}</option>
 </select>
 
 <script>
-  type ThemeMode = 'light' | 'dark' | 'system'
+  type ThemeMode = "light" | "dark" | "system";
 
-  const toggle = document.querySelector<HTMLSelectElement>('#theme-toggle')!
-  const root = document.documentElement
-  const system = matchMedia('(prefers-color-scheme: dark)')
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const toggle = document.querySelector<HTMLSelectElement>("#theme-toggle")!;
+  const root = document.documentElement;
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function isDark(mode: ThemeMode): boolean {
-    return mode === 'dark' || (mode === 'system' && system.matches)
+    return mode === "dark" || (mode === "system" && system.matches);
   }
 
   function apply(mode: ThemeMode): void {
-    const dark = isDark(mode)
-    root.dataset.themeMode = mode
-    root.dataset.theme = dark ? 'dark' : 'light'
-    root.classList.toggle('dark', dark)
-    root.style.colorScheme = dark ? 'dark' : 'light'
+    const dark = isDark(mode);
+    root.dataset.themeMode = mode;
+    root.dataset.theme = dark ? "dark" : "light";
+    root.classList.toggle("dark", dark);
+    root.style.colorScheme = dark ? "dark" : "light";
   }
 
   function persist(mode: ThemeMode): void {
-    const secure = location.protocol === 'https:'
-    const shared = secure && (location.hostname === 'profiletailors.com' || location.hostname.endsWith('.profiletailors.com'))
+    const secure = location.protocol === "https:";
+    const shared =
+      secure &&
+      (location.hostname === "profiletailors.com" ||
+        location.hostname.endsWith(".profiletailors.com"));
     try {
-      document.cookie = 'pt_theme=' + mode + '; Path=/; Max-Age=31536000; SameSite=Lax' +
-        (secure ? '; Secure' : '') + (shared ? '; Domain=profiletailors.com' : '')
+      document.cookie =
+        "pt_theme=" +
+        mode +
+        "; Path=/; Max-Age=31536000; SameSite=Lax" +
+        (secure ? "; Secure" : "") +
+        (shared ? "; Domain=profiletailors.com" : "");
     } catch {}
-    try { localStorage.setItem('theme', mode) } catch {}
+    try {
+      localStorage.setItem("theme", mode);
+    } catch {}
   }
 
-  toggle.value = root.dataset.themeMode ?? 'system'
-  system.addEventListener('change', () => {
-    if (root.dataset.themeMode === 'system') apply('system')
-  })
+  toggle.value = root.dataset.themeMode ?? "system";
+  system.addEventListener("change", () => {
+    if (root.dataset.themeMode === "system") apply("system");
+  });
 
-  let active: ViewTransition | undefined
-  let revision = 0
+  let active: ViewTransition | undefined;
+  let revision = 0;
 
-  toggle.addEventListener('change', () => {
-    const mode = toggle.value
-    if (mode !== 'light' && mode !== 'dark' && mode !== 'system') return
-    const choice = ++revision
-    persist(mode)
-    const update = () => { if (choice === revision) apply(mode) }
+  toggle.addEventListener("change", () => {
+    const mode = toggle.value;
+    if (mode !== "light" && mode !== "dark" && mode !== "system") return;
+    const choice = ++revision;
+    persist(mode);
+    const update = () => {
+      if (choice === revision) apply(mode);
+    };
     if (active) {
-      active.skipTransition()
-      update()
-      return
+      active.skipTransition();
+      update();
+      return;
     }
-    if (!document.startViewTransition || reducedMotion.matches || isDark(mode) === root.classList.contains('dark')) {
-      update()
-      return
+    if (
+      !document.startViewTransition ||
+      reducedMotion.matches ||
+      isDark(mode) === root.classList.contains("dark")
+    ) {
+      update();
+      return;
     }
-    root.setAttribute('data-theme-transition', '')
+    root.setAttribute("data-theme-transition", "");
     try {
-      const transition = document.startViewTransition(update)
-      active = transition
+      const transition = document.startViewTransition(update);
+      active = transition;
       const finish = () => {
-        active = undefined
-        root.removeAttribute('data-theme-transition')
-      }
-      void transition.ready.catch(() => {})
-      void transition.finished.then(finish, finish)
+        active = undefined;
+        root.removeAttribute("data-theme-transition");
+      };
+      void transition.ready.catch(() => {});
+      void transition.finished.then(finish, finish);
     } catch {
-      root.removeAttribute('data-theme-transition')
-      update()
+      root.removeAttribute("data-theme-transition");
+      update();
     }
-  })
+  });
 </script>

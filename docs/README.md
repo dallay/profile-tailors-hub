@@ -18,7 +18,7 @@ the main data, HTTP, and event contracts.
   publishing and link behavior, provider integrations, marketing, and platform operations.
 - [Identity and workspaces](architecture/identity-and-workspaces.md) — enrollment, authorization,
   membership lifecycle, and transactional outbox rules.
-- [Mini-SaaS readiness](architecture/mini-saas-readiness.md) — acceptance checks and the operator
+- [Profile Tailors Hub readiness](architecture/pt-hub-readiness.md) — acceptance checks and the operator
   checklist before hosting.
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
@@ -32,7 +32,7 @@ the main data, HTTP, and event contracts.
 
 ## Operations and security
 
-- Start with the [operator checklist](architecture/mini-saas-readiness.md#operator-checklist-before-production)
+- Start with the [operator checklist](architecture/pt-hub-readiness.md#operator-checklist-before-production)
   before hosting; the architecture guide documents current provider, worker, scheduler, and public
   redirect-process behavior.
 - Review the [security policy](../SECURITY.md) for vulnerability reporting and handling.

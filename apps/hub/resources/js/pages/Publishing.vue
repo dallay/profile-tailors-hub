@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import type { MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import { CalendarDate } from '@internationalized/date';
-import { router } from '@inertiajs/vue3';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
-import { computed, ref, shallowRef, onUnmounted, onMounted } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
+import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
+import { computed, ref, shallowRef, onUnmounted, onMounted, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { post } from '@/lib/workspace-requests';
 import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
+import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
@@ -28,6 +33,7 @@ type Entry = {
     external_id: string | null;
     driver: string;
 };
+type CalendarMode = Extract<PublishingView, 'list' | 'week' | 'month'>;
 const props = defineProps<{
     activeWorkspace: { id: number; name: string };
     posts: Entry[];
@@ -36,11 +42,15 @@ const props = defineProps<{
     csrfToken: string;
     connected: boolean;
     driver: string;
+    schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
 }>();
+const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
+const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaId = ref<number>();
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
 const limit = computed(() => (props.network === 'threads' ? 500 : 3000));
+const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 const busy = ref(false),
     open = ref(false),
     error = ref(''),
@@ -50,8 +60,139 @@ const selected = ref<Entry>();
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
-const view = ref<'list' | 'week' | 'month'>('list');
-const entries = computed(() => props.posts.filter((p) => !p.idea));
+const view = ref(publishingViewFromUrl(page.url));
+const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
+watch(
+    () => page.url,
+    (url) => {
+        view.value = publishingViewFromUrl(url);
+    },
+);
+const entries = computed(() => {
+    switch (view.value) {
+        case 'ideas':
+            return props.posts.filter((post) => post.idea);
+        case 'drafts':
+            return props.posts.filter((post) => !post.idea && post.state === 'draft');
+        case 'queue':
+            return props.posts.filter((post) => ['queued', 'scheduled', 'publishing'].includes(post.state));
+        case 'published':
+            return props.posts.filter((post) => post.state === 'published');
+        default:
+            return props.posts.filter((post) => !post.idea);
+    }
+});
+const localPosts = computed(() => props.posts.filter((post) => !post.idea));
+const hasLocalMetrics = computed(() => localPosts.value.length > 0);
+const insightsMetrics = computed(() => [
+    {
+        label: t('Posts in queue', 'Publicaciones en cola'),
+        value: localPosts.value.filter((post) => ['queued', 'scheduled', 'publishing'].includes(post.state)).length,
+    },
+    {
+        label: t('Published posts', 'Publicaciones enviadas'),
+        value: localPosts.value.filter((post) => post.state === 'published').length,
+    },
+    {
+        label: t('Drafts', 'Borradores'),
+        value: localPosts.value.filter((post) => post.state === 'draft').length,
+    },
+]);
+const reportRows = computed(() => [
+    {
+        label: t('Drafts', 'Borradores'),
+        value: localPosts.value.filter((post) => post.state === 'draft').length,
+    },
+    {
+        label: t('Scheduled', 'Programadas'),
+        value: localPosts.value.filter((post) => post.state === 'scheduled').length,
+    },
+    {
+        label: t('Queued', 'En cola'),
+        value: localPosts.value.filter((post) => ['queued', 'publishing'].includes(post.state)).length,
+    },
+    {
+        label: t('Published', 'Publicadas'),
+        value: localPosts.value.filter((post) => post.state === 'published').length,
+    },
+    {
+        label: t('Failed', 'Fallidas'),
+        value: localPosts.value.filter((post) => post.state === 'failed').length,
+    },
+    {
+        label: t('Uncertain', 'Por revisar'),
+        value: localPosts.value.filter((post) => post.state === 'uncertain').length,
+    },
+]);
+const connectionStatus = computed(() =>
+    props.connected
+        ? t('Connected to ', 'Conectado a ') + networkName.value
+        : t('This channel is not connected.', 'Este canal no está conectado.'),
+);
+const pageTitle = computed(() => {
+    switch (view.value) {
+        case 'ideas':
+            return t('Ideas', 'Ideas');
+        case 'drafts':
+            return t('Drafts', 'Borradores');
+        case 'media':
+            return t('Media Library', 'Biblioteca de medios');
+        case 'queue':
+            return t('Queue', 'Cola');
+        case 'published':
+            return t('Published', 'Publicadas');
+        case 'preferences':
+            return t('Preferences', 'Preferencias');
+        case 'community':
+            return t('Community', 'Comunidad');
+        case 'inbox':
+            return t('Inbox', 'Bandeja de entrada');
+        case 'insights':
+            return t('Insights', 'Estadísticas');
+        case 'reports':
+            return t('Reports', 'Informes');
+        case 'week':
+        case 'month':
+            return t('Calendar', 'Calendario');
+        default:
+            return t('My posts on ', 'Mis publicaciones en ') + networkName.value;
+    }
+});
+const emptyState = computed(() => {
+    switch (view.value) {
+        case 'ideas':
+            return [
+                t('No ideas yet', 'Todavía no hay ideas'),
+                t('Save an idea to keep it for later.', 'Guarda una idea para retomarla después.'),
+            ];
+        case 'drafts':
+            return [
+                t('No drafts yet', 'Todavía no hay borradores'),
+                t(
+                    'Save a draft before connecting your profile.',
+                    'Puedes guardar un borrador antes de conectar tu perfil.',
+                ),
+            ];
+        case 'queue':
+            return [
+                t('Nothing in the queue', 'La cola está vacía'),
+                t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.'),
+            ];
+        case 'published':
+            return [
+                t('No published posts yet', 'Todavía no hay publicaciones'),
+                t('Published posts will appear here.', 'Las publicaciones enviadas aparecerán aquí.'),
+            ];
+        default:
+            return [
+                t('No posts yet', 'Aún no hay publicaciones'),
+                t(
+                    'Save a draft before connecting your profile.',
+                    'Puedes guardar un borrador antes de conectar tu perfil.',
+                ),
+            ];
+    }
+});
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
 const cursor = shallowRef(calendarDate(today()));
 const editable = computed(
@@ -89,6 +230,13 @@ function move(n: number) {
 function goToday() {
     cursor.value = todayDate.value;
 }
+function setView(next: PublishingView) {
+    router.get(
+        '/w/' + props.activeWorkspace.id + '/publishing',
+        { view: next, network: props.network },
+        { preserveState: true, preserveScroll: true },
+    );
+}
 function formatCalendarDate(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
     return new Intl.DateTimeFormat(t('en-US', 'es-ES'), { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
 }
@@ -107,6 +255,8 @@ function label(state: string) {
         ideas: ['Ideas', 'Ideas'],
         media: ['Media', 'Imágenes'],
         draft: ['Draft', 'Borrador'],
+        drafts: ['Drafts', 'Borradores'],
+        queue: ['Queue', 'Cola'],
         scheduled: ['Scheduled', 'Programada'],
         published: ['Published', 'Publicada'],
         queued: ['Queued', 'En cola'],
@@ -194,9 +344,13 @@ async function submit(action: string) {
             return;
         }
         if (action === 'schedule') cursor.value = calendarDate(local.value.slice(0, 10));
-        if (action === 'save') view.value = 'list';
         open.value = false;
-        refresh();
+        if (action === 'idea') setView('ideas');
+        else if (action === 'save') setView('drafts');
+        else if (action === 'queue') setView('queue');
+        else if (action === 'publish') setView('queue');
+        else if (action === 'schedule') setView('week');
+        else refresh();
     } catch {
         error.value = t(
             'Could not confirm the change. Refresh before retrying.',
@@ -208,14 +362,14 @@ async function submit(action: string) {
 }
 </script>
 <template>
-    <WorkspaceShell :title="t('Publishing', 'Publicaciones')">
+    <WorkspaceShell :title="pageTitle">
         <template #toolbar
             ><Button size="sm" @click="editor()"><Plus />{{ t('New post', 'Nueva publicación') }}</Button></template
         >
         <section class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-semibold tracking-tight">
-                    {{ t('My posts on ', 'Mis publicaciones en ') + networkName }}
+                    {{ pageTitle }}
                 </h1>
                 <p class="mt-1 text-sm text-muted-foreground">
                     {{ activeWorkspace.name }} ·
@@ -243,8 +397,11 @@ async function submit(action: string) {
             >
         </section>
         <p v-if="error && !open" role="alert">{{ error }}</p>
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-            <div v-if="view !== 'list'" class="flex min-w-0 flex-wrap items-center gap-1">
+        <div
+            v-if="view !== 'media' && view !== 'preferences'"
+            class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
+        >
+            <div v-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1">
                 <Button size="icon" variant="ghost" :aria-label="t('Previous', 'Anterior')" @click="move(-1)">
                     <ChevronLeft />
                 </Button>
@@ -257,14 +414,14 @@ async function submit(action: string) {
                 <Button variant="outline" size="sm" @click="goToday">{{ t('Today', 'Hoy') }}</Button>
             </div>
             <div class="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
-                <div class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground">
+                <div v-if="showCalendarModes" class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground">
                     <Button
-                        v-for="mode in ['list', 'week', 'month']"
+                        v-for="mode in calendarModes"
                         :key="mode"
                         :variant="view === mode ? 'outline' : 'ghost'"
                         size="sm"
                         :aria-pressed="view === mode"
-                        @click="view = mode"
+                        @click="setView(mode)"
                         >{{ label(mode) }}</Button
                     >
                 </div>
@@ -277,41 +434,187 @@ async function submit(action: string) {
                 </select>
             </div>
         </div>
-        <div v-if="view === 'list'" class="divide-y rounded-xl border">
-            <button
-                v-for="entry in entries"
-                :key="entry.id"
-                class="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-muted/50"
-                @click="editor(entry)"
-            >
-                <span class="min-w-0 flex-1"
-                    ><span class="block truncate font-medium">{{ entry.body }}</span>
-                    <span class="text-xs text-muted-foreground"
-                        >{{ entry.due_at ? wallTime(entry.due_at, zone).replace('T', ' ') : '—' }}
-                        {{ entry.driver === 'simulated' ? t('· Simulation', '· Simulación') : '' }}
-                        {{ entry.external_id }}</span
-                    ></span
-                >
-                <Badge :variant="entry.state === 'failed' ? 'destructive' : 'secondary'">{{
-                    entry.idea ? t('Idea', 'Idea') : label(entry.state)
-                }}</Badge>
-            </button>
-            <div v-if="!entries.length" class="flex flex-col items-center gap-3 px-5 py-16 text-center">
-                <CalendarDays class="size-8 text-primary" />
-                <h2 class="font-semibold">
-                    {{ t('No posts yet', 'Aún no hay publicaciones') }}
-                </h2>
-                <p class="text-sm text-muted-foreground">
-                    {{
-                        t(
-                            'Save a draft before connecting your profile.',
-                            'Puedes guardar un borrador antes de conectar tu perfil.',
-                        )
-                    }}
-                </p>
-            </div>
-        </div>
-        <section v-else>
+        <MediaLibrary v-if="view === 'media'" :files="media" :path="mediaBase" :csrf="csrfToken" />
+        <PublishingPreferences
+            v-else-if="view === 'preferences'"
+            :schedule="schedule"
+            :workspace-id="activeWorkspace.id"
+            :network="network"
+        />
+        <section v-else-if="view === 'community'" class="grid gap-4">
+            <article>
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h2">{{ t('Community activity', 'Actividad de la comunidad') }}</CardTitle>
+                        <CardDescription>{{ t('Activity for ', 'Actividad para ') + networkName }}</CardDescription>
+                    </CardHeader>
+                    <CardContent class="grid gap-4">
+                        <p role="status" class="text-sm">
+                            <Badge :variant="connected ? 'secondary' : 'outline'">{{ connectionStatus }}</Badge>
+                        </p>
+                        <Empty>
+                            <EmptyHeader>
+                                <EmptyTitle as="h3">{{
+                                    t('No community activity', 'No hay actividad de comunidad')
+                                }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    connected
+                                        ? t(
+                                              'This connection does not provide comments or replies here.',
+                                              'Esta conexión no proporciona comentarios ni respuestas aquí.',
+                                          )
+                                        : t(
+                                              'Connect this channel to check for activity.',
+                                              'Conecta este canal para revisar su actividad.',
+                                          )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                    </CardContent>
+                </Card>
+            </article>
+        </section>
+        <section v-else-if="view === 'inbox'" class="grid gap-4">
+            <article>
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h2">{{ t('Conversations', 'Conversaciones') }}</CardTitle>
+                        <CardDescription>{{ t('Messages for ', 'Mensajes para ') + networkName }}</CardDescription>
+                    </CardHeader>
+                    <CardContent class="grid gap-4">
+                        <p role="status" class="text-sm">
+                            <Badge :variant="connected ? 'secondary' : 'outline'">{{ connectionStatus }}</Badge>
+                        </p>
+                        <Empty>
+                            <EmptyHeader>
+                                <EmptyTitle as="h3">{{
+                                    t('No conversations yet', 'Todavía no hay conversaciones')
+                                }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    connected
+                                        ? t(
+                                              'This connection does not provide inbox messages here.',
+                                              'Esta conexión no proporciona mensajes de bandeja aquí.',
+                                          )
+                                        : t(
+                                              'Connect this channel to check for messages.',
+                                              'Conecta este canal para revisar mensajes.',
+                                          )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                    </CardContent>
+                </Card>
+            </article>
+        </section>
+        <section v-else-if="view === 'insights'" class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
+            <article>
+                <Card class="h-full">
+                    <CardHeader>
+                        <CardTitle as="h2">{{ t('Publishing activity', 'Actividad de publicación') }}</CardTitle>
+                        <CardDescription>{{
+                            t('Historical totals for ', 'Totales históricos para ') + networkName
+                        }}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Empty v-if="!hasLocalMetrics">
+                            <EmptyHeader>
+                                <EmptyTitle as="h3">{{
+                                    t('No publishing data yet', 'Todavía no hay datos de publicación')
+                                }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    t(
+                                        'Metrics appear when this channel has posts.',
+                                        'Las métricas aparecerán cuando este canal tenga publicaciones.',
+                                    )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                        <dl v-else class="grid gap-4 sm:grid-cols-2">
+                            <div v-for="metric in insightsMetrics" :key="metric.label" class="rounded-md border p-3">
+                                <dt class="text-sm text-muted-foreground">{{ metric.label }}</dt>
+                                <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ metric.value }}</dd>
+                            </div>
+                        </dl>
+                    </CardContent>
+                </Card>
+            </article>
+            <article>
+                <Card class="h-full">
+                    <CardHeader>
+                        <CardTitle as="h2">{{ t('Engagement', 'Participación') }}</CardTitle>
+                        <CardDescription>{{
+                            t('External engagement results', 'Resultados de participación externa')
+                        }}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Empty>
+                            <EmptyHeader>
+                                <EmptyTitle as="h3">{{
+                                    t('Engagement data unavailable', 'Datos de participación no disponibles')
+                                }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    t(
+                                        'This channel connection does not provide likes, comments, or reach data here.',
+                                        'Esta conexión no proporciona datos de reacciones, comentarios ni alcance aquí.',
+                                    )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                    </CardContent>
+                </Card>
+            </article>
+        </section>
+        <section v-else-if="view === 'reports'" class="grid gap-4">
+            <article>
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h2">{{ t('Post outcomes', 'Resultados de publicaciones') }}</CardTitle>
+                        <CardDescription>{{
+                            t(
+                                'Counts from this workspace and channel only.',
+                                'Conteos de este espacio y canal únicamente.',
+                            )
+                        }}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Empty v-if="!hasLocalMetrics">
+                            <EmptyHeader>
+                                <EmptyTitle as="h3">{{
+                                    t('No report data yet', 'Todavía no hay datos para informes')
+                                }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    t(
+                                        'Post outcomes will appear when this channel has activity.',
+                                        'Los resultados aparecerán cuando este canal tenga actividad.',
+                                    )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                        <Table v-else>
+                            <TableCaption>
+                                {{ t('Post outcome counts for ', 'Conteos de resultados para ') + networkName }}
+                            </TableCaption>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead scope="col">{{ t('State', 'Estado') }}</TableHead>
+                                    <TableHead scope="col" class="text-right">{{
+                                        t('Posts', 'Publicaciones')
+                                    }}</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                <TableRow v-for="row in reportRows" :key="row.label">
+                                    <TableCell>{{ row.label }}</TableCell>
+                                    <TableCell class="text-right tabular-nums">{{ row.value }}</TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            </article>
+        </section>
+        <section v-else-if="view === 'week' || view === 'month'">
             <p v-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
                 {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
             </p>
@@ -385,11 +688,41 @@ async function submit(action: string) {
                 </div>
             </template>
         </section>
+        <div v-else class="grid gap-3">
+            <button
+                v-for="entry in entries"
+                :key="entry.id"
+                class="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-muted/50"
+                @click="editor(entry)"
+            >
+                <span class="min-w-0 flex-1"
+                    ><span class="block truncate font-medium">{{ entry.body }}</span>
+                    <span class="text-xs text-muted-foreground"
+                        >{{ entry.due_at ? wallTime(entry.due_at, zone).replace('T', ' ') : '—' }}
+                        {{ entry.driver === 'simulated' ? t('· Simulation', '· Simulación') : '' }}
+                        {{ entry.external_id }}</span
+                    ></span
+                >
+                <Badge :variant="entry.state === 'failed' ? 'destructive' : 'secondary'">{{
+                    entry.idea ? t('Idea', 'Idea') : label(entry.state)
+                }}</Badge>
+            </button>
+            <Empty v-if="!entries.length" class="rounded-xl border">
+                <EmptyHeader>
+                    <EmptyTitle as="h2">{{ emptyState[0] }}</EmptyTitle>
+                    <EmptyDescription>{{ emptyState[1] }}</EmptyDescription>
+                </EmptyHeader>
+            </Empty>
+        </div>
         <Dialog v-model:open="open"
             ><DialogContent class="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader
                     ><DialogTitle>{{
-                        selected ? label(selected.state) : t('New post', 'Nueva publicación')
+                        selected
+                            ? selected.idea
+                                ? t('Idea', 'Idea')
+                                : label(selected.state)
+                            : t('New post', 'Nueva publicación')
                     }}</DialogTitle>
                     <DialogDescription
                         >{{
@@ -417,13 +750,35 @@ async function submit(action: string) {
                         >{{ t('Schedule for', 'Programar para')
                         }}<input v-model="local" type="datetime-local" class="min-w-0 rounded-md border p-2"
                     /></label>
+                    <MediaLibrary
+                        :files="media"
+                        :path="mediaBase"
+                        :csrf="csrfToken"
+                        picker
+                        :selected="mediaId"
+                        @choose="mediaId = $event"
+                    />
                     <p v-if="!connected" class="text-sm">
                         {{ t('Connect a profile to publish.', 'Conecta un perfil para publicar.') }}
                     </p>
                     <div class="flex flex-wrap gap-2">
+                        <Button
+                            v-if="!selected || selected.state === 'draft'"
+                            variant="outline"
+                            :disabled="busy || !body.trim()"
+                            @click="submit('idea')"
+                            >{{ t('Save idea', 'Guardar idea') }}</Button
+                        >
                         <Button variant="outline" :disabled="busy || !body.trim()" @click="submit('save')">{{
                             t('Save draft', 'Guardar borrador')
                         }}</Button>
+                        <Button
+                            v-if="connected"
+                            variant="outline"
+                            :disabled="busy || !body.trim()"
+                            @click="submit('queue')"
+                            >{{ t('Add to queue', 'Añadir a la cola') }}</Button
+                        >
                         <Button
                             variant="outline"
                             :disabled="busy || !connected || !body.trim()"

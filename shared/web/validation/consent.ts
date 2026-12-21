@@ -1,11 +1,11 @@
-import { z } from 'zod'
-import { CONSENT_SOURCES, CURRENT_CONSENT_VERSION, CURRENT_POLICY_VERSION } from '../types/consent'
-import type { ConsentReceipt } from '../types/consent'
+import { z } from "zod";
+import { CONSENT_SOURCES, CURRENT_CONSENT_VERSION, CURRENT_POLICY_VERSION } from "../types/consent";
+import type { ConsentReceipt } from "../types/consent";
 
 /** Centralized consent contract constants — single source of truth */
-export const EXPECTED_CONSENT_VERSION = CURRENT_CONSENT_VERSION
-export const EXPECTED_POLICY_VERSION = CURRENT_POLICY_VERSION
-export const EXPECTED_REGION = 'EU' as const
+export const EXPECTED_CONSENT_VERSION = CURRENT_CONSENT_VERSION;
+export const EXPECTED_POLICY_VERSION = CURRENT_POLICY_VERSION;
+export const EXPECTED_REGION = "EU" as const;
 
 export const consentReceiptSchema = z.object({
   consentVersion: z.literal(EXPECTED_CONSENT_VERSION),
@@ -18,9 +18,9 @@ export const consentReceiptSchema = z.object({
   }),
   dnt: z.boolean(),
   source: z.enum(CONSENT_SOURCES),
-})
+});
 
-export type { ConsentReceipt } from '../types/consent'
+export type { ConsentReceipt } from "../types/consent";
 
 /**
  * Validate and parse a stored value.
@@ -28,8 +28,8 @@ export type { ConsentReceipt } from '../types/consent'
  */
 export function validateConsentReceipt(raw: unknown): ConsentReceipt | null {
   try {
-    return consentReceiptSchema.parse(raw)
+    return consentReceiptSchema.parse(raw);
   } catch {
-    return null
+    return null;
   }
 }

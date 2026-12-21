@@ -116,7 +116,7 @@ Always bind the fake handle to a named variable—never `let _ = mail::fake();`,
 immediately and disables the fake.
 
 | Subsystem     | Fake                                                                 |
-|---------------|----------------------------------------------------------------------|
+| ------------- | -------------------------------------------------------------------- |
 | Queues        | `let queue = queue::fake();`                                         |
 | Mail          | `let mail = mail::fake();`                                           |
 | Notifications | `let notifications = notification::fake();`                          |

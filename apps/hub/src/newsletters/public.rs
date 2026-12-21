@@ -22,8 +22,37 @@ fn digest(value: &str) -> String {
         .collect()
 }
 
-pub(crate) async fn request(workspace: u64, input: Request, mailer: &impl Mailer) -> laravel::Result<()> {
+pub(crate) async fn publication(
+    workspace: u64,
+    publication_id: Option<u64>,
+) -> laravel::Result<Option<super::publications::Publication>> {
+    db::transaction(async move |tx| {
+        let workspace = tx
+            .query("SELECT id FROM workspaces WHERE id=$1 AND archived_at IS NULL")
+            .bind(workspace)
+            .select_one()
+            .await?
+            .map(|row| row.try_get::<u64>("id"))
+            .transpose()?;
+        let Some(workspace) = workspace else {
+            return Ok(None);
+        };
+        super::publications::find(tx, workspace, publication_id).await
+    })
+    .await
+}
+
+pub(crate) async fn request(
+    workspace: u64,
+    publication_id: Option<u64>,
+    referral_code: Option<String>,
+    input: Request,
+    mailer: &impl Mailer,
+) -> laravel::Result<()> {
     let email = input.email.trim().to_ascii_lowercase();
+    let referral_code = referral_code
+        .map(|code| code.trim().to_ascii_lowercase())
+        .filter(|code| code.len() <= 64 && code.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-'));
     if !input.consent || (Email { email: email.clone() }).validate().await.is_err() {
         return Err(laravel::abort(422));
     }
@@ -40,6 +69,9 @@ pub(crate) async fn request(workspace: u64, input: Request, mailer: &impl Mailer
         if active.is_none() {
             return Ok(None);
         }
+        let publication = super::publications::find(tx, workspace, publication_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
         super::lock_address(tx, &email).await?;
         let suppressed = tx
             .query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1")
@@ -50,9 +82,21 @@ pub(crate) async fn request(workspace: u64, input: Request, mailer: &impl Mailer
         if suppressed {
             return Ok(None);
         }
+        let referred_by = if let Some(code) = referral_code.as_deref() {
+            tx.query("SELECT id FROM newsletter_subscribers WHERE publication_id=$1 AND referral_code=$2 AND email<>$3 AND status='subscribed'")
+                .bind(publication.id)
+                .bind(code)
+                .bind(&email)
+                .select_one()
+                .await?
+                .map(|row| row.try_get::<u64>("id"))
+                .transpose()?
+        } else {
+            None
+        };
         let current = tx
-            .query("SELECT id,status,confirmation_digest,confirmation_expires FROM newsletter_subscribers WHERE workspace_id=$1 AND email=$2 FOR UPDATE")
-            .bind(workspace)
+            .query("SELECT id,status,confirmation_digest,confirmation_expires FROM newsletter_subscribers WHERE publication_id=$1 AND email=$2 FOR UPDATE")
+            .bind(publication.id)
             .bind(&email)
             .select_one()
             .await?;
@@ -83,13 +127,13 @@ pub(crate) async fn request(workspace: u64, input: Request, mailer: &impl Mailer
                 _ => Ok(None),
             };
         }
-        tx.query("DELETE FROM newsletter_provider_suppressions ps USING newsletter_subscribers s WHERE ps.subscriber_id=s.id AND ps.workspace_id=s.workspace_id AND s.workspace_id=$1 AND s.email=$2")
-            .bind(workspace).bind(&email).statement().await?;
-        let row=tx.query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires)
-           VALUES($1,$2,'public form', $3,'pending',$4,$5)
-           ON CONFLICT(workspace_id,email) DO UPDATE SET status='pending',confirmation_digest=excluded.confirmation_digest,confirmation_expires=excluded.confirmation_expires
+        tx.query("DELETE FROM newsletter_provider_suppressions ps USING newsletter_subscribers s WHERE ps.subscriber_id=s.id AND ps.workspace_id=s.workspace_id AND s.publication_id=$1 AND s.email=$2")
+            .bind(publication.id).bind(&email).statement().await?;
+        let row=tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires,referred_by)
+           VALUES($1,$2,$3,'public form',$4,'pending',$5,$6,$7)
+           ON CONFLICT(publication_id,email) DO UPDATE SET status='pending',confirmation_digest=excluded.confirmation_digest,confirmation_expires=excluded.confirmation_expires
            WHERE newsletter_subscribers.status IN ('pending','unsubscribed') RETURNING id")
-           .bind(workspace).bind(&email).bind(now).bind(&hashed).bind(now+86400).select_one().await?;
+           .bind(workspace).bind(publication.id).bind(&email).bind(now).bind(&hashed).bind(now+86400).bind(referred_by).select_one().await?;
         let Some(row) = row else {
             return Ok(None);
         };
@@ -174,14 +218,14 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
         let recipient: String = laravel::crypt::decrypt(&recipient_encrypted)?;
         super::lock_address(tx, &recipient).await?;
         let current = if let Some(subscriber) = subscriber {
-            tx.query("SELECT s.status,s.confirmation_digest,s.confirmation_expires,w.archived_at,EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) AS suppressed FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
+            tx.query("SELECT s.status,s.confirmation_digest,s.confirmation_expires,s.workspace_id,s.publication_id,w.archived_at,EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) AS suppressed FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
                 .bind(subscriber)
                 .select_one()
                 .await?
         } else {
             None
         };
-        let valid = match current {
+        let valid = match current.as_ref() {
             Some(current) => {
                 let digest: String = row.try_get("confirmation_digest")?;
                 let current_digest: Option<String> = current.try_get("confirmation_digest")?;
@@ -201,6 +245,26 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
                 .await?;
             return Ok(Some((reference, None)));
         }
+        let current = current.ok_or_else(|| laravel::abort(404))?;
+        let workspace: u64 = current.try_get("workspace_id")?;
+        let publication: u64 = current.try_get("publication_id")?;
+        let sender = tx
+            .query(
+                "SELECT ps.from_name,ps.from_email,d.status AS domain_status
+                 FROM newsletter_publication_senders ps
+                 JOIN newsletter_domains d ON d.id=ps.domain_id AND d.workspace_id=ps.workspace_id
+                 WHERE ps.workspace_id=$1 AND ps.publication_id=$2",
+            )
+            .bind(workspace)
+            .bind(publication)
+            .select_one()
+            .await?;
+        let from_name = sender.as_ref().map(|row| row.try_get::<String>("from_name")).transpose()?;
+        let from_email = sender.as_ref().map(|row| row.try_get::<String>("from_email")).transpose()?;
+        let sender_domain_verified = match sender.as_ref() {
+            Some(row) => row.try_get::<String>("domain_status")? == "verified",
+            None => true,
+        };
         let attempt: i32 = row.try_get::<i32>("attempts")?.saturating_add(1);
         let token_encrypted: String = row.try_get("token_encrypted")?;
         let token: String = laravel::crypt::decrypt(&token_encrypted)?;
@@ -217,6 +281,12 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
             Some((
                 attempt,
                 OutboundMessage {
+                    workspace_id: workspace,
+                    publication_id: publication,
+                    idempotency_key: format!("newsletter-confirmation-{reference}"),
+                    from_name,
+                    from_email,
+                    sender_domain_verified,
                     recipient,
                     subject: "Confirm your newsletter subscription".to_owned(),
                     text: format!(
@@ -274,7 +344,7 @@ pub(crate) async fn confirm(token: &str) -> laravel::Result<()> {
     let updated = db::transaction(async move |tx| {
         let lookup_time = laravel::now().timestamp().as_second();
         let subscriber = tx
-            .query("SELECT email FROM newsletter_subscribers WHERE confirmation_digest=$1 AND confirmation_expires>$2 AND status='pending'")
+            .query("SELECT id,email,workspace_id,publication_id FROM newsletter_subscribers WHERE confirmation_digest=$1 AND confirmation_expires>$2 AND status='pending'")
             .bind(&hash)
             .bind(lookup_time)
             .select_one()
@@ -286,13 +356,19 @@ pub(crate) async fn confirm(token: &str) -> laravel::Result<()> {
         super::lock_address(tx, &email).await?;
         let confirmed_at = laravel::now().timestamp().as_second();
         let updated = tx.query("UPDATE newsletter_subscribers SET status='subscribed',consented_at=$1,consent_source='confirmed public form',unsubscribed_at=NULL,confirmation_digest=NULL,confirmation_expires=NULL
-          WHERE confirmation_digest=$2 AND confirmation_expires>$1 AND status='pending' AND NOT EXISTS (SELECT FROM newsletter_provider_suppressions WHERE subscriber_id=newsletter_subscribers.id AND workspace_id=newsletter_subscribers.workspace_id) AND NOT EXISTS (SELECT FROM newsletter_global_suppressions WHERE email=newsletter_subscribers.email) AND EXISTS (SELECT FROM workspaces WHERE id=workspace_id AND archived_at IS NULL) RETURNING id")
+          WHERE confirmation_digest=$2 AND confirmation_expires>$1 AND status='pending' AND NOT EXISTS (SELECT FROM newsletter_provider_suppressions WHERE subscriber_id=newsletter_subscribers.id AND workspace_id=newsletter_subscribers.workspace_id) AND NOT EXISTS (SELECT FROM newsletter_global_suppressions WHERE email=newsletter_subscribers.email) AND EXISTS (SELECT FROM workspaces WHERE id=workspace_id AND archived_at IS NULL) RETURNING id,workspace_id,publication_id")
             .bind(confirmed_at)
             .bind(hash)
             .select_one()
-            .await?
-            .is_some();
-        Ok(updated)
+            .await?;
+        let Some(updated) = updated else {
+            return Ok(false);
+        };
+        let subscriber: u64 = updated.try_get("id")?;
+        let workspace: u64 = updated.try_get("workspace_id")?;
+        let publication: u64 = updated.try_get("publication_id")?;
+        super::sequences::start_for_subscriber(tx, workspace, publication, subscriber).await?;
+        Ok(true)
     })
     .await?;
     if updated { Ok(()) } else { Err(laravel::abort(404)) }
@@ -306,11 +382,18 @@ mod tests {
 
     async fn create_workspace() -> laravel::Result<u64> {
         db::transaction(async |tx| {
-            tx.query("INSERT INTO workspaces(name,created_at,updated_at) VALUES('Confirmation outbox',NOW(),NOW()) RETURNING id")
+            let workspace: u64 = tx.query("INSERT INTO workspaces(name,created_at,updated_at) VALUES('Confirmation outbox',NOW(),NOW()) RETURNING id")
                 .select_one()
                 .await?
                 .unwrap()
-                .try_get("id")
+                .try_get::<u64>("id")?;
+            let now = laravel::now().timestamp().as_second();
+            tx.query("INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at) VALUES($1,'Main publication',$2,$2)")
+                .bind(workspace)
+                .bind(now)
+                .statement()
+                .await?;
+            Ok(workspace)
         })
         .await
     }
@@ -345,9 +428,17 @@ mod tests {
         let reference = reference.to_owned();
         let email = email.to_owned();
         db::transaction(async move |tx| {
-            let subscriber = tx
-                .query("INSERT INTO newsletter_subscribers(workspace_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,'test',$3,'pending',$4,$5) RETURNING id")
+            let publication: u64 = tx
+                .query("SELECT id FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id LIMIT 1")
                 .bind(workspace)
+                .select_one()
+                .await?
+                .unwrap()
+                .try_get("id")?;
+            let subscriber = tx
+                .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires) VALUES($1,$2,$3,'test',$4,'pending',$5,$6) RETURNING id")
+                .bind(workspace)
+                .bind(publication)
                 .bind(email)
                 .bind(now)
                 .bind(digest)
@@ -424,6 +515,8 @@ mod tests {
 
         request(
             workspace,
+            None,
+            None,
             Request {
                 email: "durable-confirmation@example.test".to_owned(),
                 consent: true,
@@ -453,6 +546,8 @@ mod tests {
 
         request(
             workspace,
+            None,
+            None,
             Request {
                 email: "rate-limited-confirmation@example.test".to_owned(),
                 consent: true,
@@ -472,6 +567,8 @@ mod tests {
 
         request(
             workspace,
+            None,
+            None,
             Request {
                 email: "rate-limited-confirmation@example.test".to_owned(),
                 consent: true,
@@ -517,6 +614,8 @@ mod tests {
 
         request(
             workspace,
+            None,
+            None,
             Request {
                 email: "retry-after-confirmation@example.test".to_owned(),
                 consent: true,
@@ -543,6 +642,8 @@ mod tests {
         let mailer = AcceptingMailer::default();
         request(
             workspace,
+            None,
+            None,
             Request {
                 email: "stale-confirmation@example.test".to_owned(),
                 consent: true,

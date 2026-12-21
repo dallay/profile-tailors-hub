@@ -1,42 +1,42 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { splitToChars, initHeroAnimations } from './hero-animations'
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { splitToChars, initHeroAnimations } from "./hero-animations";
 
 // ---------------------------------------------------------------------------
 // Tier1: splitToChars — pure unit tests
 // ---------------------------------------------------------------------------
 
-describe('splitToChars', () => {
-  it('returns empty array when textContent is empty', () => {
-    const el = document.createElement('div')
-    el.textContent = ''
-    const result = splitToChars(el)
-    expect(result).toHaveLength(0)
-  })
+describe("splitToChars", () => {
+  it("returns empty array when textContent is empty", () => {
+    const el = document.createElement("div");
+    el.textContent = "";
+    const result = splitToChars(el);
+    expect(result).toHaveLength(0);
+  });
 
-  it('creates one span per word so lines wrap on word boundaries', () => {
-    const el = document.createElement('div')
-    el.textContent = 'hi there'
-    const result = splitToChars(el)
-    expect(result.map((span) => span.textContent)).toEqual(['hi', ' ', 'there'])
-  })
+  it("creates one span per word so lines wrap on word boundaries", () => {
+    const el = document.createElement("div");
+    el.textContent = "hi there";
+    const result = splitToChars(el);
+    expect(result.map((span) => span.textContent)).toEqual(["hi", " ", "there"]);
+  });
 
-  it('converts newline to br element instead of span', () => {
-    const el = document.createElement('div')
-    el.textContent = 'hello\nworld'
-    const result = splitToChars(el)
-    const brs = Array.from(el.childNodes).filter((n) => n.nodeName === 'BR')
-    expect(brs).toHaveLength(1)
-    expect(result.map((span) => span.textContent)).toEqual(['hello', 'world'])
-  })
+  it("converts newline to br element instead of span", () => {
+    const el = document.createElement("div");
+    el.textContent = "hello\nworld";
+    const result = splitToChars(el);
+    const brs = Array.from(el.childNodes).filter((n) => n.nodeName === "BR");
+    expect(brs).toHaveLength(1);
+    expect(result.map((span) => span.textContent)).toEqual(["hello", "world"]);
+  });
 
-  it('handles single character', () => {
-    const el = document.createElement('div')
-    el.textContent = 'x'
-    const result = splitToChars(el)
-    expect(result).toHaveLength(1)
-    expect(result[0].textContent).toBe('x')
-  })
-})
+  it("handles single character", () => {
+    const el = document.createElement("div");
+    el.textContent = "x";
+    const result = splitToChars(el);
+    expect(result).toHaveLength(1);
+    expect(result[0].textContent).toBe("x");
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Tier 2: initHeroAnimations — integration tests
@@ -47,154 +47,176 @@ const waapiMock = vi.fn().mockReturnValue({
   finished: Promise.resolve(),
   cancel: vi.fn(),
   commitStyles: vi.fn(),
-})
+});
 
 /** Shared original querySelector for centralized cleanup. */
-const origQuerySelector = document.querySelector.bind(document)
+const origQuerySelector = document.querySelector.bind(document);
 
-describe('initHeroAnimations', () => {
+describe("initHeroAnimations", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    vi.useFakeTimers()
-    document.body.innerHTML = ''
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
 
     // Stub WAAPI globally — jsdom has no native element.animate()
     // Using Object.defineProperty to avoid TypeScript error on non-existent property
-    Object.defineProperty(Element.prototype, 'animate', {
+    Object.defineProperty(Element.prototype, "animate", {
       value: waapiMock,
       writable: true,
       configurable: true,
-    })
+    });
 
-    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
-      matches: false,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }))
-  })
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    );
+  });
 
   afterEach(() => {
-    vi.useRealTimers()
+    vi.useRealTimers();
     // Restore native animate if it existed (it doesn't in jsdom)
-    delete (Element.prototype as { animate?: unknown }).animate
+    delete (Element.prototype as { animate?: unknown }).animate;
     // Restore document.querySelector to guarantee cleanup
-    document.querySelector = origQuerySelector
-  })
+    document.querySelector = origQuerySelector;
+  });
 
   // -------------------------------------------------------------------------
   // Scenario 1: reduced motion — snapVisible called on hero content
   // -------------------------------------------------------------------------
-  it('calls snapVisible on all hero elements when prefers-reduced-motion is active', () => {
-    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }))
+  it("calls snapVisible on all hero elements when prefers-reduced-motion is active", () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    );
 
-    const headline = document.createElement('div')
-    const sub = document.createElement('div')
-    const form = document.createElement('div')
+    const headline = document.createElement("div");
+    const sub = document.createElement("div");
+    const form = document.createElement("div");
 
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-headline]': return headline
-        case '[data-hero-sub]': return sub
-        case '[data-hero-form]': return form
-        default: return null
+        case "[data-hero-headline]":
+          return headline;
+        case "[data-hero-sub]":
+          return sub;
+        case "[data-hero-form]":
+          return form;
+        default:
+          return null;
       }
-    })
+    });
 
-    initHeroAnimations()
+    initHeroAnimations();
 
     // snapVisible sets opacity/transform/filter to final values
-    expect(headline.style.opacity).toBe('1')
-    expect(sub.style.opacity).toBe('1')
-    expect(form.style.opacity).toBe('1')
-  })
+    expect(headline.style.opacity).toBe("1");
+    expect(sub.style.opacity).toBe("1");
+    expect(form.style.opacity).toBe("1");
+  });
 
   // -------------------------------------------------------------------------
   // Scenario 2: missing hero content — returns early
   // -------------------------------------------------------------------------
-  it('returns early when the headline or subcopy is missing', () => {
-    document.body.innerHTML = '<div>no hero</div>'
-    expect(() => initHeroAnimations()).not.toThrow()
-  })
+  it("returns early when the headline or subcopy is missing", () => {
+    document.body.innerHTML = "<div>no hero</div>";
+    expect(() => initHeroAnimations()).not.toThrow();
+  });
 
   // -------------------------------------------------------------------------
   // Scenario 3: hero elements exist, motion OK — animate called
   // -------------------------------------------------------------------------
-  it('calls element.animate when hero elements are present and motion is allowed', async () => {
-    const headline = document.createElement('div')
-    headline.textContent = 'Headline'
-    const sub = document.createElement('div')
-    sub.textContent = 'Sub'
+  it("calls element.animate when hero elements are present and motion is allowed", async () => {
+    const headline = document.createElement("div");
+    headline.textContent = "Headline";
+    const sub = document.createElement("div");
+    sub.textContent = "Sub";
 
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-headline]': return headline
-        case '[data-hero-sub]': return sub
-        case '[data-hero-form]': return null
-        default: return null
+        case "[data-hero-headline]":
+          return headline;
+        case "[data-hero-sub]":
+          return sub;
+        case "[data-hero-form]":
+          return null;
+        default:
+          return null;
       }
-    })
+    });
 
-    const animPromise = initHeroAnimations()
-    await vi.runAllTimersAsync()
-    await animPromise
+    const animPromise = initHeroAnimations();
+    await vi.runAllTimersAsync();
+    await animPromise;
 
     // The global waapiMock spy tracks the headline animation.
-    expect(waapiMock).toHaveBeenCalled()
- })
+    expect(waapiMock).toHaveBeenCalled();
+  });
 
-  it('waits for the form animation before completing setup', async () => {
-    const headline = document.createElement('div')
-    headline.textContent = 'Headline'
-    const sub = document.createElement('div')
-    sub.textContent = 'Sub'
-    const form = document.createElement('div')
-    const formAnimation = waapiMock()
-    vi.spyOn(form, 'animate').mockReturnValue(formAnimation as Animation)
+  it("waits for the form animation before completing setup", async () => {
+    const headline = document.createElement("div");
+    headline.textContent = "Headline";
+    const sub = document.createElement("div");
+    sub.textContent = "Sub";
+    const form = document.createElement("div");
+    const formAnimation = waapiMock();
+    vi.spyOn(form, "animate").mockReturnValue(formAnimation as Animation);
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-headline]': return headline
-        case '[data-hero-sub]': return sub
-        case '[data-hero-form]': return form
-        default: return null
+        case "[data-hero-headline]":
+          return headline;
+        case "[data-hero-sub]":
+          return sub;
+        case "[data-hero-form]":
+          return form;
+        default:
+          return null;
       }
-    })
+    });
 
-    const animationPromise = initHeroAnimations()
-    await vi.runAllTimersAsync()
-    await animationPromise
+    const animationPromise = initHeroAnimations();
+    await vi.runAllTimersAsync();
+    await animationPromise;
 
-    expect(formAnimation.cancel).toHaveBeenCalled()
-    expect(form.style.opacity).toBe('1')
-    expect(form.style.transform).toBe('none')
-    expect(form.style.filter).toBe('none')
-  })
+    expect(formAnimation.cancel).toHaveBeenCalled();
+    expect(form.style.opacity).toBe("1");
+    expect(form.style.transform).toBe("none");
+    expect(form.style.filter).toBe("none");
+  });
 
   // -------------------------------------------------------------------------
   // Scenario 4: optional form — graceful handling
   // -------------------------------------------------------------------------
-  it('does not throw when the optional form is absent', async () => {
-    const headline = document.createElement('div')
-    headline.textContent = 'Headline'
-    const sub = document.createElement('div')
-    sub.textContent = 'Sub'
+  it("does not throw when the optional form is absent", async () => {
+    const headline = document.createElement("div");
+    headline.textContent = "Headline";
+    const sub = document.createElement("div");
+    sub.textContent = "Sub";
 
     document.querySelector = vi.fn().mockImplementation((selector: string) => {
       switch (selector) {
-        case '[data-hero-headline]': return headline
-        case '[data-hero-sub]': return sub
-        case '[data-hero-form]': return null
-        default: return null
+        case "[data-hero-headline]":
+          return headline;
+        case "[data-hero-sub]":
+          return sub;
+        case "[data-hero-form]":
+          return null;
+        default:
+          return null;
       }
-    })
+    });
 
-    const animPromise = initHeroAnimations()
-    await vi.runAllTimersAsync()
-    await animPromise
+    const animPromise = initHeroAnimations();
+    await vi.runAllTimersAsync();
+    await animPromise;
 
-    expect(waapiMock).toHaveBeenCalled()
-  })
-})
+    expect(waapiMock).toHaveBeenCalled();
+  });
+});

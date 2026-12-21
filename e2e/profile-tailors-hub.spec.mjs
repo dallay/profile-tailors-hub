@@ -1,524 +1,1155 @@
-import AxeBuilder from '@axe-core/playwright';
-import { execFileSync } from 'node:child_process';
-import { expect, test } from '@playwright/test';
-import { enroll, logOffsets, logSince, makeWorkspace, password } from './fixtures/saas.mjs';
+import AxeBuilder from "@axe-core/playwright";
+import { execFileSync } from "node:child_process";
+import { expect, test } from "@playwright/test";
+import { verifyWorkspaceTour } from "./fixtures/guided-tour.mjs";
+import { enroll, logOffsets, logSince, makeWorkspace, password } from "./fixtures/pt-hub.mjs";
 
-const base = new URL(process.env.SAAS_SMOKE_URL);
+const base = new URL(process.env.PT_HUB_SMOKE_URL);
 
 async function signOut(page) {
-    await page.getByRole('button', { name: 'Open account menu' }).click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
 
 async function localDateTime(page, offsetMinutes) {
-    return page.evaluate((offset) => {
-        const date = new Date();
-        date.setMinutes(date.getMinutes() + offset, 0, 0);
-        const pad = (value) => String(value).padStart(2, '0');
-        return {
-            value: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`,
-            epoch: date.getTime(),
-        };
-    }, offsetMinutes);
+  return page.evaluate((offset) => {
+    const date = new Date();
+    date.setMinutes(date.getMinutes() + offset, 0, 0);
+    const pad = (value) => String(value).padStart(2, "0");
+    return {
+      value: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`,
+      epoch: date.getTime(),
+    };
+  }, offsetMinutes);
 }
 
-test('two accounts share an invited workspace without leaking the owner’s private space', async ({ browser }) => {
-    test.setTimeout(150_000);
-    const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    try {
-        const owner = await ownerContext.newPage();
-        const member = await memberContext.newPage();
-        await enroll(owner, { name: 'Workspace Owner', email: 'owner@example.test' });
-        const privatePath = await makeWorkspace(owner, 'Private Space');
-        const sharedPath = await makeWorkspace(owner, 'Shared Space');
+test("two accounts share an invited workspace without leaking the owner’s private space", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const owner = await ownerContext.newPage();
+    const member = await memberContext.newPage();
+    await enroll(owner, { name: "Workspace Owner", email: "owner@example.test" });
+    const privatePath = await makeWorkspace(owner, "Private Space");
+    const sharedPath = await makeWorkspace(owner, "Shared Space");
 
-        await owner.getByRole('tab', { name: 'Invitations' }).click();
-        await owner.getByLabel('Invite email').fill('member@example.test');
-        await owner.getByRole('button', { name: 'Generate invitation link' }).click();
-        const inviteInput = owner.getByLabel('Copy this link now.');
-        await expect(inviteInput).toBeVisible();
-        const invite = new URL(await inviteInput.inputValue());
-        expect(invite.origin).toBe(base.origin);
-        expect(invite.hash).toMatch(/^#invite=[a-f0-9]{64}$/);
+    await owner.getByRole("tab", { name: "Invitations" }).click();
+    await owner.getByLabel("Invite email").fill("member@example.test");
+    await owner.getByRole("button", { name: "Generate invitation link" }).click();
+    const inviteInput = owner.getByLabel("Copy this link now.");
+    await expect(inviteInput).toBeVisible();
+    const invite = new URL(await inviteInput.inputValue());
+    expect(invite.origin).toBe(base.origin);
+    expect(invite.hash).toMatch(/^#invite=[a-f0-9]{64}$/);
 
-        await enroll(member, { name: 'Invited Member', email: 'member@example.test', invite: invite.href });
-        await member.goto('/workspaces');
-        await expect(member.getByText('Shared Space', { exact: false })).toBeVisible();
-        await expect(member.getByText('Private Space', { exact: false })).toHaveCount(0);
-        const foreignRead = await member.request.get(privatePath, { maxRedirects: 0 });
-        const csrf = (await memberContext.cookies(base.origin)).find((cookie) => cookie.name === 'XSRF-TOKEN');
-        expect(Boolean(csrf), 'browser CSRF cookie').toBe(true);
-        const foreignSelect = await member.request.post(privatePath + '/select', {
-            data: {},
-            headers: { Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(csrf.value) },
-            maxRedirects: 0,
-        });
-        expect(foreignRead.status()).toBe(404);
-        expect(foreignSelect.status()).toBe(404);
+    await enroll(member, {
+      name: "Invited Member",
+      email: "member@example.test",
+      invite: invite.href,
+    });
+    await member.goto("/workspaces");
+    await expect(member.getByText("Shared Space", { exact: false })).toBeVisible();
+    await expect(member.getByText("Private Space", { exact: false })).toHaveCount(0);
+    const foreignRead = await member.request.get(privatePath, { maxRedirects: 0 });
+    const csrf = (await memberContext.cookies(base.origin)).find(
+      (cookie) => cookie.name === "XSRF-TOKEN",
+    );
+    expect(Boolean(csrf), "browser CSRF cookie").toBe(true);
+    const foreignSelect = await member.request.post(privatePath + "/select", {
+      data: {},
+      headers: { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf.value) },
+      maxRedirects: 0,
+    });
+    expect(foreignRead.status()).toBe(404);
+    expect(foreignSelect.status()).toBe(404);
 
-        const row = member.getByRole('row').filter({ hasText: 'Shared Space' });
-        await row.getByRole('button', { name: 'Actions for Shared Space' }).click();
-        await member.getByRole('menuitem', { name: 'Switch workspace' }).click();
-        await expect(member).toHaveURL(new URL('/', base).href);
-        await expect(member.getByRole('heading', { name: 'Invitations', exact: true })).toHaveCount(0);
+    const row = member.getByRole("row").filter({ hasText: "Shared Space" });
+    await row.getByRole("button", { name: "Actions for Shared Space" }).click();
+    await member.getByRole("menuitem", { name: "Switch workspace" }).click();
+    await expect(member).toHaveURL(new URL("/", base).href);
+    await expect(member.getByRole("heading", { name: "Invitations", exact: true })).toHaveCount(0);
 
-        execFileSync(process.env.SAAS_SMOKE_BIN, ['outbox:dispatch'], { cwd: 'apps/hub', stdio: 'ignore' });
-        await member.goto('/');
-        await expect(member.getByRole('heading', { name: 'Shared Space' })).toBeVisible();
-        await expect(member.getByText('Invitation accepted', { exact: true })).toBeVisible();
-        await expect(member.getByText('Open invitations', { exact: true })).toHaveCount(0);
+    execFileSync(process.env.PT_HUB_SMOKE_BIN, ["outbox:dispatch"], {
+      cwd: "apps/hub",
+      stdio: "ignore",
+    });
+    await member.goto("/");
+    await expect(member.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+    await expect(member.locator('[data-workspace-tour="workspace"]')).toContainText("Shared Space");
+    await expect(member.getByText("Invitation accepted", { exact: true })).toBeVisible();
+    await expect(member.getByText("Open invitations", { exact: true })).toHaveCount(0);
 
-        await member.setViewportSize({ width: 1280, height: 900 });
-        await member.getByRole('link', { name: 'Publishing', exact: true }).click();
-        await expect(member.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
-        await expect(member.getByRole('heading', { name: 'No posts yet' })).toBeVisible();
-        await expect(member.getByText('Save a draft before connecting your profile.')).toBeVisible();
-        const lightA11y = await new AxeBuilder({ page: member }).analyze();
-        expect(lightA11y.violations).toEqual([]);
+    await member.setViewportSize({ width: 1280, height: 900 });
+    await member.getByRole("link", { name: "Social", exact: true }).click();
+    await expect(member.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+    await expect(member.getByRole("heading", { name: "No posts yet" })).toBeVisible();
+    await expect(member.getByText("Save a draft before connecting your profile.")).toBeVisible();
+    const lightA11y = await new AxeBuilder({ page: member }).analyze();
+    expect(lightA11y.violations).toEqual([]);
 
-        await member.getByRole('button', { name: 'Language: EN', exact: true }).click();
-        await member.getByRole('menuitemradio', { name: 'Español ES', exact: true }).click();
-        await expect(member.locator('html')).toHaveAttribute('lang', 'es');
-        await expect(member.getByRole('heading', { name: 'Aún no hay publicaciones' })).toBeVisible();
-        await member.getByRole('button', { name: 'Cambiar tema' }).click();
-        await member.getByRole('menuitemradio', { name: 'Oscuro' }).click();
-        await expect(member.locator('html')).toHaveClass(/dark/);
-        await expect(member.getByRole('menu')).toBeHidden();
-        const darkA11y = await new AxeBuilder({ page: member }).analyze();
-        expect(darkA11y.violations).toEqual([]);
+    await member.getByRole("button", { name: "Language: EN", exact: true }).click();
+    await member.getByRole("menuitemradio", { name: "Español ES", exact: true }).click();
+    await expect(member.locator("html")).toHaveAttribute("lang", "es");
+    await expect(member.getByRole("heading", { name: "Aún no hay publicaciones" })).toBeVisible();
+    await member.getByRole("button", { name: "Cambiar tema" }).click();
+    await member.getByRole("menuitemradio", { name: "Oscuro" }).click();
+    await expect(member.locator("html")).toHaveClass(/dark/);
+    await expect(member.getByRole("menu")).toBeHidden();
+    const darkA11y = await new AxeBuilder({ page: member }).analyze();
+    expect(darkA11y.violations).toEqual([]);
 
-        await member.getByRole('button', { name: 'Conectar simulador' }).click();
-        await expect(member.getByRole('button', { name: 'Desconectar' })).toBeVisible();
-        await member.getByRole('button', { name: 'Nueva publicación' }).click();
-        await member.getByLabel('Texto', { exact: true }).fill('Borrador inicial');
-        await member.getByRole('button', { name: 'Guardar borrador' }).click();
-        const draft = member.getByRole('button', { name: /Borrador inicial/ });
-        await expect(draft).toBeVisible();
-        await draft.click();
-        await member.getByLabel('Texto', { exact: true }).fill('Publicación editada para LinkedIn');
-        const past = await localDateTime(member, -2);
-        await member.getByLabel('Programar para').fill(past.value);
-        await member.getByRole('button', { name: 'Programar', exact: true }).click();
-        await expect(member.getByRole('alert')).toContainText('Elige una hora futura sin ambigüedad.');
+    await member.getByRole("button", { name: "Conectar simulador" }).click();
+    await expect(member.getByRole("button", { name: "Desconectar" })).toBeVisible();
+    await member.getByRole("button", { name: "Nueva publicación" }).click();
+    await member.getByLabel("Texto", { exact: true }).fill("Borrador inicial");
+    await member.getByRole("button", { name: "Guardar borrador" }).click();
+    const draft = member.getByRole("button", { name: /Borrador inicial/ });
+    await expect(draft).toBeVisible();
+    await draft.click();
+    await member.getByLabel("Texto", { exact: true }).fill("Publicación editada para LinkedIn");
+    const past = await localDateTime(member, -2);
+    await member.getByLabel("Programar para").fill(past.value);
+    await member.getByRole("button", { name: "Programar", exact: true }).click();
+    await expect(member.getByRole("alert")).toContainText("Elige una hora futura sin ambigüedad.");
 
-        const scheduled = await localDateTime(member, 1);
-        await member.getByLabel('Programar para').fill(scheduled.value);
-        await member.getByRole('button', { name: 'Programar', exact: true }).click();
-        const calendarEntry = member.getByRole('button', { name: /Publicación editada para LinkedIn/ });
-        await expect(calendarEntry).toBeVisible();
-        await member.getByRole('button', { name: 'Semana', exact: true }).click();
-        const weekCalendar = member.getByRole('region', { name: 'Calendario semanal de publicaciones' });
-        await expect(weekCalendar.getByRole('rowheader')).toHaveCount(24);
-        await expect(weekCalendar.locator('[role="columnheader"]')).toHaveCount(8);
-        await expect(weekCalendar.locator('[role="columnheader"][aria-current="date"]')).toHaveCount(1);
-        await expect(calendarEntry).toBeVisible();
-        await expect(calendarEntry.locator('xpath=..').locator('[data-calendar-slot]')).toHaveAttribute(
-            'data-calendar-slot',
-            `${scheduled.value.slice(0, 10)}-${Number(scheduled.value.slice(11, 13))}`,
-        );
-        if (process.env.SAAS_SCREENSHOT_DIR)
-            await member.screenshot({
-                path: `${process.env.SAAS_SCREENSHOT_DIR}/publishing-calendar.png`,
-                animations: 'disabled',
-            });
-        await member.getByRole('button', { name: 'Siguiente', exact: true }).click();
-        const nextWeekSlot = weekCalendar.locator('[data-calendar-slot][tabindex="0"]');
-        await expect(nextWeekSlot).toBeEnabled();
-        const nextSlot = /^([\d-]+)-(\d{1,2})$/.exec((await nextWeekSlot.getAttribute('data-calendar-slot')) ?? '');
-        expect(nextSlot).not.toBeNull();
-        await nextWeekSlot.click();
-        await expect(member.getByLabel('Programar para')).toHaveValue(
-            `${nextSlot[1]}T${String(nextSlot[2]).padStart(2, '0')}:00`,
-        );
-        await member.keyboard.press('Escape');
-        await member.getByRole('button', { name: 'Anterior', exact: true }).click();
-        await expect(calendarEntry).toBeVisible();
-        await expect(member.getByRole('button', { name: 'Nueva publicación' })).toBeVisible();
-        expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-        await member.setViewportSize({ width: 390, height: 844 });
-        expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-        await member.setViewportSize({ width: 1280, height: 900 });
+    const scheduled = await localDateTime(member, 1);
+    await member.getByLabel("Programar para").fill(scheduled.value);
+    await member.getByRole("button", { name: "Programar", exact: true }).click();
+    const calendarEntry = member.getByRole("button", { name: /Publicación editada para LinkedIn/ });
+    await expect(calendarEntry).toBeVisible();
+    await member.getByRole("button", { name: "Semana", exact: true }).click();
+    const weekCalendar = member.getByRole("region", {
+      name: "Calendario semanal de publicaciones",
+    });
+    await expect(weekCalendar.getByRole("rowheader")).toHaveCount(24);
+    await expect(weekCalendar.locator('[role="columnheader"]')).toHaveCount(8);
+    await expect(weekCalendar.locator('[role="columnheader"][aria-current="date"]')).toHaveCount(1);
+    await expect(calendarEntry).toBeVisible();
+    await expect(calendarEntry.locator("xpath=..").locator("[data-calendar-slot]")).toHaveAttribute(
+      "data-calendar-slot",
+      `${scheduled.value.slice(0, 10)}-${Number(scheduled.value.slice(11, 13))}`,
+    );
+    if (process.env.SAAS_SCREENSHOT_DIR)
+      await member.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/publishing-calendar.png`,
+        animations: "disabled",
+      });
+    await member.getByRole("button", { name: "Siguiente", exact: true }).click();
+    const nextWeekSlot = weekCalendar.locator('[data-calendar-slot][tabindex="0"]');
+    await expect(nextWeekSlot).toBeEnabled();
+    const nextSlot = /^([\d-]+)-(\d{1,2})$/.exec(
+      (await nextWeekSlot.getAttribute("data-calendar-slot")) ?? "",
+    );
+    expect(nextSlot).not.toBeNull();
+    await nextWeekSlot.click();
+    await expect(member.getByLabel("Programar para")).toHaveValue(
+      `${nextSlot[1]}T${String(nextSlot[2]).padStart(2, "0")}:00`,
+    );
+    await member.keyboard.press("Escape");
+    await member.getByRole("button", { name: "Anterior", exact: true }).click();
+    await expect(calendarEntry).toBeVisible();
+    await expect(member.getByRole("button", { name: "Nueva publicación" })).toBeVisible();
+    await member.getByRole("link", { name: "Cola", exact: true }).click();
+    await expect(member).toHaveURL(/view=queue/);
+    await expect(member.getByRole("heading", { name: "Cola", exact: true })).toBeVisible();
+    await expect(
+      member.getByRole("button", { name: /Publicación editada para LinkedIn/ }),
+    ).toBeVisible();
+    await member.getByRole("link", { name: "Publicadas", exact: true }).click();
+    await expect(member).toHaveURL(/view=published/);
+    await expect(
+      member.getByRole("button", { name: /Publicación editada para LinkedIn/ }),
+    ).toHaveCount(0);
+    await member.getByRole("link", { name: "Calendario", exact: true }).click();
+    await expect(member).toHaveURL(/view=week/);
+    await expect(calendarEntry).toBeVisible();
+    expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      1280,
+    );
+    await member.setViewportSize({ width: 390, height: 844 });
+    expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    if (process.env.SAAS_SCREENSHOT_DIR)
+      await member.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-mobile.png`,
+        animations: "disabled",
+      });
+    await member.setViewportSize({ width: 1280, height: 900 });
 
-        await member.waitForTimeout(Math.max(0, scheduled.epoch - Date.now() + 1000));
-        await expect
-            .poll(
-                async () => {
-                    await member.reload();
-                    return member.getByText(/simulated:\d+/).count();
-                },
-                { timeout: 65_000, intervals: [1000] },
-            )
-            .toBeGreaterThan(0);
-        await expect(member.getByText('Publicada', { exact: true })).toBeVisible();
-        await expect(member.getByText(/simulated:\d+/)).toBeVisible();
-
-        await member.getByRole('button', { name: 'Idioma: ES', exact: true }).click();
-        await member.getByRole('menuitemradio', { name: 'English EN', exact: true }).click();
-        await member.getByRole('button', { name: 'Change theme' }).click();
-        await member.getByRole('menuitemradio', { name: 'Light' }).click();
-        await member.setViewportSize({ width: 390, height: 844 });
-        await member.goto('/');
-
-        await expect(member.getByRole('button', { name: 'Change theme' })).toBeVisible();
-        await expect(member.getByRole('button', { name: 'Language: EN', exact: true })).toBeVisible();
-        await member.getByRole('button', { name: 'Toggle navigation' }).click();
-        await member.getByRole('link', { name: 'Workspaces', exact: true }).click();
-        await expect(member).toHaveURL(/\/workspaces$/);
-        await expect(member.getByRole('row').filter({ hasText: 'Shared Space' })).toBeVisible();
-        await expect.poll(() => member.evaluate(() => history.state?.page instanceof ArrayBuffer)).toBe(true);
-        await member.getByRole('button', { name: 'Toggle navigation' }).click();
-        await signOut(member);
-        await expect(member).toHaveURL(/\/login$/);
-        await member.goBack({ waitUntil: 'commit', timeout: 5000 });
-        await expect(member).toHaveURL(/\/login$/);
-        await expect(member.getByText('Shared Space', { exact: false })).toHaveCount(0);
-        await member.goto(sharedPath);
-        await expect(member).toHaveURL(/\/login$/);
-    } finally {
-        await memberContext.close();
-        await ownerContext.close();
-    }
-});
-
-test('password recovery changes the credential and refuses a second use of the reset link', async ({ page }) => {
-    const email = 'recovery@example.test';
-    const newPassword = 'second-smoke-password';
-    await enroll(page, { name: 'Recovery User', email });
-    await signOut(page);
-    await expect(page).toHaveURL(/\/login$/);
-
-    const logStart = logOffsets();
-    await page.getByRole('link', { name: 'Forgot your password?' }).click();
-    await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
-    await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByRole('button', { name: 'Send reset link' }).click();
-    await expect(page.getByText('If that email has an account', { exact: false })).toBeVisible();
-
-    let resetLink;
+    await member.waitForTimeout(Math.max(0, scheduled.epoch - Date.now() + 1000));
+    await member.getByRole("button", { name: "Lista", exact: true }).click();
+    await expect(member.getByRole("button", { name: "Lista", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(member).toHaveURL(/view=list/);
     await expect
-        .poll(
-            () => {
-                const log = logSince(logStart);
-                const candidates =
-                    log.match(/http:\/\/127\.0\.0\.1:\d+\/reset-password\/[\w-]+\?email=[\w.%@+-]+/g) ?? [];
-                resetLink = candidates.find((candidate) => {
-                    const url = new URL(candidate);
-                    return url.origin === base.origin && url.searchParams.get('email') === email;
-                });
-                return Boolean(resetLink);
-            },
-            { message: 'Reset link appears in the local test mailer' },
-        )
-        .toBe(true);
+      .poll(
+        async () => {
+          await member.reload();
+          return member.getByText(/simulated:\d+/).count();
+        },
+        { timeout: 65_000, intervals: [1000] },
+      )
+      .toBeGreaterThan(0);
+    await expect(member.getByText("Publicada", { exact: true })).toBeVisible();
+    await expect(member.getByText(/simulated:\d+/)).toBeVisible();
+    await member.getByRole("link", { name: "Publicadas", exact: true }).click();
+    await expect(member).toHaveURL(/view=published/);
+    await expect(member.getByRole("heading", { name: "Publicadas", exact: true })).toBeVisible();
+    await expect(
+      member.getByRole("button", { name: /Publicación editada para LinkedIn/ }),
+    ).toBeVisible();
 
-    const submitPassword = async (value) => {
-        await page.getByLabel('New password', { exact: true }).fill(value);
-        await page.getByLabel('Confirm new password', { exact: true }).fill(value);
-        await page.getByRole('button', { name: 'Save new password' }).click();
-    };
-    await page.goto(resetLink);
-    await submitPassword(newPassword);
-    await expect(page).toHaveURL(/\/login$/);
+    await member.getByRole("button", { name: "Idioma: ES", exact: true }).click();
+    await member.getByRole("menuitemradio", { name: "English EN", exact: true }).click();
+    await member.getByRole("button", { name: "Change theme" }).click();
+    await member.getByRole("menuitemradio", { name: "Light" }).click();
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.goto("/");
 
-    await page.goto(resetLink);
-    await submitPassword('unauthorized-replay-password');
-    await expect(page.getByRole('alert')).toContainText(/invalid|expired/i);
-
-    await page.goto('/login');
-    await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText(/credentials/i);
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email);
-    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
-    await page.getByLabel('Password', { exact: true }).fill(newPassword);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Personal workspace' })).toBeVisible();
+    await expect(member.getByRole("button", { name: "Change theme" })).toBeVisible();
+    await expect(member.getByRole("button", { name: "Language: EN", exact: true })).toBeVisible();
+    await member.getByRole("button", { name: "Toggle navigation" }).click();
+    await member
+      .getByRole("navigation", { name: "Product navigation" })
+      .getByRole("link", { name: "Workspaces", exact: true })
+      .click();
+    await expect(member).toHaveURL(/\/workspaces$/);
+    await expect(member.getByRole("row").filter({ hasText: "Shared Space" })).toBeVisible();
+    await expect
+      .poll(() => member.evaluate(() => history.state?.page instanceof ArrayBuffer))
+      .toBe(true);
+    await member.getByRole("button", { name: "Toggle navigation" }).click();
+    await signOut(member);
+    await expect(member).toHaveURL(/\/login$/);
+    await member.goBack({ waitUntil: "commit", timeout: 5000 });
+    await expect(member).toHaveURL(/\/login$/);
+    await expect(member.getByText("Shared Space", { exact: false })).toHaveCount(0);
+    await member.goto(sharedPath);
+    await expect(member).toHaveURL(/\/login$/);
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
 });
 
-test('official sidebar switches context and sample dashboard stays separate from live data', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await enroll(page, { name: 'Sidebar User', email: 'sidebar@example.test' });
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Switch workspace' }).click();
-    await expect(page.getByRole('menu')).toBeVisible();
-    if (process.env.SAAS_SCREENSHOT_DIR)
-        await page.screenshot({
-            path: process.env.SAAS_SCREENSHOT_DIR + '/after-switcher.png',
-            animations: 'disabled',
-        });
-    await expect(page.getByRole('menuitem', { name: 'Personal workspace' })).toBeVisible();
-    await page.getByRole('menuitem', { name: 'Add workspace' }).click();
-    const create = page.getByRole('dialog', { name: 'Create workspace' });
-    await create.getByLabel('New workspace name').fill('Sidebar Studio');
-    await create.getByRole('button', { name: 'Create workspace' }).click();
-    await expect(page.getByRole('heading', { name: 'Sidebar Studio' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Members' }).click();
-    await expect(page.getByRole('row').filter({ hasText: 'Sidebar User' })).toContainText('owner');
-    if (process.env.SAAS_SCREENSHOT_DIR)
-        await page.screenshot({
-            path: process.env.SAAS_SCREENSHOT_DIR + '/after-settings.png',
-            animations: 'disabled',
-        });
-    await page.getByRole('tab', { name: 'Danger zone' }).click();
-    await page.getByRole('button', { name: 'Permanently delete workspace' }).click();
-    const confirmation = page.getByRole('alertdialog');
-    await expect(confirmation.getByLabel('Password confirmation')).toBeVisible();
-    await confirmation.getByRole('button', { name: 'Cancel' }).click();
-    await expect(page.getByRole('heading', { name: 'Sidebar Studio' })).toBeVisible();
+test("password recovery changes the credential and refuses a second use of the reset link", async ({
+  page,
+}) => {
+  const email = "recovery@example.test";
+  const newPassword = "second-smoke-password";
+  await enroll(page, { name: "Recovery User", email });
+  await signOut(page);
+  await expect(page).toHaveURL(/\/login$/);
 
-    await page.getByRole('button', { name: 'Toggle navigation' }).click();
-    await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toBeVisible();
-    await page.getByRole('button', { name: 'Switch workspace' }).click();
-    await page.getByRole('menuitem', { name: 'Personal workspace' }).click();
-    await page.waitForLoadState('networkidle');
-    await expect(page.getByRole('heading', { name: 'Personal workspace' })).toBeVisible();
-    await expect(page.getByText('Total Revenue')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Explore sample dashboard' }).click();
-    await expect(page.getByText('Sample data', { exact: true })).toBeVisible();
-    await expect(page.getByText('Total Revenue', { exact: true })).toBeVisible();
-    await expect(page.getByRole('table')).toBeVisible();
-    if (process.env.SAAS_SCREENSHOT_DIR)
-        await page.screenshot({
-            path: process.env.SAAS_SCREENSHOT_DIR + '/after-dashboard.png',
-            fullPage: true,
-            animations: 'disabled',
-        });
-    await page.getByRole('button', { name: 'Back to workspace overview' }).click();
-    await expect(page.getByText('Total Revenue')).toHaveCount(0);
-    await page.getByRole('link', { name: 'Margindrop', exact: true }).click();
-    await expect(page.getByText('The Margindrop connection has not been configured.')).toBeVisible();
-    await page.route('**/w/*/newsletters**', async (route) => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (
-            request.method() !== 'GET' ||
-            request.headers()['x-inertia'] !== 'true' ||
-            !url.pathname.endsWith('/newsletters')
-        ) {
-            return route.continue();
-        }
+  const logStart = logOffsets();
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText("If that email has an account", { exact: false })).toBeVisible();
 
-        const response = await route.fetch();
-        const pageData = await response.json();
-        const subscribers = pageData.props.subscribers;
-        if (url.searchParams.get('subscribers_page') === '2') {
-            subscribers.data = [
-                {
-                    id: 987654,
-                    email: 'subscriber-page-two@example.test',
-                    status: 'subscribed',
-                    consent_source: 'E2E fixture',
-                    consented_at: 0,
-                },
-            ];
-            subscribers.previous_page_url = `${url.pathname}?subscribers_page=1&campaigns_page=1&tab=subscribers`;
-            subscribers.next_page_url = null;
-        } else {
-            subscribers.current_page = 1;
-            subscribers.next_page_url = `${url.pathname}?subscribers_page=2&campaigns_page=1&tab=subscribers`;
-        }
-        const headers = response.headers();
-        delete headers['content-length'];
-        delete headers['content-encoding'];
-        await route.fulfill({ status: response.status(), headers, body: JSON.stringify(pageData) });
-    });
-    await page.getByRole('link', { name: 'Newsletters', exact: true }).click();
-    await page.getByRole('button', { name: 'Subscribers', exact: true }).click();
-    await page.getByRole('link', { name: 'More subscribers' }).click();
-    await expect(page.getByText('subscriber-page-two@example.test')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Subscribers', exact: true })).toHaveAttribute(
-        'data-variant',
-        'default',
+  let resetLink;
+  await expect
+    .poll(
+      () => {
+        const log = logSince(logStart);
+        const candidates =
+          log.match(/http:\/\/127\.0\.0\.1:\d+\/reset-password\/[\w-]+\?email=[\w.%@+-]+/g) ?? [];
+        resetLink = candidates.find((candidate) => {
+          const url = new URL(candidate);
+          return url.origin === base.origin && url.searchParams.get("email") === email;
+        });
+        return Boolean(resetLink);
+      },
+      { message: "Reset link appears in the local test mailer" },
+    )
+    .toBe(true);
+
+  const submitPassword = async (value) => {
+    await page.getByLabel("New password", { exact: true }).fill(value);
+    await page.getByLabel("Confirm new password", { exact: true }).fill(value);
+    await page.getByRole("button", { name: "Save new password" }).click();
+  };
+  await page.goto(resetLink);
+  await submitPassword(newPassword);
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto(resetLink);
+  await submitPassword("unauthorized-replay-password");
+  await expect(page.getByRole("alert")).toContainText(/invalid|expired/i);
+
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(/credentials/i);
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+  await page.getByLabel("Password", { exact: true }).fill(newPassword);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.locator('[data-workspace-tour="workspace"]')).toContainText(
+    "Personal workspace",
+  );
+});
+
+test("workspace overview shows empty states, real drafts, quick actions, and the tour", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await enroll(page, { name: "Overview User", email: "overview@example.test" });
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Needs attention", exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing needs attention", { exact: true })).toBeVisible();
+  await expect(page.getByText("No upcoming activity", { exact: true })).toBeVisible();
+  await expect(page.getByText("No drafts yet", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Performance data will appear when products have activity.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create social post" })).toHaveAttribute(
+    "href",
+    /\/publishing$/,
+  );
+  await expect(page.getByRole("link", { name: "Create newsletter" })).toHaveAttribute(
+    "href",
+    /\/newsletters$/,
+  );
+  await expect(page.getByRole("link", { name: "Create short link" })).toHaveAttribute(
+    "href",
+    /\/links$/,
+  );
+  await expect(page.getByRole("link", { name: "Open Margindrop" })).toHaveAttribute(
+    "href",
+    /\/feedback$/,
+  );
+
+  const audit = await new AxeBuilder({ page }).analyze();
+  expect(audit.violations).toEqual([]);
+  const socialHref = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Social", exact: true })
+    .getAttribute("href");
+  const workspaceMatch = /\/w\/(\d+)\/publishing/.exec(socialHref ?? "");
+  expect(workspaceMatch).not.toBeNull();
+  const workspace = workspaceMatch?.[1];
+  expect(workspace).toBeDefined();
+  const csrf = (await page.context().cookies(base.origin)).find(
+    (cookie) => cookie.name === "XSRF-TOKEN",
+  );
+  expect(Boolean(csrf), "browser CSRF cookie").toBe(true);
+  const saved = await page.request.post(
+    new URL(`/w/${workspace}/publishing/posts`, base).toString(),
+    {
+      data: {
+        request_key: "overview-e2e-draft",
+        action: "save",
+        body: "Draft shown on the Overview",
+      },
+      headers: {
+        Accept: "application/json",
+        "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? ""),
+      },
+    },
+  );
+  expect(saved.ok()).toBe(true);
+
+  await page.goto("/");
+  const drafts = page
+    .locator("article")
+    .filter({ has: page.getByRole("heading", { name: "Continue working" }) });
+  await expect(drafts.getByRole("link", { name: /Draft shown on the Overview/ })).toHaveAttribute(
+    "href",
+    `/w/${workspace}/publishing?network=linkedin`,
+  );
+  await page.getByRole("button", { name: "Guided tour" }).click();
+  await verifyWorkspaceTour(page);
+});
+
+test("Social Ideas, Drafts, and Media Library show their own workspace content", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enroll(page, { name: "Social Views User", email: "social-views@example.test" });
+  await page.goto("/");
+
+  const socialHref = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Social", exact: true })
+    .getAttribute("href");
+  const workspaceMatch = /\/w\/(\d+)\/publishing/.exec(socialHref ?? "");
+  expect(workspaceMatch).not.toBeNull();
+  const workspace = workspaceMatch?.[1];
+  expect(workspace).toBeDefined();
+  const csrf = (await page.context().cookies(base.origin)).find(
+    (cookie) => cookie.name === "XSRF-TOKEN",
+  );
+  expect(Boolean(csrf), "browser CSRF cookie").toBe(true);
+
+  for (const post of [
+    { request_key: "social-views-idea", action: "idea", body: "Idea for the Social product" },
+    { request_key: "social-views-draft", action: "save", body: "Draft for the Social product" },
+  ]) {
+    const response = await page.request.post(
+      new URL(`/w/${workspace}/publishing/posts?network=linkedin`, base).toString(),
+      {
+        data: post,
+        headers: {
+          Accept: "application/json",
+          "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? ""),
+        },
+      },
     );
-    await expect(page).toHaveURL(/subscribers_page=2.*tab=subscribers/);
-    await page.getByRole('link', { name: 'Previous subscribers' }).click();
-    await expect(page.getByRole('link', { name: 'More subscribers' })).toBeVisible();
-    await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
-    let releaseCampaignRequest;
-    let campaignRequestStarted;
-    const campaignRequestStart = new Promise((resolve) => {
-        campaignRequestStarted = resolve;
+    expect(response.ok()).toBe(true);
+  }
+
+  await page.goto(`/w/${workspace}/publishing?view=ideas&network=linkedin`);
+  const productNavigation = page.getByRole("navigation", { name: "Product navigation" });
+  await expect(productNavigation.getByRole("link", { name: "Ideas", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("heading", { name: "Ideas", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Idea for the Social product/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Draft for the Social product/ })).toHaveCount(0);
+
+  await productNavigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(/view=drafts/);
+  await expect(page.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Draft for the Social product/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Idea for the Social product/ })).toHaveCount(0);
+
+  await productNavigation.getByRole("link", { name: "Media Library", exact: true }).click();
+  await expect(page).toHaveURL(/view=media/);
+  await expect(page.getByRole("heading", { name: "Image library", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload image", exact: true })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "media-library.png",
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  });
+  await expect(page.getByRole("button", { name: "media-library.png", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Post text", { exact: true }).fill("Idea created in the editor");
+  const mediaChoice = editor.getByRole("button", { name: "media-library.png", exact: true });
+  await mediaChoice.click();
+  await expect(mediaChoice).toHaveAttribute("aria-pressed", "true");
+  await editor.getByRole("button", { name: "Save idea", exact: true }).click();
+  await expect(page).toHaveURL(/view=ideas/);
+  await expect(page.getByRole("button", { name: /Idea created in the editor/ })).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Preferences", exact: true }).click();
+  await expect(page).toHaveURL(/view=preferences/);
+  await expect(page.getByRole("heading", { name: "Posting schedule", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add time slot", exact: true }).click();
+  await page.getByLabel("Day of week").selectOption("1");
+  await page.getByLabel("Local time").fill("23:59");
+  await page.getByRole("switch", { name: "Enable posting schedule" }).click();
+  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(page.getByText("Schedule saved.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  const queuedEditor = page.getByRole("dialog");
+  await queuedEditor
+    .getByLabel("Post text", { exact: true })
+    .fill("Post queued by the configured schedule");
+  await queuedEditor.getByRole("button", { name: "Add to queue", exact: true }).click();
+  await expect(page).toHaveURL(/view=queue/);
+  await expect(
+    page.getByRole("button", { name: /Post queued by the configured schedule/ }),
+  ).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Community", exact: true }).click();
+  await expect(page).toHaveURL(/view=community/);
+  await expect(page.getByRole("heading", { name: "Community", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No community activity", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Connected");
+
+  await productNavigation.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(page).toHaveURL(/view=inbox/);
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No conversations yet", exact: true }),
+  ).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Insights", exact: true }).click();
+  await expect(page).toHaveURL(/view=insights/);
+  await expect(page.getByRole("heading", { name: "Insights", exact: true })).toBeVisible();
+  await expect(page.getByText("Posts in queue", { exact: true }).locator("xpath=..")).toContainText(
+    "1",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Engagement data unavailable", exact: true }),
+  ).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page).toHaveURL(/view=reports/);
+  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "Scheduled" })).toContainText("1");
+});
+
+test("Newsletters selects a publication and keeps its public signup form scoped", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enroll(page, {
+    name: "Publication Selector User",
+    email: "publication-selector@example.test",
+  });
+  await page.goto("/");
+
+  await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Newsletters", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/newsletters$/);
+  await expect(page.getByRole("heading", { name: "Issues", exact: true })).toBeVisible();
+  const productNavigation = page.getByRole("navigation", { name: "Product navigation" });
+  await productNavigation.getByRole("link", { name: "Forms", exact: true }).click();
+  const mainFormHref = await page
+    .getByRole("link", { name: "Open public form", exact: true })
+    .getAttribute("href");
+  const mainPublicationId = new URL(mainFormHref ?? "/", base).searchParams.get("publicationId");
+  expect(mainPublicationId).not.toBeNull();
+  await productNavigation.getByRole("link", { name: "Issues", exact: true }).click();
+  await expect(page).toHaveURL(/tab=issues/);
+  await expect(page.getByRole("heading", { name: "Issues", exact: true })).toBeVisible();
+  const selector = page.getByRole("combobox", { name: "Publication" });
+  await expect(selector).toHaveValue(mainPublicationId);
+
+  await page.getByRole("button", { name: "New publication", exact: true }).click();
+  const publicationDialog = page.getByRole("dialog");
+  await expect(publicationDialog).toBeVisible();
+  await expect(
+    publicationDialog.getByRole("heading", { name: "New publication", exact: true }),
+  ).toBeVisible();
+  await expect(publicationDialog.locator("#publication-name")).toBeVisible();
+  await publicationDialog.getByLabel("Publication name", { exact: true }).fill("Backend Signals");
+  const createPublicationButton = publicationDialog.getByRole("button", {
+    name: "Create publication",
+    exact: true,
+  });
+  await createPublicationButton.focus();
+  await expect(createPublicationButton).toBeFocused();
+  await page.keyboard.press("Enter");
+  const backendPublicationId = await page
+    .locator("#newsletter-publication option")
+    .filter({ hasText: "Backend Signals" })
+    .getAttribute("value");
+  expect(backendPublicationId).not.toBeNull();
+  await expect(page).toHaveURL(new RegExp(`publicationId=${backendPublicationId}(?:&|$)`));
+  await expect(page.getByRole("combobox", { name: "Publication" })).toHaveValue(
+    backendPublicationId,
+  );
+
+  await page.getByLabel("Subject", { exact: true }).fill("Signals draft");
+  await page.getByLabel("Content", { exact: true }).fill("A private draft for Backend Signals.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await expect(page.getByText("Signals draft", { exact: true })).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Recommendations", exact: true }).click();
+  await page.getByRole("button", { name: "Add recommendation", exact: true }).click();
+  const recommendationDialog = page.getByRole("dialog");
+  await recommendationDialog
+    .getByLabel("Newsletter name", { exact: true })
+    .fill("The Example Letter");
+  await recommendationDialog
+    .getByLabel("HTTPS URL", { exact: true })
+    .fill("https://example.test/newsletter");
+  await recommendationDialog
+    .getByLabel("Description", { exact: true })
+    .fill("A related newsletter.");
+  await recommendationDialog
+    .getByRole("button", { name: "Save recommendation", exact: true })
+    .click();
+  await expect(page.getByText("The Example Letter", { exact: true })).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Appearance", exact: true }).click();
+  await page.getByLabel("Description", { exact: true }).fill("A publication for backend signals.");
+  await page.getByLabel("Accent color hex", { exact: true }).fill("#123456");
+  await page.getByRole("button", { name: "Save appearance", exact: true }).click();
+  await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
+  await productNavigation.getByRole("link", { name: "Pages", exact: true }).click();
+  const archiveUrl = await page
+    .getByRole("link", { name: "Open public archive", exact: true })
+    .getAttribute("href");
+  expect(archiveUrl).toContain("/newsletters/publications/");
+  const archive = await page.context().newPage();
+  await archive.goto(new URL(archiveUrl ?? "/", base).toString());
+  await expect(
+    archive.getByRole("heading", { name: "Backend Signals", exact: true }),
+  ).toBeVisible();
+  await expect(
+    archive.getByText("A publication for backend signals.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    archive.getByRole("heading", { name: "No issues published yet", exact: true }),
+  ).toBeVisible();
+  await expect(
+    archive.getByRole("link", { name: "The Example Letter", exact: true }),
+  ).toHaveAttribute("href", "https://example.test/newsletter");
+  await expect(archive.locator('header > span[aria-hidden="true"]')).toHaveCSS(
+    "background-color",
+    "rgb(18, 52, 86)",
+  );
+  await archive.close();
+
+  await productNavigation.getByRole("link", { name: "Forms", exact: true }).click();
+  await expect(page).toHaveURL(/tab=forms/);
+  const publicForm = await page
+    .getByRole("link", { name: "Open public form", exact: true })
+    .getAttribute("href");
+  expect(publicForm).toMatch(/publicationId=\d+/);
+  const publicPage = await page.context().newPage();
+  await publicPage.goto(new URL(publicForm ?? "/", base).toString());
+  await expect(
+    publicPage.getByRole("heading", { name: "Subscribe to Backend Signals", exact: true }),
+  ).toBeVisible();
+  await publicPage.getByLabel("Email", { exact: true }).fill("public-reader@example.test");
+  const consent = publicPage.getByRole("checkbox", { name: "I agree to receive this newsletter." });
+  await expect(consent).not.toBeChecked();
+  await publicPage.getByRole("button", { name: "Subscribe", exact: true }).click();
+  await expect(publicPage.getByRole("output")).toHaveCount(0);
+  await consent.check();
+  await publicPage.getByRole("button", { name: "Subscribe", exact: true }).click();
+  await expect(publicPage.getByRole("status")).toContainText("If this address can subscribe");
+  await publicPage.close();
+
+  await productNavigation.getByRole("link", { name: "Templates", exact: true }).click();
+  await expect(page).toHaveURL(/tab=templates/);
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  const templateDialog = page.getByRole("dialog");
+  await templateDialog.getByLabel("Template name", { exact: true }).fill("Reusable intro");
+  await templateDialog.getByLabel("Subject", { exact: true }).fill("Hello from the template");
+  await templateDialog.getByLabel("Content", { exact: true }).fill("Reusable publication content.");
+  await templateDialog.getByRole("button", { name: "Save template", exact: true }).click();
+  await expect(page.getByText("Reusable intro", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use template", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("Hello from the template");
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue(
+    "Reusable publication content.",
+  );
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+
+  await productNavigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill("audience@example.test");
+  await page.getByLabel("Consent evidence", { exact: true }).fill("Documented website signup");
+  await page.getByLabel("I have permission to send this person newsletters.").check();
+  await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+  await expect(page.getByText("audience@example.test", { exact: true })).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Referrals", exact: true }).click();
+  await expect(page).toHaveURL(/tab=referrals/);
+  const referralCard = page.locator("article").filter({ hasText: "audience@example.test" });
+  await expect(referralCard).toContainText("0 confirmed referrals");
+  const referralHref = await referralCard
+    .getByRole("link", { name: "Open referral form", exact: true })
+    .getAttribute("href");
+  expect(new URL(referralHref ?? "/", base).searchParams.get("ref")).toBeTruthy();
+
+  await productNavigation.getByRole("link", { name: "Segments", exact: true }).click();
+  await page.getByRole("button", { name: "New segment", exact: true }).click();
+  const segmentDialog = page.getByRole("dialog");
+  await segmentDialog.getByLabel("Segment name", { exact: true }).fill("Website signups");
+  await segmentDialog
+    .getByLabel("Consent source", { exact: true })
+    .fill("Documented website signup");
+  await segmentDialog.getByRole("button", { name: "Save segment", exact: true }).click();
+  await expect(page.getByText("Website signups", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "View subscribers", exact: true }).click();
+  await expect(page).toHaveURL(/segmentId=\d+&tab=subscribers/);
+  await expect(page.getByText("Website signups", { exact: true })).toBeVisible();
+  await expect(page.getByText("audience@example.test", { exact: true })).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Sequences", exact: true }).click();
+  await expect(page).toHaveURL(/tab=sequences/);
+  await page.getByRole("button", { name: "New sequence", exact: true }).click();
+  const sequenceDialog = page.getByRole("dialog");
+  await sequenceDialog
+    .getByLabel("Sequence name", { exact: true })
+    .fill("Confirmed welcome series");
+  await expect(sequenceDialog.getByLabel("Email template", { exact: true })).toHaveValue(/\d+/);
+  await expect(sequenceDialog.getByLabel("Wait days", { exact: true })).toHaveValue("3");
+  await sequenceDialog.getByRole("button", { name: "Save sequence as Draft", exact: true }).click();
+  await expect(page).toHaveURL(/sequenceId=\d+/);
+  await expect(
+    page.getByRole("heading", { name: "Confirmed welcome series", exact: true }),
+  ).toBeVisible();
+
+  await productNavigation.getByRole("link", { name: "Workflows", exact: true }).click();
+  await expect(page).toHaveURL(/tab=workflows/);
+  await page.getByRole("button", { name: "Activate workflow", exact: true }).click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await productNavigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill("sequence-reader@example.test");
+  await page.getByLabel("Consent evidence", { exact: true }).fill("Confirmed welcome signup");
+  await page.getByLabel("I have permission to send this person newsletters.").check();
+  await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+  await expect(page.getByText("sequence-reader@example.test", { exact: true })).toBeVisible();
+  await productNavigation.getByRole("link", { name: "Workflows", exact: true }).click();
+  await expect(page.getByText("sequence-reader@example.test", { exact: true })).toBeVisible();
+
+  await selector.selectOption(mainPublicationId ?? "");
+  await expect(selector).toHaveValue(mainPublicationId);
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublicationId}`));
+  await productNavigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
+  await expect(page.getByText("Signals draft", { exact: true })).toHaveCount(0);
+});
+
+test("product rail and contextual navigation switch products without changing workspace data", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enroll(page, { name: "Sidebar User", email: "sidebar@example.test" });
+  await page.goto("/");
+  const productRail = page.getByRole("navigation", { name: "Products" });
+  const workspaceRail = page.getByRole("navigation", { name: "Workspace settings and workspaces" });
+  await expect(productRail.locator("xpath=..")).toHaveCSS("width", "64px");
+  await expect(page.locator('[data-slot="sidebar"]')).toHaveCSS("width", "224px");
+  await expect(productRail.getByRole("link", { name: "Social", exact: true })).toBeVisible();
+  await expect(productRail.getByRole("link", { name: "Newsletters", exact: true })).toBeVisible();
+  await expect(workspaceRail.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute(
+    "href",
+    /\/workspaces\/\d+$/,
+  );
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const settingsLink = workspaceRail.getByRole("link", { name: "Settings", exact: true });
+  await settingsLink.focus();
+  await expect(settingsLink).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/workspaces\/\d+$/);
+  await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Product navigation" })
+      .getByRole("link", { name: "Workspace settings" }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.goto("/");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: `${process.env.SAAS_SCREENSHOT_DIR}/shell-home-desktop.png`,
+      animations: "disabled",
     });
-    const campaignRequestGate = new Promise((resolve) => {
-        releaseCampaignRequest = resolve;
+  await productRail.getByRole("link", { name: "Social", exact: true }).click();
+  await expect(page).toHaveURL(/\/w\/\d+\/publishing$/);
+  await expect(productRail.getByRole("link", { name: "Social", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    page.getByRole("heading", { name: "My posts on LinkedIn", exact: true }),
+  ).toBeVisible();
+  const contextualNavigation = page.getByRole("navigation", { name: "Product navigation" });
+  await expect(
+    contextualNavigation.getByRole("link", { name: "Calendar", exact: true }),
+  ).toBeVisible();
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: `${process.env.SAAS_SCREENSHOT_DIR}/shell-social-desktop.png`,
+      animations: "disabled",
     });
-    await page.route('**/newsletters/campaigns**', async (route) => {
-        campaignRequestStarted();
-        await campaignRequestGate;
-        await route.continue();
+  await contextualNavigation.getByRole("link", { name: "Calendar", exact: true }).click();
+  await expect(page).toHaveURL(/\/publishing\?view=week$/);
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  await page.getByLabel("Post text").fill("Calendar navigation draft");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page).toHaveURL(/\/publishing\?view=drafts&network=linkedin$/);
+  await expect(
+    contextualNavigation.getByRole("link", { name: "Drafts", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await contextualNavigation.getByRole("link", { name: "Threads", exact: true }).click();
+  await expect(page).toHaveURL(/\/publishing\?network=threads$/);
+  await expect(page.getByRole("heading", { name: "My posts on Threads" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: `${process.env.SAAS_SCREENSHOT_DIR}/shell-mobile.png`,
+      animations: "disabled",
     });
-    await page.getByLabel('Subject').fill('A new beginning');
-    await page.getByLabel('Content').fill('Our first draft.');
-    await page.getByRole('button', { name: 'Save draft' }).click();
-    await campaignRequestStart;
-    try {
-        await expect(page.getByLabel('Subject')).toBeDisabled();
-        await expect(page.getByRole('button', { name: 'Subscribers', exact: true })).toBeDisabled();
-    } finally {
-        releaseCampaignRequest();
+  await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await expect(
+    contextualNavigation.getByRole("link", { name: "Calendar", exact: true }),
+  ).toBeVisible();
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: `${process.env.SAAS_SCREENSHOT_DIR}/shell-mobile-context.png`,
+      animations: "disabled",
+    });
+  await contextualNavigation.getByRole("link", { name: "Posts", exact: true }).click();
+  await expect(page).toHaveURL(/\/publishing\?view=list$/);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: process.env.SAAS_SCREENSHOT_DIR + "/after-switcher.png",
+      animations: "disabled",
+    });
+  await expect(page.getByRole("menuitem", { name: "Personal workspace" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Add workspace" }).click();
+  const create = page.getByRole("dialog", { name: "Create workspace" });
+  await create.getByLabel("New workspace name").fill("Sidebar Studio");
+  await create.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Sidebar Studio" })).toBeVisible();
+  await page.getByRole("tab", { name: "Members" }).click();
+  await expect(page.getByRole("row").filter({ hasText: "Sidebar User" })).toContainText("owner");
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: process.env.SAAS_SCREENSHOT_DIR + "/after-settings.png",
+      animations: "disabled",
+    });
+  await page.getByRole("tab", { name: "Danger zone" }).click();
+  await page.getByRole("button", { name: "Permanently delete workspace" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByLabel("Password confirmation")).toBeVisible();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Sidebar Studio" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toBeVisible();
+  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await page.getByRole("menuitem", { name: "Personal workspace" }).click();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.locator('[data-workspace-tour="workspace"]')).toContainText(
+    "Personal workspace",
+  );
+  await expect(page.getByText("Total Revenue")).toHaveCount(0);
+  await page.getByRole("button", { name: "Explore sample dashboard" }).click();
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Total Revenue", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+  if (process.env.SAAS_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: process.env.SAAS_SCREENSHOT_DIR + "/after-dashboard.png",
+      fullPage: true,
+      animations: "disabled",
+    });
+  await page.getByRole("button", { name: "Back to workspace overview" }).click();
+  await expect(page.getByText("Total Revenue")).toHaveCount(0);
+  await page.getByRole("link", { name: "Feedback", exact: true }).click();
+  await expect(page.getByText("The Margindrop connection has not been configured.")).toBeVisible();
+  await page.route("**/w/*/newsletters**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (
+      request.method() !== "GET" ||
+      request.headers()["x-inertia"] !== "true" ||
+      !url.pathname.endsWith("/newsletters")
+    ) {
+      return route.continue();
     }
-    await expect(page.getByRole('button', { name: /A new beginning/ })).toBeVisible();
-    await expect(page.getByRole('status')).toContainText('Draft saved.');
-    await page.unroute('**/newsletters/campaigns**');
-    await page.getByRole('button', { name: 'Subscribers', exact: true }).click();
-    await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
-    await page.getByLabel('Consent evidence').fill('Signup form, December 2026');
-    await page.getByLabel('I have permission to send this person newsletters.').check();
-    let releaseSubscriberRequest;
-    let subscriberRequestStarted;
-    const subscriberRequestStart = new Promise((resolve) => {
-        subscriberRequestStarted = resolve;
-    });
-    const subscriberRequestGate = new Promise((resolve) => {
-        releaseSubscriberRequest = resolve;
-    });
-    await page.route('**/newsletters/subscribers**', async (route) => {
-        subscriberRequestStarted();
-        await subscriberRequestGate;
-        await route.continue();
-    });
-    await page.getByRole('button', { name: 'Add subscriber' }).click();
-    await subscriberRequestStart;
-    try {
-        await expect(page.getByLabel('Email', { exact: true })).toBeDisabled();
-        await expect(page.getByLabel('Consent evidence')).toBeDisabled();
-        await expect(page.getByLabel('I have permission to send this person newsletters.')).toBeDisabled();
-    } finally {
-        releaseSubscriberRequest();
+
+    const response = await route.fetch();
+    const pageData = await response.json();
+    const subscribers = pageData.props.subscribers;
+    if (url.searchParams.get("subscribers_page") === "2") {
+      subscribers.data = [
+        {
+          id: 987654,
+          email: "subscriber-page-two@example.test",
+          status: "subscribed",
+          consent_source: "E2E fixture",
+          consented_at: 0,
+        },
+      ];
+      subscribers.previous_page_url = `${url.pathname}?subscribers_page=1&campaigns_page=1&tab=subscribers`;
+      subscribers.next_page_url = null;
+    } else {
+      subscribers.current_page = 1;
+      subscribers.next_page_url = `${url.pathname}?subscribers_page=2&campaigns_page=1&tab=subscribers`;
     }
-    await expect(page.getByText('newsletter@example.test')).toBeVisible();
-    await expect(page.getByRole('status')).toContainText('Subscriber added.');
-    await page.unroute('**/newsletters/subscribers**');
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
-    await page.getByLabel('Email', { exact: true }).fill('newsletter@example.test');
-    await page.getByLabel('Consent evidence').fill('Duplicate submission');
-    await page.getByLabel('I have permission to send this person newsletters.').check();
-    await page.getByRole('button', { name: 'Add subscriber' }).click();
-    await expect(page.getByRole('alert')).toContainText('Already exists');
-    await expect(page.getByLabel('Consent evidence')).toHaveValue('Duplicate submission');
-    await expect(page.getByLabel('I have permission to send this person newsletters.')).toBeChecked();
-    await page.getByRole('button', { name: 'Record unsubscribe' }).click();
-    await expect(page.getByText(/Unsubscribed/)).toBeVisible();
-    const newsletterPath = new URL(page.url()).pathname;
-    await page.goto('/newsletters/subscribe/' + newsletterPath.split('/')[2]);
-    await page.getByLabel('Email', { exact: true }).fill('public-news@example.test');
-    await page.getByLabel('I agree to receive this newsletter.').check();
-    await page.getByRole('button', { name: 'Subscribe', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText('confirmation email');
-    await page.goto(newsletterPath);
-    await page.getByRole('button', { name: /A new beginning/ }).click();
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Send campaign' }).click();
-    await expect(page.getByRole('button', { name: /A new beginning/ })).toContainText('Queued');
+    const headers = response.headers();
+    delete headers["content-length"];
+    delete headers["content-encoding"];
+    await route.fulfill({ status: response.status(), headers, body: JSON.stringify(pageData) });
+  });
+  await page.getByRole("link", { name: "Newsletters", exact: true }).click();
+  const newsletterNavigation = page.getByRole("navigation", { name: "Product navigation" });
+  await newsletterNavigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await page.getByRole("link", { name: "More subscribers" }).click();
+  await expect(page.getByText("subscriber-page-two@example.test")).toBeVisible();
+  await expect(
+    newsletterNavigation.getByRole("link", { name: "Subscribers", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/subscribers_page=2.*tab=subscribers/);
+  await page.getByRole("link", { name: "Previous subscribers" }).click();
+  await expect(page.getByRole("link", { name: "More subscribers" })).toBeVisible();
+  await newsletterNavigation.getByRole("link", { name: "Issues", exact: true }).click();
+  let releaseCampaignRequest;
+  let campaignRequestStarted;
+  const campaignRequestStart = new Promise((resolve) => {
+    campaignRequestStarted = resolve;
+  });
+  const campaignRequestGate = new Promise((resolve) => {
+    releaseCampaignRequest = resolve;
+  });
+  await page.route("**/newsletters/campaigns**", async (route) => {
+    campaignRequestStarted();
+    await campaignRequestGate;
+    await route.continue();
+  });
+  await page.getByLabel("Subject").fill("A new beginning");
+  await page.getByLabel("Content").fill("Our first draft.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await campaignRequestStart;
+  try {
+    await expect(page.getByLabel("Subject")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  } finally {
+    releaseCampaignRequest();
+  }
+  await expect(page.getByRole("button", { name: /A new beginning/ })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Draft saved.");
+  await page.unroute("**/newsletters/campaigns**");
+  await newsletterNavigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill("newsletter@example.test");
+  await page.getByLabel("Consent evidence").fill("Signup form, December 2026");
+  await page.getByLabel("I have permission to send this person newsletters.").check();
+  let releaseSubscriberRequest;
+  let subscriberRequestStarted;
+  const subscriberRequestStart = new Promise((resolve) => {
+    subscriberRequestStarted = resolve;
+  });
+  const subscriberRequestGate = new Promise((resolve) => {
+    releaseSubscriberRequest = resolve;
+  });
+  await page.route("**/newsletters/subscribers**", async (route) => {
+    subscriberRequestStarted();
+    await subscriberRequestGate;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Add subscriber" }).click();
+  await subscriberRequestStart;
+  try {
+    await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
+    await expect(page.getByLabel("Consent evidence")).toBeDisabled();
+    await expect(
+      page.getByLabel("I have permission to send this person newsletters."),
+    ).toBeDisabled();
+  } finally {
+    releaseSubscriberRequest();
+  }
+  await expect(page.getByText("newsletter@example.test")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Subscriber added.");
+  await page.unroute("**/newsletters/subscribers**");
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue("");
+  await page.getByLabel("Email", { exact: true }).fill("newsletter@example.test");
+  await page.getByLabel("Consent evidence").fill("Duplicate submission");
+  await page.getByLabel("I have permission to send this person newsletters.").check();
+  await page.getByRole("button", { name: "Add subscriber" }).click();
+  await expect(page.getByRole("alert")).toContainText("Already exists");
+  await expect(page.getByLabel("Consent evidence")).toHaveValue("Duplicate submission");
+  await expect(page.getByLabel("I have permission to send this person newsletters.")).toBeChecked();
+  await page.getByRole("button", { name: "Record unsubscribe" }).click();
+  await expect(page.getByText(/Unsubscribed/)).toBeVisible();
+  const newsletterUrl = new URL(page.url());
+  const newsletterPath = newsletterUrl.pathname;
+  const newsletterPublicationId = newsletterUrl.searchParams.get("publicationId");
+  expect(newsletterPublicationId).not.toBeNull();
+  await page.goto("/newsletters/subscribe/" + newsletterPath.split("/")[2]);
+  await page.getByLabel("Email", { exact: true }).fill("public-news@example.test");
+  await page.getByLabel("I agree to receive this newsletter.").check();
+  await page.getByRole("button", { name: "Subscribe", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("confirmation email");
+  await page.goto(`${newsletterPath}?publicationId=${newsletterPublicationId}&tab=drafts`);
+  await page.getByRole("button", { name: /A new beginning/ }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Send issue" }).click();
+  await expect(page.getByRole("button", { name: /A new beginning/ })).toContainText("Queued");
 
-    await page.getByRole('link', { name: 'Links', exact: true }).click();
-    await page.getByRole('button', { name: 'Create link' }).click();
-    await page.getByLabel('Short name').fill('Testing Link');
-    await page.getByLabel('Destination URL').fill('https://example.com/hello');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('https://example.com/hello')).toBeVisible();
-    await page.getByRole('button', { name: 'Create link' }).click();
-    await page.getByLabel('Short name').fill('Testing Link');
-    await page.getByLabel('Destination URL').fill('https://example.com/hello');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('alert')).toHaveText('This short name is already in use. Choose another.');
-    await page.getByRole('button', { name: 'Close' }).click();
-    const shortUrl = process.env.LINKS_PUBLIC_URL + '/testing-link';
-    const response = await page.request.get(shortUrl, { maxRedirects: 0 });
-    expect(response.status()).toBe(302);
-    expect(response.headers().location).toBe('https://example.com/hello');
-    await page.reload();
-    await expect(page.getByText(/1 visit/)).toBeVisible();
-    await page.getByRole('button', { name: 'Edit testing-link' }).click();
-    await page.getByRole('button', { name: 'Archive' }).click();
-    await expect(page.getByText(/Archived/)).toBeVisible();
-    expect((await page.request.get(shortUrl, { maxRedirects: 0 })).status()).toBe(404);
-    await page.goto('/');
+  await page.getByRole("link", { name: "Links", exact: true }).click();
+  await page.getByRole("button", { name: "Create link" }).click();
+  await page.getByLabel("Short name").fill("Testing Link");
+  await page.getByLabel("Destination URL").fill("https://example.com/hello");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("https://example.com/hello")).toBeVisible();
+  await page.getByRole("button", { name: "Create link" }).click();
+  await page.getByLabel("Short name").fill("Testing Link");
+  await page.getByLabel("Destination URL").fill("https://example.com/hello");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This short name is already in use. Choose another.",
+  );
+  await page.getByRole("button", { name: "Close" }).click();
+  const shortUrl = process.env.LINKS_PUBLIC_URL + "/testing-link";
+  const response = await page.request.get(shortUrl, { maxRedirects: 0 });
+  expect(response.status(), await response.text()).toBe(302);
+  expect(response.headers().location).toBe("https://example.com/hello");
+  await page.reload();
+  await expect(page.getByText(/1 visit/)).toBeVisible();
 
-    const personalPublishingLink = page.getByRole('link', { name: 'Publishing', exact: true });
-    const personalPublishingPath = await personalPublishingLink.getAttribute('href');
-    expect(personalPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
-    await expect(page.getByRole('link', { name: 'Create a publication' })).toHaveAttribute(
-        'href',
-        personalPublishingPath,
-    );
-    await personalPublishingLink.focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new URL(personalPublishingPath, base).href);
-    await expect(page.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Publishing', exact: true })).toHaveAttribute('data-active', 'true');
-    await expect(page.getByRole('link', { name: 'Threads', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Ideas', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Media', exact: true })).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
-    await page.goBack();
-    await expect(page).toHaveURL(base.origin + '/');
-    await page.goto(personalPublishingPath);
-    await expect(page.getByRole('heading', { name: 'My posts on LinkedIn' })).toBeVisible();
-    await page.goBack();
-    await expect(page).toHaveURL(base.origin + '/');
+  const linksNavigation = page.getByRole("navigation", { name: "Product navigation" });
+  await linksNavigation.getByRole("link", { name: "Analytics", exact: true }).click();
+  await expect(page).toHaveURL(/view=analytics/);
+  await expect(page.getByRole("heading", { name: "Link analytics", exact: true })).toBeVisible();
+  await expect(page.getByText("testing-link", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 click", { exact: true })).toBeVisible();
+  await linksNavigation.getByRole("link", { name: "Short links", exact: true }).click();
+  await expect(page).toHaveURL(/view=short-links/);
+  await linksNavigation.getByRole("link", { name: "Collections", exact: true }).click();
+  await expect(page).toHaveURL(/view=collections/);
+  await page.getByRole("button", { name: "New collection", exact: true }).click();
+  const collectionDialog = page.getByRole("dialog");
+  await collectionDialog.getByLabel("Collection name", { exact: true }).fill("Campaigns");
+  await collectionDialog.getByRole("button", { name: "Save collection", exact: true }).click();
+  await expect(page.getByText("Campaigns", { exact: true })).toBeVisible();
+  await linksNavigation.getByRole("link", { name: "Short links", exact: true }).click();
+  await page.getByRole("button", { name: "Edit testing-link" }).click();
+  await page
+    .getByRole("combobox", { name: "Collection", exact: true })
+    .selectOption({ label: "Campaigns" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Collection: Campaigns", { exact: true })).toBeVisible();
+  await linksNavigation.getByRole("link", { name: "Collections", exact: true }).click();
+  const campaignCollection = page.locator("article").filter({ hasText: "Campaigns" });
+  await expect(campaignCollection).toContainText("1 link");
+  await campaignCollection.getByRole("button", { name: "Delete collection", exact: true }).click();
+  await expect(page.getByText("Campaigns", { exact: true })).toHaveCount(0);
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Toggle navigation' }).click();
-    const mobileSidebar = page.getByRole('dialog', { name: 'Sidebar' });
-    await mobileSidebar.getByRole('button', { name: 'Switch workspace' }).click();
-    await expect(page.getByRole('menu')).toHaveAttribute('data-side', 'bottom');
-    await page.getByRole('menuitem', { name: 'Sidebar Studio' }).click();
-    await expect(page.getByRole('heading', { name: 'Sidebar Studio' })).toBeVisible();
-    await expect(mobileSidebar).toHaveCount(0);
-    await page.getByRole('button', { name: 'Toggle navigation' }).click();
-    const studioPublishingLink = mobileSidebar.getByRole('link', { name: 'Publishing', exact: true });
-    const studioPublishingPath = await studioPublishingLink.getAttribute('href');
-    expect(studioPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
-    expect(studioPublishingPath).not.toBe(personalPublishingPath);
-    await studioPublishingLink.click();
-    await expect(mobileSidebar).toHaveCount(0);
-    await expect(page).toHaveURL(new URL(studioPublishingPath, base).href);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await page.goto('/workspaces');
-    await page.setViewportSize({ width: 1280, height: 900 });
+  await linksNavigation.getByRole("link", { name: "Custom domains", exact: true }).click();
+  await expect(page).toHaveURL(/view=domains/);
+  await page.getByRole("button", { name: "Add domain", exact: true }).click();
+  const domainDialog = page.getByRole("dialog");
+  await expect(domainDialog).toBeVisible();
+  await expect(
+    domainDialog.getByRole("heading", { name: "Add custom domain", exact: true }),
+  ).toBeVisible();
+  await expect(domainDialog).toContainText("Domain name");
+  await domainDialog.getByLabel("Domain name", { exact: true }).fill("go.example.test");
+  await domainDialog.getByRole("button", { name: "Create TXT challenge", exact: true }).click();
+  await expect(page.locator("main")).toContainText("go.example.test");
+  await expect(
+    page.getByText("_profiletailors-verification.go.example.test", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("profiletailors-link-domain=", { exact: false })).toBeVisible();
+  const unverifiedHostResponse = await page.request.get(shortUrl, {
+    headers: { host: "go.example.test" },
+    maxRedirects: 0,
+  });
+  expect(unverifiedHostResponse.status()).toBe(404);
+  await linksNavigation.getByRole("link", { name: "Short links", exact: true }).click();
+  await expect(page).toHaveURL(/view=short-links/);
 
-    await page.getByRole('button', { name: 'Language: EN', exact: true }).press('Enter');
-    const spanish = page.getByRole('menuitemradio', { name: 'Español ES', exact: true });
-    await expect(spanish).toBeVisible();
-    await page.keyboard.press('End');
-    await expect(spanish).toBeFocused();
-    await page.keyboard.press('Enter');
+  await page.getByRole("button", { name: "Edit testing-link" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByText(/Archived/)).toBeVisible();
+  expect((await page.request.get(shortUrl, { maxRedirects: 0 })).status()).toBe(404);
+  await linksNavigation.getByRole("link", { name: "Preferences", exact: true }).click();
+  await expect(page).toHaveURL(/view=preferences/);
+  await expect(page.getByRole("combobox", { name: "Share URL domain" })).toHaveValue("");
+  await expect(page.getByRole("option", { name: "go.example.test" })).toHaveCount(0);
+  await page.goto("/");
 
-    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
-    await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
-    await page.getByRole('button', { name: 'Cambiar tema' }).click();
-    await page.getByRole('menuitemradio', { name: 'Oscuro' }).click();
-    await expect(page.locator('html')).toHaveClass(/dark/);
+  const personalSocialLink = page.getByRole("link", { name: "Social", exact: true });
+  const personalPublishingPath = await personalSocialLink.getAttribute("href");
+  expect(personalPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
+  await expect(page.getByRole("link", { name: "Create social post" })).toHaveAttribute(
+    "href",
+    personalPublishingPath,
+  );
+  await personalSocialLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new URL(personalPublishingPath, base).href);
+  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Social", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("link", { name: "Threads", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(base.origin + "/");
+  await page.goto(personalPublishingPath);
+  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(base.origin + "/");
 
-    const palette = await page.getByRole('button', { name: 'Nuevo espacio de trabajo' }).evaluate((element) => {
-        const rgb = (value) =>
-            value
-                .match(/[\d.]+/g)
-                .slice(0, 3)
-                .map(Number);
-        const luminance = (value) => {
-            const channels = rgb(value).map((channel) => {
-                const normalized = channel / 255;
-                return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-            });
-            return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-        };
-        const style = getComputedStyle(element);
-        const colors = [luminance(style.backgroundColor), luminance(style.color)].sort((a, b) => b - a);
-        return {
-            contrast: (colors[0] + 0.05) / (colors[1] + 0.05),
-            foreground: style.color,
-            background: style.backgroundColor,
-        };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Toggle navigation" }).click();
+  const mobileSidebar = page.getByRole("dialog", { name: "Sidebar" });
+  await mobileSidebar.getByRole("button", { name: "Switch workspace" }).click();
+  await expect(page.getByRole("menu")).toHaveAttribute("data-side", "bottom");
+  await page.getByRole("menuitem", { name: "Sidebar Studio" }).click();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.locator('[data-workspace-tour="workspace"]')).toContainText("Sidebar Studio");
+  await expect(mobileSidebar).toHaveCount(0);
+  const studioSocialLink = page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Social", exact: true });
+  const studioPublishingPath = await studioSocialLink.getAttribute("href");
+  expect(studioPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
+  expect(studioPublishingPath).not.toBe(personalPublishingPath);
+  await studioSocialLink.click();
+  await expect(page).toHaveURL(new URL(studioPublishingPath, base).href);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.goto("/workspaces");
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.getByRole("button", { name: "Language: EN", exact: true }).press("Enter");
+  const spanish = page.getByRole("menuitemradio", { name: "Español ES", exact: true });
+  await expect(spanish).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(spanish).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByRole("heading", { name: "Espacios de trabajo" })).toBeVisible();
+  await page.getByRole("button", { name: "Cambiar tema" }).click();
+  await page.getByRole("menuitemradio", { name: "Oscuro" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+
+  const palette = await page
+    .getByRole("button", { name: "Nuevo espacio de trabajo" })
+    .evaluate((element) => {
+      const rgb = (value) =>
+        value
+          .match(/[\d.]+/g)
+          .slice(0, 3)
+          .map(Number);
+      const luminance = (value) => {
+        const channels = rgb(value).map((channel) => {
+          const normalized = channel / 255;
+          return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+        });
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      };
+      const style = getComputedStyle(element);
+      const colors = [luminance(style.backgroundColor), luminance(style.color)].sort(
+        (a, b) => b - a,
+      );
+      return {
+        contrast: (colors[0] + 0.05) / (colors[1] + 0.05),
+        foreground: style.color,
+        background: style.backgroundColor,
+      };
     });
-    expect(palette.contrast, JSON.stringify(palette)).toBeGreaterThanOrEqual(4.5);
+  expect(palette.contrast, JSON.stringify(palette)).toBeGreaterThanOrEqual(4.5);
 
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
-    await expect(page.locator('html')).toHaveClass(/dark/);
-    await expect(page.getByRole('heading', { name: 'Espacios de trabajo' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.getByRole("heading", { name: "Espacios de trabajo" })).toBeVisible();
 });

@@ -1,1 +1,4 @@
-pub use links_core::application::{Link, LinkStore, RedirectStore, list, resolve, save};
+pub use links_core::application::{
+    HostRedirectStore, Link, LinkStore, RedirectStore, host_from_url, list, normalize_host, resolve, resolve_for_host,
+    save,
+};

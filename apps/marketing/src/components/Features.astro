@@ -1,17 +1,17 @@
 ---
 interface FeatureItem {
-  tag: string
-  title: string
-  desc: string
+  tag: string;
+  title: string;
+  desc: string;
 }
 
 interface Props {
-  id?: string
-  title: string
-  items: readonly FeatureItem[]
+  id?: string;
+  title: string;
+  items: readonly FeatureItem[];
 }
 
-const { id, title, items } = Astro.props
+const { id, title, items } = Astro.props;
 ---
 
 <section id={id} class="px-6 py-24 max-w-6xl mx-auto">
@@ -22,9 +22,7 @@ const { id, title, items } = Astro.props
   <div class="flex flex-col border-t border-border">
     {items.map((feature) => (
       <article class="grid grid-cols-1 sm:grid-cols-[minmax(9rem,0.45fr)_minmax(0,1fr)] gap-3 sm:gap-10 py-7 border-b border-border">
-        <p class="font-mono text-xs text-status-success pt-1">
-          {feature.tag}
-        </p>
+        <p class="font-mono text-xs text-status-success pt-1">{feature.tag}</p>
         <div>
           <h3 class="font-display text-xl sm:text-2xl font-medium text-text-display mb-2.5 tracking-[-0.02em]">
             {feature.title}

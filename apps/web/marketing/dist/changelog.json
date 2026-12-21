@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "locale": "en",
+  "siteUrl": "https://profiletailors.com/",
+  "generatedAt": "2026-12-19T14:49:43.882Z",
+  "entries": [
+    {
+      "id": "2026-10-09-workspace-shortlinks-and-click-analytics",
+      "slug": "2026-10-09-workspace-shortlinks-and-click-analytics",
+      "locale": "en",
+      "date": "2026-10-09",
+      "version": "v0.3.18",
+      "title": "Workspace shortlinks and click analytics",
+      "summary": "New posts automatically shorten distinct URLs on submission, with non-blocking failure warnings and paginated workspace click analytics.",
+      "categories": ["feature", "improvement"],
+      "image": "https://profiletailors.com/changelog/shortlinks.svg",
+      "imageAlt": "Preview of Profile Tailors workspace shortlinks showing an original URL converted into a short link alongside total clicks and active link counters.",
+      "url": "https://profiletailors.com/changelog/2026-10-09-workspace-shortlinks-and-click-analytics/",
+      "sections": [
+        {
+          "heading": "Automatic URL shortening on new posts",
+          "paragraphs": [
+            "When you create and submit a new publication in the composer, Profile Tailors now detects distinct URLs in your copy and replaces them with workspace-scoped shortlinks automatically."
+          ],
+          "bullets": [
+            "Shortening is best-effort: if a link fails to shorten, the original URL stays intact and the composer shows a non-blocking warning.",
+            "Existing publications are never rewritten when edited, keeping published copy and historical redirects predictable."
+          ]
+        },
+        {
+          "heading": "Paginated workspace click analytics",
+          "paragraphs": [
+            "Every shortened link records redirect counts inside your workspace. You can review link performance from the authenticated Shortlinks view with server-backed pagination and clear per-link totals."
+          ],
+          "bullets": [
+            "Review total clicks and active shortlinks without leaving the dashboard.",
+            "All redirect counts remain scoped to your active workspace and stored in our EU Frankfurt infrastructure."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-10-02-threads-integration-and-multi-channel-filtering",
+      "slug": "2026-10-02-threads-integration-and-multi-channel-filtering",
+      "locale": "en",
+      "date": "2026-10-02",
+      "version": "v0.3.14",
+      "title": "Threads integration and multi-channel calendar filtering",
+      "summary": "Connect personal Threads profiles alongside LinkedIn and filter your week, day, month, and list views by channel.",
+      "categories": ["feature"],
+      "image": "https://profiletailors.com/changelog/threads.svg",
+      "imageAlt": "Preview of the Profile Tailors sidebar showing LinkedIn and Threads channels with queued counts next to a filtered week calendar view.",
+      "url": "https://profiletailors.com/changelog/2026-10-02-threads-integration-and-multi-channel-filtering/",
+      "sections": [
+        {
+          "heading": "Threads personal profile connection",
+          "paragraphs": [
+            "Threads joins LinkedIn as the second integrated platform in early access. You can initiate personal profile OAuth from Settings or directly from the sidebar Channels section."
+          ],
+          "bullets": [
+            "Provider OAuth callbacks stay isolated from human authentication flows.",
+            "Publishing remains gated while platform integrations complete early-access validation."
+          ]
+        },
+        {
+          "heading": "Channel filtering and queued counts",
+          "paragraphs": [
+            "The sidebar now displays live queued counts per connected provider and lets you switch between all channels or a single account without losing your current calendar view."
+          ],
+          "bullets": [
+            "Filter week, day, month, and list surfaces by one or more channels.",
+            "URL query state preserves your active channel filter when reloading or sharing a workspace link."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-09-24-media-library-and-upload-progress",
+      "slug": "2026-09-24-media-library-and-upload-progress",
+      "locale": "en",
+      "date": "2026-09-24",
+      "version": "v0.3.10",
+      "title": "Media Library and non-blocking upload progress",
+      "summary": "Upload, browse, and attach visual assets from a dedicated workspace Media Library with live background progress feedback.",
+      "categories": ["feature", "improvement"],
+      "image": "https://profiletailors.com/changelog/media-library.svg",
+      "imageAlt": "Preview of the Profile Tailors Media Library grid with asset cards and a bottom upload progress bar.",
+      "url": "https://profiletailors.com/changelog/2026-09-24-media-library-and-upload-progress/",
+      "sections": [
+        {
+          "heading": "Dedicated workspace Media Library",
+          "paragraphs": [
+            "Store images and video assets inside your workspace so drafts and scheduled posts can reuse approved visuals without re-uploading files on every post."
+          ],
+          "bullets": [
+            "Browse uploaded assets in a scannable monochrome grid with file metadata.",
+            "Attach existing library assets directly from the post composer."
+          ]
+        },
+        {
+          "heading": "Non-blocking upload progress toast",
+          "paragraphs": [
+            "Longer uploads no longer block your planning workflow. A persistent bottom-corner progress indicator tracks active uploads while you navigate between Calendar, Ideas, and Settings."
+          ],
+          "bullets": [
+            "Clear per-file progress percentages and specific error messages if an upload fails.",
+            "Keyboard-accessible controls with live-region announcements for assistive technologies."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-09-15-calendar-workspace-and-security-foundation",
+      "slug": "2026-09-15-calendar-workspace-and-security-foundation",
+      "locale": "en",
+      "date": "2026-09-15",
+      "version": "v0.3.6",
+      "title": "Calendar workspace and BFF session security",
+      "summary": "Plan LinkedIn content across week, day, month, and list views backed by Keycloak BFF authentication and HttpOnly session cookies.",
+      "categories": ["feature", "security"],
+      "image": "https://profiletailors.com/changelog/calendar-security.svg",
+      "imageAlt": "Overview of the Profile Tailors publishing pipeline alongside BFF HttpOnly session security indicators.",
+      "url": "https://profiletailors.com/changelog/2026-09-15-calendar-workspace-and-security-foundation/",
+      "sections": [
+        {
+          "heading": "Calendar-first scheduling workspace",
+          "paragraphs": [
+            "The core early-access workspace brings drafts and scheduled posts into one scannable calendar with week, day, month, and list surfaces."
+          ],
+          "bullets": [
+            "Create, edit, delete, and reorder planned posts from a single focused interface.",
+            "Built to WCAG 2.2 Level AA contrast targets in both dark and light modes."
+          ]
+        },
+        {
+          "heading": "Keycloak-backed BFF authentication",
+          "paragraphs": [
+            "Human browser sessions now authenticate through a dedicated Backend-for-Frontend flow so provider tokens never enter browser JavaScript."
+          ],
+          "bullets": [
+            "Authenticated state relies on HttpOnly session cookies with CSRF protection on unsafe requests.",
+            "Governance takedown workflows and workspace audit trails operate on canonical UUID identifiers."
+          ]
+        }
+      ]
+    }
+  ]
+}

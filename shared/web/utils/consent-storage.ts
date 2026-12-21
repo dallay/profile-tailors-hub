@@ -1,5 +1,5 @@
-import { validateConsentReceipt, type ConsentReceipt } from '../validation/consent'
-import { CONSENT_STORAGE_KEY } from '../types/consent'
+import { validateConsentReceipt, type ConsentReceipt } from "../validation/consent";
+import { CONSENT_STORAGE_KEY } from "../types/consent";
 
 /**
  * Load consent receipt from localStorage.
@@ -7,15 +7,15 @@ import { CONSENT_STORAGE_KEY } from '../types/consent'
  */
 export function loadConsent(): ConsentReceipt | null {
   try {
-    const raw = localStorage.getItem(CONSENT_STORAGE_KEY)
+    const raw = localStorage.getItem(CONSENT_STORAGE_KEY);
     if (!raw) {
-      return null
+      return null;
     }
 
-    const parsed: unknown = JSON.parse(raw)
-    return validateConsentReceipt(parsed)
+    const parsed: unknown = JSON.parse(raw);
+    return validateConsentReceipt(parsed);
   } catch {
-    return null
+    return null;
   }
 }
 
@@ -25,9 +25,9 @@ export function loadConsent(): ConsentReceipt | null {
  */
 export function saveConsent(receipt: ConsentReceipt): void {
   try {
-    localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(receipt))
+    localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(receipt));
   } catch (error) {
-    console.error('[Consent] Failed to save consent:', error)
+    console.error("[Consent] Failed to save consent:", error);
   }
 }
 
@@ -37,8 +37,8 @@ export function saveConsent(receipt: ConsentReceipt): void {
  */
 export function clearConsent(): void {
   try {
-    localStorage.removeItem(CONSENT_STORAGE_KEY)
+    localStorage.removeItem(CONSENT_STORAGE_KEY);
   } catch (error) {
-    console.error('[Consent] Failed to clear consent:', error)
+    console.error("[Consent] Failed to clear consent:", error);
   }
 }

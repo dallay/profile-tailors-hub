@@ -57,6 +57,43 @@ async fn workspace_access_is_scoped_and_archive_is_recoverable(app: Application)
 }
 
 #[laravel::test]
+async fn workspace_settings_selects_the_workspace_in_its_route(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    for name in ["First settings space", "Second settings space"] {
+        app.post("/workspaces")
+            .acting_as(&owner)
+            .json(json!({"name":name}))
+            .await
+            .assert_ok();
+    }
+    let first_workspace = db::table("workspaces")
+        .filter(col("name").eq("First settings space"))
+        .value::<u64>("id")
+        .await?
+        .expect("first workspace");
+    let second_workspace = db::table("workspaces")
+        .filter(col("name").eq("Second settings space"))
+        .value::<u64>("id")
+        .await?
+        .expect("second workspace");
+
+    app.post(format!("/workspaces/{first_workspace}/select"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+
+    app.get(format!("/workspaces/{second_workspace}"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Workspaces/Settings")
+        .equals("workspace.id", second_workspace)
+        .equals("activeWorkspace.id", second_workspace);
+    Ok(())
+}
+
+#[laravel::test]
 async fn invitation_is_email_bound_and_single_use(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let recipient = User::factory().create().await?;

@@ -25,7 +25,7 @@ test('newsletter page hides owner-only actions from members', () => {
 
 test('newsletter page reads the owner role from the active workspace', () => {
     assert.match(source, /const isOwner = computed\(\(\) => props\.activeWorkspace\.role === 'owner'\);/);
-    assert.match(source, /activeWorkspace: \{ id: number; role: string \};/);
+    assert.match(source, /activeWorkspace: \{ id: number; name: string; role: string \};/);
 });
 
 test('newsletter page keeps the subscriber list owner-only', () => {

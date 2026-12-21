@@ -6,7 +6,7 @@ tests:
     interval: 1m
     input_series:
       - series: 'up{job="profile-tailors",instance="hub"}'
-        values: '0x7 1x7'
+        values: "0x7 1x7"
     alert_rule_test:
       - eval_time: 6m
         alertname: ProfileTailorsMetricsUnavailable
@@ -25,11 +25,11 @@ tests:
     interval: 1m
     input_series:
       - series: 'up{job="profile-tailors",instance="hub"}'
-        values: '1x20'
+        values: "1x20"
       - series: 'profile_tailors_newsletter_dispatch_last_success_timestamp_seconds{job="profile-tailors",instance="hub"}'
-        values: '1x20'
+        values: "1x20"
       - series: 'profile_tailors_newsletter_deliveries{job="profile-tailors",instance="hub",state="uncertain"}'
-        values: '2x20'
+        values: "2x20"
     alert_rule_test:
       - eval_time: 12m
         alertname: NewsletterDispatchStalled

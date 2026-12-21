@@ -24,7 +24,11 @@ import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
 
 type Workspace = { id: number; name: string; role: string };
-const props = defineProps<{ workspaces: Workspace[]; activeWorkspace?: Workspace | null; csrfToken: string }>();
+const props = defineProps<{
+    workspaces: Workspace[];
+    activeWorkspace?: Workspace | null;
+    csrfToken: string;
+}>();
 const query = ref('');
 const token = ref('');
 const error = ref('');
@@ -59,7 +63,9 @@ async function submit(url: string, data: Record<string, string>, switchOnly = fa
     <WorkspaceShell :title="t('Workspaces', 'Espacios de trabajo')">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="flex flex-col gap-1">
-                <h1 class="text-2xl font-semibold tracking-tight">{{ t('Workspaces', 'Espacios de trabajo') }}</h1>
+                <h1 class="text-2xl font-semibold tracking-tight">
+                    {{ t('Workspaces', 'Espacios de trabajo') }}
+                </h1>
                 <p class="text-sm text-muted-foreground">
                     {{
                         t(

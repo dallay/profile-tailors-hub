@@ -35,13 +35,13 @@ jobs:
                 ports:
                     - 5433:5432
                 options: >-
-                    --health-cmd "pg_isready -U postgres -d laravel"
-                    --health-interval 5s
-                    --health-timeout 5s
-                    --health-retries 10
-                    --health-start-period 5s
+                  --health-cmd "pg_isready -U postgres -d laravel"
+                  --health-interval 5s
+                  --health-timeout 5s
+                  --health-retries 10
+                  --health-start-period 5s
         env:
-            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
             CARGO_INCREMENTAL: 1
             CARGO_TERM_COLOR: always
         steps:
@@ -49,8 +49,8 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  components: ''
-                  cache: 'false'
+                  components: ""
+                  cache: "false"
 
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
               with:
@@ -64,18 +64,18 @@ jobs:
                   MUTATION_SCOPE: ${{ inputs.scope || 'critical' }}
               shell: bash
               run: |
-                  args=()
-                  case "$MUTATION_SCOPE" in
-                      critical) ;;
-                      full)
-                          args+=(--no-config --file apps/hub/src/identity/domain.rs --file apps/hub/src/workspaces/domain.rs
-                                 --cargo-arg=--lib --cargo-arg=--locked)
-                          ;;
-                      *) printf 'Unsupported mutation scope: %s\n' "$MUTATION_SCOPE" >&2; exit 2 ;;
-                  esac
-                  cargo mutants "${args[@]}" --list > mutation-plan.txt
-                  test -s mutation-plan.txt
-                  cargo mutants "${args[@]}" --in-place
+                args=()
+                case "$MUTATION_SCOPE" in
+                    critical) ;;
+                    full)
+                        args+=(--no-config --file apps/hub/src/identity/domain.rs --file apps/hub/src/workspaces/domain.rs
+                               --cargo-arg=--lib --cargo-arg=--locked)
+                        ;;
+                    *) printf 'Unsupported mutation scope: %s\n' "$MUTATION_SCOPE" >&2; exit 2 ;;
+                esac
+                cargo mutants "${args[@]}" --list > mutation-plan.txt
+                test -s mutation-plan.txt
+                cargo mutants "${args[@]}" --in-place
 
             - name: Upload mutation evidence
               if: always()
@@ -83,7 +83,7 @@ jobs:
               with:
                   name: domain-mutation-results
                   path: |
-                      mutation-plan.txt
-                      mutants.out/
+                    mutation-plan.txt
+                    mutants.out/
                   retention-days: 14
                   if-no-files-found: warn

@@ -1,44 +1,44 @@
 ---
-import { getCollection, render } from 'astro:content'
-import Layout from '@layouts/Layout.astro'
-import Nav from '@components/Nav.astro'
-import type { Locale } from '@i18n/utils'
-import { useTranslations } from '@i18n/utils'
+import { getCollection, render } from "astro:content";
+import Layout from "@layouts/Layout.astro";
+import Nav from "@components/Nav.astro";
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
 import {
   buildChangelogEntryPath,
   formatChangelogDate,
   sortChangelogByDateDesc,
-} from '@/lib/changelog'
-import type { ChangelogCategory } from '@profiletailors/shared-web'
+} from "@/lib/changelog";
+import type { ChangelogCategory } from "@profiletailors/shared-web";
 
 interface Props {
-  locale: Locale
+  locale: Locale;
 }
 
-const { locale } = Astro.props
-const t = useTranslations(locale)
+const { locale } = Astro.props;
+const t = useTranslations(locale);
 
-const langHref = locale === 'en' ? '/es/changelog/' : '/changelog/'
-const rssHref = locale === 'es' ? '/es/changelog/rss.xml' : '/changelog/rss.xml'
-const jsonHref = locale === 'es' ? '/es/changelog.json' : '/changelog.json'
+const langHref = locale === "en" ? "/es/changelog/" : "/changelog/";
+const rssHref = locale === "es" ? "/es/changelog/rss.xml" : "/changelog/rss.xml";
+const jsonHref = locale === "es" ? "/es/changelog.json" : "/changelog.json";
 
-const rawEntries = await getCollection('changelog', ({ data }) => data.locale === locale)
+const rawEntries = await getCollection("changelog", ({ data }) => data.locale === locale);
 const sortedEntries = sortChangelogByDateDesc(
   rawEntries.map((entry) => ({
     entry,
     date: entry.data.date,
     slug: entry.data.slug,
   })),
-)
+);
 
 const renderedEntries = await Promise.all(
   sortedEntries.map(async ({ entry }) => {
-    const { Content } = await render(entry)
-    return { entry, Content }
+    const { Content } = await render(entry);
+    return { entry, Content };
   }),
-)
+);
 
-const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix', 'security']
+const categories: readonly ChangelogCategory[] = ["feature", "improvement", "fix", "security"];
 ---
 
 <Layout
@@ -48,7 +48,10 @@ const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix
   canonicalPath="/changelog/"
   jsonLdType="WebPage"
 >
-  <div class="fixed inset-0 dot-grid pointer-events-none opacity-[0.06] dark:opacity-[0.14] -z-10" aria-hidden="true"></div>
+  <div
+    class="fixed inset-0 dot-grid pointer-events-none opacity-[0.06] dark:opacity-[0.14] -z-10"
+    aria-hidden="true"
+  ></div>
   <Nav
     langSwitch={t.nav.langSwitch}
     langHref={langHref}
@@ -85,10 +88,7 @@ const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix
         {t.changelog.subtitle}
       </p>
 
-      <fieldset
-        class="mt-8 flex flex-wrap gap-2 border-0 p-0 m-0"
-        data-changelog-filters
-      >
+      <fieldset class="mt-8 flex flex-wrap gap-2 border-0 p-0 m-0" data-changelog-filters>
         <legend class="sr-only">{t.changelog.label}</legend>
         <button
           type="button"
@@ -113,19 +113,21 @@ const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix
 
     <div class="divide-y divide-border" data-changelog-list>
       {renderedEntries.map(({ entry, Content }) => {
-        const entryHref = buildChangelogEntryPath(locale, entry.data.slug)
+        const entryHref = buildChangelogEntryPath(locale, entry.data.slug);
         return (
           <article
             class="py-12 sm:py-16 grid grid-cols-1 md:grid-cols-[200px_1fr] gap-6 md:gap-12 items-start"
             data-changelog-entry
-            data-categories={entry.data.categories.join(',')}
+            data-categories={entry.data.categories.join(",")}
           >
             <aside class="md:sticky md:top-8 flex flex-row md:flex-col items-center md:items-start gap-3">
               <a
                 href={entryHref}
                 class="font-mono text-xs uppercase tracking-[0.06em] text-text-secondary hover:text-text-display transition-colors duration-150"
               >
-                <time datetime={entry.data.date}>{formatChangelogDate(entry.data.date, locale)}</time>
+                <time datetime={entry.data.date}>
+                  {formatChangelogDate(entry.data.date, locale)}
+                </time>
               </a>
               {entry.data.version && (
                 <span class="font-mono text-[11px] text-text-muted tracking-wider">
@@ -143,10 +145,7 @@ const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix
 
             <div class="min-w-0">
               <h2 class="font-display text-2xl sm:text-3xl font-medium tracking-[-0.01em] text-text-display mb-3">
-                <a
-                  href={entryHref}
-                  class="hover:opacity-80 transition-opacity duration-150"
-                >
+                <a href={entryHref} class="hover:opacity-80 transition-opacity duration-150">
                   {entry.data.title}
                 </a>
               </h2>
@@ -185,7 +184,7 @@ const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix
               </div>
             </div>
           </article>
-        )
+        );
       })}
     </div>
 
@@ -202,38 +201,40 @@ const categories: readonly ChangelogCategory[] = ['feature', 'improvement', 'fix
 </Layout>
 
 <script>
-  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-changelog-filters] [data-filter]')
-  const entries = document.querySelectorAll<HTMLElement>('[data-changelog-entry]')
-  const emptyState = document.querySelector<HTMLElement>('[data-changelog-empty]')
+  const buttons = document.querySelectorAll<HTMLButtonElement>(
+    "[data-changelog-filters] [data-filter]",
+  );
+  const entries = document.querySelectorAll<HTMLElement>("[data-changelog-entry]");
+  const emptyState = document.querySelector<HTMLElement>("[data-changelog-empty]");
 
   function applyFilter(selected: string) {
-    let visibleCount = 0
+    let visibleCount = 0;
     for (const entry of entries) {
-      const categories = (entry.dataset.categories ?? '').split(',').filter(Boolean)
-      const matches = selected === 'all' || categories.includes(selected)
-      entry.classList.toggle('hidden', !matches)
-      if (matches) visibleCount += 1
+      const categories = (entry.dataset.categories ?? "").split(",").filter(Boolean);
+      const matches = selected === "all" || categories.includes(selected);
+      entry.classList.toggle("hidden", !matches);
+      if (matches) visibleCount += 1;
     }
 
     if (emptyState) {
-      emptyState.hidden = visibleCount > 0
+      emptyState.hidden = visibleCount > 0;
     }
 
     for (const btn of buttons) {
-      const active = btn.dataset.filter === selected
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false')
-      btn.classList.toggle('bg-text-display', active)
-      btn.classList.toggle('text-bg-primary', active)
-      btn.classList.toggle('border-text-display', active)
-      btn.classList.toggle('text-text-secondary', !active)
-      btn.classList.toggle('border-border-visible', !active)
+      const active = btn.dataset.filter === selected;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.classList.toggle("bg-text-display", active);
+      btn.classList.toggle("text-bg-primary", active);
+      btn.classList.toggle("border-text-display", active);
+      btn.classList.toggle("text-text-secondary", !active);
+      btn.classList.toggle("border-border-visible", !active);
     }
   }
 
   for (const btn of buttons) {
-    btn.addEventListener('click', () => {
-      applyFilter(btn.dataset.filter ?? 'all')
-    })
+    btn.addEventListener("click", () => {
+      applyFilter(btn.dataset.filter ?? "all");
+    });
   }
 </script>
 

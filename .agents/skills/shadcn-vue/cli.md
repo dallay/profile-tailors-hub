@@ -38,7 +38,7 @@ existing project. `--name` only names the new project (default `my-vue-app`) and
 prompt. The `nuxt` template scaffolds Nuxt 4.
 
 | Flag                                     | Short | Description                                                   | Default   |
-|------------------------------------------|-------|---------------------------------------------------------------|-----------|
+| ---------------------------------------- | ----- | ------------------------------------------------------------- | --------- |
 | `--template <template>`                  | `-t`  | Template for a new project (nuxt, vite, astro, laravel)       | —         |
 | `--preset [name]`                        | `-p`  | Preset configuration (named, code, or URL)                    | —         |
 | `--base <base>`                          |       | Component library base (`reka` is the only one)               | `reka`    |
@@ -73,7 +73,7 @@ Applies a preset to an existing project, overwriting preset-driven config, fonts
 detected UI components.
 
 | Flag                | Short | Description                                | Default |
-|---------------------|-------|--------------------------------------------|---------|
+| ------------------- | ----- | ------------------------------------------ | ------- |
 | `--preset <preset>` | —     | Preset configuration (named, code, or URL) | —       |
 | `--yes`             | `-y`  | Skip confirmation prompt                   | `false` |
 | `--cwd <cwd>`       | `-c`  | Working directory                          | current |
@@ -95,7 +95,7 @@ npx shadcn-vue@latest add [components...] [options]
 ```
 
 | Form                             | Resolves to                                                                            |
-|----------------------------------|----------------------------------------------------------------------------------------|
+| -------------------------------- | -------------------------------------------------------------------------------------- |
 | `button`                         | an item in the default registry                                                        |
 | `@acme/button`                   | an item in a configured or [directory](https://shadcn-vue.com/docs/directory) registry |
 | `https://acme.com/r/button.json` | a registry item fetched from that URL                                                  |
@@ -111,7 +111,7 @@ exist for Tailwind v4. In a Tailwind v3 project (non-empty `tailwind.config` in 
 the CLI reports that the style does not provide them — don't treat that as a missing registry.
 
 | Flag            | Short | Description                   | Default |
-|-----------------|-------|-------------------------------|---------|
+| --------------- | ----- | ----------------------------- | ------- |
 | `--yes`         | `-y`  | Skip confirmation prompt      | `false` |
 | `--overwrite`   | `-o`  | Overwrite existing files      | `false` |
 | `--cwd <cwd>`   | `-c`  | Working directory             | current |
@@ -133,7 +133,7 @@ Fuzzy search across registries. Also aliased as `npx shadcn-vue@latest list`. Wi
 all items.
 
 | Flag                | Short | Description            | Default |
-|---------------------|-------|------------------------|---------|
+| ------------------- | ----- | ---------------------- | ------- |
 | `--query <query>`   | `-q`  | Search query           | —       |
 | `--limit <number>`  | `-l`  | Max items per registry | `100`   |
 | `--offset <number>` | `-o`  | Items to skip          | `0`     |
@@ -157,7 +157,7 @@ Outputs the documentation URL for each component. Accepts one or more component 
 default registry. Fetch the URL to get the actual content (usage, examples, API reference).
 
 | Flag            | Short | Description                        | Default        |
-|-----------------|-------|------------------------------------|----------------|
+| --------------- | ----- | ---------------------------------- | -------------- |
 | `--base <base>` | `-b`  | Base to resolve links for (`reka`) | project's base |
 | `--json`        |       | Output as JSON                     | `false`        |
 | `--cwd <cwd>`   | `-c`  | Working directory                  | current        |
@@ -183,7 +183,7 @@ a component, lists every installed component that has updates and the files affe
 component, prints a line diff per file. Use this for [smart merge](./SKILL.md#updating-components).
 
 | Flag          | Short | Description              | Default |
-|---------------|-------|--------------------------|---------|
+| ------------- | ----- | ------------------------ | ------- |
 | `--yes`       | `-y`  | Skip confirmation prompt | `false` |
 | `--cwd <cwd>` | `-c`  | Working directory        | current |
 
@@ -200,7 +200,7 @@ Displays project info and `components.json` configuration. Run this first to dis
 framework, aliases, Tailwind version, and resolved paths.
 
 | Flag          | Short | Description       | Default |
-|---------------|-------|-------------------|---------|
+| ------------- | ----- | ----------------- | ------- |
 | `--json`      |       | Output as JSON    | `false` |
 | `--cwd <cwd>` | `-c`  | Working directory | current |
 
@@ -210,7 +210,7 @@ installed components — list the `config.resolvedPaths.ui` directory instead.
 **`project` fields:**
 
 | Field                | Type             | Meaning                                                                                                     |
-|----------------------|------------------|-------------------------------------------------------------------------------------------------------------|
+| -------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
 | `framework`          | `object`         | Detected framework; `framework.name` is `vite`, `nuxt3`, `nuxt4`, `astro`, `laravel`, `inertia` or `manual` |
 | `isSrcDir`           | `boolean`        | Whether the project uses a `src/` directory                                                                 |
 | `typescript`         | `boolean`        | Whether the project uses TypeScript                                                                         |
@@ -223,7 +223,7 @@ installed components — list the `config.resolvedPaths.ui` directory instead.
 **`config` fields** (resolved `components.json`):
 
 | Field                                   | Type      | Meaning                                                                                       |
-|-----------------------------------------|-----------|-----------------------------------------------------------------------------------------------|
+| --------------------------------------- | --------- | --------------------------------------------------------------------------------------------- |
 | `style`                                 | `string`  | Registry style: `reka-<style>` (e.g. `reka-nova`, `reka-vega`), or `new-york-v4` / `new-york` |
 | `font` / `fontHeading`                  | `string`  | Body and heading font set by the preset                                                       |
 | `typescript`                            | `boolean` | TypeScript flag                                                                               |
@@ -253,7 +253,7 @@ npx shadcn-vue@latest migrate [migration] [path] [options]
 ```
 
 | Migration | Description                                                     |
-|-----------|-----------------------------------------------------------------|
+| --------- | --------------------------------------------------------------- |
 | `cn`      | Replace `clsx` + `tailwind-merge` imports with the `cn` package |
 | `icons`   | Migrate UI components to a different icon library               |
 | `rtl`     | Migrate components to RTL-safe (logical) classes                |
@@ -261,7 +261,7 @@ npx shadcn-vue@latest migrate [migration] [path] [options]
 `[path]` is an optional path or glob to limit the files migrated.
 
 | Flag          | Short | Description              | Default |
-|---------------|-------|--------------------------|---------|
+| ------------- | ----- | ------------------------ | ------- |
 | `--list`      | `-l`  | List all migrations      | `false` |
 | `--yes`       | `-y`  | Skip confirmation prompt | `false` |
 | `--cwd <cwd>` | `-c`  | Working directory        | current |
@@ -276,7 +276,7 @@ Builds `registry.json` into individual JSON files for distribution. Default inpu
 `./registry.json`, default output: `./public/r`.
 
 | Flag              | Short | Description       | Default      |
-|-------------------|-------|-------------------|--------------|
+| ----------------- | ----- | ----------------- | ------------ |
 | `--output <path>` | `-o`  | Output directory  | `./public/r` |
 | `--cwd <cwd>`     | `-c`  | Working directory | current      |
 
@@ -285,7 +285,7 @@ Builds `registry.json` into individual JSON files for distribution. Default inpu
 ## Templates
 
 | Value     | Framework |
-|-----------|-----------|
+| --------- | --------- |
 | `nuxt`    | Nuxt      |
 | `vite`    | Vite      |
 | `astro`   | Astro     |

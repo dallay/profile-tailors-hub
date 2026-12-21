@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { AcceptableValue } from 'reka-ui';
 
-import type { HTMLAttributes } from 'vue';
+import { computed, ref, watch, type HTMLAttributes } from 'vue';
 import { ChevronDownIcon } from '@lucide/vue';
-import { reactiveOmit, useVModel } from '@vueuse/core';
+import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
 import { useId } from 'vue';
 
@@ -13,22 +13,34 @@ defineOptions({
 
 const props = defineProps<{
     modelValue?: AcceptableValue | AcceptableValue[];
+    defaultValue?: AcceptableValue;
     id?: string;
     class?: HTMLAttributes['class'];
     size?: 'sm' | 'default';
 }>();
 
 const emit = defineEmits<{
-    'update:modelValue': [value: AcceptableValue];
+    'update:modelValue': [value: AcceptableValue | AcceptableValue[]];
 }>();
 
-const modelValue = useVModel(props, 'modelValue', emit, {
-    passive: true,
-    defaultValue: '',
+type SelectValue = AcceptableValue | AcceptableValue[];
+const internalValue = ref<SelectValue>(props.modelValue === undefined ? (props.defaultValue ?? '') : props.modelValue);
+const modelValue = computed<SelectValue>({
+    get: () => (props.modelValue === undefined ? internalValue.value : props.modelValue),
+    set: (value) => {
+        internalValue.value = value;
+        emit('update:modelValue', value);
+    },
 });
+watch(
+    () => props.modelValue,
+    (value) => {
+        if (value !== undefined) internalValue.value = value;
+    },
+);
 
 const fallbackId = useId();
-const delegatedProps = reactiveOmit(props, 'class', 'size', 'modelValue', 'id');
+const delegatedProps = reactiveOmit(props, 'class', 'size', 'modelValue', 'defaultValue', 'id');
 </script>
 
 <template>

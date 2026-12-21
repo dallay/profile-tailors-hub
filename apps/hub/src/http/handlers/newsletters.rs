@@ -12,19 +12,27 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
 pub struct Scope {
-    workspace: u64,
+    pub(super) workspace: u64,
 }
 #[derive(Deserialize)]
 pub struct Item {
-    workspace: u64,
-    id: u64,
+    pub(super) workspace: u64,
+    pub(super) id: u64,
 }
 #[laravel::query]
 #[derive(Default)]
 pub struct NewsletterPages {
-    subscribers_page: Option<u64>,
-    campaigns_page: Option<u64>,
-    tab: Option<String>,
+    #[serde(rename = "publicationId")]
+    pub(super) publication_id: Option<u64>,
+    #[serde(rename = "segmentId")]
+    pub(super) segment_id: Option<u64>,
+    #[serde(rename = "sequenceId")]
+    pub(super) sequence_id: Option<u64>,
+    #[serde(rename = "ref")]
+    pub(super) referral_code: Option<String>,
+    pub(super) subscribers_page: Option<u64>,
+    pub(super) campaigns_page: Option<u64>,
+    pub(super) tab: Option<String>,
 }
 
 pub async fn index(
@@ -38,9 +46,31 @@ pub async fn index(
         .iter()
         .find(|space| space.id == scope.workspace)
         .ok_or_else(|| laravel::abort(404))?;
-    let (subscribers, campaigns) = newsletters::list(
+    let (
+        publications,
+        active_publication,
+        active_segment,
+        subscribers,
+        campaigns,
+        templates,
+        segments,
+        sequences,
+        active_sequence,
+        sequence_steps,
+        sequence_runs,
+        recommendations,
+        resend_account,
+        analytics,
+        deliverability,
+        domains,
+        sender,
+    ) = newsletters::list(
         scope.workspace,
         user.id,
+        pages.publication_id,
+        pages.segment_id,
+        pages.sequence_id,
+        pages.tab.as_deref().unwrap_or("issues"),
         pages.subscribers_page.unwrap_or(1),
         pages.campaigns_page.unwrap_or(1),
     )
@@ -51,6 +81,23 @@ pub async fn index(
         props! {
             activeWorkspace => active,
             workspaces => &spaces,
+            publications => publications,
+            activePublication => active_publication,
+            activeSegment => active_segment,
+            activeSegmentId => pages.segment_id,
+            templates => templates,
+            segments => segments,
+            sequences => sequences,
+            activeSequence => active_sequence,
+            sequenceSteps => sequence_steps,
+            sequenceRuns => sequence_runs,
+            resendAccount => resend_account,
+            analytics => analytics,
+            deliverability => deliverability,
+            domains => domains,
+            sender => sender,
+            activeSequenceId => pages.sequence_id,
+            recommendations => recommendations,
             csrfToken => laravel::session::csrf_token()?,
             mailDriver => laravel::config().mail.default.clone(),
             subscribers => subscribers,
@@ -59,13 +106,14 @@ pub async fn index(
     )
     .into_response())
 }
+
 #[derive(Serialize)]
 struct NewsletterFeedback {
     kind: &'static str,
     code: &'static str,
 }
 
-fn feedback(
+pub(super) fn feedback(
     request: &Request,
     result: laravel::Result<()>,
     workspace: Option<u64>,
@@ -92,13 +140,40 @@ fn feedback(
             let pages = pages.unwrap_or_default();
             newsletters::list_url(
                 id,
+                pages.publication_id,
+                pages.segment_id,
                 pages.subscribers_page.unwrap_or(1),
                 pages.campaigns_page.unwrap_or(1),
-                pages.tab.as_deref().unwrap_or("campaigns"),
+                pages.tab.as_deref().unwrap_or("issues"),
             )
         }
         None => request.path().to_owned(),
     };
+    Ok(Redirect::to(target).into_response())
+}
+
+fn public_feedback(request: &Request, result: laravel::Result<()>, target: String) -> laravel::Result<Response> {
+    if let Err(error) = result {
+        if request.header("x-inertia").is_none() {
+            return Err(error);
+        }
+        let message = match error.status().as_u16() {
+            404 => "This link is invalid or has expired.",
+            409 => "This address has already subscribed.",
+            422 => "Enter a valid email address and consent to subscribe.",
+            _ => return Err(error),
+        };
+        return Err(laravel::validation::InvalidInput::new()
+            .with("newsletter", message)
+            .into());
+    }
+    inertia::flash(
+        "newsletter",
+        NewsletterFeedback {
+            kind: "success",
+            code: "subscription_requested",
+        },
+    )?;
     Ok(Redirect::to(target).into_response())
 }
 
@@ -108,7 +183,13 @@ pub async fn subscribe(
     Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let result = newsletters::subscribe(scope.workspace, user.id, request.validate().await?).await;
+    let result = newsletters::subscribe(
+        scope.workspace,
+        user.id,
+        pages.publication_id,
+        request.validate().await?,
+    )
+    .await;
     feedback(&request, result, Some(scope.workspace), Some(pages), "subscriber_added")
 }
 pub(crate) async fn suppress(
@@ -117,7 +198,7 @@ pub(crate) async fn suppress(
     Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let result = newsletters::suppress(item.workspace, user.id, item.id).await;
+    let result = newsletters::suppress(item.workspace, user.id, pages.publication_id, item.id).await;
     feedback(
         &request,
         result,
@@ -132,7 +213,14 @@ pub async fn create(
     Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let result = newsletters::save(scope.workspace, user.id, None, request.validate().await?).await;
+    let result = newsletters::save(
+        scope.workspace,
+        user.id,
+        pages.publication_id,
+        None,
+        request.validate().await?,
+    )
+    .await;
     feedback(&request, result, Some(scope.workspace), Some(pages), "campaign_saved")
 }
 pub(crate) async fn update(
@@ -141,7 +229,14 @@ pub(crate) async fn update(
     Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let result = newsletters::save(item.workspace, user.id, Some(item.id), request.validate().await?).await;
+    let result = newsletters::save(
+        item.workspace,
+        user.id,
+        pages.publication_id,
+        Some(item.id),
+        request.validate().await?,
+    )
+    .await;
     feedback(&request, result, Some(item.workspace), Some(pages), "campaign_saved")
 }
 
@@ -167,16 +262,41 @@ pub(crate) async fn unsubscribe(Params(token): Params<Token>, request: Request) 
     feedback(&request, result, None, None, "unsubscribed")
 }
 
-pub(crate) async fn subscribe_form(Params(scope): Params<Scope>) -> laravel::Result<Response> {
+pub(crate) async fn subscribe_form(
+    Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
+) -> laravel::Result<Response> {
+    let publication = newsletters::public::publication(scope.workspace, pages.publication_id).await?;
     Ok(inertia::render(
         "NewsletterPublic",
-        props! {mode=>"subscribe",value=>scope.workspace.to_string(),csrfToken=>laravel::session::csrf_token()?},
+        props! {
+            mode=>"subscribe",
+            value=>scope.workspace.to_string(),
+            publicationId=>publication.as_ref().map(|publication| publication.id),
+            publicationName=>publication.map(|publication| publication.name),
+            referralCode=>pages.referral_code,
+            csrfToken=>laravel::session::csrf_token()?
+        },
     )
     .into_response())
 }
-pub async fn public_subscribe(Params(scope): Params<Scope>, request: Request) -> laravel::Result<Response> {
-    let result = newsletters::infrastructure::request_subscription(scope.workspace, request.validate().await?).await;
-    feedback(&request, result, None, None, "subscription_requested")
+pub async fn public_subscribe(
+    Params(scope): Params<Scope>,
+    Query(pages): Query<NewsletterPages>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let result = newsletters::infrastructure::request_subscription(
+        scope.workspace,
+        pages.publication_id,
+        pages.referral_code,
+        request.validate().await?,
+    )
+    .await;
+    let target = match pages.publication_id {
+        Some(publication) => format!("/newsletters/subscribe/{}?publicationId={publication}", scope.workspace),
+        None => format!("/newsletters/subscribe/{}", scope.workspace),
+    };
+    public_feedback(&request, result, target)
 }
 pub(crate) async fn confirm_form(Params(token): Params<Token>) -> laravel::Result<Response> {
     Ok(inertia::render(
@@ -198,6 +318,13 @@ pub async fn send(
     Query(pages): Query<NewsletterPages>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let result = newsletters::queue_campaign(item.workspace, user.id, item.id, request.validate().await?).await;
+    let result = newsletters::queue_campaign(
+        item.workspace,
+        user.id,
+        pages.publication_id,
+        item.id,
+        request.validate().await?,
+    )
+    .await;
     feedback(&request, result, Some(item.workspace), Some(pages), "campaign_queued")
 }

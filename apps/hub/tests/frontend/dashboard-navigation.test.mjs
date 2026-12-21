@@ -9,23 +9,57 @@ function source(path) {
     return file;
 }
 
-test('sidebar links point to real workspace and account actions', () => {
+const applicationNavigation = await import('../../resources/js/lib/application-navigation.ts').catch(() => ({}));
+
+test('workspace settings use the product rail and platform controls stay account scoped', () => {
     const navigation = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
+    const rail = source('../../resources/js/components/dashboard/ProductRail.vue');
     const switcher = source('../../resources/js/components/dashboard/WorkspaceSwitcher.vue');
+    assert.match(rail, /productRailItems\(page\.props\.activeWorkspace\?\.id\)/);
+    assert.equal(
+        applicationNavigation.productRailItems(42).find(({ id }) => id === 'settings')?.href,
+        '/workspaces/42',
+    );
     assert.match(switcher, /t\('Switch workspace', 'Cambiar de espacio'\)/);
     assert.match(switcher, /isMobile \? 'bottom' : 'right'/);
     assert.match(navigation, /t\('Open account menu', 'Abrir menú de cuenta'\)/);
-    assert.match(navigation, /href="\/workspaces"/);
+    assert.match(navigation, /platformAdminNavigationItem\(page\.props\.platformAdmin === true\)/);
+    assert.match(navigation, /v-if="platformAdminItem"/);
+    assert.equal(applicationNavigation.platformAdminNavigationItem(false), undefined);
+    assert.equal(applicationNavigation.platformAdminNavigationItem(true)?.href, '/platform');
     assert.match(navigation, /router\.post\('\/logout'\)/);
     assert.doesNotMatch(navigation, /Acme Inc\.|m@example\.com|Quick Create|Billing/);
 });
 
-test('dashboard stays usable in narrow and desktop viewports', () => {
+test('dashboard exposes responsive product sections with accessible headings', () => {
     const dashboard = source('../../resources/js/pages/Dashboard.vue');
     const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
     assert.match(shell, /SidebarProvider/);
     assert.match(shell, /:aria-label="t\('Toggle navigation', 'Alternar navegación'\)"/);
-    assert.match(dashboard, /:aria-label="t\('Workspace metrics', 'Métricas del espacio'\)"/);
+    assert.match(dashboard, /id="quick-actions-title"/);
+    assert.match(dashboard, /id="workspace-metrics-title"/);
+    assert.match(dashboard, /@lg\/main:grid-cols-2/);
+    assert.match(dashboard, /<CardTitle as="h2">/);
+});
+
+test('workspace shell separates the product rail from contextual navigation', () => {
+    const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
+    const sidebar = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
+    assert.match(shell, /import ProductRail/);
+    assert.match(shell, /<ProductRail\s*\/>/);
+    assert.match(sidebar, /contextNavigation\(/);
+    assert.match(sidebar, /isContextItemActive\(/);
+    assert.match(sidebar, /<SidebarGroup v-for=/);
+});
+
+test('Social and Newsletters side navigation stays synced with supported URL state', () => {
+    const publishing = source('../../resources/js/pages/Publishing.vue');
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    assert.match(publishing, /WorkspaceShell :title="pageTitle"/);
+    assert.match(publishing, /publishingViewFromUrl\(page\.url\)/);
+    assert.match(publishing, /watch\(\s*\(\) => page\.url/);
+    assert.match(newsletters, /newsletterTabFromUrl\(page\.url\)/);
+    assert.match(newsletters, /watch\(\s*\(\) => page\.url/);
 });
 
 test('error page translates common failures and uses shared theme colors', () => {

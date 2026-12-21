@@ -13,7 +13,9 @@ function gitShortSha() {
     return suppliedSha.slice(0, 7);
   }
   try {
-    return execFileSync("/usr/bin/git", ["rev-parse", "--short", "HEAD"], { cwd: root }).toString().trim();
+    return execFileSync("/usr/bin/git", ["rev-parse", "--short", "HEAD"], { cwd: root })
+      .toString()
+      .trim();
   } catch {
     return "local";
   }

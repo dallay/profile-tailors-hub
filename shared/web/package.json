@@ -3,10 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
-  },
   "main": "./index.ts",
   "types": "./index.ts",
   "exports": {
@@ -14,6 +10,10 @@
     "./types/*": "./types/*",
     "./utils/*": "./utils/*",
     "./validation/*": "./validation/*"
+  },
+  "scripts": {
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "zod": "4.6.7"

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { post, RequestError } from '@/lib/workspace-requests';
+import { message, post, RequestError } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
 
@@ -11,14 +11,47 @@ type ShortLink = {
     id: number;
     slug: string;
     destination: string;
+    collection_id: number | null;
+    collection_name: string | null;
     archived: boolean;
     expires_at: number | null;
     clicks: number;
     revision: number;
 };
+type LinkCollection = { id: number; name: string; linkCount: number };
+type LinkAnalytics = {
+    totalLinks: number;
+    activeLinks: number;
+    archivedLinks: number;
+    totalClicks: number;
+};
+type TopLink = {
+    id: number;
+    slug: string;
+    destination: string;
+    clicks: number;
+    archived: boolean;
+    expiresAt: number | null;
+};
+type LinkDomain = {
+    id: number;
+    name: string;
+    status: 'pending' | 'verified';
+    verificationHost: string;
+    verificationToken: string | null;
+    createdAt: number;
+    verifiedAt: number | null;
+};
 const props = defineProps<{
-    activeWorkspace: { id: number; name: string };
+    activeWorkspace: { id: number; name: string; role: string };
     links: ShortLink[];
+    collections: LinkCollection[];
+    domains: LinkDomain[];
+    analytics: LinkAnalytics;
+    topLinks: TopLink[];
+    cnameTarget: string | null;
+    defaultDomainId: number | null;
+    view: 'short-links' | 'domains' | 'collections' | 'preferences' | 'analytics';
     csrfToken: string;
     publicUrl: string | null;
 }>();
@@ -29,6 +62,26 @@ const open = ref(false),
     destination = ref(''),
     expiry = ref('');
 const selected = ref<ShortLink>();
+const collectionId = ref('');
+const isOwner = computed(() => props.activeWorkspace.role === 'owner');
+const domainDialog = ref(false);
+const domainName = ref('');
+const domainError = ref('');
+const domainMessage = ref('');
+const domainBusy = ref(false);
+const collectionDialog = ref(false);
+const collectionName = ref('');
+const collectionError = ref('');
+const collectionBusy = ref(false);
+const defaultDomainChoice = ref(String(props.defaultDomainId ?? ''));
+const preferenceMessage = ref('');
+const preferenceBusy = ref(false);
+watch(
+    () => props.defaultDomainId,
+    (id) => {
+        defaultDomainChoice.value = String(id ?? '');
+    },
+);
 const shortName = computed(() =>
     slug.value
         .normalize('NFKD')
@@ -43,6 +96,7 @@ function edit(link?: ShortLink) {
     selected.value = link;
     slug.value = link?.slug ?? '';
     destination.value = link?.destination ?? '';
+    collectionId.value = String(link?.collection_id ?? '');
     expiry.value = link?.expires_at ? new Date(link.expires_at * 1000).toISOString().slice(0, 16) : '';
     error.value = '';
     open.value = true;
@@ -63,16 +117,17 @@ async function submit(action = 'save') {
     }
     busy.value = true;
     try {
-        const data: Record<string, string | number> = { action };
+        const data: Record<string, string | number | boolean | null> = { action };
         if (selected.value) data.revision = selected.value.revision;
         if (action === 'save') {
             data.destination = destination.value;
+            data.collection_id = collectionId.value ? Number(collectionId.value) : null;
             if (!selected.value) data.slug = shortName.value;
             if (expiry.value) data.expires_at = Math.floor(new Date(expiry.value + 'Z').getTime() / 1000);
         }
         await post(path + (selected.value ? '/' + selected.value.id : ''), data, props.csrfToken);
         open.value = false;
-        router.reload({ only: ['links'] });
+        router.reload({ only: ['links', 'collections'] });
     } catch (reason) {
         if (reason instanceof RequestError && reason.status === 409) {
             error.value = selected.value
@@ -110,127 +165,610 @@ function linkStatus(link: ShortLink) {
           ? t('Expired', 'Vencido')
           : t('Active', 'Activo');
 }
+
+function domainStatusLabel(status: string) {
+    if (status === 'verified') return t('Verified', 'Verificado');
+    if (status === 'pending') return t('Pending verification', 'Verificación pendiente');
+    return t('Needs attention: ', 'Requiere atención: ') + status.replaceAll('_', ' ');
+}
+
+async function createDomain() {
+    if (domainBusy.value || !isOwner.value) return;
+    domainError.value = '';
+    domainBusy.value = true;
+    try {
+        await post(path + '/domains', { name: domainName.value }, props.csrfToken);
+        domainDialog.value = false;
+        domainName.value = '';
+        domainMessage.value = t('DNS ownership record created.', 'Registro DNS de propiedad creado.');
+        await router.reload({ only: ['domains'] });
+    } catch (reason) {
+        domainError.value = message(reason);
+    } finally {
+        domainBusy.value = false;
+    }
+}
+
+async function verifyDomain(domain: LinkDomain) {
+    domainBusy.value = true;
+    domainError.value = '';
+    try {
+        const result = await post<{ verified: boolean }>(path + `/domains/${domain.id}/verify`, {}, props.csrfToken);
+        domainMessage.value = result.verified
+            ? t('Domain verified.', 'Dominio verificado.')
+            : t('The TXT record was not found yet.', 'Todavía no se encuentra el registro TXT.');
+        await router.reload({ only: ['domains'] });
+    } catch (reason) {
+        domainError.value = message(reason);
+    } finally {
+        domainBusy.value = false;
+    }
+}
+
+async function deleteDomain(domain: LinkDomain) {
+    if (domainBusy.value || !isOwner.value) return;
+    domainBusy.value = true;
+    domainError.value = '';
+    try {
+        await post(path + `/domains/${domain.id}/delete`, {}, props.csrfToken);
+        domainMessage.value = t('Domain removed.', 'Dominio eliminado.');
+        await router.reload({ only: ['domains'] });
+    } catch (reason) {
+        domainError.value = message(reason);
+    } finally {
+        domainBusy.value = false;
+    }
+}
+
+async function createCollection() {
+    if (collectionBusy.value || !isOwner.value) return;
+    collectionBusy.value = true;
+    collectionError.value = '';
+    try {
+        await post(path + '/collections', { name: collectionName.value }, props.csrfToken);
+        collectionDialog.value = false;
+        collectionName.value = '';
+        await router.reload({ only: ['collections'] });
+    } catch (reason) {
+        collectionError.value = message(reason);
+    } finally {
+        collectionBusy.value = false;
+    }
+}
+
+async function deleteCollection(collection: LinkCollection) {
+    if (collectionBusy.value || !isOwner.value) return;
+    collectionBusy.value = true;
+    collectionError.value = '';
+    try {
+        await post(path + `/collections/${collection.id}/delete`, {}, props.csrfToken);
+        await router.reload({ only: ['collections', 'links'] });
+    } catch (reason) {
+        collectionError.value = message(reason);
+    } finally {
+        collectionBusy.value = false;
+    }
+}
+
+async function savePreferences() {
+    if (preferenceBusy.value || !isOwner.value) return;
+    preferenceBusy.value = true;
+    preferenceMessage.value = '';
+    try {
+        await post(
+            path + '/preferences',
+            {
+                default_domain_id: defaultDomainChoice.value ? Number(defaultDomainChoice.value) : null,
+            },
+            props.csrfToken,
+        );
+        preferenceMessage.value = t('Preferences saved.', 'Preferencias guardadas.');
+        await router.reload({ only: ['defaultDomainId', 'publicUrl'] });
+    } catch (reason) {
+        preferenceMessage.value = message(reason);
+    } finally {
+        preferenceBusy.value = false;
+    }
+}
 </script>
 <template>
     <WorkspaceShell :title="t('Links', 'Enlaces')">
-        <template #toolbar><Button size="sm" @click="edit()">{{ t('Create link', 'Crear enlace') }}</Button></template>
-        <div>
-            <h1 class="text-2xl font-semibold">{{ t('Links', 'Enlaces') }}</h1>
-            <p class="mt-1 text-sm text-muted-foreground">
+        <template #toolbar>
+            <Button v-if="view === 'short-links'" size="sm" @click="edit()">{{
+                t('Create link', 'Crear enlace')
+            }}</Button>
+            <Button v-else-if="view === 'domains' && isOwner" size="sm" @click="domainDialog = true">{{
+                t('Add domain', 'Añadir dominio')
+            }}</Button>
+        </template>
+        <section v-if="view === 'domains'" class="grid gap-5">
+            <header class="grid gap-1">
+                <h1 class="text-2xl font-semibold">{{ t('Custom domains', 'Dominios personalizados') }}</h1>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        t(
+                            'Verified domains work for every active link in this workspace.',
+                            'Los dominios verificados funcionan para todos los enlaces activos de este espacio.',
+                        )
+                    }}
+                </p>
+            </header>
+            <p v-if="cnameTarget" class="rounded-lg border p-4 text-sm">
+                {{ t('Point each custom domain to ', 'Apunta cada dominio a ') }}<code>{{ cnameTarget }}</code
+                >{{ t(' with a CNAME record.', ' con un registro CNAME.') }}
+            </p>
+            <p v-else class="rounded-lg border p-4 text-sm text-muted-foreground">
                 {{
-                    t('Create and manage short links for ', 'Crea y administra enlaces cortos para ') +
-                    activeWorkspace.name +
-                    '.'
+                    t(
+                        'Set LINKS_PUBLIC_URL to show the CNAME target.',
+                        'Configura LINKS_PUBLIC_URL para mostrar el destino CNAME.',
+                    )
                 }}
             </p>
-        </div>
-        <p v-if="!publicUrl" class="rounded-lg border p-4 text-sm">
-            {{
-                t(
-                    'Set LINKS_PUBLIC_URL to show shareable links.',
-                    'Configura LINKS_PUBLIC_URL para mostrar enlaces compartibles.',
-                )
-            }}
-        </p>
-        <div v-if="links.length" class="divide-y rounded-lg border">
-            <div v-for="link in links" :key="link.id" class="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div class="min-w-0 flex-1">
-                    <a
-                        v-if="publicUrl"
-                        :href="address(link)"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="font-medium text-primary underline"
-                        >{{ address(link) }}</a
-                    ><span v-else class="font-medium">{{ link.slug }}</span>
-                    <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
-                    <p class="text-xs text-muted-foreground">
-                        {{ link.clicks }}
-                        {{ t(link.clicks === 1 ? 'visit' : 'visits', link.clicks === 1 ? 'visita' : 'visitas') }} ·
-                        {{ linkStatus(link)
-                        }}<template v-if="link.expires_at">
-                            · {{ t('Expires ', 'Vence ')
-                            }}{{ new Date(link.expires_at * 1000).toLocaleString(language) }}</template
-                        >
+            <p v-if="domainMessage" role="status" class="text-sm text-muted-foreground">
+                {{ domainMessage }}
+            </p>
+            <p v-if="domainError" role="alert" class="text-sm text-destructive">{{ domainError }}</p>
+            <Empty v-if="!domains.length">
+                <EmptyHeader>
+                    <EmptyTitle>{{ t('No custom domains yet', 'Todavía no hay dominios personalizados') }}</EmptyTitle>
+                    <EmptyDescription>{{
+                        t(
+                            'Add a domain to get a DNS TXT ownership challenge.',
+                            'Añade un dominio para recibir un challenge TXT de propiedad.',
+                        )
+                    }}</EmptyDescription>
+                </EmptyHeader>
+            </Empty>
+            <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
+                <article v-for="domain in domains" :key="domain.id">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{{ domain.name }}</CardTitle>
+                            <CardDescription>{{ domainStatusLabel(domain.status) }}</CardDescription>
+                        </CardHeader>
+                        <CardContent class="grid gap-3 text-sm">
+                            <p>
+                                {{ t('CNAME', 'CNAME') }} · <code>{{ domain.name }}</code> →
+                                <code>{{ cnameTarget ?? 'LINKS_PUBLIC_URL' }}</code>
+                            </p>
+                            <div
+                                v-if="isOwner && domain.status === 'pending' && domain.verificationToken"
+                                class="grid gap-1 rounded-md border p-3"
+                            >
+                                <span class="font-medium">{{
+                                    t('TXT ownership record', 'Registro TXT de propiedad')
+                                }}</span>
+                                <code class="break-all">{{ domain.verificationHost }}</code>
+                                <code class="break-all">profiletailors-link-domain={{ domain.verificationToken }}</code>
+                            </div>
+                            <p v-if="domain.status === 'pending' && !isOwner" class="text-muted-foreground">
+                                {{
+                                    t(
+                                        'Ask a workspace Owner to add the TXT record.',
+                                        'Pide a un propietario que añada el registro TXT.',
+                                    )
+                                }}
+                            </p>
+                        </CardContent>
+                        <CardFooter v-if="isOwner" class="flex flex-wrap gap-2">
+                            <Button
+                                v-if="domain.status === 'pending'"
+                                type="button"
+                                size="sm"
+                                :disabled="domainBusy"
+                                @click="verifyDomain(domain)"
+                            >
+                                {{ t('Verify TXT record', 'Verificar TXT') }}
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                :disabled="domainBusy"
+                                @click="deleteDomain(domain)"
+                            >
+                                {{ t('Delete domain', 'Eliminar dominio') }}
+                            </Button>
+                        </CardFooter>
+                    </Card>
+                </article>
+            </div>
+            <Dialog v-model:open="domainDialog">
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle id="link-domain-title">{{
+                            t('Add custom domain', 'Añadir dominio personalizado')
+                        }}</DialogTitle>
+                        <DialogDescription>{{
+                            t(
+                                'Use a hostname that you control, for example go.example.com.',
+                                'Usa un nombre de host que controles, por ejemplo go.example.com.',
+                            )
+                        }}</DialogDescription>
+                    </DialogHeader>
+                    <label class="grid gap-1 text-sm" for="link-domain-name">
+                        <span>{{ t('Domain name', 'Nombre del dominio') }}</span>
+                        <input
+                            id="link-domain-name"
+                            v-model="domainName"
+                            type="text"
+                            required
+                            maxlength="253"
+                            autocomplete="url"
+                            class="rounded-md border bg-background p-2 text-sm"
+                        />
+                    </label>
+                    <p v-if="domainError" role="alert" class="text-sm text-destructive">{{ domainError }}</p>
+                    <Button type="button" :disabled="domainBusy || !domainName.trim()" @click="createDomain">
+                        {{ t('Create TXT challenge', 'Crear challenge TXT') }}
+                    </Button>
+                </DialogContent>
+            </Dialog>
+        </section>
+        <section v-else-if="view === 'collections'" class="grid gap-5">
+            <header class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-2xl font-semibold">{{ t('Collections', 'Colecciones') }}</h1>
+                    <p class="text-sm text-muted-foreground">
+                        {{ t('Group short links for this workspace.', 'Agrupa enlaces cortos de este espacio.') }}
                     </p>
                 </div>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    :aria-label="t('Edit ', 'Editar ') + link.slug"
-                    @click="edit(link)"
-                    >{{ t('Edit', 'Editar') }}</Button
-                >
-            </div>
-        </div>
-        <p v-else class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-            {{
-                t(
-                    'No links yet. Create one to share a destination.',
-                    'Todavía no hay enlaces. Crea uno para compartir un destino.',
-                )
-            }}
-        </p>
-        <Dialog v-model:open="open"
-            ><DialogContent>
-                <DialogHeader
-                    ><DialogTitle>{{
-                        selected ? t('Edit link', 'Editar enlace') : t('Create link', 'Crear enlace')
-                    }}</DialogTitle
-                    ><DialogDescription>{{
-                        t(
-                            'Short links redirect to the destination until archived or expired.',
-                            'Los enlaces cortos redirigen al destino hasta que se archivan o vencen.',
-                        )
-                    }}</DialogDescription></DialogHeader
-                >
-                <form class="grid gap-4" @submit.prevent="submit()">
-                    <label class="grid gap-1 text-sm"
-                        >{{ t('Short name', 'Nombre corto')
-                        }}<input
-                            v-model="slug"
-                            :disabled="!!selected"
-                            required
-                            maxlength="128"
-                            class="rounded-md border bg-background p-2"
-                        /><span class="text-xs text-muted-foreground">{{
-                            selected
-                                ? t('The short name cannot be changed.', 'El nombre corto no se puede cambiar.')
-                                : shortName
-                                  ? t('Short link name: ', 'Nombre del enlace corto: ') + shortName
-                                  : t(
-                                        'Letters and numbers will form the short link name.',
-                                        'Las letras y los números formarán el nombre corto.',
+                <Button v-if="isOwner" type="button" @click="collectionDialog = true">{{
+                    t('New collection', 'Nueva colección')
+                }}</Button>
+            </header>
+            <p v-if="collectionError" role="alert" class="text-sm text-destructive">
+                {{ collectionError }}
+            </p>
+            <p
+                v-if="!collections.length"
+                class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
+            >
+                {{
+                    t(
+                        'No collections yet. Create one to group links.',
+                        'Todavía no hay colecciones. Crea una para agrupar enlaces.',
+                    )
+                }}
+            </p>
+            <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
+                <article v-for="collection in collections" :key="collection.id">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{{ collection.name }}</CardTitle>
+                            <CardDescription
+                                >{{ collection.linkCount }}
+                                {{
+                                    t(
+                                        collection.linkCount === 1 ? 'link' : 'links',
+                                        collection.linkCount === 1 ? 'enlace' : 'enlaces',
                                     )
-                        }}</span></label
-                    >
-                    <label class="grid gap-1 text-sm"
-                        >{{ t('Destination URL', 'URL de destino')
-                        }}<input
-                            v-model="destination"
-                            type="url"
+                                }}</CardDescription
+                            >
+                        </CardHeader>
+                        <CardFooter v-if="isOwner">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="collectionBusy"
+                                @click="deleteCollection(collection)"
+                            >
+                                {{ t('Delete collection', 'Eliminar colección') }}
+                            </Button>
+                        </CardFooter>
+                    </Card>
+                </article>
+            </div>
+            <Dialog v-model:open="collectionDialog">
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{{ t('New collection', 'Nueva colección') }}</DialogTitle>
+                        <DialogDescription>{{
+                            t(
+                                'Links stay active when a collection is removed.',
+                                'Los enlaces siguen activos al eliminar una colección.',
+                            )
+                        }}</DialogDescription>
+                    </DialogHeader>
+                    <label class="grid gap-1 text-sm" for="link-collection-name">
+                        <span>{{ t('Collection name', 'Nombre de la colección') }}</span>
+                        <input
+                            id="link-collection-name"
+                            v-model="collectionName"
                             required
-                            maxlength="2048"
+                            maxlength="120"
                             class="rounded-md border bg-background p-2"
-                    /></label>
-                    <label class="grid gap-1 text-sm"
-                        >{{ t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')
-                        }}<input v-model="expiry" type="datetime-local" class="rounded-md border bg-background p-2"
-                    /></label>
-                    <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-                    <div class="flex gap-2">
-                        <Button type="submit" :disabled="busy">{{ t('Save', 'Guardar') }}</Button
-                        ><Button
-                            v-if="selected"
-                            type="button"
-                            variant="outline"
-                            :disabled="busy"
-                            @click="submit(selected.archived ? 'restore' : 'archive')"
-                            >{{ selected.archived ? t('Restore', 'Restaurar') : t('Archive', 'Archivar') }}</Button
+                        />
+                    </label>
+                    <p v-if="collectionError" role="alert" class="text-sm text-destructive">
+                        {{ collectionError }}
+                    </p>
+                    <Button
+                        type="button"
+                        :disabled="collectionBusy || !collectionName.trim()"
+                        @click="createCollection"
+                    >
+                        {{ t('Save collection', 'Guardar colección') }}
+                    </Button>
+                </DialogContent>
+            </Dialog>
+        </section>
+        <section v-else-if="view === 'preferences'" class="grid max-w-2xl gap-5">
+            <header class="grid gap-1">
+                <h1 class="text-2xl font-semibold">
+                    {{ t('Link preferences', 'Preferencias de enlaces') }}
+                </h1>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        t(
+                            'Choose the default verified domain used to display share URLs.',
+                            'Elige el dominio verificado predeterminado para mostrar URLs compartibles.',
+                        )
+                    }}
+                </p>
+            </header>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Default domain', 'Dominio predeterminado') }}</CardTitle>
+                    <CardDescription>{{
+                        t(
+                            'The selection applies to every link in this workspace.',
+                            'La selección se aplica a todos los enlaces de este espacio.',
+                        )
+                    }}</CardDescription>
+                </CardHeader>
+                <CardContent class="grid gap-3">
+                    <label class="grid gap-1 text-sm" for="links-default-domain">
+                        <span>{{ t('Share URL domain', 'Dominio de la URL compartible') }}</span>
+                        <select
+                            id="links-default-domain"
+                            v-model="defaultDomainChoice"
+                            :disabled="!isOwner"
+                            class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                         >
+                            <option value="">{{ t('Use global origin', 'Usar origen global') }}</option>
+                            <option
+                                v-for="domain in domains.filter((item) => item.status === 'verified')"
+                                :key="domain.id"
+                                :value="String(domain.id)"
+                            >
+                                {{ domain.name }}
+                            </option>
+                        </select>
+                    </label>
+                    <p class="text-sm text-muted-foreground">
+                        {{ t('Current URL origin: ', 'Origen actual: ')
+                        }}{{ publicUrl ?? t('not configured', 'sin configurar') }}
+                    </p>
+                    <p v-if="preferenceMessage" role="status" class="text-sm text-muted-foreground">
+                        {{ preferenceMessage }}
+                    </p>
+                    <Button v-if="isOwner" type="button" :disabled="preferenceBusy" @click="savePreferences">{{
+                        t('Save preferences', 'Guardar preferencias')
+                    }}</Button>
+                </CardContent>
+            </Card>
+        </section>
+        <section v-else-if="view === 'analytics'" class="grid gap-5">
+            <header class="grid gap-1">
+                <h1 class="text-2xl font-semibold">{{ t('Link analytics', 'Analítica de enlaces') }}</h1>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        t(
+                            'Click totals come from recorded redirects. No visitor or time-series data is inferred.',
+                            'Los clics provienen de redirecciones registradas. No se infieren visitantes ni series temporales.',
+                        )
+                    }}
+                </p>
+            </header>
+            <p
+                v-if="!analytics.totalLinks"
+                class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
+            >
+                {{ t('No link analytics yet.', 'Todavía no hay analítica de enlaces.') }}
+            </p>
+            <template v-else>
+                <div class="grid min-w-0 gap-4 @lg/main:grid-cols-4">
+                    <Card
+                        ><CardHeader><CardTitle>{{ t('Total clicks', 'Clics totales') }}</CardTitle></CardHeader
+                        ><CardContent
+                            ><p class="text-3xl font-semibold tabular-nums">
+                                {{ analytics.totalClicks }}
+                            </p></CardContent
+                        ></Card
+                    >
+                    <Card
+                        ><CardHeader><CardTitle>{{ t('Active links', 'Enlaces activos') }}</CardTitle></CardHeader
+                        ><CardContent
+                            ><p class="text-3xl font-semibold tabular-nums">
+                                {{ analytics.activeLinks }}
+                            </p></CardContent
+                        ></Card
+                    >
+                    <Card
+                        ><CardHeader><CardTitle>{{ t('Archived links', 'Enlaces archivados') }}</CardTitle></CardHeader
+                        ><CardContent
+                            ><p class="text-3xl font-semibold tabular-nums">
+                                {{ analytics.archivedLinks }}
+                            </p></CardContent
+                        ></Card
+                    >
+                    <Card
+                        ><CardHeader><CardTitle>{{ t('Total links', 'Enlaces totales') }}</CardTitle></CardHeader
+                        ><CardContent
+                            ><p class="text-3xl font-semibold tabular-nums">
+                                {{ analytics.totalLinks }}
+                            </p></CardContent
+                        ></Card
+                    >
+                </div>
+                <section aria-labelledby="top-links-title" class="grid gap-3">
+                    <h2 id="top-links-title" class="text-lg font-semibold">
+                        {{ t('Top links by clicks', 'Enlaces con más clics') }}
+                    </h2>
+                    <ol class="grid gap-2">
+                        <li
+                            v-for="link in topLinks"
+                            :key="link.id"
+                            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                        >
+                            <div class="min-w-0">
+                                <p class="font-medium">{{ link.slug }}</p>
+                                <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
+                            </div>
+                            <span class="tabular-nums text-sm"
+                                >{{ link.clicks }}
+                                {{
+                                    t(link.clicks === 1 ? 'click' : 'clicks', link.clicks === 1 ? 'clic' : 'clics')
+                                }}</span
+                            >
+                        </li>
+                    </ol>
+                </section>
+            </template>
+        </section>
+        <template v-else>
+            <div>
+                <h1 class="text-2xl font-semibold">{{ t('Links', 'Enlaces') }}</h1>
+                <p class="mt-1 text-sm text-muted-foreground">
+                    {{
+                        t('Create and manage short links for ', 'Crea y administra enlaces cortos para ') +
+                        activeWorkspace.name +
+                        '.'
+                    }}
+                </p>
+            </div>
+            <p v-if="!publicUrl" class="rounded-lg border p-4 text-sm">
+                {{
+                    t(
+                        'Set LINKS_PUBLIC_URL to show shareable links.',
+                        'Configura LINKS_PUBLIC_URL para mostrar enlaces compartibles.',
+                    )
+                }}
+            </p>
+            <div v-if="links.length" class="divide-y rounded-lg border">
+                <div v-for="link in links" :key="link.id" class="flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div class="min-w-0 flex-1">
+                        <a
+                            v-if="publicUrl"
+                            :href="address(link)"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="font-medium text-primary underline"
+                            >{{ address(link) }}</a
+                        ><span v-else class="font-medium">{{ link.slug }}</span>
+                        <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
+                        <p v-if="link.collection_name" class="text-xs text-muted-foreground">
+                            {{ t('Collection: ', 'Colección: ') }}{{ link.collection_name }}
+                        </p>
+                        <p class="text-xs text-muted-foreground">
+                            {{ link.clicks }}
+                            {{ t(link.clicks === 1 ? 'visit' : 'visits', link.clicks === 1 ? 'visita' : 'visitas') }}
+                            · {{ linkStatus(link)
+                            }}<template v-if="link.expires_at">
+                                · {{ t('Expires ', 'Vence ')
+                                }}{{ new Date(link.expires_at * 1000).toLocaleString(language) }}</template
+                            >
+                        </p>
                     </div>
-                </form>
-            </DialogContent></Dialog
-        >
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        :aria-label="t('Edit ', 'Editar ') + link.slug"
+                        @click="edit(link)"
+                        >{{ t('Edit', 'Editar') }}</Button
+                    >
+                </div>
+            </div>
+            <p v-else class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+                {{
+                    t(
+                        'No links yet. Create one to share a destination.',
+                        'Todavía no hay enlaces. Crea uno para compartir un destino.',
+                    )
+                }}
+            </p>
+            <Dialog v-model:open="open"
+                ><DialogContent>
+                    <DialogHeader
+                        ><DialogTitle>{{
+                            selected ? t('Edit link', 'Editar enlace') : t('Create link', 'Crear enlace')
+                        }}</DialogTitle
+                        ><DialogDescription>{{
+                            t(
+                                'Short links redirect to the destination until archived or expired.',
+                                'Los enlaces cortos redirigen al destino hasta que se archivan o vencen.',
+                            )
+                        }}</DialogDescription></DialogHeader
+                    >
+                    <form class="grid gap-4" @submit.prevent="submit()">
+                        <label class="grid gap-1 text-sm"
+                            >{{ t('Short name', 'Nombre corto')
+                            }}<input
+                                v-model="slug"
+                                :disabled="!!selected"
+                                required
+                                maxlength="128"
+                                class="rounded-md border bg-background p-2"
+                            /><span class="text-xs text-muted-foreground">{{
+                                selected
+                                    ? t('The short name cannot be changed.', 'El nombre corto no se puede cambiar.')
+                                    : shortName
+                                      ? t('Short link name: ', 'Nombre del enlace corto: ') + shortName
+                                      : t(
+                                            'Letters and numbers will form the short link name.',
+                                            'Las letras y los números formarán el nombre corto.',
+                                        )
+                            }}</span></label
+                        >
+                        <label class="grid gap-1 text-sm"
+                            >{{ t('Destination URL', 'URL de destino')
+                            }}<input
+                                v-model="destination"
+                                type="url"
+                                required
+                                maxlength="2048"
+                                class="rounded-md border bg-background p-2"
+                        /></label>
+                        <label class="grid gap-1 text-sm" for="link-collection-select">
+                            <span>{{ t('Collection', 'Colección') }}</span>
+                            <select
+                                id="link-collection-select"
+                                v-model="collectionId"
+                                :aria-label="t('Collection', 'Colección')"
+                                class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
+                            >
+                                <option value="">{{ t('No collection', 'Sin colección') }}</option>
+                                <option
+                                    v-for="collection in collections"
+                                    :key="collection.id"
+                                    :value="String(collection.id)"
+                                >
+                                    {{ collection.name }}
+                                </option>
+                            </select>
+                        </label>
+                        <label class="grid gap-1 text-sm"
+                            >{{ t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')
+                            }}<input v-model="expiry" type="datetime-local" class="rounded-md border bg-background p-2"
+                        /></label>
+                        <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+                        <div class="flex gap-2">
+                            <Button type="submit" :disabled="busy">{{ t('Save', 'Guardar') }}</Button
+                            ><Button
+                                v-if="selected"
+                                type="button"
+                                variant="outline"
+                                :disabled="busy"
+                                @click="submit(selected.archived ? 'restore' : 'archive')"
+                                >{{ selected.archived ? t('Restore', 'Restaurar') : t('Archive', 'Archivar') }}</Button
+                            >
+                        </div>
+                    </form>
+                </DialogContent></Dialog
+            >
+        </template>
     </WorkspaceShell>
 </template>

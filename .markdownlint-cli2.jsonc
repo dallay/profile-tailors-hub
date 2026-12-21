@@ -1,21 +1,21 @@
 {
-    "config": {
-        "default": true,
-        "MD007": {
-            "indent": 4,
-        },
-        "MD013": false,
-        "MD033": false,
-        "MD041": false,
+  "config": {
+    "default": true,
+    "MD007": {
+      "indent": 4,
     },
-    "globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
-    "ignores": [
-        "AGENTS.md",
-        "CLAUDE.md",
-        "GEMINI.md",
-        "LICENSE.md",
-        ".github/copilot-instructions.md",
-        ".github/skills/impeccable/**",
-        ".github/agents/impeccable-*.agent.md",
-    ],
+    "MD013": false,
+    "MD033": false,
+    "MD041": false,
+  },
+  "globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
+  "ignores": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "LICENSE.md",
+    ".github/copilot-instructions.md",
+    ".github/skills/impeccable/**",
+    ".github/agents/impeccable-*.agent.md",
+  ],
 }

@@ -91,7 +91,12 @@ function startTour(automatic = false) {
     const availableSteps = steps.flatMap(({ target, title, description }) => {
         const element = document.querySelector<HTMLElement>(`[data-workspace-tour="${target}"]`);
         if (!element?.getClientRects().length) return [];
-        return [{ element, popover: { title: t(title[0], title[1]), description: t(description[0], description[1]) } }];
+        return [
+            {
+                element,
+                popover: { title: t(title[0], title[1]), description: t(description[0], description[1]) },
+            },
+        ];
     });
 
     if (availableSteps.length === 0) return;

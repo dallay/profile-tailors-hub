@@ -1,17 +1,17 @@
 ---
-import type { Locale } from '@i18n/utils'
-import { useTranslations } from '@i18n/utils'
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
 
 interface Props {
-  locale: Locale
+  locale: Locale;
 }
 
-const { locale } = Astro.props
-const t = useTranslations(locale)
-const demo = t.demo
-const statuses = [demo.statusDraft, demo.statusReady, demo.statusScheduled]
-const featuredPost = demo.posts[0]
-const nextPosts = demo.posts.slice(1)
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const demo = t.demo;
+const statuses = [demo.statusDraft, demo.statusReady, demo.statusScheduled];
+const featuredPost = demo.posts[0];
+const nextPosts = demo.posts.slice(1);
 ---
 
 <section id="demo" class="px-6 py-24 max-w-6xl mx-auto">
@@ -20,12 +20,8 @@ const nextPosts = demo.posts.slice(1)
       <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-5">
         {demo.title}
       </h2>
-      <p class="font-display text-lg text-text-secondary leading-relaxed mb-4">
-        {demo.intro}
-      </p>
-      <p class="font-display text-sm text-text-muted leading-relaxed">
-        {demo.sampleNote}
-      </p>
+      <p class="font-display text-lg text-text-secondary leading-relaxed mb-4">{demo.intro}</p>
+      <p class="font-display text-sm text-text-muted leading-relaxed">{demo.sampleNote}</p>
     </div>
 
     <div class="grid gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(15rem,0.85fr)] items-start">
@@ -49,7 +45,9 @@ const nextPosts = demo.posts.slice(1)
             <span class="hidden group-open:inline">{demo.hideDraft}</span>
           </summary>
           <div class="mt-4">
-            <p class="whitespace-pre-line font-display text-sm text-text-body leading-relaxed">{featuredPost.body}</p>
+            <p class="whitespace-pre-line font-display text-sm text-text-body leading-relaxed">
+              {featuredPost.body}
+            </p>
           </div>
         </details>
       </article>
@@ -58,7 +56,9 @@ const nextPosts = demo.posts.slice(1)
         {nextPosts.map((post, index) => (
           <li class="border-t border-border py-5 first:pt-0">
             <p class="font-mono text-xs text-text-secondary mb-2">{statuses[index + 1]}</p>
-            <h3 class="font-display text-lg font-medium text-text-display leading-snug mb-2">{post.title}</h3>
+            <h3 class="font-display text-lg font-medium text-text-display leading-snug mb-2">
+              {post.title}
+            </h3>
             <p class="font-display text-sm text-text-secondary leading-relaxed">{post.hook}</p>
           </li>
         ))}

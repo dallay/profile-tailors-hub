@@ -65,20 +65,25 @@ test('newsletter and platform status messages use native output elements', () =>
     assert.doesNotMatch(platformAdmin, /role="status"/);
 });
 
-test('newsletter pagination restores the active list tab from its URL', () => {
+test('newsletter pagination restores the active list tab from its URL', async () => {
     const newsletters = source('../../resources/js/pages/Newsletters.vue');
     const backend = readFileSync(new URL('../../src/newsletters/mod.rs', import.meta.url), 'utf8');
+    const { newsletterTabFromUrl } = await import('../../resources/js/lib/application-navigation.ts');
 
-    assert.match(newsletters, /new URLSearchParams\(page\.url\.split\('\?'\)\[1\] \?\? ''\)\.get\('tab'\)/);
-    assert.match(newsletters, /activeTab === 'subscribers' \? 'subscribers' : 'campaigns'/);
+    assert.match(newsletters, /newsletterTabFromUrl\(page\.url\)/);
+    assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=subscribers'), 'subscribers');
+    assert.equal(newsletterTabFromUrl('/w/42/newsletters'), 'issues');
+    assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=campaigns'), 'issues');
     assert.match(backend, /&tab=\{tab\}/);
 });
 
 test('newsletter pagination preserves component state', () => {
     const newsletters = source('../../resources/js/pages/Newsletters.vue');
-    const links = [...newsletters.matchAll(/<Link\b([^>]*)>/g)].map(([, attributes]) => attributes);
+    const links = [...newsletters.matchAll(/<Link\b([^>]*)>/g)]
+        .map(([, attributes]) => attributes)
+        .filter((attributes) => /(?:previous|next)_page_url/.test(attributes));
 
-    assert.equal(links.length, 4);
+    assert.equal(links.length, 6);
     assert.ok(links.every((attributes) => attributes.includes('preserve-state')));
 });
 

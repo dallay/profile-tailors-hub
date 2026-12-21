@@ -37,10 +37,19 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
     let claim = db::transaction(async move |tx| {
         let row = tx
             .query(
-                "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.subject,c.body,s.email,s.status,w.archived_at
+                "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.publication_id,c.subject,c.body,
+                        ps.from_name,ps.from_email,dom.status AS sender_domain_status,s.email,s.status,w.archived_at
             FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id
             JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id
+            LEFT JOIN newsletter_publication_senders ps ON ps.publication_id=c.publication_id AND ps.workspace_id=c.workspace_id
+            LEFT JOIN newsletter_domains dom ON dom.id=ps.domain_id AND dom.workspace_id=ps.workspace_id
             WHERE d.state='pending' AND (d.retry_at IS NULL OR d.retry_at<=$1)
+              AND (c.is_automation=false OR EXISTS (
+                SELECT 1 FROM newsletter_sequence_step_runs sr
+                JOIN newsletter_sequence_runs r ON r.id=sr.run_id
+                JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id
+                WHERE sr.campaign_id=c.id AND q.status='active' AND r.status IN ('running','waiting','completed')
+              ))
             ORDER BY d.campaign_id,d.subscriber_id LIMIT 1 FOR UPDATE OF d,s,w SKIP LOCKED",
             )
             .bind(now)
@@ -51,10 +60,16 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
         let subscriber: u64 = row.try_get("subscriber_id")?;
         let attempt: i32 = row.try_get::<i32>("attempts")? + 1;
         let workspace: u64 = row.try_get("workspace_id")?;
+        let publication: u64 = row.try_get("publication_id")?;
         let email: String = row.try_get("email")?;
-        let allowed = row.try_get::<String>("status")? == "subscribed" && row.try_get::<Option<i64>>("archived_at")?.is_none()
+        let subscriber_allowed = row.try_get::<String>("status")? == "subscribed" && row.try_get::<Option<i64>>("archived_at")?.is_none()
             && tx.query("SELECT 1 FROM newsletter_provider_suppressions WHERE workspace_id=$1 AND subscriber_id=$2").bind(row.try_get::<u64>("workspace_id")?).bind(subscriber).select_one().await?.is_none()
             && tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1").bind(&email).select_one().await?.is_none();
+        let from_name: Option<String> = row.try_get("from_name")?;
+        let from_email: Option<String> = row.try_get("from_email")?;
+        let sender_domain_status: Option<String> = row.try_get("sender_domain_status")?;
+        let sender_domain_verified = from_email.is_none() || sender_domain_status.as_deref() == Some("verified");
+        let allowed = subscriber_allowed && sender_domain_verified;
         let mut bytes=[0u8;16];
         getrandom::fill(&mut bytes).map_err(|_|laravel::abort(500))?;
         let reference=bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
@@ -64,6 +79,12 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
             let link = format!("{base}/newsletters/unsubscribe/{token}");
             let content: String = row.try_get("body")?;
             Some(OutboundMessage {
+                workspace_id: workspace,
+                publication_id: publication,
+                idempotency_key: format!("newsletter-delivery-{campaign}-{subscriber}"),
+                from_name,
+                from_email,
+                sender_domain_verified,
                 recipient: email.clone(),
                 subject: row.try_get("subject")?,
                 text: format!("{content}\n\nUnsubscribe: {link}"),
@@ -81,7 +102,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
                 .await?;
         }
         tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5,attempts=$6,retry_at=NULL WHERE campaign_id=$3 AND subscriber_id=$4")
-            .bind(if allowed { "sending" } else { "suppressed" })
+            .bind(if allowed { "sending" } else if subscriber_allowed { "failed" } else { "suppressed" })
             .bind(now)
             .bind(campaign)
             .bind(subscriber)

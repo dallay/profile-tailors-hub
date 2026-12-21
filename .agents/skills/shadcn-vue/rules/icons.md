@@ -28,13 +28,13 @@ the attribute is harmless there but has no effect.
 
 ```html
 <Button>
-  <SearchIcon data-icon="inline-start"/>
+  <SearchIcon data-icon="inline-start" />
   Search
 </Button>
 
 <Button>
   Next
-  <ArrowRightIcon data-icon="inline-end"/>
+  <ArrowRightIcon data-icon="inline-end" />
 </Button>
 ```
 

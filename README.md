@@ -19,13 +19,13 @@ Profile Tailors Hub brings content and audience workflows together in a workspac
 
 ## Product
 
-| Area | Capability |
-| --- | --- |
-| Workspaces | Verified accounts, personal and shared workspaces, member roles, and single-use invitations. |
-| Social publishing | Draft and schedule posts for LinkedIn and Threads, with workspace-scoped media. Live delivery requires provider credentials, permissions, and a controlled account. |
-| Newsletters | Manage subscribers and campaigns, with consent, confirmation, unsubscribe, and delivery workflows. |
-| Short links | Create workspace-owned links and review aggregate click activity. A separate redirect process serves public links. |
-| Marketing and platform | A separately built Astro marketing site, optional waitlist intake, and restricted platform administration. |
+| Area                   | Capability                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspaces             | Verified accounts, personal and shared workspaces, member roles, and single-use invitations.                                                                        |
+| Social publishing      | Draft and schedule posts for LinkedIn and Threads, with workspace-scoped media. Live delivery requires provider credentials, permissions, and a controlled account. |
+| Newsletters            | Manage subscribers and campaigns, with consent, confirmation, unsubscribe, and delivery workflows.                                                                  |
+| Short links            | Create workspace-owned links and review aggregate click activity. A separate redirect process serves public links.                                                  |
+| Marketing and platform | A separately built Astro marketing site, optional waitlist intake, and restricted platform administration.                                                          |
 
 Public self-service registration is closed by default. Billing, subscription entitlements, and a managed hosting service are not included. The local and test publishing simulator is for development—not live delivery.
 
@@ -77,7 +77,7 @@ The example environment also names the local marketing origin in `CORS_ALLOWED_O
 the marketing site posts its waitlist form to the Hub from the browser. A deployment has to name
 the real marketing origin there, and nothing else. The cache store has to be shared as well: the
 redirect process counts its public throttle in `CACHE_STORE`, so an in-memory store gives every
-instance its own counter. The [operator checklist](docs/architecture/mini-saas-readiness.md) covers
+instance its own counter. The [operator checklist](docs/architecture/pt-hub-readiness.md) covers
 the deployment requirements of the security hardening, including the procedure that reissues the
 unsubscribe links the one-year expiry invalidated.
 
@@ -130,7 +130,7 @@ Use a reachable, disposable PostgreSQL database for Rust tests; never point `TES
 - [System overview](docs/architecture/system-overview.md) — architecture, modules, and contracts.
 - [Product architecture and rollout](docs/architecture/profile-tailors-rust-suite.md) — provider integrations and product decisions.
 - [Identity and workspaces](docs/architecture/identity-and-workspaces.md) — account, membership, and authorization boundaries.
-- [Operator checklist](docs/architecture/mini-saas-readiness.md) — readiness checks before hosting.
+- [Operator checklist](docs/architecture/pt-hub-readiness.md) — readiness checks before hosting.
 - [Short-link slug namespace](docs/architecture/short-link-slug-namespace.md) — decision brief for the
   shared link name space.
 - [Accessibility](ACCESSIBILITY.md) — accessibility standards and checks.

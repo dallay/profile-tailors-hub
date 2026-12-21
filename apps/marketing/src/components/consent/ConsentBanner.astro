@@ -1,13 +1,13 @@
 ---
-import { useTranslations } from '../../i18n/utils'
-import type { Locale } from '../../i18n/utils'
+import { useTranslations } from "../../i18n/utils";
+import type { Locale } from "../../i18n/utils";
 
 interface Props {
-  locale?: Locale
+  locale?: Locale;
 }
 
-const { locale = 'en' } = Astro.props
-const t = useTranslations(locale)
+const { locale = "en" } = Astro.props;
+const t = useTranslations(locale);
 ---
 
 <aside
@@ -19,7 +19,11 @@ const t = useTranslations(locale)
 >
   <div class="consent-container">
     <h2 id="consent-heading">{t.consent.banner.heading}</h2>
-    <p id="consent-description" class="consent-description" set:html={t.consent.banner.description} />
+    <p
+      id="consent-description"
+      class="consent-description"
+      set:html={t.consent.banner.description}
+    />
 
     <div class="consent-actions" data-consent-summary>
       <button type="button" data-consent-reject-all class="consent-button">
@@ -45,9 +49,7 @@ const t = useTranslations(locale)
           <label class="consent-category-label" for="consent-necessary">
             {t.consent.category.necessary.label}
           </label>
-          <span class="consent-category-desc">
-            {t.consent.category.necessary.description}
-          </span>
+          <span class="consent-category-desc">{t.consent.category.necessary.description}</span>
         </div>
         <input
           type="checkbox"
@@ -61,12 +63,8 @@ const t = useTranslations(locale)
 
       <div class="consent-category">
         <div class="consent-category-info">
-          <span class="consent-category-label">
-            {t.consent.category.analytics.label}
-          </span>
-          <span class="consent-category-desc">
-            {t.consent.category.analytics.description}
-          </span>
+          <span class="consent-category-label">{t.consent.category.analytics.label}</span>
+          <span class="consent-category-desc">{t.consent.category.analytics.description}</span>
         </div>
         <button
           type="button"
@@ -240,7 +238,9 @@ const t = useTranslations(locale)
     border: 1px solid var(--color-border-visible, #444444);
     border-radius: 8px;
     cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
   }
 
   .consent-button:hover {
@@ -279,71 +279,75 @@ const t = useTranslations(locale)
 </style>
 
 <script>
-  import { CURRENT_CONSENT_VERSION, CURRENT_POLICY_VERSION, PT_CONSENT_KEY } from '../../constants/consent'
-  import type { ConsentReceipt } from '@profiletailors/shared-web'
-  import { validateConsentReceipt } from '@profiletailors/shared-web'
+  import {
+    CURRENT_CONSENT_VERSION,
+    CURRENT_POLICY_VERSION,
+    PT_CONSENT_KEY,
+  } from "../../constants/consent";
+  import type { ConsentReceipt } from "@profiletailors/shared-web";
+  import { validateConsentReceipt } from "@profiletailors/shared-web";
 
   function initConsentBanner() {
-    const banner = document.getElementById('consent-banner')
-    if (!banner) return
+    const banner = document.getElementById("consent-banner");
+    if (!banner) return;
 
-    const analyticsToggle = banner.querySelector('[data-consent-analytics]') as HTMLButtonElement
-    const acceptBtn = banner.querySelector('[data-consent-accept-all]') as HTMLButtonElement
-    const rejectBtn = banner.querySelector('[data-consent-reject-all]') as HTMLButtonElement
-    const customizeBtn = banner.querySelector('[data-consent-customize]') as HTMLButtonElement
-    const customizePanel = banner.querySelector('[data-consent-customize-panel]') as HTMLElement
-    const backBtn = banner.querySelector('[data-consent-back]') as HTMLButtonElement
-    const saveBtn = banner.querySelector('[data-consent-save]') as HTMLButtonElement
+    const analyticsToggle = banner.querySelector("[data-consent-analytics]") as HTMLButtonElement;
+    const acceptBtn = banner.querySelector("[data-consent-accept-all]") as HTMLButtonElement;
+    const rejectBtn = banner.querySelector("[data-consent-reject-all]") as HTMLButtonElement;
+    const customizeBtn = banner.querySelector("[data-consent-customize]") as HTMLButtonElement;
+    const customizePanel = banner.querySelector("[data-consent-customize-panel]") as HTMLElement;
+    const backBtn = banner.querySelector("[data-consent-back]") as HTMLButtonElement;
+    const saveBtn = banner.querySelector("[data-consent-save]") as HTMLButtonElement;
 
-    const existingConsent = loadConsent()
-    const hasDNT = window.__PT_DNT || false
+    const existingConsent = loadConsent();
+    const hasDNT = window.__PT_DNT || false;
 
     function setAnalyticsToggle(enabled: boolean) {
-      analyticsToggle.setAttribute('aria-checked', String(enabled))
-      analyticsToggle.classList.toggle('consent-toggle--on', enabled)
+      analyticsToggle.setAttribute("aria-checked", String(enabled));
+      analyticsToggle.classList.toggle("consent-toggle--on", enabled);
     }
 
     function setCustomizeOpen(open: boolean) {
-      customizePanel.toggleAttribute('hidden', !open)
-      customizeBtn.setAttribute('aria-expanded', String(open))
+      customizePanel.toggleAttribute("hidden", !open);
+      customizeBtn.setAttribute("aria-expanded", String(open));
 
       if (open) {
-        setAnalyticsToggle(existingConsent?.categories.analytics ?? !hasDNT)
+        setAnalyticsToggle(existingConsent?.categories.analytics ?? !hasDNT);
       }
     }
 
     if (!existingConsent) {
-      banner.removeAttribute('hidden')
+      banner.removeAttribute("hidden");
     }
 
-    customizeBtn?.addEventListener('click', () => setCustomizeOpen(true))
-    backBtn?.addEventListener('click', () => setCustomizeOpen(false))
+    customizeBtn?.addEventListener("click", () => setCustomizeOpen(true));
+    backBtn?.addEventListener("click", () => setCustomizeOpen(false));
 
-    banner.addEventListener('consent-open-settings', () => {
-      banner.removeAttribute('hidden')
-      setCustomizeOpen(true)
-    })
+    banner.addEventListener("consent-open-settings", () => {
+      banner.removeAttribute("hidden");
+      setCustomizeOpen(true);
+    });
 
-    analyticsToggle?.addEventListener('click', () => {
-      const isChecked = analyticsToggle.getAttribute('aria-checked') === 'true'
-      setAnalyticsToggle(!isChecked)
-    })
+    analyticsToggle?.addEventListener("click", () => {
+      const isChecked = analyticsToggle.getAttribute("aria-checked") === "true";
+      setAnalyticsToggle(!isChecked);
+    });
 
-    acceptBtn?.addEventListener('click', () => {
-      saveConsentChoice(true)
-      closeBanner()
-    })
+    acceptBtn?.addEventListener("click", () => {
+      saveConsentChoice(true);
+      closeBanner();
+    });
 
-    rejectBtn?.addEventListener('click', () => {
-      saveConsentChoice(false)
-      closeBanner()
-    })
+    rejectBtn?.addEventListener("click", () => {
+      saveConsentChoice(false);
+      closeBanner();
+    });
 
-    saveBtn?.addEventListener('click', () => {
-      const analytics = analyticsToggle.getAttribute('aria-checked') === 'true'
-      saveConsentChoice(analytics)
-      closeBanner()
-    })
+    saveBtn?.addEventListener("click", () => {
+      const analytics = analyticsToggle.getAttribute("aria-checked") === "true";
+      saveConsentChoice(analytics);
+      closeBanner();
+    });
   }
 
   function saveConsentChoice(analytics: boolean) {
@@ -351,40 +355,40 @@ const t = useTranslations(locale)
       consentVersion: CURRENT_CONSENT_VERSION,
       policyVersion: CURRENT_POLICY_VERSION,
       timestamp: new Date().toISOString(),
-      region: 'EU',
+      region: "EU",
       categories: {
         necessary: true,
         analytics,
       },
       dnt: window.__PT_DNT || false,
-      source: 'banner',
-    }
+      source: "banner",
+    };
 
     try {
-      localStorage.setItem(PT_CONSENT_KEY, JSON.stringify(receipt))
-      window.location.reload()
+      localStorage.setItem(PT_CONSENT_KEY, JSON.stringify(receipt));
+      window.location.reload();
     } catch (error) {
-      console.error('[Consent] Failed to save:', error)
+      console.error("[Consent] Failed to save:", error);
     }
   }
 
   function loadConsent(): ConsentReceipt | null {
     try {
-      const raw = localStorage.getItem(PT_CONSENT_KEY)
-      if (!raw) return null
-      return validateConsentReceipt(JSON.parse(raw))
+      const raw = localStorage.getItem(PT_CONSENT_KEY);
+      if (!raw) return null;
+      return validateConsentReceipt(JSON.parse(raw));
     } catch {
-      return null
+      return null;
     }
   }
 
   function closeBanner() {
-    document.getElementById('consent-banner')?.setAttribute('hidden', '')
+    document.getElementById("consent-banner")?.setAttribute("hidden", "");
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initConsentBanner)
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initConsentBanner);
   } else {
-    initConsentBanner()
+    initConsentBanner();
   }
 </script>

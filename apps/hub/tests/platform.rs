@@ -80,3 +80,29 @@ async fn platform_access_requires_verified_administrator_and_audits_changes(app:
     app.assert_database_missing("waitlist_entries", json!({"id":id})).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn shared_platform_admin_flag_matches_administrator_membership(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().create().await?;
+    let member = User::factory().create().await?;
+    db::transaction(async move |tx| {
+        tx.query("INSERT INTO platform_administrators(user_id) VALUES($1)")
+            .bind(admin.id)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    app.get("/workspaces")
+        .acting_as(&member)
+        .await
+        .assert_inertia()
+        .equals("platformAdmin", false);
+    app.get("/workspaces")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("platformAdmin", true);
+    Ok(())
+}

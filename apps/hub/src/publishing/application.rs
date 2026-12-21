@@ -2,6 +2,7 @@ use super::{
     domain::{Changed, transition},
     infrastructure::driver,
     now,
+    schedule::{self, Input as ScheduleInput, Schedule},
 };
 use crate::outbox;
 use laravel::db::{self, FromRow, Transaction};
@@ -43,6 +44,29 @@ pub(crate) struct Entry {
     driver: Option<String>,
 }
 
+#[derive(FromRow)]
+pub(crate) struct OverviewPost {
+    pub id: u64,
+    pub body: String,
+    pub network: String,
+    pub due_at: Option<i64>,
+    pub zone: Option<String>,
+}
+
+#[derive(FromRow)]
+pub(crate) struct OverviewAttention {
+    pub state: String,
+    pub network: Option<String>,
+    pub count: i64,
+}
+
+pub(crate) struct Overview {
+    pub drafts: Vec<OverviewPost>,
+    pub upcoming: Vec<OverviewPost>,
+    pub attention: Vec<OverviewAttention>,
+    pub published_last_7_days: i64,
+}
+
 impl Author {
     pub fn network(self) -> &'static str {
         if self.threads { "threads" } else { "linkedin" }
@@ -60,10 +84,11 @@ impl Author {
         Ok(())
     }
 
-    pub async fn read(self) -> laravel::Result<(Vec<Entry>, bool)> {
+    pub async fn read(self) -> laravel::Result<(Vec<Entry>, bool, Schedule)> {
         db::transaction(async move |tx| {
             self.check(tx).await?;
             let connected = self.subject(tx).await?.is_some();
+            let schedule = schedule::read(tx, self.workspace, self.user, self.network(), false).await?;
             let entries = tx
                 .query(
                     "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver
@@ -74,7 +99,15 @@ impl Author {
                 .bind(self.user)
                 .bind(self.network()).select_as::<Entry>()
                 .await?;
-            Ok((entries, connected))
+            Ok((entries, connected, schedule))
+        })
+        .await
+    }
+
+    pub async fn save_schedule(self, input: ScheduleInput) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            self.check(tx).await?;
+            schedule::save(tx, self.workspace, self.user, self.network(), input).await
         })
         .await
     }
@@ -241,10 +274,21 @@ impl Author {
         Ok(())
     }
 
-    pub async fn edit(self, input: Edit) -> laravel::Result<u64> {
+    pub async fn edit(self, mut input: Edit) -> laravel::Result<u64> {
         db::transaction(async move |tx| {
             self.check(tx).await?;
-            if input.id.is_none() && !matches!(input.action.as_str(), "idea" | "save" | "publish" | "schedule") {
+            if input.action == "queue" {
+                let schedule = schedule::read(tx, self.workspace, self.user, self.network(), true).await?;
+                input.due = Some(schedule.next_slot(now()).ok_or_else(|| laravel::abort(409))?);
+                input.zone = Some(schedule.time_zone);
+                input.driver = Some(driver(self.threads).into());
+            }
+            if input.id.is_none()
+                && !matches!(
+                    input.action.as_str(),
+                    "idea" | "save" | "publish" | "schedule" | "queue"
+                )
+            {
                 return Err(laravel::abort(422));
             }
             let (id, previous) = self.lock_or_create(tx, &input).await?;
@@ -275,4 +319,87 @@ impl Author {
         })
         .await
     }
+}
+
+pub(crate) async fn overview(
+    tx: &mut Transaction<'_>,
+    workspace: u64,
+    user: u64,
+    now: i64,
+) -> laravel::Result<Overview> {
+    Author {
+        workspace,
+        user,
+        threads: false,
+    }
+    .check(tx)
+    .await?;
+
+    let drafts = tx
+        .query(
+            "SELECT p.id,p.body,p.network,d.due_at,d.zone
+             FROM posts p JOIN publications d ON d.post_id=p.id
+             WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state='draft'
+             ORDER BY p.id DESC LIMIT 5",
+        )
+        .bind(workspace)
+        .bind(user)
+        .select_as::<OverviewPost>()
+        .await?;
+    let upcoming = tx
+        .query(
+            "SELECT p.id,p.body,p.network,d.due_at,d.zone
+             FROM posts p JOIN publications d ON d.post_id=p.id
+             WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state IN ('scheduled','queued') AND d.due_at>$3
+             ORDER BY d.due_at,p.id LIMIT 5",
+        )
+        .bind(workspace)
+        .bind(user)
+        .bind(now)
+        .select_as::<OverviewPost>()
+        .await?;
+    let mut attention = tx
+        .query(
+            "SELECT d.state,NULL::text AS network,COUNT(*) AS count
+             FROM posts p JOIN publications d ON d.post_id=p.id
+             WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state IN ('failed','uncertain')
+             GROUP BY d.state ORDER BY d.state",
+        )
+        .bind(workspace)
+        .bind(user)
+        .select_as::<OverviewAttention>()
+        .await?;
+    let expired_connections = tx
+        .query("SELECT network FROM social_connections WHERE workspace_id=$1 AND user_id=$2 AND expires_at<=$3 ORDER BY network")
+        .bind(workspace)
+        .bind(user)
+        .bind(now)
+        .select_as::<String>()
+        .await?;
+    attention.extend(expired_connections.into_iter().map(|network| OverviewAttention {
+        state: "disconnected".into(),
+        network: Some(network),
+        count: 1,
+    }));
+    let published_last_7_days: i64 = tx
+        .query(
+            "SELECT COUNT(DISTINCT p.id) AS count
+             FROM posts p JOIN publications d ON d.post_id=p.id
+             JOIN publication_attempts a ON a.post_id=p.id
+             WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state='published'
+             AND a.outcome='published' AND a.started_at >= $3",
+        )
+        .bind(workspace)
+        .bind(user)
+        .bind(now - 7 * 24 * 60 * 60)
+        .scalar()
+        .await?
+        .unwrap_or_default();
+
+    Ok(Overview {
+        drafts,
+        upcoming,
+        attention,
+        published_last_7_days,
+    })
 }

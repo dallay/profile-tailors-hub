@@ -45,7 +45,7 @@ Never render items directly inside the content container.
 This applies to all group-based components:
 
 | Item                                                       | Group               |
-|------------------------------------------------------------|---------------------|
+| ---------------------------------------------------------- | ------------------- |
 | `SelectItem`, `SelectLabel`                                | `SelectGroup`       |
 | `DropdownMenuItem`, `DropdownMenuLabel`, `DropdownMenuSub` | `DropdownMenuGroup` |
 | `MenubarItem`                                              | `MenubarGroup`      |
@@ -101,8 +101,8 @@ CSS:
 
 ```vue
 <script setup lang="ts">
-import 'vue-sonner/style.css'
-import { Toaster } from '@/components/ui/sonner'
+import "vue-sonner/style.css";
+import { Toaster } from "@/components/ui/sonner";
 </script>
 
 <template>
@@ -118,7 +118,7 @@ The legacy `Toast` component is deprecated — use Sonner.
 ## Choosing between overlay components
 
 | Use case                            | Component     |
-|-------------------------------------|---------------|
+| ----------------------------------- | ------------- |
 | Focused task that requires input    | `Dialog`      |
 | Destructive action confirmation     | `AlertDialog` |
 | Side panel with details or filters  | `Sheet`       |
@@ -215,7 +215,7 @@ avatars with the `size` prop (`sm`, `default`, `lg`) and use `AvatarGroup` / `Av
 ## Use existing components instead of custom markup
 
 | Instead of                                     | Use                              |
-|------------------------------------------------|----------------------------------|
+| ---------------------------------------------- | -------------------------------- |
 | `<hr>` or `<div class="border-t">`             | `<Separator />`                  |
 | `<div class="animate-pulse">` with styled divs | `<Skeleton class="h-4 w-3/4" />` |
 | `<span class="rounded-full bg-green-100 ...">` | `<Badge variant="secondary">`    |

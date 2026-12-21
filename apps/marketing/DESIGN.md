@@ -89,7 +89,6 @@ radius:
 > The dashboard paths below refer to the former TypeScript monorepo. The current
 > Hub uses Laravel and Vue/Inertia under `apps/hub/`.
 
-
 # Profile Tailors — Design System
 
 ## Current status and precedence
@@ -149,10 +148,10 @@ into Tailwind v4 `@theme inline` (`--color-background: var(--background)`):
 
 ## Typography
 
-| Role        | Font Stack                                                  | Use                                   |
-|-------------|-------------------------------------------------------------|---------------------------------------|
-| **UI/Body** | `'Inter', 'Inter Variable', ui-sans-serif, system-ui`       | Headings, navigation, controls, body  |
-| **Mono**    | `'Space Mono', ui-monospace, SFMono-Regular, monospace`     | Technical metadata, shortcuts, hashes |
+| Role        | Font Stack                                              | Use                                   |
+| ----------- | ------------------------------------------------------- | ------------------------------------- |
+| **UI/Body** | `'Inter', 'Inter Variable', ui-sans-serif, system-ui`   | Headings, navigation, controls, body  |
+| **Mono**    | `'Space Mono', ui-monospace, SFMono-Regular, monospace` | Technical metadata, shortcuts, hashes |
 
 - Prefer sentence case for body copy, toasts, and helper text.
 - Avoid all-caps monospace labels for standard UI controls, buttons, or menu headers.

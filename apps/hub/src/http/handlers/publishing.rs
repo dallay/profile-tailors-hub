@@ -40,7 +40,7 @@ pub(crate) struct Channel {
     network: Option<String>,
 }
 impl Channel {
-    fn author(self, scope: Scope, user: &User) -> laravel::Result<Author> {
+    pub(super) fn author(self, scope: Scope, user: &User) -> laravel::Result<Author> {
         let mut author = scope.author(user);
         author.threads = match self.network.as_deref() {
             None | Some("linkedin") => false,
@@ -68,14 +68,14 @@ pub(crate) async fn index(
         },
         &user,
     )?;
-    let (posts, connected) = author.read().await?;
+    let (posts, connected, schedule) = author.read().await?;
     let media = crate::media::list(author).await?;
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),network=>author.network(),media=>media,
+            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),network=>author.network(),media=>media,schedule=>schedule,
         },
     )
     .into_response())

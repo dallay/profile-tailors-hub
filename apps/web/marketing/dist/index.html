@@ -1,0 +1,2037 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Consent check: must run before Analytics -->
+    <script>
+      // ─────────────────────────────────────────────────────────────────────────────
+      // PROFILE TAILORS — CONSENT CHECK (Inline, Synchronous)
+      // Must run before Analytics.astro or any third-party scripts
+      // ─────────────────────────────────────────────────────────────────────────────
+
+      (() => {
+        // ── Constants ─────────────────────────────────────────────────────────────
+        const CONSENT_KEY = "pt-consent";
+        const CONSENT_VERSION = 1;
+        const ANALYTICS_FLAG = "__PT_CONSENT_ANALYTICS";
+        const CURRENT_POLICY_VERSION = "2026-07-23";
+
+        // ── DNT/GPC Detection ──────────────────────────────────────────────────────
+        function isDNTEnabled() {
+          return (
+            navigator.doNotTrack === "1" ||
+            navigator.doNotTrack === "yes" ||
+            window.doNotTrack === "1"
+          );
+        }
+
+        function isGPCEnabled() {
+          return navigator.globalPrivacyControl === true;
+        }
+
+        function hasPrivacySignal() {
+          return isDNTEnabled() || isGPCEnabled();
+        }
+
+        // ── Schema Validation ──────────────────────────────────────────────────────
+        function isValidReceipt(receipt) {
+          if (!receipt || typeof receipt !== "object") return false;
+          if (typeof receipt.consentVersion !== "number") return false;
+          if (receipt.consentVersion !== CONSENT_VERSION) return false;
+          if (typeof receipt.policyVersion !== "string") return false;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt.policyVersion)) return false;
+          if (receipt.policyVersion !== CURRENT_POLICY_VERSION) return false;
+          if (typeof receipt.timestamp !== "string") return false;
+          if (typeof receipt.region !== "string") return false;
+          if (receipt.region.length !== 2) return false;
+          if (typeof receipt.categories !== "object") return false;
+          if (receipt.categories.necessary !== true) return false;
+          if (typeof receipt.categories.analytics !== "boolean") return false;
+          if (typeof receipt.dnt !== "boolean") return false;
+          if (!["banner", "settings"].includes(receipt.source)) return false;
+          return true;
+        }
+
+        // ── Main Consent Check ─────────────────────────────────────────────────────
+        function checkConsent() {
+          let analyticsAllowed = false;
+          const dntSignal = hasPrivacySignal();
+          let stored = null;
+          let receipt = null;
+
+          try {
+            stored = localStorage.getItem(CONSENT_KEY);
+
+            if (stored) {
+              receipt = JSON.parse(stored);
+
+              if (isValidReceipt(receipt)) {
+                // Valid receipt exists — check if analytics consented
+                analyticsAllowed = receipt.categories.analytics === true;
+              }
+              // Invalid receipt falls through to default: analyticsAllowed = false
+              // Ensure current policyVersion matches the shared constant for consistency
+              if (
+                receipt &&
+                typeof receipt.policyVersion === "string" &&
+                receipt.policyVersion !== CURRENT_POLICY_VERSION
+              ) {
+                analyticsAllowed = false;
+              }
+            }
+            // No receipt: analyticsAllowed = false (restrictive default)
+          } catch (e) {
+            // JSON parse error or localStorage unavailable — block by default
+            console.warn("[Consent] Error reading consent receipt:", e);
+          }
+
+          // Set global flag for Analytics.astro to read
+          window[ANALYTICS_FLAG] = analyticsAllowed;
+
+          // Also expose privacy signal state for UI
+          window.__PT_DNT = dntSignal;
+
+          // Dispatch custom event for reactive UI
+          window.dispatchEvent(
+            new CustomEvent("consentReady", {
+              detail: {
+                analytics: analyticsAllowed,
+                dnt: dntSignal,
+              },
+            }),
+          );
+        }
+
+        // ── Execute ────────────────────────────────────────────────────────────────
+        checkConsent();
+      })();
+    </script>
+    <!-- Theme: must run synchronously before first paint to prevent FOUC -->
+    <script>
+      (() => {
+        var root = document.documentElement;
+        var secure = location.protocol === "https:";
+        var shared =
+          secure &&
+          (location.hostname === "profiletailors.com" ||
+            location.hostname.endsWith(".profiletailors.com"));
+        var language = root.lang === "es" ? "es" : "en";
+        var saved;
+        try {
+          saved = localStorage.getItem("theme");
+          localStorage.setItem("language", language);
+        } catch {}
+        try {
+          saved =
+            document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? saved;
+          document.cookie =
+            "pt_language=" +
+            language +
+            "; Path=/; Max-Age=31536000; SameSite=Lax" +
+            (secure ? "; Secure" : "") +
+            (shared ? "; Domain=profiletailors.com" : "");
+        } catch {}
+        var mode = saved === "light" || saved === "dark" ? saved : "system";
+        var dark =
+          mode === "dark" ||
+          (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        root.dataset.themeMode = mode;
+        root.dataset.theme = dark ? "dark" : "light";
+        root.classList.toggle("dark", dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
+    <noscript
+      ><style>
+        html [data-hero-label],
+        html [data-hero-headline],
+        html [data-hero-sub],
+        html [data-hero-form] {
+          opacity: 1;
+        }
+        html [data-animate-scroll] {
+          opacity: 1;
+          transform: none;
+        }
+      </style></noscript
+    >
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content="Astro v7.5.2" />
+    <meta
+      name="description"
+      content="A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves."
+    />
+    <meta
+      name="robots"
+      content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+    />
+    <meta
+      name="googlebot"
+      content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+    />
+    <!-- Canonical -->
+    <link rel="canonical" href="https://profiletailors.com/" />
+    <!-- hreflang alternates -->
+    <link rel="alternate" hreflang="en" href="https://profiletailors.com/" />
+    <link rel="alternate" hreflang="es" href="https://profiletailors.com/es/" />
+    <link rel="alternate" hreflang="x-default" href="https://profiletailors.com/" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="Product Changelog — Profile Tailors"
+      href="https://profiletailors.com/changelog/rss.xml"
+    />
+    <!-- Open Graph -->
+    <meta property="og:title" content="Plan LinkedIn content with intent — Profile Tailors" />
+    <meta
+      property="og:description"
+      content="A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://profiletailors.com/" />
+    <meta property="og:site_name" content="Profile Tailors" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta property="og:image" content="https://profiletailors.com/og-en.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Plan LinkedIn content with intent — Profile Tailors" />
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@profiletailors" />
+    <meta name="twitter:title" content="Plan LinkedIn content with intent — Profile Tailors" />
+    <meta
+      name="twitter:description"
+      content="A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves."
+    />
+    <meta name="twitter:url" content="https://profiletailors.com/" />
+    <meta name="twitter:image" content="https://profiletailors.com/og-en.png" />
+    <meta name="twitter:image:alt" content="Plan LinkedIn content with intent — Profile Tailors" />
+    <!-- Favicon -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Plan LinkedIn content with intent — Profile Tailors</title>
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Profile Tailors",
+        "description": "A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves.",
+        "url": "https://profiletailors.com/",
+        "inLanguage": "en"
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "Profile Tailors",
+            "url": "https://profiletailors.com/",
+            "logo": "https://profiletailors.com/profiletailors-logotype.svg",
+            "sameAs": [
+              "https://github.com/dallay/profiletailors.com",
+              "https://x.com/profiletailors"
+            ]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Profile Tailors",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "url": "https://profiletailors.com/",
+            "description": "A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves."
+          }
+        ]
+      }
+    </script>
+    <!-- Speculation Rules API for instant page loads -->
+    <script type="speculationrules">
+      {
+        "prerender": [
+          {
+            "where": {
+              "and": [
+                { "href_matches": "/*" },
+                { "not": { "href_matches": "/logout" } },
+                { "not": { "selector_matches": "[rel~=nofollow]" } },
+                { "not": { "selector_matches": "[data-no-prerender]" } }
+              ]
+            },
+            "eagerness": "moderate"
+          }
+        ]
+      }
+    </script>
+    <link rel="stylesheet" href="/_astro/Nav.DmX6S6GW.css" />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <div
+      class="fixed inset-0 dot-grid pointer-events-none opacity-[0.06] dark:opacity-[0.14] -z-10"
+      aria-hidden="true"
+    ></div>
+    <main id="main-content" class="fade-in relative" tabindex="-1">
+      <nav
+        aria-label="Main"
+        class="flex items-center justify-between gap-4 px-6 py-4 max-w-6xl mx-auto border-b border-border/40 min-h-16"
+      >
+        <a href="/" class="inline-flex items-center gap-2 group" aria-label="Profile Tailors"
+          ><svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 528 584"
+            xml:space="preserve"
+            xmlns:serif="http://www.serif.com/"
+            fill="currentColor"
+            style="
+              fill-rule: evenodd;
+              clip-rule: evenodd;
+              stroke-linejoin: round;
+              stroke-miterlimit: 2;
+            "
+            aria-hidden="true"
+            class="flex-shrink-0 transition-transform duration-300 group-hover:scale-105 text-text-display w-7 h-7"
+          >
+            <g transform="matrix(1,0,0,1,-536.083185,-50.043178)">
+              <g id="Background" transform="matrix(2.362208,0,0,2.362208,-424.679087,-302.78122)">
+                <path
+                  d="M483.502,158.088C477.906,158.078 477.896,158.029 472.421,159.179C469.53,159.786 464.231,162.151 461.368,164.316C448.812,173.81 448.159,184.412 447.325,190.473C446.648,195.39 441.983,195.455 439.849,193.185C437.164,190.329 440.177,175.155 447.745,165.695C457.797,153.132 469.811,150.982 471.516,150.563C478.016,148.966 478.121,149.449 549.5,149.378C568.108,149.359 575.568,149.072 585.572,152.293C608.796,159.771 627.794,180.783 629.788,208.477C631.45,231.555 621.078,246.017 619.958,247.797C607.722,267.259 589.144,272.868 586.592,273.759C582.309,275.252 582.242,274.95 580.468,275.366C572.353,277.264 569.417,276.959 543.498,276.944C525.994,276.934 526.019,277.037 524.499,277.004C516.494,276.834 516.508,277.142 508.498,276.939C501.503,276.762 501.742,278.41 495.194,287.289C487.309,297.982 476.383,313.814 475.259,315.321C471.843,319.898 472.012,320.003 468.637,324.595C467.318,326.39 467.417,326.431 466.115,328.211C457.835,339.532 457.525,340.564 454.131,345.216C450.357,350.391 450.555,350.515 446.783,355.692C442.123,362.088 442.291,362.191 437.646,368.602C436.401,370.322 420.515,393.049 419.243,394.212C413.516,399.446 402.757,394.961 408.23,384.373C409.253,382.395 475.46,234.804 475.98,233.75C479.965,225.68 480.342,223.218 483.747,218.677C493.645,205.474 506.38,203.98 509.502,203.518C512.113,203.132 512.124,203.276 542.498,203.288C547.358,203.29 547.714,203.658 549.561,201.553C554.483,195.943 563.966,198.616 565.059,205.556C566.259,213.173 559.287,217.541 553.44,215.676C551.196,214.96 549.567,212.961 549.308,212.644C547.623,210.577 547.197,211.083 540.499,211.086C513.786,211.1 513.8,211.042 511.479,211.098C506.042,211.231 498.688,214.29 494.297,218.283C486.985,224.931 486.161,229.565 482.064,238.303C476.87,249.38 466.095,274.102 447.943,313.712C440.55,329.846 440.692,329.899 440.029,331.292C436.769,338.144 434.216,344.292 434.184,344.357C432.117,348.448 429.376,354.865 429.16,355.352C420.168,375.694 420.003,375.615 419.256,377.398C416.654,383.615 413.964,386.975 413.928,388.43C413.923,388.625 414.767,389.444 415.331,389.123C416.221,388.615 418.595,384.131 421.335,380.376C425.998,373.984 425.672,373.773 430.335,367.38C437.519,357.534 448.571,341.279 449.75,339.672C450.475,338.686 462.828,320.909 463.252,320.328C467.037,315.143 472.893,306.553 473.584,305.561C480.739,295.286 480.711,295.281 481.343,294.395C484.304,290.249 495.556,273.934 496.19,273.231C498.274,270.922 499.367,270.633 500.309,270.117C504.348,267.908 506.428,268.683 565.5,268.539C574.692,268.516 582.119,266.366 582.421,266.264C586.43,264.905 595.521,262.141 604.918,252.923C617.939,240.152 620.246,224.836 620.671,222.533C621.482,218.148 621.377,207.679 620.498,203.5C618.764,195.263 616.171,188.613 611.027,180.826C610.004,179.277 604.624,173.041 602.095,170.997C588.336,159.875 577.092,159.118 574.469,158.703C568.308,157.729 568.296,158.092 555.501,158.085C531.501,158.086 507.502,158.087 483.502,158.088Z"
+                />
+              </g>
+            </g></svg
+          ><span
+            class="font-display font-medium text-text-display tracking-tight whitespace-nowrap text-base"
+            >Profile Tailors</span
+          ></a
+        >
+        <div class="flex items-center gap-3 sm:gap-5">
+          <a
+            href="/#product"
+            class="hidden md:inline-flex items-center min-h-[44px] font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200"
+            >Product</a
+          ><a
+            href="/#how"
+            class="hidden md:inline-flex items-center min-h-[44px] font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200"
+            >How it works</a
+          ><a
+            href="/changelog/"
+            class="hidden md:inline-flex items-center min-h-[44px] font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200"
+            >Changelog</a
+          ><select
+            id="theme-toggle"
+            aria-label="Theme"
+            class="min-h-[44px] max-w-24 cursor-pointer rounded-md border border-border/40 bg-bg-primary px-2 font-mono text-xs text-text-display"
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option></select
+          ><script type="module">
+            var e = document.querySelector(`#theme-toggle`),
+              t = document.documentElement,
+              n = matchMedia(`(prefers-color-scheme: dark)`),
+              r = matchMedia(`(prefers-reduced-motion: reduce)`);
+            function i(e) {
+              return e === `dark` || (e === `system` && n.matches);
+            }
+            function a(e) {
+              let n = i(e);
+              ((t.dataset.themeMode = e),
+                (t.dataset.theme = n ? `dark` : `light`),
+                t.classList.toggle(`dark`, n),
+                (t.style.colorScheme = n ? `dark` : `light`));
+            }
+            function o(e) {
+              let t = location.protocol === `https:`,
+                n =
+                  t &&
+                  (location.hostname === `profiletailors.com` ||
+                    location.hostname.endsWith(`.profiletailors.com`));
+              try {
+                document.cookie =
+                  `pt_theme=` +
+                  e +
+                  `; Path=/; Max-Age=31536000; SameSite=Lax` +
+                  (t ? `; Secure` : ``) +
+                  (n ? `; Domain=profiletailors.com` : ``);
+              } catch {}
+              try {
+                localStorage.setItem(`theme`, e);
+              } catch {}
+            }
+            ((e.value = t.dataset.themeMode ?? `system`),
+              n.addEventListener(`change`, () => {
+                t.dataset.themeMode === `system` && a(`system`);
+              }));
+            var s,
+              c = 0;
+            e.addEventListener(`change`, () => {
+              let n = e.value;
+              if (n !== `light` && n !== `dark` && n !== `system`) return;
+              let l = ++c;
+              o(n);
+              let u = () => {
+                l === c && a(n);
+              };
+              if (s) (s.skipTransition(), u());
+              else if (
+                !document.startViewTransition ||
+                r.matches ||
+                i(n) === t.classList.contains(`dark`)
+              )
+                u();
+              else {
+                t.setAttribute(`data-theme-transition`, ``);
+                try {
+                  let e = document.startViewTransition(u);
+                  s = e;
+                  let n = () => {
+                    ((s = void 0), t.removeAttribute(`data-theme-transition`));
+                  };
+                  (e.ready.catch(() => {}), e.finished.then(n, n));
+                } catch {
+                  (t.removeAttribute(`data-theme-transition`), u());
+                }
+              }
+            });
+          </script
+          ><a
+            href="/es/"
+            class="font-mono text-xs tracking-wider uppercase text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2"
+            aria-label="ES — Switch to Spanish"
+            >ES</a
+          ><a
+            href="/#waitlist"
+            class="inline-flex items-center justify-center min-h-[44px] px-4 font-mono text-xs font-bold uppercase tracking-[0.06em] bg-text-display text-bg-primary rounded-full hover:opacity-90 active:scale-[0.98] transition-all duration-150"
+            >Join</a
+          >
+        </div>
+      </nav>
+      <section class="px-6 pt-16 pb-20 max-w-6xl mx-auto">
+        <div
+          class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)] gap-10 lg:gap-14 items-start"
+        >
+          <div>
+            <div
+              data-hero-label
+              class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-border-visible bg-bg-surface/60 font-mono text-xs tracking-wider text-text-secondary uppercase mb-8"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-status-success" aria-hidden="true"></span
+              ><span>LINKEDIN · EARLY ACCESS</span>
+            </div>
+            <h1
+              data-hero-headline
+              class="font-display text-[2.35rem] sm:text-5xl font-medium text-text-display leading-[1.08] tracking-tight mb-6 whitespace-pre-line"
+            >
+              Plan LinkedIn with intent. Publish when it is ready.
+            </h1>
+            <div class="lg:hidden mb-8">
+              <figure class="border border-border-visible bg-bg-surface overflow-hidden rounded-lg">
+                <div class="p-3 sm:p-4" aria-hidden="true">
+                  <div class="flex items-center justify-between mb-3">
+                    <span
+                      class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                      >Week</span
+                    ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted"
+                      >LinkedIn</span
+                    >
+                  </div>
+                  <div class="grid grid-cols-5 border-t border-l border-border">
+                    <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                      <div class="flex items-baseline justify-between mb-2">
+                        <span
+                          class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                          >Mon</span
+                        ><span class="font-mono text-[11px] text-text-display">21</span>
+                      </div>
+                      <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-border-visible">
+                        <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                          09:00 draft
+                        </p>
+                        <p class="font-display text-[11px] text-text-body leading-tight">
+                          Pricing without the pitch
+                        </p>
+                      </div>
+                    </div>
+                    <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                      <div class="flex items-baseline justify-between mb-2">
+                        <span
+                          class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                          >Tue</span
+                        ><span class="font-mono text-[11px] text-text-display">22</span>
+                      </div>
+                    </div>
+                    <div class="border-r border-b border-border min-h-[132px] p-1.5 bg-bg-primary">
+                      <div class="flex items-baseline justify-between mb-2">
+                        <span
+                          class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                          >Wed</span
+                        ><span
+                          class="font-mono text-[11px] text-bg-primary bg-text-display size-5 rounded-full inline-flex items-center justify-center"
+                          >23</span
+                        >
+                      </div>
+                      <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-border-visible">
+                        <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                          11:00 ready
+                        </p>
+                        <p class="font-display text-[11px] text-text-body leading-tight">
+                          Client notes, one post
+                        </p>
+                      </div>
+                    </div>
+                    <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                      <div class="flex items-baseline justify-between mb-2">
+                        <span
+                          class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                          >Thu</span
+                        ><span class="font-mono text-[11px] text-text-display">24</span>
+                      </div>
+                    </div>
+                    <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                      <div class="flex items-baseline justify-between mb-2">
+                        <span
+                          class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                          >Fri</span
+                        ><span class="font-mono text-[11px] text-text-display">25</span>
+                      </div>
+                      <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-text-display/40">
+                        <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                          08:00 set
+                        </p>
+                        <p class="font-display text-[11px] text-text-body leading-tight">
+                          Weekly roundup
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <figcaption
+                  class="border-t border-border px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-secondary"
+                >
+                  Sample planning workspace. Publishing is still gated.
+                </figcaption>
+              </figure>
+            </div>
+            <p
+              data-hero-sub
+              class="font-display text-lg text-text-secondary max-w-xl leading-relaxed mb-4"
+            >
+              A calendar-first workspace for people who post on purpose. Not an AI generator. Not a
+              12-network suite.
+            </p>
+            <p
+              class="font-mono text-xs uppercase tracking-wider text-text-secondary max-w-xl leading-relaxed mb-4"
+            >
+              Roadmap: LinkedIn publishing once validated, then Threads. Instagram only after
+              Threads works.
+            </p>
+            <p class="mb-10">
+              <a
+                href="#demo"
+                class="font-display text-sm text-text-display underline underline-offset-4 decoration-border-visible hover:decoration-text-display"
+                >See a sample workspace — nothing is published.</a
+              >
+            </p>
+            <div id="waitlist" data-hero-form data-hero-form-active>
+              <style>
+                astro-island,
+                astro-slot,
+                astro-static-slot {
+                  display: contents;
+                }
+              </style>
+              <script>
+                (function () {
+                  let e = async (e) => {
+                    await (
+                      await e()
+                    )();
+                  };
+                  (((self.Astro || (self.Astro = {})).load = e),
+                    window.dispatchEvent(new Event(`astro:load`)));
+                })();
+              </script>
+              <script>
+                (function () {
+                  function e(t) {
+                    "@babel/helpers - typeof";
+                    return (
+                      (e =
+                        typeof Symbol == `function` && typeof Symbol.iterator == `symbol`
+                          ? function (e) {
+                              return typeof e;
+                            }
+                          : function (e) {
+                              return e &&
+                                typeof Symbol == `function` &&
+                                e.constructor === Symbol &&
+                                e !== Symbol.prototype
+                                ? `symbol`
+                                : typeof e;
+                            }),
+                      e(t)
+                    );
+                  }
+                  function t(t, n) {
+                    if (e(t) != `object` || !t) return t;
+                    var r;
+                    if (typeof Symbol < `u` && (r = t[Symbol.toPrimitive]) !== void 0) {
+                      var i = r.call(t, n || `default`);
+                      if (e(i) != `object`) return i;
+                      throw TypeError(`@@toPrimitive must return a primitive value.`);
+                    }
+                    return (n === `string` ? String : Number)(t);
+                  }
+                  function n(n) {
+                    var r = t(n, `string`);
+                    return e(r) == `symbol` ? r : r + ``;
+                  }
+                  function r(e, t, r) {
+                    return (
+                      (t = n(t)) in e
+                        ? Object.defineProperty(e, t, {
+                            value: r,
+                            enumerable: !0,
+                            configurable: !0,
+                            writable: !0,
+                          })
+                        : (e[t] = r),
+                      e
+                    );
+                  }
+                  let i = /* @__PURE__ */ new Set([`__proto__`, `constructor`, `prototype`]);
+                  {
+                    let e = {
+                        0: (e) => a(e),
+                        1: (e) => n(e),
+                        2: (e) => new RegExp(e),
+                        3: (e) => new Date(e),
+                        4: (e) => new Map(n(e)),
+                        5: (e) => new Set(n(e)),
+                        6: (e) => BigInt(e),
+                        7: (e) => new URL(e),
+                        8: (e) => new Uint8Array(e),
+                        9: (e) => new Uint16Array(e),
+                        10: (e) => new Uint32Array(e),
+                        11: (e) => (1 / 0) * e,
+                      },
+                      t = (t) => {
+                        let [n, r] = t;
+                        return n in e ? e[n](r) : void 0;
+                      },
+                      n = (e) => e.map(t),
+                      a = (e) =>
+                        typeof e != `object` || !e
+                          ? e
+                          : Object.fromEntries(Object.entries(e).map(([e, n]) => [e, t(n)]));
+                    class o extends HTMLElement {
+                      constructor(...e) {
+                        (super(...e),
+                          r(this, `Component`, void 0),
+                          r(this, `hydrator`, void 0),
+                          r(this, `hydrate`, async () => {
+                            var e;
+                            if (!this.hydrator || !this.isConnected) return;
+                            let t =
+                              (e = this.parentElement) == null
+                                ? void 0
+                                : e.closest(`astro-island[ssr]`);
+                            if (t) {
+                              t.addEventListener(`astro:hydrate`, this.hydrate, { once: !0 });
+                              return;
+                            }
+                            let n = this.querySelectorAll(`astro-slot`),
+                              r = {},
+                              i = this.querySelectorAll(`template[data-astro-template]`);
+                            for (let e of i) {
+                              let t = e.closest(this.tagName);
+                              t != null &&
+                                t.isSameNode(this) &&
+                                ((r[e.getAttribute(`data-astro-template`) || `default`] =
+                                  e.innerHTML),
+                                e.remove());
+                            }
+                            for (let e of n) {
+                              let t = e.closest(this.tagName);
+                              t != null &&
+                                t.isSameNode(this) &&
+                                (r[e.getAttribute(`name`) || `default`] = e.innerHTML);
+                            }
+                            let o;
+                            try {
+                              o = this.hasAttribute(`props`)
+                                ? a(JSON.parse(this.getAttribute(`props`)))
+                                : {};
+                            } catch (e) {
+                              let t = this.getAttribute(`component-url`) || `<unknown>`,
+                                n = this.getAttribute(`component-export`);
+                              throw (
+                                n && (t += ` (export ${n})`),
+                                console.error(
+                                  `[hydrate] Error parsing props for component ${t}`,
+                                  this.getAttribute(`props`),
+                                  e,
+                                ),
+                                e
+                              );
+                            }
+                            (await this.hydrator(this)(this.Component, o, r, {
+                              client: this.getAttribute(`client`),
+                            }),
+                              this.removeAttribute(`ssr`),
+                              this.dispatchEvent(new CustomEvent(`astro:hydrate`)));
+                          }),
+                          r(this, `unmount`, () => {
+                            this.isConnected ||
+                              this.dispatchEvent(new CustomEvent(`astro:unmount`));
+                          }));
+                      }
+                      disconnectedCallback() {
+                        (document.removeEventListener(`astro:after-swap`, this.unmount),
+                          document.addEventListener(`astro:after-swap`, this.unmount, {
+                            once: !0,
+                          }));
+                      }
+                      connectedCallback() {
+                        if (
+                          !this.hasAttribute(`await-children`) ||
+                          document.readyState === `interactive` ||
+                          document.readyState === `complete`
+                        )
+                          this.childrenConnectedCallback();
+                        else {
+                          let e = () => {
+                              (document.removeEventListener(`DOMContentLoaded`, e),
+                                t.disconnect(),
+                                this.childrenConnectedCallback());
+                            },
+                            t = new MutationObserver(() => {
+                              var t;
+                              ((t = this.lastChild) == null ? void 0 : t.nodeType) ===
+                                Node.COMMENT_NODE &&
+                                this.lastChild.nodeValue === `astro:end` &&
+                                (this.lastChild.remove(), e());
+                            });
+                          (t.observe(this, { childList: !0 }),
+                            document.addEventListener(`DOMContentLoaded`, e));
+                        }
+                      }
+                      async childrenConnectedCallback() {
+                        let e = this.getAttribute(`before-hydration-url`);
+                        (e && (await import(e)), this.start());
+                      }
+                      getRetryImportUrl(e) {
+                        let t = new URL(e, document.baseURI);
+                        return (
+                          t.searchParams.set(`astro-retry`, Date.now().toString()), t.toString()
+                        );
+                      }
+                      async importWithRetry(e) {
+                        try {
+                          return await import(e);
+                        } catch (t) {
+                          return (
+                            await new Promise((e) => setTimeout(e, 1e3)),
+                            import(this.getRetryImportUrl(e))
+                          );
+                        }
+                      }
+                      handleHydrationError(e) {
+                        let t = this.getAttribute(`component-url`),
+                          n = new CustomEvent(`astro:hydration-error`, {
+                            cancelable: !0,
+                            bubbles: !0,
+                            composed: !0,
+                            detail: { error: e, componentUrl: t },
+                          });
+                        this.dispatchEvent(n) &&
+                          console.error(`[astro-island] Error hydrating ${t}`, e);
+                      }
+                      async start() {
+                        let e = JSON.parse(this.getAttribute(`opts`)),
+                          t = this.getAttribute(`client`);
+                        if (Astro[t] === void 0)
+                          window.addEventListener(`astro:${t}`, () => this.start(), { once: !0 });
+                        else
+                          try {
+                            await Astro[t](
+                              async () => {
+                                let e = this.getAttribute(`renderer-url`);
+                                try {
+                                  let [t, { default: n }] = await Promise.all([
+                                      this.importWithRetry(this.getAttribute(`component-url`)),
+                                      e
+                                        ? this.importWithRetry(e)
+                                        : Promise.resolve({ default: () => () => {} }),
+                                    ]),
+                                    r = this.getAttribute(`component-export`) || `default`;
+                                  if (r.includes(`.`)) {
+                                    this.Component = t;
+                                    for (let e of r.split(`.`)) {
+                                      if (
+                                        i.has(e) ||
+                                        !this.Component ||
+                                        (typeof this.Component != `object` &&
+                                          typeof this.Component != `function`) ||
+                                        !Object.hasOwn(this.Component, e)
+                                      )
+                                        throw Error(`Invalid component export path: ${r}`);
+                                      this.Component = this.Component[e];
+                                    }
+                                  } else {
+                                    if (i.has(r))
+                                      throw Error(`Invalid component export path: ${r}`);
+                                    this.Component = t[r];
+                                  }
+                                  return ((this.hydrator = n), this.hydrate);
+                                } catch (e) {
+                                  return (this.handleHydrationError(e), () => {});
+                                }
+                              },
+                              e,
+                              this,
+                            );
+                          } catch (e) {
+                            this.handleHydrationError(e);
+                          }
+                      }
+                      attributeChangedCallback() {
+                        this.hydrate();
+                      }
+                    }
+                    (r(o, `observedAttributes`, [`props`]),
+                      customElements.get(`astro-island`) ||
+                        customElements.define(`astro-island`, o));
+                  }
+                })();
+              </script>
+              <astro-island
+                uid="ZU734M"
+                prefix="s0"
+                component-url="/_astro/WaitlistFormIsland.RAR5v-ka.js"
+                component-export="default"
+                renderer-url="/_astro/client.Bk0NyV4x.js"
+                props="{}"
+                ssr
+                client="load"
+                opts='{"name":"WaitlistFormIsland","value":true}'
+                await-children
+                ><div class="contents">
+                  <!--[--><astro-slot
+                    ><form
+                      data-waitlist-form
+                      data-waitlist-key="profile-tailors-launch"
+                      data-waitlist-source="marketing-site"
+                      data-waitlist-form-id="waitlist-hero"
+                      data-waitlist-locale="en"
+                      data-waitlist-api-base="http://127.0.0.1:60220"
+                      aria-label="Early access waitlist form"
+                      data-waitlist-share-url="https://profiletailors.com/"
+                      data-waitlist-share-title="Profile Tailors waitlist"
+                      data-waitlist-share-copied="Link copied"
+                      data-waitlist-messages='{"validEmail":"Please enter a valid email.","tooManyRequests":"Too many requests. Try again in a minute.","genericError":"Could not register you. Please try again.","success":"You&apos;re on the list."}'
+                      novalidate
+                      class="flex flex-col gap-4 max-w-md"
+                    >
+                      <div class="flex flex-col gap-1.5">
+                        <label
+                          for="waitlist-hero-email"
+                          class="font-mono text-xs uppercase tracking-[0.08em] text-text-secondary"
+                          >Email address</label
+                        ><input
+                          id="waitlist-hero-email"
+                          data-waitlist-email
+                          type="email"
+                          inputmode="email"
+                          autocomplete="email"
+                          required
+                          placeholder="you@company.com"
+                          aria-describedby="waitlist-hero-error"
+                          aria-label="Email address"
+                          class="bg-transparent border-b border-border-visible focus:border-text-display py-2.5 text-text-display font-mono text-sm placeholder:text-text-muted focus:outline-none transition-colors duration-200"
+                        />
+                      </div>
+                      <p class="text-sm text-text-secondary">
+                        By joining, you agree to receive early-access updates.<a
+                          class="underline"
+                          href="/privacy/"
+                          >Privacy</a
+                        >
+                      </p>
+                      <div class="flex items-start gap-2.5 text-sm text-text-secondary">
+                        <input
+                          id="waitlist-hero-marketing"
+                          data-waitlist-consent-marketing
+                          type="checkbox"
+                          class="mt-0.5 min-h-[20px] min-w-[20px] accent-text-display cursor-pointer"
+                        /><label
+                          for="waitlist-hero-marketing"
+                          class="cursor-pointer select-none leading-relaxed"
+                          >Send me occasional product emails. Optional.</label
+                        >
+                      </div>
+                      <p
+                        data-waitlist-error
+                        id="waitlist-hero-error"
+                        role="alert"
+                        aria-live="polite"
+                        class="hidden text-sm text-error-text"
+                      ></p>
+                      <div
+                        data-waitlist-success
+                        role="status"
+                        aria-live="polite"
+                        class="hidden text-sm text-text-display"
+                      >
+                        <p>You&#39;re on the list.</p>
+                        <p class="text-text-secondary mt-1">We will write when a wave opens.</p>
+                        <button
+                          data-waitlist-share
+                          type="button"
+                          class="inline-flex items-center min-h-[44px] font-mono text-xs uppercase tracking-[0.06em] text-text-display underline underline-offset-4 cursor-pointer bg-transparent border-0 p-0"
+                        >
+                          Share the waitlist
+                        </button>
+                      </div>
+                      <button
+                        data-waitlist-submit
+                        type="submit"
+                        class="font-mono text-xs font-bold uppercase tracking-[0.06em] bg-text-display text-bg-primary rounded-full px-8 py-3.5 min-h-[44px] hover:opacity-90 active:scale-[0.98] transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed shadow-none mt-1 sm:self-start w-full sm:w-auto cursor-pointer"
+                      >
+                        Join the waitlist
+                      </button>
+                      <p class="font-display text-sm text-text-secondary leading-relaxed">
+                        We email you when a wave opens. No newsletter unless you tick the box.
+                      </p>
+                    </form></astro-slot
+                  ><!--]-->
+                </div>
+                <!--astro:end--></astro-island
+              >
+              <p class="font-display text-sm text-text-muted mt-4 max-w-md">
+                Publishing to LinkedIn opens after validation.
+              </p>
+              <p class="font-display text-sm text-text-muted mt-2 max-w-md">
+                Early access opens in waves. Each wave includes LinkedIn planning, and LinkedIn
+                publishing once it is validated. When a wave opens, we email you — that email is
+                your next step.
+              </p>
+              <noscript
+                ><p
+                  class="font-mono text-sm text-text-muted tracking-wide border-l border-border pl-4"
+                >
+                  JavaScript is required to join the waitlist.
+                </p></noscript
+              >
+            </div>
+          </div>
+          <div class="hidden lg:block lg:sticky lg:top-24">
+            <figure class="border border-border-visible bg-bg-surface overflow-hidden rounded-lg">
+              <div class="p-3 sm:p-4" aria-hidden="true">
+                <div class="flex items-center justify-between mb-3">
+                  <span
+                    class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                    >Week</span
+                  ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted"
+                    >LinkedIn</span
+                  >
+                </div>
+                <div class="grid grid-cols-5 border-t border-l border-border">
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Mon</span
+                      ><span class="font-mono text-[11px] text-text-display">21</span>
+                    </div>
+                    <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-border-visible">
+                      <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                        09:00 draft
+                      </p>
+                      <p class="font-display text-[11px] text-text-body leading-tight">
+                        Pricing without the pitch
+                      </p>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Tue</span
+                      ><span class="font-mono text-[11px] text-text-display">22</span>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5 bg-bg-primary">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Wed</span
+                      ><span
+                        class="font-mono text-[11px] text-bg-primary bg-text-display size-5 rounded-full inline-flex items-center justify-center"
+                        >23</span
+                      >
+                    </div>
+                    <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-border-visible">
+                      <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                        11:00 ready
+                      </p>
+                      <p class="font-display text-[11px] text-text-body leading-tight">
+                        Client notes, one post
+                      </p>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Thu</span
+                      ><span class="font-mono text-[11px] text-text-display">24</span>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Fri</span
+                      ><span class="font-mono text-[11px] text-text-display">25</span>
+                    </div>
+                    <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-text-display/40">
+                      <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                        08:00 set
+                      </p>
+                      <p class="font-display text-[11px] text-text-body leading-tight">
+                        Weekly roundup
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption
+                class="border-t border-border px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-secondary"
+              >
+                Sample planning workspace. Publishing is still gated.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+      <script type="module">
+        var e = `cubic-bezier(0.22, 1, 0.36, 1)`;
+        function t(e, t) {
+          try {
+            e.commitStyles();
+          } catch {}
+          (e.cancel(),
+            (t.style.opacity = `1`),
+            (t.style.transform = `none`),
+            (t.style.filter = `none`),
+            (t.style.willChange = `auto`));
+        }
+        function n(e) {
+          let t = e.textContent ?? ``;
+          (!e.hasAttribute(`aria-label`) &&
+            t.trim().length > 0 &&
+            e.setAttribute(`aria-label`, t.trim().replace(/\r?\n+/g, ` `)),
+            (e.textContent = ``));
+          let n = [];
+          for (let r of t.split(/(\n| +)/)) {
+            if (
+              r ===
+              `
+`
+            ) {
+              e.appendChild(document.createElement(`br`));
+              continue;
+            }
+            if (r === ``) continue;
+            let t = document.createElement(`span`);
+            ((t.textContent = r),
+              (t.style.display = `inline-block`),
+              (t.style.whiteSpace = `pre`),
+              (t.style.backfaceVisibility = `hidden`),
+              t.setAttribute(`aria-hidden`, `true`),
+              e.appendChild(t),
+              n.push(t));
+          }
+          return n;
+        }
+        function r(e) {
+          ((e.style.opacity = `1`), (e.style.transform = `none`), (e.style.filter = `none`));
+        }
+        async function i(n, r) {
+          n.style.opacity = `0`;
+          let i = n.animate(
+            [
+              { opacity: 0, transform: `scale(0.96)` },
+              { opacity: 1, transform: `scale(1)` },
+            ],
+            { delay: r, duration: 240, easing: e, fill: `forwards` },
+          );
+          (await i.finished, t(i, n));
+        }
+        function a(r, i) {
+          let a = n(r);
+          r.style.opacity = `1`;
+          let o = a.map(
+              (t, n) => (
+                (t.style.opacity = `0`),
+                (t.style.willChange = `transform, opacity`),
+                {
+                  anim: t.animate(
+                    [
+                      { opacity: 0, transform: `translate3d(0, 9px, 0)` },
+                      { opacity: 1, transform: `translate3d(0, 0, 0)` },
+                    ],
+                    { delay: i + n * 18, duration: 648, easing: e, fill: `forwards` },
+                  ),
+                  span: t,
+                }
+              ),
+            ),
+            s = i + (a.length - 1) * 18 + 648 + 200,
+            c = new Promise((e) =>
+              setTimeout(() => {
+                (o.forEach(({ anim: e, span: n }) => t(e, n)), e());
+              }, s),
+            );
+          return Promise.race([
+            Promise.all(o.map(({ anim: e }) => e.finished)).then(() => {
+              o.forEach(({ anim: e, span: n }) => t(e, n));
+            }),
+            c,
+          ]);
+        }
+        function o(e, t) {
+          let r = n(e);
+          return (
+            (e.style.opacity = `1`),
+            r.forEach((e) => {
+              e.style.opacity = `0`;
+            }),
+            new Promise((e) => {
+              (r.forEach((n, i) => {
+                setTimeout(
+                  () => {
+                    ((n.style.opacity = `1`), i === r.length - 1 && e());
+                  },
+                  t + i * 33,
+                );
+              }),
+                r.length === 0 && e());
+            })
+          );
+        }
+        async function s(e, n) {
+          e.style.opacity = `0`;
+          let r = e.animate(
+            [
+              { opacity: 0, transform: `translateY(8px)` },
+              { opacity: 1, transform: `translateY(0)` },
+            ],
+            { delay: n, duration: 400, easing: `ease`, fill: `forwards` },
+          );
+          (await r.finished, t(r, e));
+        }
+        async function c() {
+          let e = globalThis.matchMedia(`(prefers-reduced-motion: reduce)`).matches,
+            t = document.querySelector(`[data-hero-label]`),
+            n = document.querySelector(`[data-hero-headline]`),
+            c = document.querySelector(`[data-hero-sub]`),
+            l = document.querySelector(`[data-hero-form]`);
+          if (!t || !n || !c) return;
+          if (e) {
+            [t, n, c, l].forEach((e) => e && r(e));
+            return;
+          }
+          (await i(t, 0), await a(n, 0));
+          let u = o(c, 100),
+            d = l ? s(l, 260) : Promise.resolve();
+          await Promise.all([u, d]);
+        }
+        function l() {
+          if (globalThis.matchMedia(`(prefers-reduced-motion: reduce)`).matches) return;
+          let e = document.querySelectorAll(`[data-animate-scroll]`);
+          if (e.length === 0) return;
+          let t = new IntersectionObserver(
+            (e) => {
+              e.forEach((e) => {
+                e.isIntersecting && (e.target.classList.add(`is-visible`), t.unobserve(e.target));
+              });
+            },
+            { threshold: 0.15 },
+          );
+          e.forEach((e) => t.observe(e));
+        }
+        document.addEventListener(`DOMContentLoaded`, () => {
+          (c(), l());
+        });
+      </script>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section id="demo" class="px-6 py-24 max-w-5xl mx-auto">
+        <div data-animate-scroll class="max-w-2xl mb-10">
+          <h2
+            class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-4"
+          >
+            A sample workspace, before you join
+          </h2>
+          <p class="font-display text-lg text-text-secondary leading-relaxed mb-3">
+            Three example LinkedIn drafts, shown as they look in the workspace.
+          </p>
+          <p class="font-mono text-xs uppercase tracking-wider text-text-secondary">
+            Sample data — nothing here is published.
+          </p>
+        </div>
+        <div class="grid gap-4 md:grid-cols-3">
+          <article class="flex flex-col border border-border-visible bg-bg-surface rounded-lg p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                >LinkedIn</span
+              ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                >Draft</span
+              >
+            </div>
+            <h3 class="font-display text-lg font-medium text-text-display leading-snug mb-2">
+              Pricing without the pitch
+            </h3>
+            <p class="font-display text-sm text-text-secondary leading-relaxed mb-4">
+              Most proposals hide the price until the last slide. I put it first — here is why.
+            </p>
+            <details class="group mt-auto">
+              <summary
+                class="w-fit cursor-pointer rounded-full border border-border-visible px-3 py-1.5 font-mono text-[10px] uppercase tracking-wide text-text-secondary transition hover:text-text-display"
+              >
+                <span class="group-open:hidden">View draft</span
+                ><span class="hidden group-open:inline">Hide draft</span>
+              </summary>
+              <div class="mt-4 border-t border-border pt-4">
+                <p class="whitespace-pre-line font-display text-sm text-text-body leading-relaxed">
+                  Most proposals hide the price until the last slide. I put it first. If the price
+                  rules the project out, we both find out in minute one instead of week three. It
+                  filters for clients who value the work, not the negotiation.
+                </p>
+              </div>
+            </details>
+          </article>
+          <article class="flex flex-col border border-border-visible bg-bg-surface rounded-lg p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                >LinkedIn</span
+              ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                >Ready</span
+              >
+            </div>
+            <h3 class="font-display text-lg font-medium text-text-display leading-snug mb-2">
+              Client notes, one post
+            </h3>
+            <p class="font-display text-sm text-text-secondary leading-relaxed mb-4">
+              One client call, one post. The notes were already the draft.
+            </p>
+            <details class="group mt-auto">
+              <summary
+                class="w-fit cursor-pointer rounded-full border border-border-visible px-3 py-1.5 font-mono text-[10px] uppercase tracking-wide text-text-secondary transition hover:text-text-display"
+              >
+                <span class="group-open:hidden">View draft</span
+                ><span class="hidden group-open:inline">Hide draft</span>
+              </summary>
+              <div class="mt-4 border-t border-border pt-4">
+                <p class="whitespace-pre-line font-display text-sm text-text-body leading-relaxed">
+                  One client call, one post. The notes were already the draft: the objection, the
+                  workaround, the result. I only had to cut the jargon and keep the numbers. If you
+                  take notes anyway, you already have next week’s post.
+                </p>
+              </div>
+            </details>
+          </article>
+          <article class="flex flex-col border border-border-visible bg-bg-surface rounded-lg p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                >LinkedIn</span
+              ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                >Scheduled</span
+              >
+            </div>
+            <h3 class="font-display text-lg font-medium text-text-display leading-snug mb-2">
+              Weekly roundup
+            </h3>
+            <p class="font-display text-sm text-text-secondary leading-relaxed mb-4">
+              Five things I shipped, read, or fixed this week — in one place.
+            </p>
+            <details class="group mt-auto">
+              <summary
+                class="w-fit cursor-pointer rounded-full border border-border-visible px-3 py-1.5 font-mono text-[10px] uppercase tracking-wide text-text-secondary transition hover:text-text-display"
+              >
+                <span class="group-open:hidden">View draft</span
+                ><span class="hidden group-open:inline">Hide draft</span>
+              </summary>
+              <div class="mt-4 border-t border-border pt-4">
+                <p class="whitespace-pre-line font-display text-sm text-text-body leading-relaxed">
+                  Five things from this week: 1. Shipped the new scheduling view. 2. Fixed the draft
+                  that kept losing its media. 3. Read one long piece on LinkedIn reach — worth your
+                  time. 4. Said no to a project that did not fit. 5. Booked next week’s posts on
+                  Monday, not Friday. Small weeks compound.
+                </p>
+              </div>
+            </details>
+          </article>
+        </div>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section id="how" class="px-6 pt-20 pb-24 max-w-5xl mx-auto">
+        <h2
+          data-animate-scroll
+          class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-12 max-w-2xl"
+        >
+          What early access includes
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-12 md:gap-16">
+          <div data-animate-scroll>
+            <h3 class="font-mono text-xs uppercase tracking-[0.08em] text-text-display mb-6">In</h3>
+            <ul class="flex flex-col gap-4">
+              <li
+                class="font-display text-base text-text-body leading-relaxed border-t border-border pt-4 first:border-t-0 first:pt-0"
+              >
+                Calendar in week, day, and month
+              </li>
+              <li
+                class="font-display text-base text-text-body leading-relaxed border-t border-border pt-4 first:border-t-0 first:pt-0"
+              >
+                Drafts and media in one workspace
+              </li>
+              <li
+                class="font-display text-base text-text-body leading-relaxed border-t border-border pt-4 first:border-t-0 first:pt-0"
+              >
+                LinkedIn publishing after validation
+              </li>
+            </ul>
+          </div>
+          <div data-animate-scroll>
+            <h3 class="font-mono text-xs uppercase tracking-[0.08em] text-text-secondary mb-6">
+              Out
+            </h3>
+            <ul class="flex flex-col gap-4">
+              <li
+                class="font-display text-base text-text-secondary leading-relaxed border-t border-border pt-4 first:border-t-0 first:pt-0"
+              >
+                An AI post generator
+              </li>
+              <li
+                class="font-display text-base text-text-secondary leading-relaxed border-t border-border pt-4 first:border-t-0 first:pt-0"
+              >
+                An agency suite on day one
+              </li>
+              <li
+                class="font-display text-base text-text-secondary leading-relaxed border-t border-border pt-4 first:border-t-0 first:pt-0"
+              >
+                Eight networks, or invented prices
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section class="px-6 pt-8 pb-24 max-w-5xl mx-auto">
+        <h2
+          data-animate-scroll
+          class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-12 max-w-2xl"
+        >
+          A workspace you can scan
+        </h2>
+        <div class="flex flex-col">
+          <div
+            data-animate-scroll
+            class="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-3 sm:gap-10 py-8 border-t border-border last:border-b"
+            style="transition-delay: 0ms"
+          >
+            <p class="font-mono text-xs uppercase tracking-[0.08em] text-text-secondary pt-1">
+              Calendar
+            </p>
+            <div>
+              <h3
+                class="font-display text-xl sm:text-2xl font-medium text-text-display mb-2.5 tracking-tight"
+              >
+                Week, day, and month.
+              </h3>
+              <p class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+                See what is planned and what is stuck before anything goes out.
+              </p>
+            </div>
+          </div>
+          <div
+            data-animate-scroll
+            class="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-3 sm:gap-10 py-8 border-t border-border last:border-b"
+            style="transition-delay: 80ms"
+          >
+            <p class="font-mono text-xs uppercase tracking-[0.08em] text-text-secondary pt-1">
+              Drafts
+            </p>
+            <div>
+              <h3
+                class="font-display text-xl sm:text-2xl font-medium text-text-display mb-2.5 tracking-tight"
+              >
+                Write before it ships.
+              </h3>
+              <p class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+                Draft and organise in one place. Publish when LinkedIn is actually connected.
+              </p>
+            </div>
+          </div>
+          <div
+            data-animate-scroll
+            class="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-3 sm:gap-10 py-8 border-t border-border last:border-b"
+            style="transition-delay: 160ms"
+          >
+            <p class="font-mono text-xs uppercase tracking-[0.08em] text-text-secondary pt-1">
+              LinkedIn first
+            </p>
+            <div>
+              <h3
+                class="font-display text-xl sm:text-2xl font-medium text-text-display mb-2.5 tracking-tight"
+              >
+                One platform, done properly.
+              </h3>
+              <p class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+                Others only after they work. No 12-network dashboard on day one.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section id="product" class="px-6 pt-8 pb-24 max-w-5xl mx-auto">
+        <h2
+          data-animate-scroll
+          class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-14 max-w-2xl"
+        >
+          The workspace, in three views
+        </h2>
+        <div class="flex flex-col gap-20">
+          <article data-animate-scroll class="flex flex-col gap-6">
+            <div class="max-w-xl">
+              <h3 class="font-display text-2xl font-medium text-text-display tracking-tight mb-3">
+                Calendar
+              </h3>
+              <p class="font-display text-base text-text-secondary leading-relaxed max-w-md">
+                The week at a glance. Drafts sit next to scheduled posts.
+              </p>
+            </div>
+            <figure class="border border-border-visible bg-bg-surface overflow-hidden rounded-lg">
+              <div class="p-3 sm:p-4" aria-hidden="true">
+                <div class="flex items-center justify-between mb-3">
+                  <span
+                    class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                    >Week</span
+                  ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted"
+                    >LinkedIn</span
+                  >
+                </div>
+                <div class="grid grid-cols-5 border-t border-l border-border">
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Mon</span
+                      ><span class="font-mono text-[11px] text-text-display">21</span>
+                    </div>
+                    <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-border-visible">
+                      <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                        09:00 draft
+                      </p>
+                      <p class="font-display text-[11px] text-text-body leading-tight">
+                        Pricing without the pitch
+                      </p>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Tue</span
+                      ><span class="font-mono text-[11px] text-text-display">22</span>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5 bg-bg-primary">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Wed</span
+                      ><span
+                        class="font-mono text-[11px] text-bg-primary bg-text-display size-5 rounded-full inline-flex items-center justify-center"
+                        >23</span
+                      >
+                    </div>
+                    <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-border-visible">
+                      <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                        11:00 ready
+                      </p>
+                      <p class="font-display text-[11px] text-text-body leading-tight">
+                        Client notes, one post
+                      </p>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Thu</span
+                      ><span class="font-mono text-[11px] text-text-display">24</span>
+                    </div>
+                  </div>
+                  <div class="border-r border-b border-border min-h-[132px] p-1.5">
+                    <div class="flex items-baseline justify-between mb-2">
+                      <span
+                        class="font-mono text-[9px] uppercase tracking-widest text-text-secondary"
+                        >Fri</span
+                      ><span class="font-mono text-[11px] text-text-display">25</span>
+                    </div>
+                    <div class="border bg-bg-primary px-1.5 py-1 mb-1 border-text-display/40">
+                      <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
+                        08:00 set
+                      </p>
+                      <p class="font-display text-[11px] text-text-body leading-tight">
+                        Weekly roundup
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption
+                class="border-t border-border px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-secondary"
+              >
+                Sample planning workspace. Publishing is still gated.
+              </figcaption>
+            </figure>
+          </article>
+          <article
+            data-animate-scroll
+            class="grid grid-cols-1 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-8 lg:gap-12 items-center"
+          >
+            <div class>
+              <h3 class="font-display text-2xl font-medium text-text-display tracking-tight mb-3">
+                Editor
+              </h3>
+              <p class="font-display text-base text-text-secondary leading-relaxed max-w-md">
+                Write the LinkedIn post in the same place you plan it.
+              </p>
+            </div>
+            <figure class="border border-border-visible bg-bg-surface overflow-hidden rounded-lg">
+              <div class="p-4 sm:p-5" aria-hidden="true">
+                <div class="flex items-center justify-between mb-4">
+                  <span
+                    class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary"
+                    >Draft</span
+                  ><span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted"
+                    >LinkedIn</span
+                  >
+                </div>
+                <p class="font-display text-sm text-text-display leading-relaxed mb-4">
+                  Most tools ask you to post everywhere. We start with the network where you already
+                  write with care.
+                </p>
+                <div class="flex items-center justify-between border-t border-border pt-3">
+                  <span class="font-mono text-[10px] text-text-muted">248 / 3000</span
+                  ><span class="font-mono text-[10px] uppercase tracking-wider text-text-secondary"
+                    >Ready to schedule</span
+                  >
+                </div>
+              </div>
+              <figcaption
+                class="border-t border-border px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-secondary"
+              >
+                Sample planning workspace. Publishing is still gated.
+              </figcaption>
+            </figure>
+          </article>
+          <article data-animate-scroll class="flex flex-col gap-6">
+            <div class="max-w-xl">
+              <h3 class="font-display text-2xl font-medium text-text-display tracking-tight mb-3">
+                Pipeline
+              </h3>
+              <p class="font-display text-base text-text-secondary leading-relaxed max-w-md">
+                Draft, ready, scheduled. Nothing hides in a 12-column board.
+              </p>
+            </div>
+            <figure class="border border-border-visible bg-bg-surface overflow-hidden rounded-lg">
+              <div class="grid grid-cols-3 divide-x divide-border" aria-hidden="true">
+                <div class="p-3 sm:p-4">
+                  <p
+                    class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3"
+                  >
+                    Draft
+                  </p>
+                  <ul class="flex flex-col gap-2">
+                    <li
+                      class="border border-border-visible px-2 py-2 font-display text-[11px] text-text-body leading-tight"
+                    >
+                      Offer teardown
+                    </li>
+                    <li
+                      class="border border-border-visible px-2 py-2 font-display text-[11px] text-text-body leading-tight"
+                    >
+                      Hiring note
+                    </li>
+                  </ul>
+                </div>
+                <div class="p-3 sm:p-4">
+                  <p
+                    class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3"
+                  >
+                    Ready
+                  </p>
+                  <ul class="flex flex-col gap-2">
+                    <li
+                      class="border border-border-visible px-2 py-2 font-display text-[11px] text-text-body leading-tight"
+                    >
+                      Client case
+                    </li>
+                  </ul>
+                </div>
+                <div class="p-3 sm:p-4">
+                  <p
+                    class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3"
+                  >
+                    Set
+                  </p>
+                  <ul class="flex flex-col gap-2">
+                    <li
+                      class="border border-border-visible px-2 py-2 font-display text-[11px] text-text-body leading-tight"
+                    >
+                      Friday roundup
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <figcaption
+                class="border-t border-border px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-secondary"
+              >
+                Sample planning workspace. Publishing is still gated.
+              </figcaption>
+            </figure>
+          </article>
+        </div>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section class="px-6 py-24 max-w-5xl mx-auto">
+        <div data-animate-scroll class="max-w-2xl">
+          <h2
+            class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-6"
+          >
+            Why LinkedIn first
+          </h2>
+          <p class="font-display text-lg text-text-secondary leading-relaxed">
+            Personal brands, freelancers, and small businesses already write here with intent.
+            Profile Tailors starts where that work happens. Other networks follow only after
+            publishing is proven.
+          </p>
+          <p
+            class="font-mono text-xs uppercase tracking-wider text-text-secondary leading-relaxed mt-6"
+          >
+            Roadmap: LinkedIn publishing once validated, then Threads. Instagram only after Threads
+            works.
+          </p>
+        </div>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section class="px-6 pt-8 pb-24 max-w-5xl mx-auto">
+        <h2
+          data-animate-scroll
+          class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-12 max-w-2xl"
+        >
+          Proof that is already true
+        </h2>
+        <ul class="grid grid-cols-1 md:grid-cols-3 gap-10">
+          <li data-animate-scroll>
+            <h3 class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              EU data
+            </h3>
+            <p class="font-display text-base text-text-secondary leading-relaxed">
+              The hosted instance runs in Frankfurt. GDPR is structural, not a footer line.
+            </p>
+          </li>
+          <li data-animate-scroll>
+            <h3 class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              Open source
+            </h3>
+            <p class="font-display text-base text-text-secondary leading-relaxed">
+              The software is AGPL-3.0. Self-host if you want the code, not a lock-in.
+            </p>
+          </li>
+          <li data-animate-scroll>
+            <h3 class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              Operator
+            </h3>
+            <p class="font-display text-base text-text-secondary leading-relaxed">
+              Yuniel Acosta operates this instance. Built for people who post on LinkedIn on
+              purpose.
+            </p>
+          </li>
+        </ul>
+        <p data-animate-scroll class="mt-12">
+          <a
+            href="https://github.com/dallay/profiletailors.com"
+            rel="noopener noreferrer"
+            class="inline-flex items-center min-h-[44px] font-mono text-xs uppercase tracking-[0.06em] text-text-display border-b border-text-display pb-0.5"
+            >Source on GitHub</a
+          >
+        </p>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section class="px-6 pt-8 pb-24 max-w-5xl mx-auto">
+        <h2
+          data-animate-scroll
+          class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-12 max-w-2xl"
+        >
+          Questions before you join
+        </h2>
+        <dl class="flex flex-col">
+          <div data-animate-scroll class="border-t border-border py-8 last:border-b">
+            <dt class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              When does early access open?
+            </dt>
+            <dd class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+              In waves. We email you when a wave starts. There is no public date yet.
+            </dd>
+          </div>
+          <div data-animate-scroll class="border-t border-border py-8 last:border-b">
+            <dt class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              Is it only LinkedIn?
+            </dt>
+            <dd class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+              Yes, for now. Other networks are added only after publishing is validated.
+            </dd>
+          </div>
+          <div data-animate-scroll class="border-t border-border py-8 last:border-b">
+            <dt class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              Is it free?
+            </dt>
+            <dd class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+              The hosted instance is free during early access. Pricing is not decided.
+            </dd>
+          </div>
+          <div data-animate-scroll class="border-t border-border py-8 last:border-b">
+            <dt class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              Can I self-host?
+            </dt>
+            <dd class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+              Yes. The source is AGPL-3.0. Your privacy relationship is then yours to define.
+            </dd>
+          </div>
+          <div data-animate-scroll class="border-t border-border py-8 last:border-b">
+            <dt class="font-display text-xl font-medium text-text-display tracking-tight mb-3">
+              Where is my data stored?
+            </dt>
+            <dd class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+              Application and database in Frankfurt, Germany. CDN on Cloudflare’s global edge.
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <div class="border-t border-border max-w-5xl mx-auto"></div>
+      <section class="px-6 pt-8 pb-28 max-w-5xl mx-auto">
+        <div data-animate-scroll class="max-w-xl">
+          <h2
+            class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-4"
+          >
+            Join the waitlist
+          </h2>
+          <p class="font-display text-base text-text-secondary leading-relaxed mb-4">
+            Same form. We write when a wave opens.
+          </p>
+          <p class="font-display text-base text-text-secondary leading-relaxed mb-10">
+            Early access opens in waves. Each wave includes LinkedIn planning, and LinkedIn
+            publishing once it is validated. When a wave opens, we email you — that email is your
+            next step.
+          </p>
+          <astro-island
+            uid="OBaHt"
+            prefix="s1"
+            component-url="/_astro/WaitlistFormIsland.RAR5v-ka.js"
+            component-export="default"
+            renderer-url="/_astro/client.Bk0NyV4x.js"
+            props="{}"
+            ssr
+            client="load"
+            opts='{"name":"WaitlistFormIsland","value":true}'
+            await-children
+            ><div class="contents">
+              <!--[--><astro-slot
+                ><form
+                  data-waitlist-form
+                  data-waitlist-key="profile-tailors-launch"
+                  data-waitlist-source="marketing-site"
+                  data-waitlist-form-id="waitlist-final"
+                  data-waitlist-locale="en"
+                  data-waitlist-api-base="http://127.0.0.1:60220"
+                  aria-label="Waitlist form at the end of the page"
+                  data-waitlist-share-url="https://profiletailors.com/"
+                  data-waitlist-share-title="Profile Tailors waitlist"
+                  data-waitlist-share-copied="Link copied"
+                  data-waitlist-messages='{"validEmail":"Please enter a valid email.","tooManyRequests":"Too many requests. Try again in a minute.","genericError":"Could not register you. Please try again.","success":"You&apos;re on the list."}'
+                  novalidate
+                  class="flex flex-col gap-4 max-w-md"
+                >
+                  <div class="flex flex-col gap-1.5">
+                    <label
+                      for="waitlist-final-email"
+                      class="font-mono text-xs uppercase tracking-[0.08em] text-text-secondary"
+                      >Email address</label
+                    ><input
+                      id="waitlist-final-email"
+                      data-waitlist-email
+                      type="email"
+                      inputmode="email"
+                      autocomplete="email"
+                      required
+                      placeholder="you@company.com"
+                      aria-describedby="waitlist-final-error"
+                      aria-label="Email address"
+                      class="bg-transparent border-b border-border-visible focus:border-text-display py-2.5 text-text-display font-mono text-sm placeholder:text-text-muted focus:outline-none transition-colors duration-200"
+                    />
+                  </div>
+                  <p class="text-sm text-text-secondary">
+                    By joining, you agree to receive early-access updates.<a
+                      class="underline"
+                      href="/privacy/"
+                      >Privacy</a
+                    >
+                  </p>
+                  <div class="flex items-start gap-2.5 text-sm text-text-secondary">
+                    <input
+                      id="waitlist-final-marketing"
+                      data-waitlist-consent-marketing
+                      type="checkbox"
+                      class="mt-0.5 min-h-[20px] min-w-[20px] accent-text-display cursor-pointer"
+                    /><label
+                      for="waitlist-final-marketing"
+                      class="cursor-pointer select-none leading-relaxed"
+                      >Send me occasional product emails. Optional.</label
+                    >
+                  </div>
+                  <p
+                    data-waitlist-error
+                    id="waitlist-final-error"
+                    role="alert"
+                    aria-live="polite"
+                    class="hidden text-sm text-error-text"
+                  ></p>
+                  <div
+                    data-waitlist-success
+                    role="status"
+                    aria-live="polite"
+                    class="hidden text-sm text-text-display"
+                  >
+                    <p>You&#39;re on the list.</p>
+                    <p class="text-text-secondary mt-1">We will write when a wave opens.</p>
+                    <button
+                      data-waitlist-share
+                      type="button"
+                      class="inline-flex items-center min-h-[44px] font-mono text-xs uppercase tracking-[0.06em] text-text-display underline underline-offset-4 cursor-pointer bg-transparent border-0 p-0"
+                    >
+                      Share the waitlist
+                    </button>
+                  </div>
+                  <button
+                    data-waitlist-submit
+                    type="submit"
+                    class="font-mono text-xs font-bold uppercase tracking-[0.06em] bg-text-display text-bg-primary rounded-full px-8 py-3.5 min-h-[44px] hover:opacity-90 active:scale-[0.98] transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed shadow-none mt-1 sm:self-start w-full sm:w-auto cursor-pointer"
+                  >
+                    Join the waitlist
+                  </button>
+                  <p class="font-display text-sm text-text-secondary leading-relaxed">
+                    We email you when a wave opens. No newsletter unless you tick the box.
+                  </p>
+                </form></astro-slot
+              ><!--]-->
+            </div>
+            <!--astro:end--></astro-island
+          >
+        </div>
+      </section>
+    </main>
+    <footer class="px-6 py-12 max-w-4xl mx-auto">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div data-animate-scroll>
+          <p
+            class="font-mono text-xs text-text-display font-semibold tracking-widest uppercase mb-1"
+          >
+            PROFILE TAILORS
+          </p>
+          <p class="font-display text-sm text-text-secondary">
+            A LinkedIn-first workspace for deliberate content.
+          </p>
+        </div>
+        <p class="font-mono text-xs text-text-secondary">Profile Tailors. Early access waitlist.</p>
+      </div>
+      <nav
+        aria-label="Legal information and source code"
+        class="border-t border-border mt-8 pt-6 flex flex-wrap gap-x-6 gap-y-2"
+      >
+        <a
+          href="/privacy/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Privacy Policy</a
+        ><a
+          href="/terms/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Terms of Service</a
+        ><a
+          href="/cookies/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Cookie Policy</a
+        ><a
+          href="/acceptable-use/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Acceptable Use</a
+        ><a
+          href="/accessibility/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Accessibility</a
+        ><a
+          href="/changelog/"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Changelog</a
+        ><a
+          href="https://github.com/dallay/profiletailors.com/commit/34c2019"
+          class="font-mono text-xs text-text-secondary hover:text-text-display transition-colors duration-200 inline-flex items-center min-h-[44px]"
+          >Source code</a
+        ><button
+          type="button"
+          id="cookie-settings-link"
+          class="font-mono text-xs text-text-secondary hover:text-text-display underline transition-colors duration-200 inline-flex items-center min-h-[44px] cursor-pointer bg-transparent border-0 p-0"
+        >
+          Cookie settings
+        </button>
+        <script type="module">
+          function e() {
+            let e = document.getElementById(`cookie-settings-link`);
+            e &&
+              e.addEventListener(`click`, () => {
+                let e = document.getElementById(`consent-banner`);
+                e &&
+                  (e.removeAttribute(`hidden`),
+                  e.dispatchEvent(new CustomEvent(`consent-open-settings`)));
+              });
+          }
+          document.readyState === `loading`
+            ? document.addEventListener(`DOMContentLoaded`, e)
+            : e();
+        </script>
+      </nav>
+      <div class="mt-6 flex justify-end"></div>
+    </footer>
+    <script>
+      (function () {
+        const AHREFS_ANALYTICS_KEY = undefined;
+
+        // Only load analytics if consent is given
+        if (window.__PT_CONSENT_ANALYTICS === true && AHREFS_ANALYTICS_KEY) {
+          const script = document.createElement("script");
+          script.type = "text/partytown";
+          script.src = "https://analytics.ahrefs.com/analytics.js";
+          script.setAttribute("data-key", AHREFS_ANALYTICS_KEY);
+          script.async = true;
+          document.head.appendChild(script);
+        }
+      })();
+    </script>
+    <aside
+      id="consent-banner"
+      data-testid="consent-banner"
+      aria-labelledby="consent-heading"
+      aria-describedby="consent-description"
+      hidden
+      data-astro-cid-2bljwwrb
+    >
+      <div class="consent-container" data-astro-cid-2bljwwrb>
+        <h2 id="consent-heading" data-astro-cid-2bljwwrb>We use cookies</h2>
+        <p id="consent-description" class="consent-description" data-astro-cid-2bljwwrb>
+          We use cookies to improve your experience. You can read our
+          <a href="/privacy/">privacy policy</a> for more details.
+        </p>
+        <div class="consent-actions" data-consent-summary data-astro-cid-2bljwwrb>
+          <button
+            type="button"
+            data-consent-reject-all
+            class="consent-button"
+            data-astro-cid-2bljwwrb
+          >
+            Reject all</button
+          ><button
+            type="button"
+            data-consent-customize
+            aria-controls="consent-customize-panel"
+            aria-expanded="false"
+            class="consent-button"
+            data-astro-cid-2bljwwrb
+          >
+            Customize</button
+          ><button
+            type="button"
+            data-consent-accept-all
+            class="consent-button"
+            data-astro-cid-2bljwwrb
+          >
+            Accept all
+          </button>
+        </div>
+        <div
+          id="consent-customize-panel"
+          data-consent-customize-panel
+          hidden
+          data-astro-cid-2bljwwrb
+        >
+          <div class="consent-category consent-category--disabled" data-astro-cid-2bljwwrb>
+            <div class="consent-category-info" data-astro-cid-2bljwwrb>
+              <label class="consent-category-label" for="consent-necessary" data-astro-cid-2bljwwrb
+                >Necessary cookies</label
+              ><span class="consent-category-desc" data-astro-cid-2bljwwrb
+                >Required for authentication, security, and basic site functionality.</span
+              >
+            </div>
+            <input
+              type="checkbox"
+              id="consent-necessary"
+              checked
+              disabled
+              aria-disabled="true"
+              class="consent-checkbox"
+              data-astro-cid-2bljwwrb
+            />
+          </div>
+          <div class="consent-category" data-astro-cid-2bljwwrb>
+            <div class="consent-category-info" data-astro-cid-2bljwwrb>
+              <span class="consent-category-label" data-astro-cid-2bljwwrb>Analytics cookies</span
+              ><span class="consent-category-desc" data-astro-cid-2bljwwrb
+                >Help us understand how you use the site to improve your experience.</span
+              >
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-label="Analytics cookies"
+              data-consent-analytics
+              class="consent-toggle"
+              data-astro-cid-2bljwwrb
+            >
+              <span class="consent-toggle-thumb" data-astro-cid-2bljwwrb></span>
+            </button>
+          </div>
+          <div class="consent-actions consent-actions--customize" data-astro-cid-2bljwwrb>
+            <button type="button" data-consent-back class="consent-button" data-astro-cid-2bljwwrb>
+              Back</button
+            ><button type="button" data-consent-save class="consent-button" data-astro-cid-2bljwwrb>
+              Save preferences
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <script
+      type="module"
+      src="/_astro/ConsentBanner.astro_astro_type_script_index_0_lang.BnGgQrwY.js"
+    ></script>
+  </body>
+</html>

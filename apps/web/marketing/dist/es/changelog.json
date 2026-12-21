@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "locale": "es",
+  "siteUrl": "https://profiletailors.com/",
+  "generatedAt": "2026-12-19T14:49:43.897Z",
+  "entries": [
+    {
+      "id": "2026-10-09-workspace-shortlinks-and-click-analytics",
+      "slug": "2026-10-09-workspace-shortlinks-and-click-analytics",
+      "locale": "es",
+      "date": "2026-10-09",
+      "version": "v0.3.18",
+      "title": "Enlaces cortos y analítica de clics por espacio de trabajo",
+      "summary": "Las nuevas publicaciones acortan automáticamente las URLs distintas al enviarse, con avisos no bloqueantes y analítica paginada de clics.",
+      "categories": ["feature", "improvement"],
+      "image": "https://profiletailors.com/changelog/shortlinks.svg",
+      "imageAlt": "Vista previa de enlaces cortos en Profile Tailors mostrando una URL original convertida en enlace corto junto a contadores de clics totales y enlaces activos.",
+      "url": "https://profiletailors.com/es/changelog/2026-10-09-workspace-shortlinks-and-click-analytics/",
+      "sections": [
+        {
+          "heading": "Acortado automático de URLs en nuevas publicaciones",
+          "paragraphs": [
+            "Al crear y enviar una nueva publicación desde el editor, Profile Tailors detecta ahora las URLs distintas en tu texto y las sustituye automáticamente por enlaces cortos del espacio de trabajo."
+          ],
+          "bullets": [
+            "El acortado funciona en modo best-effort: si un enlace falla al acortarse, la URL original permanece intacta y el editor muestra un aviso no bloqueante.",
+            "Las publicaciones existentes nunca se reescriben al editarlas, manteniendo intacto el texto publicado y las redirecciones previas."
+          ]
+        },
+        {
+          "heading": "Analítica paginada de clics del espacio de trabajo",
+          "paragraphs": [
+            "Cada enlace acortado registra los conteos de redirección dentro de tu espacio de trabajo. Puedes consultar el rendimiento desde la vista autenticada de enlaces cortos con paginación y totales claros por enlace."
+          ],
+          "bullets": [
+            "Consulta clics totales y enlaces activos sin salir del panel.",
+            "Todos los conteos permanecen aislados en tu espacio de trabajo y alojados en infraestructura de la UE en Fráncfort."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-10-02-threads-integration-and-multi-channel-filtering",
+      "slug": "2026-10-02-threads-integration-and-multi-channel-filtering",
+      "locale": "es",
+      "date": "2026-10-02",
+      "version": "v0.3.14",
+      "title": "Integración con Threads y filtrado multicanal en el calendario",
+      "summary": "Conecta perfiles personales de Threads junto a LinkedIn y filtra tus vistas de semana, día, mes y lista por canal.",
+      "categories": ["feature"],
+      "image": "https://profiletailors.com/changelog/threads.svg",
+      "imageAlt": "Vista previa de la barra lateral de Profile Tailors con los canales de LinkedIn y Threads y sus contadores en cola junto al calendario semanal filtrado.",
+      "url": "https://profiletailors.com/es/changelog/2026-10-02-threads-integration-and-multi-channel-filtering/",
+      "sections": [
+        {
+          "heading": "Conexión de perfil personal en Threads",
+          "paragraphs": [
+            "Threads se suma a LinkedIn como la segunda plataforma integrada en acceso anticipado. Puedes iniciar la conexión OAuth de perfil personal desde Ajustes o directamente desde la sección de Canales en la barra lateral."
+          ],
+          "bullets": [
+            "Los callbacks OAuth de proveedores permanecen aislados de los flujos de autenticación humana.",
+            "La publicación sigue restringida mientras las integraciones completan su validación de acceso anticipado."
+          ]
+        },
+        {
+          "heading": "Filtrado por canal y contadores en cola",
+          "paragraphs": [
+            "La barra lateral muestra ahora el número de publicaciones en cola por proveedor conectado y permite alternar entre todos los canales o una cuenta concreta sin perder tu vista actual del calendario."
+          ],
+          "bullets": [
+            "Filtra las vistas de semana, día, mes y lista por uno o varios canales.",
+            "Los parámetros de la URL conservan el filtro activo al recargar o compartir un enlace del espacio de trabajo."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-09-24-media-library-and-upload-progress",
+      "slug": "2026-09-24-media-library-and-upload-progress",
+      "locale": "es",
+      "date": "2026-09-24",
+      "version": "v0.3.10",
+      "title": "Biblioteca de medios y progreso de carga no bloqueante",
+      "summary": "Sube, explora y adjunta recursos visuales desde una biblioteca de medios dedicada con seguimiento de progreso en segundo plano.",
+      "categories": ["feature", "improvement"],
+      "image": "https://profiletailors.com/changelog/media-library.svg",
+      "imageAlt": "Vista previa de la biblioteca de medios de Profile Tailors con tarjetas de recursos y una barra inferior de progreso de carga.",
+      "url": "https://profiletailors.com/es/changelog/2026-09-24-media-library-and-upload-progress/",
+      "sections": [
+        {
+          "heading": "Biblioteca de medios dedicada por espacio de trabajo",
+          "paragraphs": [
+            "Guarda imágenes y vídeos dentro de tu espacio de trabajo para reutilizar recursos aprobados en borradores y publicaciones programadas sin subir los mismos archivos cada vez."
+          ],
+          "bullets": [
+            "Explora los recursos subidos en una cuadrícula limpia con metadatos de archivo.",
+            "Adjunta recursos existentes de la biblioteca directamente desde el editor de publicaciones."
+          ]
+        },
+        {
+          "heading": "Indicador de progreso de carga no bloqueante",
+          "paragraphs": [
+            "Las cargas más pesadas ya no interrumpen tu planificación. Un indicador persistente en la esquina inferior muestra el avance en tiempo real mientras navegas entre Calendario, Ideas y Ajustes."
+          ],
+          "bullets": [
+            "Porcentaje claro por archivo y mensajes específicos si alguna carga falla.",
+            "Controles accesibles por teclado con anuncios para lectores de pantalla."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-09-15-calendar-workspace-and-security-foundation",
+      "slug": "2026-09-15-calendar-workspace-and-security-foundation",
+      "locale": "es",
+      "date": "2026-09-15",
+      "version": "v0.3.6",
+      "title": "Espacio de calendario y seguridad de sesión BFF",
+      "summary": "Planifica contenido de LinkedIn en vistas de semana, día, mes y lista con autenticación BFF respaldada por Keycloak y cookies HttpOnly.",
+      "categories": ["feature", "security"],
+      "image": "https://profiletailors.com/changelog/calendar-security.svg",
+      "imageAlt": "Resumen del flujo de publicación de Profile Tailors junto a los indicadores de seguridad de sesión BFF HttpOnly.",
+      "url": "https://profiletailors.com/es/changelog/2026-09-15-calendar-workspace-and-security-foundation/",
+      "sections": [
+        {
+          "heading": "Espacio de programación centrado en el calendario",
+          "paragraphs": [
+            "El espacio principal de acceso anticipado reúne borradores y publicaciones programadas en un calendario fácil de leer con vistas de semana, día, mes y lista."
+          ],
+          "bullets": [
+            "Crea, edita, elimina y reordena publicaciones planificadas desde una única interfaz enfocada.",
+            "Diseñado con objetivos de contraste WCAG 2.2 Nivel AA tanto en modo oscuro como en modo claro."
+          ]
+        },
+        {
+          "heading": "Autenticación BFF respaldada por Keycloak",
+          "paragraphs": [
+            "Las sesiones humanas en navegador se autentican ahora mediante un flujo Backend-for-Frontend dedicado para que los tokens de proveedor nunca entren en el JavaScript del navegador."
+          ],
+          "bullets": [
+            "El estado autenticado utiliza cookies de sesión HttpOnly con protección CSRF en peticiones no seguras.",
+            "Los flujos de retirada de contenido y los registros de auditoría operan sobre identificadores UUID canónicos."
+          ]
+        }
+      ]
+    }
+  ]
+}

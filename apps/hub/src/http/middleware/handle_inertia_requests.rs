@@ -11,10 +11,21 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
-        let account_name = request.user::<User>().await?.map(|user| user.name).unwrap_or_default();
+        let user = request.user::<User>().await?;
+        let account_name = user.as_ref().map(|user| user.name.clone()).unwrap_or_default();
+        let platform_admin = if let Some(user) = user.as_ref() {
+            laravel::db::table("platform_administrators")
+                .filter(laravel::db::col("user_id").eq(user.id))
+                .value::<u64>("user_id")
+                .await?
+                .is_some()
+        } else {
+            false
+        };
         Ok(props! {
             name => laravel::config().app.name.clone(),
             accountName => account_name,
+            platformAdmin => platform_admin,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }

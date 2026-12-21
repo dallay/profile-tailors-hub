@@ -1,13 +1,13 @@
 ---
-import { useTranslations } from '../../i18n/utils'
-import type { Locale } from '../../i18n/utils'
+import { useTranslations } from "../../i18n/utils";
+import type { Locale } from "../../i18n/utils";
 
 interface Props {
-  locale?: Locale
+  locale?: Locale;
 }
 
-const { locale = 'en' } = Astro.props
-const t = useTranslations(locale)
+const { locale = "en" } = Astro.props;
+const t = useTranslations(locale);
 ---
 
 <button
@@ -20,21 +20,21 @@ const t = useTranslations(locale)
 
 <script>
   function initCookieSettingsLink() {
-    const link = document.getElementById('cookie-settings-link')
-    if (!link) return
+    const link = document.getElementById("cookie-settings-link");
+    if (!link) return;
 
-    link.addEventListener('click', () => {
-      const banner = document.getElementById('consent-banner')
+    link.addEventListener("click", () => {
+      const banner = document.getElementById("consent-banner");
       if (banner) {
-        banner.removeAttribute('hidden')
-        banner.dispatchEvent(new CustomEvent('consent-open-settings'))
+        banner.removeAttribute("hidden");
+        banner.dispatchEvent(new CustomEvent("consent-open-settings"));
       }
-    })
+    });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initCookieSettingsLink)
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initCookieSettingsLink);
   } else {
-    initCookieSettingsLink()
+    initCookieSettingsLink();
   }
 </script>

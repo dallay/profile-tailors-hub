@@ -11,12 +11,12 @@
  */
 
 export const COMMERCE_PUBLICATION_STATUS = {
-  APPROVED: 'approved',
-  BLOCKED: 'blocked',
-} as const
+  APPROVED: "approved",
+  BLOCKED: "blocked",
+} as const;
 
 export type CommercePublicationStatus =
-  (typeof COMMERCE_PUBLICATION_STATUS)[keyof typeof COMMERCE_PUBLICATION_STATUS]
+  (typeof COMMERCE_PUBLICATION_STATUS)[keyof typeof COMMERCE_PUBLICATION_STATUS];
 
 /**
  * Current publication status for commerce-related content.
@@ -25,9 +25,9 @@ export type CommercePublicationStatus =
  * Switch to APPROVED when pricing and subscription language is finalized.
  */
 export const commercePublicationStatus: CommercePublicationStatus =
-  COMMERCE_PUBLICATION_STATUS.BLOCKED
+  COMMERCE_PUBLICATION_STATUS.BLOCKED;
 
 /** Returns whether commerce-related content may be rendered publicly. */
 export function isCommercePublicationApproved(): boolean {
-  return commercePublicationStatus === COMMERCE_PUBLICATION_STATUS.APPROVED
+  return commercePublicationStatus === COMMERCE_PUBLICATION_STATUS.APPROVED;
 }

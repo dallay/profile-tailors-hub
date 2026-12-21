@@ -1,25 +1,25 @@
 export function initScrollReveal(): void {
-  const prefersReduced = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const prefersReduced = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (prefersReduced) {
-    return
+    return;
   }
 
-  const targets = document.querySelectorAll<HTMLElement>('[data-animate-scroll]')
+  const targets = document.querySelectorAll<HTMLElement>("[data-animate-scroll]");
 
-  if (targets.length === 0) return
+  if (targets.length === 0) return;
 
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible')
-          observer.unobserve(entry.target)
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
         }
-      })
+      });
     },
-    { threshold: 0.15 }
-  )
+    { threshold: 0.15 },
+  );
 
-  targets.forEach((el) => observer.observe(el))
+  targets.forEach((el) => observer.observe(el));
 }

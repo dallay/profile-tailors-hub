@@ -2,6 +2,7 @@ pub mod application;
 mod domain;
 pub(crate) mod infrastructure;
 pub(crate) mod oauth;
+pub(crate) mod schedule;
 
 pub(crate) fn now() -> i64 {
     laravel::now().timestamp().as_second()

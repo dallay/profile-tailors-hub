@@ -1,17 +1,17 @@
 ---
-import type { Locale } from '@i18n/utils'
-import { useTranslations } from '@i18n/utils'
-import { WAITLIST_ENABLED } from 'astro:env/client'
-import InteractiveWaitlistForm from './InteractiveWaitlistForm.astro'
-import EarlyAccessStatus from './EarlyAccessStatus.astro'
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
+import { WAITLIST_ENABLED } from "astro:env/client";
+import InteractiveWaitlistForm from "./InteractiveWaitlistForm.astro";
+import EarlyAccessStatus from "./EarlyAccessStatus.astro";
 
 interface Props {
-  locale: Locale
+  locale: Locale;
 }
 
-const { locale } = Astro.props
-const t = useTranslations(locale)
-const showWaitlistForm = WAITLIST_ENABLED
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const showWaitlistForm = WAITLIST_ENABLED;
 ---
 
 <section class="px-6 py-24 max-w-6xl mx-auto">
@@ -29,7 +29,12 @@ const showWaitlistForm = WAITLIST_ENABLED
     </div>
     <div>
       {showWaitlistForm ? (
-        <InteractiveWaitlistForm locale={locale} formId="waitlist-final" source="marketing-site" ariaLabel={t.waitlist.formAriaLabelFinal} />
+        <InteractiveWaitlistForm
+          locale={locale}
+          formId="waitlist-final"
+          source="marketing-site"
+          ariaLabel={t.waitlist.formAriaLabelFinal}
+        />
       ) : (
         <EarlyAccessStatus message={t.waitlist.disabled} />
       )}

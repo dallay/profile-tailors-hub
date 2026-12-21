@@ -1,6 +1,7 @@
 use std::future::Future;
 
 use serde::Serialize;
+use url::Url;
 
 use crate::domain::{self, LinkChange, LinkError, LinkInput};
 
@@ -9,6 +10,8 @@ pub struct Link {
     pub id: u64,
     pub slug: String,
     pub destination: String,
+    pub collection_id: Option<u64>,
+    pub collection_name: Option<String>,
     pub archived: bool,
     pub expires_at: Option<i64>,
     pub clicks: i64,
@@ -63,4 +66,39 @@ pub trait RedirectStore: Send + Sync {
 
 pub async fn resolve<S: RedirectStore>(store: &S, slug: &str, now: i64) -> Result<Option<String>, S::Error> {
     store.resolve(slug, now).await
+}
+
+pub trait HostRedirectStore: RedirectStore {
+    fn resolve_for_host<'a>(
+        &'a self,
+        host: &'a str,
+        slug: &'a str,
+        now: i64,
+    ) -> impl Future<Output = Result<Option<String>, Self::Error>> + Send + 'a;
+}
+
+pub async fn resolve_for_host<S: HostRedirectStore>(
+    store: &S,
+    host: &str,
+    slug: &str,
+    now: i64,
+) -> Result<Option<String>, S::Error> {
+    let Some(host) = normalize_host(host) else {
+        return Ok(None);
+    };
+    store.resolve_for_host(&host, slug, now).await
+}
+
+pub fn normalize_host(value: &str) -> Option<String> {
+    let value = value.trim().trim_end_matches('.');
+    let url = Url::parse(&format!("http://{value}")).ok()?;
+    if url.path() != "/" || url.query().is_some() || !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    url.host_str().map(str::to_ascii_lowercase)
+}
+
+pub fn host_from_url(value: &str) -> Option<String> {
+    let url = Url::parse(value).ok()?;
+    url.host_str().map(str::to_ascii_lowercase)
 }

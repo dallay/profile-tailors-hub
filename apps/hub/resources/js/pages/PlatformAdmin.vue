@@ -14,7 +14,13 @@ type Entry = {
     status: string;
 };
 type Account = { id: number; name: string; email: string; verified: boolean; admin: boolean };
-type Audit = { id: number; actor_id: number | null; action: string; subject_id: number | null; occurred_at: number };
+type Audit = {
+    id: number;
+    actor_id: number | null;
+    action: string;
+    subject_id: number | null;
+    occurred_at: number;
+};
 type DeliveryHealth = {
     pending: number;
     sending: number;
@@ -89,7 +95,9 @@ function statusLabel(value: string) {
 <template>
     <WorkspaceShell :title="t('Platform administration', 'Administración de plataforma')">
         <div>
-            <h1 class="text-2xl font-semibold">{{ t('Platform administration', 'Administración de plataforma') }}</h1>
+            <h1 class="text-2xl font-semibold">
+                {{ t('Platform administration', 'Administración de plataforma') }}
+            </h1>
             <p class="text-sm text-muted-foreground">
                 {{
                     t(
@@ -123,7 +131,8 @@ function statusLabel(value: string) {
                     <p class="text-sm text-muted-foreground">
                         {{ statusLabel(entry.status) }} · {{ entry.locale }} ·
                         {{ t('marketing request', 'solicitud de marketing') }}
-                        {{ entry.marketing_requested ? t('received', 'recibida') : t('not received', 'no recibida') }} ·
+                        {{ entry.marketing_requested ? t('received', 'recibida') : t('not received', 'no recibida') }}
+                        ·
                         {{ new Date(entry.requested_at * 1000).toLocaleDateString(language) }}
                     </p>
                 </div>

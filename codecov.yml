@@ -8,7 +8,7 @@ codecov:
 coverage:
     precision: 2
     round: down
-    range: '70...100'
+    range: "70...100"
     status:
         project:
             default:
@@ -39,13 +39,13 @@ flag_management:
     individual_flags:
         - name: rust
           paths:
-              - 'apps/hub/src/**'
-              - 'crates/**'
-              - 'apps/links-redirect/**'
+              - "apps/hub/src/**"
+              - "crates/**"
+              - "apps/links-redirect/**"
           carryforward: true
         - name: shared-web
           paths:
-              - 'shared/web/**'
+              - "shared/web/**"
           carryforward: true
 
 component_management:
@@ -61,16 +61,16 @@ component_management:
         - component_id: backend
           name: backend
           paths:
-              - 'apps/hub/src/**'
-              - 'crates/**'
-              - 'apps/links-redirect/**'
+              - "apps/hub/src/**"
+              - "crates/**"
+              - "apps/links-redirect/**"
         - component_id: shared-web
           name: shared-web
           paths:
-              - 'shared/web/**'
+              - "shared/web/**"
 
 comment:
-    layout: 'header, diff, flags, components, files, footer'
+    layout: "header, diff, flags, components, files, footer"
     behavior: default
     require_changes: false
     require_base: yes
@@ -79,16 +79,16 @@ comment:
     after_n_builds: 1
 
 ignore:
-    - '**/node_modules/**'
-    - '**/coverage/**'
-    - 'apps/marketing/dist/**'
-    - 'target/**'
-    - '**/*.test.ts'
-    - '**/*.spec.ts'
-    - '**/__tests__/**'
+    - "**/node_modules/**"
+    - "**/coverage/**"
+    - "apps/marketing/dist/**"
+    - "target/**"
+    - "**/*.test.ts"
+    - "**/*.spec.ts"
+    - "**/__tests__/**"
 
 bundle_analysis:
-    warning_threshold: '5%'
+    warning_threshold: "5%"
     status: informational
 
 github_checks:
