@@ -32,7 +32,7 @@ jobs:
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
                   node-version: "26"
-                  pnpm-version: "12.29.0"
+                  pnpm-version: "12.30.1"
                   install-deps: "false"
             - run: pnpm install --frozen-lockfile
             - run: pnpm exec playwright install --with-deps chromium

@@ -64,7 +64,7 @@ jobs:
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
                   node-version: "26"
-                  pnpm-version: "12.29.0"
+                  pnpm-version: "12.30.1"
                   install-deps: "false"
 
             - name: Install browser test dependencies
@@ -85,7 +85,7 @@ jobs:
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
                   node-version: "26"
-                  pnpm-version: "12.29.0"
+                  pnpm-version: "12.30.1"
                   install-deps: "false"
 
             - name: Install dependencies
@@ -216,7 +216,7 @@ jobs:
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
                   node-version: "26"
-                  pnpm-version: "12.29.0"
+                  pnpm-version: "12.30.1"
                   install-deps: "false"
 
             - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
