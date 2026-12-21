@@ -63,7 +63,7 @@ pub(crate) async fn create(workspace: u64, user: u64, input: NewCollection) -> l
             .select_one()
             .await?;
         let Some(row) = row else { return Err(laravel::abort(409)) };
-        Ok(row.try_get("id")?)
+        row.try_get("id")
     })
     .await
 }

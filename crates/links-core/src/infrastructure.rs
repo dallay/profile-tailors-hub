@@ -107,16 +107,15 @@ impl LinkStore for PostgresLinkStore {
                     collection_id,
                     created_at,
                 } => {
-                    if let Some(collection_id) = collection_id {
-                        if tx.query("SELECT id FROM link_collections WHERE id=$1 AND workspace_id=$2")
+                    if let Some(collection_id) = collection_id
+                        && tx.query("SELECT id FROM link_collections WHERE id=$1 AND workspace_id=$2")
                             .bind(collection_id)
                             .bind(workspace)
                             .select_one()
                             .await?
                             .is_none()
-                        {
-                            return Ok(Err(LinkError::NotFound));
-                        }
+                    {
+                        return Ok(Err(LinkError::NotFound));
                     }
                     let inserted = tx
                         .query("INSERT INTO short_links(workspace_id,slug,destination,expires_at,created_at,collection_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(slug) DO NOTHING RETURNING id")
@@ -138,16 +137,15 @@ impl LinkStore for PostgresLinkStore {
                     expires_at,
                     collection_id,
                 } => {
-                    if let Some(collection_id) = collection_id {
-                        if tx.query("SELECT id FROM link_collections WHERE id=$1 AND workspace_id=$2")
+                    if let Some(collection_id) = collection_id
+                        && tx.query("SELECT id FROM link_collections WHERE id=$1 AND workspace_id=$2")
                             .bind(collection_id)
                             .bind(workspace)
                             .select_one()
                             .await?
                             .is_none()
-                        {
-                            return Ok(Err(LinkError::NotFound));
-                        }
+                    {
+                        return Ok(Err(LinkError::NotFound));
                     }
                     tx.query("UPDATE short_links SET destination=$1,expires_at=$2,collection_id=$3,revision=revision+1 WHERE id=$4 AND workspace_id=$5")
                         .bind(destination)

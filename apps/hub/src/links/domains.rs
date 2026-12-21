@@ -19,32 +19,30 @@ pub trait TxtResolver: Send + Sync {
 pub struct SystemTxtResolver;
 
 impl TxtResolver for SystemTxtResolver {
-    fn lookup_txt<'a>(&'a self, name: &'a str) -> impl Future<Output = Vec<String>> + Send + 'a {
-        async move {
-            let Ok(builder) = TokioResolver::builder_tokio() else {
-                return Vec::new();
-            };
-            let Ok(resolver) = builder.build() else {
-                return Vec::new();
-            };
-            let Ok(lookup) = resolver.lookup(name, RecordType::TXT).await else {
-                return Vec::new();
-            };
-            lookup
-                .answers()
-                .iter()
-                .filter_map(|record| match &record.data {
-                    RData::TXT(txt) => {
-                        let mut value = String::new();
-                        for chunk in txt.txt_data.iter() {
-                            value.push_str(&String::from_utf8_lossy(chunk));
-                        }
-                        Some(value)
+    async fn lookup_txt(&self, name: &str) -> Vec<String> {
+        let Ok(builder) = TokioResolver::builder_tokio() else {
+            return Vec::new();
+        };
+        let Ok(resolver) = builder.build() else {
+            return Vec::new();
+        };
+        let Ok(lookup) = resolver.lookup(name, RecordType::TXT).await else {
+            return Vec::new();
+        };
+        lookup
+            .answers()
+            .iter()
+            .filter_map(|record| match &record.data {
+                RData::TXT(txt) => {
+                    let mut value = String::new();
+                    for chunk in txt.txt_data.iter() {
+                        value.push_str(&String::from_utf8_lossy(chunk));
                     }
-                    _ => None,
-                })
-                .collect()
-        }
+                    Some(value)
+                }
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -132,7 +130,7 @@ pub(crate) async fn create(workspace: u64, user: u64, input: NewDomain) -> larav
             .select_one()
             .await?;
         let Some(row) = row else { return Err(laravel::abort(409)) };
-        Ok(row.try_get("id")?)
+        row.try_get("id")
     })
     .await
 }

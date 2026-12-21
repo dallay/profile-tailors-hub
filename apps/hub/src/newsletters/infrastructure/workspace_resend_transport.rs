@@ -1,7 +1,10 @@
 use laravel::mail::{Email, SentMessage, Transport, TransportOption};
 use serde::{Deserialize, Serialize};
 
-use crate::newsletters::{infrastructure::resend_api::ResendApiClient, providers};
+use crate::newsletters::{
+    infrastructure::resend_api::{OutboundEmail, ResendApiClient},
+    providers,
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct WorkspaceSendContext {
@@ -39,17 +42,19 @@ impl Transport for WorkspaceResendTransport {
             .first()
             .map(ToString::to_string)
             .ok_or_else(|| laravel::abort(422))?;
+        let from = email.from().to_string();
+        let text = email.text().ok_or_else(|| laravel::abort(422))?;
         let client = ResendApiClient::new(api_key, self.api_base_url.clone())?;
         let id = client
-            .send_email(
-                &email.from().to_string(),
-                &recipient,
-                email.subject(),
-                email.text().ok_or_else(|| laravel::abort(422))?,
-                &context.headers,
-                &context.tags,
-                &context.idempotency_key,
-            )
+            .send_email(OutboundEmail {
+                from: &from,
+                recipient: &recipient,
+                subject: email.subject(),
+                text,
+                headers: &context.headers,
+                tags: &context.tags,
+                idempotency_key: &context.idempotency_key,
+            })
             .await?;
         Ok(SentMessage::new(id))
     }

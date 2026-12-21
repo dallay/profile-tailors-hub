@@ -64,16 +64,16 @@ pub async fn index(
         deliverability,
         domains,
         sender,
-    ) = newsletters::list(
-        scope.workspace,
-        user.id,
-        pages.publication_id,
-        pages.segment_id,
-        pages.sequence_id,
-        pages.tab.as_deref().unwrap_or("issues"),
-        pages.subscribers_page.unwrap_or(1),
-        pages.campaigns_page.unwrap_or(1),
-    )
+    ) = newsletters::list(newsletters::ListInput {
+        workspace: scope.workspace,
+        user: user.id,
+        publication_id: pages.publication_id,
+        segment_id: pages.segment_id,
+        sequence_id: pages.sequence_id,
+        tab: pages.tab.as_deref().unwrap_or("issues"),
+        subscribers_page: pages.subscribers_page.unwrap_or(1),
+        campaigns_page: pages.campaigns_page.unwrap_or(1),
+    })
     .await?;
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(

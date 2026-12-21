@@ -34,6 +34,16 @@ struct MessageResponse {
     id: String,
 }
 
+pub(super) struct OutboundEmail<'a> {
+    pub from: &'a str,
+    pub recipient: &'a str,
+    pub subject: &'a str,
+    pub text: &'a str,
+    pub headers: &'a [(String, String)],
+    pub tags: &'a [(String, String)],
+    pub idempotency_key: &'a str,
+}
+
 pub(crate) struct ResendApiClient {
     api_key: String,
     base_url: Url,
@@ -63,9 +73,9 @@ impl ResendApiClient {
     }
 
     pub(crate) async fn create_domain(&self, name: &str, region: &str) -> laravel::Result<ResendDomain> {
-        let response = client::post(&self.endpoint("/domains"))
+        let response = client::post(self.endpoint("/domains"))
             .token(&self.api_key)
-            .json(&json!({
+            .json(json!({
                 "name": name,
                 "region": region,
                 "capabilities": {"sending": "enabled", "receiving": "disabled"},
@@ -76,7 +86,7 @@ impl ResendApiClient {
     }
 
     pub(crate) async fn get_domain(&self, id: &str) -> laravel::Result<ResendDomain> {
-        let response = client::get(&self.endpoint(&format!("/domains/{id}")))
+        let response = client::get(self.endpoint(&format!("/domains/{id}")))
             .token(&self.api_key)
             .ensure_successful()
             .await?;
@@ -84,7 +94,7 @@ impl ResendApiClient {
     }
 
     pub(crate) async fn verify_domain(&self, id: &str) -> laravel::Result<ResendDomain> {
-        client::post(&self.endpoint(&format!("/domains/{id}/verify")))
+        client::post(self.endpoint(&format!("/domains/{id}/verify")))
             .token(&self.api_key)
             .ensure_successful()
             .await?;
@@ -92,39 +102,32 @@ impl ResendApiClient {
     }
 
     pub(crate) async fn delete_domain(&self, id: &str) -> laravel::Result<()> {
-        client::delete(&self.endpoint(&format!("/domains/{id}")))
+        client::delete(self.endpoint(&format!("/domains/{id}")))
             .token(&self.api_key)
             .ensure_successful()
             .await?;
         Ok(())
     }
 
-    pub(crate) async fn send_email(
-        &self,
-        from: &str,
-        recipient: &str,
-        subject: &str,
-        text: &str,
-        headers: &[(String, String)],
-        tags: &[(String, String)],
-        idempotency_key: &str,
-    ) -> laravel::Result<String> {
-        let headers = headers
+    pub(super) async fn send_email(&self, email: OutboundEmail<'_>) -> laravel::Result<String> {
+        let headers = email
+            .headers
             .iter()
             .map(|(name, value)| (name.clone(), Value::String(value.clone())))
             .collect::<serde_json::Map<String, Value>>();
-        let tags = tags
+        let tags = email
+            .tags
             .iter()
             .map(|(name, value)| json!({"name":name,"value":value}))
             .collect::<Vec<_>>();
-        let message = client::post(&self.endpoint("/emails"))
+        let message = client::post(self.endpoint("/emails"))
             .token(&self.api_key)
-            .header("Idempotency-Key", idempotency_key)
-            .json(&json!({
-                "from": from,
-                "to": [recipient],
-                "subject": subject,
-                "text": text,
+            .header("Idempotency-Key", email.idempotency_key)
+            .json(json!({
+                "from": email.from,
+                "to": [email.recipient],
+                "subject": email.subject,
+                "text": email.text,
                 "headers": headers,
                 "tags": tags,
             }))

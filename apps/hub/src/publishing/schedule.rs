@@ -101,7 +101,7 @@ impl Schedule {
                 let Some((hour, minute)) = local_time(&slot.local_time) else {
                     continue;
                 };
-                let datetime = date.clone().at(hour, minute, 0, 0);
+                let datetime = date.at(hour, minute, 0, 0);
                 let Ok(timestamp) = time_zone.to_ambiguous_timestamp(datetime).unambiguous() else {
                     continue;
                 };

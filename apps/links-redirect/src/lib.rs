@@ -31,10 +31,7 @@ async fn redirect(
     use laravel::http::IntoResponse;
     let public_url = laravel::config().section::<LinksPublic>().public_url.clone();
     let default_host = public_url.as_deref().and_then(links_core::application::host_from_url);
-    let host = request
-        .header("host")
-        .as_deref()
-        .and_then(links_core::application::normalize_host);
+    let host = request.header("host").and_then(links_core::application::normalize_host);
     let now = laravel::now().timestamp().as_second();
     let destination = match (default_host, host) {
         (None, _) => {

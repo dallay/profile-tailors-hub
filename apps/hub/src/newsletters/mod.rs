@@ -208,15 +208,19 @@ pub(crate) async fn overview(tx: &mut Transaction<'_>, workspace: u64, user: u64
         uncertain_deliveries: counts.try_get("uncertain_deliveries")?,
     })
 }
+pub(crate) struct ListInput<'a> {
+    pub workspace: u64,
+    pub user: u64,
+    pub publication_id: Option<u64>,
+    pub segment_id: Option<u64>,
+    pub sequence_id: Option<u64>,
+    pub tab: &'a str,
+    pub subscribers_page: u64,
+    pub campaigns_page: u64,
+}
+
 pub(crate) async fn list(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
-    segment_id: Option<u64>,
-    sequence_id: Option<u64>,
-    tab: &str,
-    subscribers_page: u64,
-    campaigns_page: u64,
+    input: ListInput<'_>,
 ) -> laravel::Result<(
     Vec<publications::Publication>,
     publications::Publication,
@@ -236,6 +240,16 @@ pub(crate) async fn list(
     Vec<domains::Domain>,
     Option<senders::Sender>,
 )> {
+    let ListInput {
+        workspace,
+        user,
+        publication_id,
+        segment_id,
+        sequence_id,
+        tab,
+        subscribers_page,
+        campaigns_page,
+    } = input;
     db::transaction(async move |tx| {
         let role = authorize(tx, workspace, user).await?;
         let (publications, active_publication) = publications::select(tx, workspace, publication_id).await?;

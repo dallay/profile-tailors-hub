@@ -271,6 +271,12 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
     ])
     .await
     .assert_redirect();
+    let subscriber = db::table("newsletter_subscribers")
+        .filter(col("publication_id").eq(publication))
+        .filter(col("email").eq("byok-reader@example.test"))
+        .value::<u64>("id")
+        .await?
+        .expect("byok subscriber");
     app.post(format!(
         "/w/{workspace}/newsletters/campaigns?publicationId={publication}"
     ))
@@ -312,7 +318,10 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
     http.assert_sent(|request| {
         request.url() == "https://api.resend.com/emails"
             && request.has_header("authorization", "Bearer re_workspace_private_key")
-            && request.has_header("idempotency-key", &format!("newsletter-delivery-{campaign}-1"))
+            && request.has_header(
+                "idempotency-key",
+                &format!("newsletter-delivery-{campaign}-{subscriber}"),
+            )
             && request.data()["from"] == "Workspace Newsletter <dispatch@news.example.test>"
     });
     Ok(())
