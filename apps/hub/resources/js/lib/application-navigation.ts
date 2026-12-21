@@ -317,162 +317,77 @@ export function contextNavigation(
         case 'newsletters': {
             const publication = publicationId === undefined ? '' : `publicationId=${publicationId}&`;
             const href = (tab: NewsletterTab) => `${base}/newsletters?${publication}tab=${tab}`;
+            const item = (
+                id: NewsletterTab,
+                label: [string, string],
+                icon: NavigationIcon,
+                options: Pick<NavigationItem, 'matchQuery' | 'defaultQuery'> = {},
+            ): NavigationItem => ({ id, label, href: href(id), icon, ...options });
+            const group = (id: string, label: [string, string], items: NavigationItem[]): NavigationGroup => ({
+                id,
+                label,
+                items,
+            });
+
             return [
-                {
-                    id: 'publish',
-                    label: ['Publish', 'Publicar'],
-                    items: [
-                        {
-                            id: 'issues',
-                            label: ['Issues', 'Ediciones'],
-                            href: href('issues'),
-                            icon: 'mail',
+                group(
+                    'publish',
+                    ['Publish', 'Publicar'],
+                    [
+                        item('issues', ['Issues', 'Ediciones'], 'mail', {
                             matchQuery: { tab: ['issues', 'campaigns'] },
                             defaultQuery: { tab: 'issues' },
-                        },
-                        {
-                            id: 'drafts',
-                            label: ['Drafts', 'Borradores'],
-                            href: href('drafts'),
-                            icon: 'file',
-                            matchQuery: { tab: 'drafts' },
-                        },
-                        {
-                            id: 'templates',
-                            label: ['Templates', 'Plantillas'],
-                            href: href('templates'),
-                            icon: 'file',
-                            matchQuery: { tab: 'templates' },
-                        },
+                        }),
+                        item('drafts', ['Drafts', 'Borradores'], 'file'),
+                        item('templates', ['Templates', 'Plantillas'], 'file'),
                     ],
-                },
-                {
-                    id: 'audience',
-                    label: ['Audience', 'Audiencia'],
-                    items: [
-                        {
-                            id: 'subscribers',
-                            label: ['Subscribers', 'Suscriptores'],
-                            href: href('subscribers'),
-                            icon: 'users',
-                            matchQuery: { tab: 'subscribers' },
-                        },
-                        {
-                            id: 'segments',
-                            label: ['Segments', 'Segmentos'],
-                            href: href('segments'),
-                            icon: 'users',
-                            matchQuery: { tab: 'segments' },
-                        },
-                        {
-                            id: 'forms',
-                            label: ['Forms', 'Formularios'],
-                            href: href('forms'),
-                            icon: 'message',
-                            matchQuery: { tab: 'forms' },
-                        },
+                ),
+                group(
+                    'audience',
+                    ['Audience', 'Audiencia'],
+                    [
+                        item('subscribers', ['Subscribers', 'Suscriptores'], 'users'),
+                        item('segments', ['Segments', 'Segmentos'], 'users'),
+                        item('forms', ['Forms', 'Formularios'], 'message'),
                     ],
-                },
-                {
-                    id: 'automation',
-                    label: ['Automation', 'Automatización'],
-                    items: [
-                        {
-                            id: 'workflows',
-                            label: ['Workflows', 'Flujos de trabajo'],
-                            href: href('workflows'),
-                            icon: 'dashboard',
-                            matchQuery: { tab: 'workflows' },
-                        },
-                        {
-                            id: 'sequences',
-                            label: ['Sequences', 'Secuencias'],
-                            href: href('sequences'),
-                            icon: 'clock',
-                            matchQuery: { tab: 'sequences' },
-                        },
+                ),
+                group(
+                    'automation',
+                    ['Automation', 'Automatización'],
+                    [
+                        item('workflows', ['Workflows', 'Flujos de trabajo'], 'dashboard'),
+                        item('sequences', ['Sequences', 'Secuencias'], 'clock'),
                     ],
-                },
-                {
-                    id: 'website',
-                    label: ['Website', 'Sitio web'],
-                    items: [
-                        {
-                            id: 'pages',
-                            label: ['Pages', 'Páginas'],
-                            href: href('pages'),
-                            icon: 'file',
-                            matchQuery: { tab: 'pages' },
-                        },
-                        {
-                            id: 'appearance',
-                            label: ['Appearance', 'Apariencia'],
-                            href: href('appearance'),
-                            icon: 'image',
-                            matchQuery: { tab: 'appearance' },
-                        },
+                ),
+                group(
+                    'website',
+                    ['Website', 'Sitio web'],
+                    [
+                        item('pages', ['Pages', 'Páginas'], 'file'),
+                        item('appearance', ['Appearance', 'Apariencia'], 'image'),
                     ],
-                },
-                {
-                    id: 'grow',
-                    label: ['Grow', 'Crecer'],
-                    items: [
-                        {
-                            id: 'recommendations',
-                            label: ['Recommendations', 'Recomendaciones'],
-                            href: href('recommendations'),
-                            icon: 'links',
-                            matchQuery: { tab: 'recommendations' },
-                        },
-                        {
-                            id: 'referrals',
-                            label: ['Referrals', 'Referidos'],
-                            href: href('referrals'),
-                            icon: 'users',
-                            matchQuery: { tab: 'referrals' },
-                        },
+                ),
+                group(
+                    'grow',
+                    ['Grow', 'Crecer'],
+                    [
+                        item('recommendations', ['Recommendations', 'Recomendaciones'], 'links'),
+                        item('referrals', ['Referrals', 'Referidos'], 'users'),
                     ],
-                },
-                {
-                    id: 'analyze',
-                    label: ['Analyze', 'Analizar'],
-                    items: [
-                        {
-                            id: 'analytics',
-                            label: ['Analytics', 'Analítica'],
-                            href: href('analytics'),
-                            icon: 'dashboard',
-                            matchQuery: { tab: 'analytics' },
-                        },
-                        {
-                            id: 'deliverability',
-                            label: ['Deliverability', 'Entregabilidad'],
-                            href: href('deliverability'),
-                            icon: 'send',
-                            matchQuery: { tab: 'deliverability' },
-                        },
+                ),
+                group(
+                    'analyze',
+                    ['Analyze', 'Analizar'],
+                    [
+                        item('analytics', ['Analytics', 'Analítica'], 'dashboard'),
+                        item('deliverability', ['Deliverability', 'Entregabilidad'], 'send'),
                     ],
-                },
-                {
-                    id: 'settings',
-                    label: ['Settings', 'Ajustes'],
-                    items: [
-                        {
-                            id: 'sending',
-                            label: ['Sending', 'Envío'],
-                            href: href('sending'),
-                            icon: 'send',
-                            matchQuery: { tab: 'sending' },
-                        },
-                        {
-                            id: 'domains',
-                            label: ['Domains', 'Dominios'],
-                            href: href('domains'),
-                            icon: 'links',
-                            matchQuery: { tab: 'domains' },
-                        },
-                    ],
-                },
+                ),
+                group(
+                    'settings',
+                    ['Settings', 'Ajustes'],
+                    [item('sending', ['Sending', 'Envío'], 'send'), item('domains', ['Domains', 'Dominios'], 'links')],
+                ),
             ];
         }
         case 'feedback':

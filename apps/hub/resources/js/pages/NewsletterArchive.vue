@@ -12,7 +12,7 @@ defineProps<{
 </script>
 
 <template>
-    <Head :title="publication.name" />
+    <Head><title>{{ publication.name }}</title></Head>
     <main class="mx-auto grid min-h-svh w-full max-w-3xl content-start gap-8 px-4 py-10 sm:px-8">
         <header class="grid gap-3 border-b pb-6">
             <p class="text-sm font-medium uppercase tracking-wide text-muted-foreground">

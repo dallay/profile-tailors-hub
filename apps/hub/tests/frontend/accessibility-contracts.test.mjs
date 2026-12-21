@@ -55,6 +55,62 @@ test('public newsletter pages define document titles and native status output', 
     assert.doesNotMatch(unsubscribePage, /role="status"/);
 });
 
+test('newsletter archive defines a document title element', () => {
+    const archive = source('../../resources/js/pages/NewsletterArchive.vue');
+
+    assert.match(archive, /<Head>\s*<title>\{\{ publication\.name \}\}<\/title>\s*<\/Head>/);
+});
+
+test('newsletter controls expose explicit accessible names', () => {
+    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const controls = [
+        'newsletter-publication',
+        'publication-name',
+        'template-name',
+        'template-subject',
+        'template-body',
+        'segment-name',
+        'segment-consent-source',
+        'resend-api-key',
+        'sender-name',
+        'sender-email',
+        'sender-domain',
+        'newsletter-domain-name',
+        'newsletter-domain-region',
+        'appearance-name',
+        'appearance-description',
+        'appearance-accent-picker',
+        'appearance-accent-color',
+        'recommendation-name',
+        'recommendation-url',
+        'recommendation-description',
+        'sequence-name',
+    ];
+
+    for (const id of controls) {
+        const labelId = `${id}-label`;
+        const control = new RegExp(
+            `<(?:Input|Textarea|NativeSelect|select)\\b[^>]*\\bid="${id}"[^>]*\\baria-labelledby="${labelId}"`,
+        );
+        const label = newsletters.match(new RegExp(`<FieldLabel\\b[^>]*\\bfor="${id}"[^>]*/>`));
+
+        assert.match(newsletters, control, `${id} should expose an explicit accessible name`);
+        assert.ok(label?.[0].includes(`id="${labelId}"`), `${id} should reference its visible label`);
+    }
+
+    const preferences = source('../../resources/js/components/publishing/PublishingPreferences.vue');
+    assert.match(preferences, /<FieldLabel\s+id="posting-time-zone-label"\s+for="posting-time-zone"/);
+    assert.match(preferences, /id="posting-time-zone"[\s\S]*?aria-labelledby="posting-time-zone-label"/);
+});
+
+test('posting schedule add buttons use unique IDs and focus the visible button on errors', () => {
+    const preferences = source('../../resources/js/components/publishing/PublishingPreferences.vue');
+    const buttonIds = [...preferences.matchAll(/\bid="(add-posting-slot[^"]*)"/g)].map(([, id]) => id);
+
+    assert.deepEqual(buttonIds, ['add-posting-slot-empty', 'add-posting-slot']);
+    assert.match(preferences, /slots\.value\.length \? 'add-posting-slot' : 'add-posting-slot-empty'/);
+});
+
 test('newsletter and platform status messages use native output elements', () => {
     const newsletters = source('../../resources/js/pages/Newsletters.vue');
     const platformAdmin = source('../../resources/js/pages/PlatformAdmin.vue');

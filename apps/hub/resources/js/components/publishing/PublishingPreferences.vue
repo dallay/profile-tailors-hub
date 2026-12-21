@@ -61,8 +61,9 @@ function removeSlot(index: number) {
 function focusFirstError(errors: Record<string, string>) {
     const first = Object.keys(errors)[0];
     const slot = /^slots\.(\d+)\.(weekday|local_time)$/.exec(first ?? '');
+    const addSlotButtonId = slots.value.length ? 'add-posting-slot' : 'add-posting-slot-empty';
     const id =
-        first === 'time_zone' ? 'posting-time-zone' : slot ? `posting-slot-${slot[1]}-${slot[2]}` : 'add-posting-slot';
+        first === 'time_zone' ? 'posting-time-zone' : slot ? `posting-slot-${slot[1]}-${slot[2]}` : addSlotButtonId;
     void nextTick(() => document.getElementById(id)?.focus());
 }
 </script>
@@ -124,7 +125,11 @@ function focusFirstError(errors: Record<string, string>) {
             </Field>
 
             <Field :data-invalid="errors.time_zone ? 'true' : undefined">
-                <FieldLabel for="posting-time-zone" :text="t('Time zone', 'Zona horaria')" />
+                <FieldLabel
+                    id="posting-time-zone-label"
+                    for="posting-time-zone"
+                    :text="t('Time zone', 'Zona horaria')"
+                />
                 <FieldDescription id="posting-time-zone-help">{{
                     t(
                         'Enter an IANA time zone such as America/Los_Angeles.',
@@ -133,6 +138,7 @@ function focusFirstError(errors: Record<string, string>) {
                 }}</FieldDescription>
                 <Input
                     id="posting-time-zone"
+                    aria-labelledby="posting-time-zone-label"
                     v-model="timeZone"
                     name="time_zone"
                     :list="timeZoneListId"
@@ -168,7 +174,7 @@ function focusFirstError(errors: Record<string, string>) {
                     </EmptyHeader>
                     <EmptyContent>
                         <Button
-                            id="add-posting-slot"
+                            id="add-posting-slot-empty"
                             type="button"
                             variant="outline"
                             @click="

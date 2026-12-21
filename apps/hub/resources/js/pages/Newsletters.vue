@@ -551,9 +551,14 @@ function send(campaign: Campaign) {
             </div>
             <div class="flex flex-wrap items-end gap-2">
                 <Field>
-                    <FieldLabel for="newsletter-publication" :text="t('Publication', 'Publicación')" />
+                    <FieldLabel
+                        id="newsletter-publication-label"
+                        for="newsletter-publication"
+                        :text="t('Publication', 'Publicación')"
+                    />
                     <select
                         id="newsletter-publication"
+                        aria-labelledby="newsletter-publication-label"
                         :value="String(activePublication.id)"
                         :disabled="busy"
                         @change="switchPublication"
@@ -592,9 +597,14 @@ function send(campaign: Campaign) {
                     @success="createPublicationOpen = false"
                 >
                     <Field :data-invalid="errors.name ? 'true' : undefined">
-                        <FieldLabel for="publication-name" :text="t('Publication name', 'Nombre de la publicación')" />
+                        <FieldLabel
+                            id="publication-name-label"
+                            for="publication-name"
+                            :text="t('Publication name', 'Nombre de la publicación')"
+                        />
                         <Input
                             id="publication-name"
+                            aria-labelledby="publication-name-label"
                             name="name"
                             required
                             maxlength="120"
@@ -808,9 +818,14 @@ function send(campaign: Campaign) {
                         "
                     >
                         <Field :data-invalid="errors.name ? 'true' : undefined">
-                            <FieldLabel for="template-name" :text="t('Template name', 'Nombre de la plantilla')" />
+                            <FieldLabel
+                                id="template-name-label"
+                                for="template-name"
+                                :text="t('Template name', 'Nombre de la plantilla')"
+                            />
                             <Input
                                 id="template-name"
+                                aria-labelledby="template-name-label"
                                 name="name"
                                 required
                                 maxlength="120"
@@ -820,9 +835,14 @@ function send(campaign: Campaign) {
                             <FieldError v-if="errors.name" :errors="[errors.name]" />
                         </Field>
                         <Field :data-invalid="errors.subject ? 'true' : undefined">
-                            <FieldLabel for="template-subject" :text="t('Subject', 'Asunto')" />
+                            <FieldLabel
+                                id="template-subject-label"
+                                for="template-subject"
+                                :text="t('Subject', 'Asunto')"
+                            />
                             <Input
                                 id="template-subject"
+                                aria-labelledby="template-subject-label"
                                 name="subject"
                                 required
                                 maxlength="200"
@@ -832,9 +852,14 @@ function send(campaign: Campaign) {
                             <FieldError v-if="errors.subject" :errors="[errors.subject]" />
                         </Field>
                         <Field :data-invalid="Boolean(errors.body) || Boolean(templateBodyError) ? 'true' : undefined">
-                            <FieldLabel for="template-body" :text="t('Content', 'Contenido')" />
+                            <FieldLabel
+                                id="template-body-label"
+                                for="template-body"
+                                :text="t('Content', 'Contenido')"
+                            />
                             <Textarea
                                 id="template-body"
+                                aria-labelledby="template-body-label"
                                 v-model="templateBody"
                                 name="body"
                                 required
@@ -945,9 +970,14 @@ function send(campaign: Campaign) {
                         "
                     >
                         <Field :data-invalid="errors.name ? 'true' : undefined">
-                            <FieldLabel for="segment-name" :text="t('Segment name', 'Nombre del segmento')" />
+                            <FieldLabel
+                                id="segment-name-label"
+                                for="segment-name"
+                                :text="t('Segment name', 'Nombre del segmento')"
+                            />
                             <Input
                                 id="segment-name"
+                                aria-labelledby="segment-name-label"
                                 name="name"
                                 required
                                 maxlength="120"
@@ -977,11 +1007,13 @@ function send(campaign: Campaign) {
                         </Field>
                         <Field :data-invalid="errors.consent_source ? 'true' : undefined">
                             <FieldLabel
+                                id="segment-consent-source-label"
                                 for="segment-consent-source"
                                 :text="t('Consent source', 'Fuente de consentimiento')"
                             />
                             <Input
                                 id="segment-consent-source"
+                                aria-labelledby="segment-consent-source-label"
                                 v-model="segmentConsentSource"
                                 name="consent_source"
                                 maxlength="500"
@@ -1221,11 +1253,13 @@ function send(campaign: Campaign) {
                             >
                                 <Field :data-invalid="errors.api_key ? 'true' : undefined">
                                     <FieldLabel
+                                        id="resend-api-key-label"
                                         for="resend-api-key"
                                         :text="t('Resend API key', 'Clave API de Resend')"
                                     />
                                     <Input
                                         id="resend-api-key"
+                                        aria-labelledby="resend-api-key-label"
                                         name="api_key"
                                         type="password"
                                         autocomplete="new-password"
@@ -1310,9 +1344,14 @@ function send(campaign: Campaign) {
                                 </Field>
                                 <template v-if="!useGlobalSender">
                                     <Field :data-invalid="errors.from_name ? 'true' : undefined">
-                                        <FieldLabel for="sender-name" :text="t('From name', 'Nombre del remitente')" />
+                                        <FieldLabel
+                                            id="sender-name-label"
+                                            for="sender-name"
+                                            :text="t('From name', 'Nombre del remitente')"
+                                        />
                                         <Input
                                             id="sender-name"
+                                            aria-labelledby="sender-name-label"
                                             v-model="senderName"
                                             name="from_name"
                                             required
@@ -1324,11 +1363,13 @@ function send(campaign: Campaign) {
                                     </Field>
                                     <Field :data-invalid="errors.from_email ? 'true' : undefined">
                                         <FieldLabel
+                                            id="sender-email-label"
                                             for="sender-email"
                                             :text="t('From email', 'Correo del remitente')"
                                         />
                                         <Input
                                             id="sender-email"
+                                            aria-labelledby="sender-email-label"
                                             v-model="senderEmail"
                                             name="from_email"
                                             type="email"
@@ -1341,11 +1382,13 @@ function send(campaign: Campaign) {
                                     </Field>
                                     <Field :data-invalid="errors.domain_id ? 'true' : undefined">
                                         <FieldLabel
+                                            id="sender-domain-label"
                                             for="sender-domain"
                                             :text="t('Verified domain', 'Dominio verificado')"
                                         />
                                         <select
                                             id="sender-domain"
+                                            aria-labelledby="sender-domain-label"
                                             v-model="senderDomainId"
                                             name="domain_id"
                                             required
@@ -1518,9 +1561,14 @@ function send(campaign: Campaign) {
                         "
                     >
                         <Field :data-invalid="errors.name ? 'true' : undefined">
-                            <FieldLabel for="newsletter-domain-name" :text="t('Domain name', 'Nombre del dominio')" />
+                            <FieldLabel
+                                id="newsletter-domain-name-label"
+                                for="newsletter-domain-name"
+                                :text="t('Domain name', 'Nombre del dominio')"
+                            />
                             <Input
                                 id="newsletter-domain-name"
+                                aria-labelledby="newsletter-domain-name-label"
                                 v-model="domainName"
                                 name="name"
                                 required
@@ -1531,9 +1579,14 @@ function send(campaign: Campaign) {
                             <FieldError v-if="errors.name" :errors="[errors.name]" />
                         </Field>
                         <Field :data-invalid="errors.region ? 'true' : undefined">
-                            <FieldLabel for="newsletter-domain-region" :text="t('Sending region', 'Región de envío')" />
+                            <FieldLabel
+                                id="newsletter-domain-region-label"
+                                for="newsletter-domain-region"
+                                :text="t('Sending region', 'Región de envío')"
+                            />
                             <select
                                 id="newsletter-domain-region"
+                                aria-labelledby="newsletter-domain-region-label"
                                 v-model="domainRegion"
                                 name="region"
                                 required
@@ -1740,11 +1793,13 @@ function send(campaign: Campaign) {
                             />
                             <Field :data-invalid="errors.name ? 'true' : undefined">
                                 <FieldLabel
+                                    id="appearance-name-label"
                                     for="appearance-name"
                                     :text="t('Publication name', 'Nombre de la publicación')"
                                 />
                                 <Input
                                     id="appearance-name"
+                                    aria-labelledby="appearance-name-label"
                                     v-model="appearanceName"
                                     name="name"
                                     required
@@ -1755,9 +1810,14 @@ function send(campaign: Campaign) {
                                 <FieldError v-if="errors.name" :errors="[errors.name]" />
                             </Field>
                             <Field :data-invalid="errors.description ? 'true' : undefined">
-                                <FieldLabel for="appearance-description" :text="t('Description', 'Descripción')" />
+                                <FieldLabel
+                                    id="appearance-description-label"
+                                    for="appearance-description"
+                                    :text="t('Description', 'Descripción')"
+                                />
                                 <Textarea
                                     id="appearance-description"
+                                    aria-labelledby="appearance-description-label"
                                     v-model="appearanceDescription"
                                     name="description"
                                     rows="3"
@@ -1771,11 +1831,13 @@ function send(campaign: Campaign) {
                                 <div class="grid gap-3 sm:grid-cols-2">
                                     <Field>
                                         <FieldLabel
+                                            id="appearance-accent-picker-label"
                                             for="appearance-accent-picker"
                                             :text="t('Accent color picker', 'Selector de color de acento')"
                                         />
                                         <Input
                                             id="appearance-accent-picker"
+                                            aria-labelledby="appearance-accent-picker-label"
                                             v-model="appearanceAccentColor"
                                             type="color"
                                             class="h-12 w-16 p-1"
@@ -1789,11 +1851,13 @@ function send(campaign: Campaign) {
                                     </Field>
                                     <Field>
                                         <FieldLabel
+                                            id="appearance-accent-color-label"
                                             for="appearance-accent-color"
                                             :text="t('Accent color hex', 'Color de acento hexadecimal')"
                                         />
                                         <Input
                                             id="appearance-accent-color"
+                                            aria-labelledby="appearance-accent-color-label"
                                             v-model="appearanceAccentColor"
                                             name="accent_color"
                                             type="text"
@@ -1939,9 +2003,14 @@ function send(campaign: Campaign) {
                         @success="recommendationDialog = false"
                     >
                         <Field :data-invalid="errors.name ? 'true' : undefined">
-                            <FieldLabel for="recommendation-name" :text="t('Newsletter name', 'Nombre del boletín')" />
+                            <FieldLabel
+                                id="recommendation-name-label"
+                                for="recommendation-name"
+                                :text="t('Newsletter name', 'Nombre del boletín')"
+                            />
                             <Input
                                 id="recommendation-name"
+                                aria-labelledby="recommendation-name-label"
                                 name="name"
                                 required
                                 maxlength="120"
@@ -1951,9 +2020,14 @@ function send(campaign: Campaign) {
                             <FieldError v-if="errors.name" :errors="[errors.name]" />
                         </Field>
                         <Field :data-invalid="errors.url ? 'true' : undefined">
-                            <FieldLabel for="recommendation-url" :text="t('HTTPS URL', 'URL HTTPS')" />
+                            <FieldLabel
+                                id="recommendation-url-label"
+                                for="recommendation-url"
+                                :text="t('HTTPS URL', 'URL HTTPS')"
+                            />
                             <Input
                                 id="recommendation-url"
+                                aria-labelledby="recommendation-url-label"
                                 name="url"
                                 type="url"
                                 pattern="https://.*"
@@ -1965,9 +2039,14 @@ function send(campaign: Campaign) {
                             <FieldError v-if="errors.url" :errors="[errors.url]" />
                         </Field>
                         <Field :data-invalid="errors.description ? 'true' : undefined">
-                            <FieldLabel for="recommendation-description" :text="t('Description', 'Descripción')" />
+                            <FieldLabel
+                                id="recommendation-description-label"
+                                for="recommendation-description"
+                                :text="t('Description', 'Descripción')"
+                            />
                             <Textarea
                                 id="recommendation-description"
+                                aria-labelledby="recommendation-description-label"
                                 name="description"
                                 rows="3"
                                 maxlength="500"
@@ -2273,9 +2352,14 @@ function send(campaign: Campaign) {
                         "
                     >
                         <Field :data-invalid="errors.name ? 'true' : undefined">
-                            <FieldLabel for="sequence-name" :text="t('Sequence name', 'Nombre de la secuencia')" />
+                            <FieldLabel
+                                id="sequence-name-label"
+                                for="sequence-name"
+                                :text="t('Sequence name', 'Nombre de la secuencia')"
+                            />
                             <Input
                                 id="sequence-name"
+                                aria-labelledby="sequence-name-label"
                                 v-model="sequenceName"
                                 name="name"
                                 required
