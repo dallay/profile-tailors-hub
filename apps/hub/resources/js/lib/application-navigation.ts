@@ -322,7 +322,7 @@ export function contextNavigation(
                 label: [string, string],
                 icon: NavigationIcon,
                 options: Pick<NavigationItem, 'matchQuery' | 'defaultQuery'> = {},
-            ): NavigationItem => ({ id, label, href: href(id), icon, ...options });
+            ): NavigationItem => ({ id, label, href: href(id), icon, matchQuery: { tab: id }, ...options });
             const group = (id: string, label: [string, string], items: NavigationItem[]): NavigationGroup => ({
                 id,
                 label,

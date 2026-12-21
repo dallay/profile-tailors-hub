@@ -158,6 +158,13 @@ test('active product and contextual item follow route and supported query state'
         navigation.isContextItemActive('/w/42/newsletters?tab=subscribers', itemFor('newsletters', 'subscribers')),
         true,
     );
+    assert.equal(
+        navigation.isContextItemActive(
+            '/w/42/newsletters?subscribers_page=2&campaigns_page=1&tab=subscribers',
+            itemFor('newsletters', 'subscribers', 17),
+        ),
+        true,
+    );
 });
 
 test('workspace settings stay scoped and platform administration is limited to platform admins', () => {
