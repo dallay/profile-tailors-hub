@@ -359,7 +359,7 @@ pub(crate) async fn overview(
         .query(
             "SELECT p.id,p.body,p.network,d.due_at,d.zone
              FROM posts p JOIN publications d ON d.post_id=p.id
-             WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state='draft'
+             WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state='draft' AND NOT p.idea
              ORDER BY p.id DESC LIMIT 5",
         )
         .bind(workspace)
