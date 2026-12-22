@@ -49,8 +49,29 @@ The system overview documents module boundaries, data ownership, and current con
 
 - Rust 1.99 or newer.
 - Docker with Compose.
+- CodeGraph CLI (`codegraph`).
 - Node.js `^22.18.0`, `^24.11.0`, or `>=26.0.0`, and pnpm `12.29.0`.
 - Bun matching `.bun-version` for `pnpm types:check`.
+
+### Use the Dev Container
+
+Open the repository in a Dev Container. On first creation it installs the workspace dependencies,
+copies `apps/hub/.env.example` when no local environment exists, and starts the PostgreSQL service.
+Then, inside the container, initialize and start the application:
+
+```sh
+if grep -qx 'APP_KEY=' apps/hub/.env; then pnpm hub key:generate; fi
+pnpm hub migrate
+pnpm hub identity:bootstrap
+pnpm dev
+```
+
+The container uses the host Docker daemon for the isolated browser smoke tests, so open only trusted
+checkouts. Development listeners bind to the container network for port forwarding, so other
+containers attached to that Compose network can reach them directly; keep the network limited to
+trusted containers. The forwarded app URLs match the local setup below. Install Chromium and its
+system dependencies with `pnpm exec playwright install --with-deps chromium` when running the browser
+smoke tests.
 
 ### Run locally
 
@@ -59,6 +80,7 @@ From the repository root:
 ```sh
 test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
 pnpm install --frozen-lockfile
+codegraph init
 docker compose up -d --wait db
 
 # Generate a key only for a new local environment; keep existing keys stable.
@@ -100,7 +122,7 @@ scheduler.
 The end-to-end command builds the application and runs against isolated local services rather than your development database:
 
 ```sh
-pnpm exec playwright install chromium
+pnpm exec playwright install --with-deps chromium
 pnpm test:e2e
 ```
 
