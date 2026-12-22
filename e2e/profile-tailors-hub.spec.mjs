@@ -191,13 +191,13 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       .poll(
         async () => {
           await member.reload();
-          return member.getByText(/simulated:\d+/).count();
+          return member.getByText(/simulated:[0-9a-f-]{36}/).count();
         },
         { timeout: 65_000, intervals: [1000] },
       )
       .toBeGreaterThan(0);
     await expect(member.getByText("Publicada", { exact: true })).toBeVisible();
-    await expect(member.getByText(/simulated:\d+/)).toBeVisible();
+    await expect(member.getByText(/simulated:[0-9a-f-]{36}/)).toBeVisible();
     await member.getByRole("link", { name: "Publicadas", exact: true }).click();
     await expect(member).toHaveURL(/view=published/);
     await expect(member.getByRole("heading", { name: "Publicadas", exact: true })).toBeVisible();
@@ -337,7 +337,7 @@ test("workspace overview shows empty states, real drafts, quick actions, and the
     .getByRole("navigation", { name: "Products" })
     .getByRole("link", { name: "Social", exact: true })
     .getAttribute("href");
-  const workspaceMatch = /\/w\/(\d+)\/publishing/.exec(socialHref ?? "");
+  const workspaceMatch = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "");
   expect(workspaceMatch).not.toBeNull();
   const workspace = workspaceMatch?.[1];
   expect(workspace).toBeDefined();
@@ -385,7 +385,7 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
     .getByRole("navigation", { name: "Products" })
     .getByRole("link", { name: "Social", exact: true })
     .getAttribute("href");
-  const workspaceMatch = /\/w\/(\d+)\/publishing/.exec(socialHref ?? "");
+  const workspaceMatch = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "");
   expect(workspaceMatch).not.toBeNull();
   const workspace = workspaceMatch?.[1];
   expect(workspace).toBeDefined();
@@ -457,6 +457,7 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByText("Schedule saved.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New post", exact: true }).click();
   const queuedEditor = page.getByRole("dialog");
   await queuedEditor
@@ -611,7 +612,7 @@ test("Newsletters selects a publication and keeps its public signup form scoped"
   const publicForm = await page
     .getByRole("link", { name: "Open public form", exact: true })
     .getAttribute("href");
-  expect(publicForm).toMatch(/publicationId=\d+/);
+  expect(publicForm).toMatch(/publicationId=[0-9a-f-]{36}/);
   const publicPage = await page.context().newPage();
   await publicPage.goto(new URL(publicForm ?? "/", base).toString());
   await expect(
@@ -670,7 +671,7 @@ test("Newsletters selects a publication and keeps its public signup form scoped"
   await segmentDialog.getByRole("button", { name: "Save segment", exact: true }).click();
   await expect(page.getByText("Website signups", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "View subscribers", exact: true }).click();
-  await expect(page).toHaveURL(/segmentId=\d+&tab=subscribers/);
+  await expect(page).toHaveURL(/segmentId=[0-9a-f-]{36}&tab=subscribers/);
   await expect(page.getByText("Website signups", { exact: true })).toBeVisible();
   await expect(page.getByText("audience@example.test", { exact: true })).toBeVisible();
 
@@ -681,10 +682,10 @@ test("Newsletters selects a publication and keeps its public signup form scoped"
   await sequenceDialog
     .getByLabel("Sequence name", { exact: true })
     .fill("Confirmed welcome series");
-  await expect(sequenceDialog.getByLabel("Email template", { exact: true })).toHaveValue(/\d+/);
+  await expect(sequenceDialog.getByLabel("Email template", { exact: true })).toHaveValue(/[0-9a-f-]{36}/);
   await expect(sequenceDialog.getByLabel("Wait days", { exact: true })).toHaveValue("3");
   await sequenceDialog.getByRole("button", { name: "Save sequence as Draft", exact: true }).click();
-  await expect(page).toHaveURL(/sequenceId=\d+/);
+  await expect(page).toHaveURL(/sequenceId=[0-9a-f-]{36}/);
   await expect(
     page.getByRole("heading", { name: "Confirmed welcome series", exact: true }),
   ).toBeVisible();
@@ -725,7 +726,7 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(productRail.getByRole("link", { name: "Newsletters", exact: true })).toBeVisible();
   await expect(workspaceRail.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute(
     "href",
-    /\/workspaces\/\d+$/,
+    /\/workspaces\/[0-9a-f-]{36}$/,
   );
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -733,7 +734,7 @@ test("product rail and contextual navigation switch products without changing wo
   await settingsLink.focus();
   await expect(settingsLink).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/workspaces\/\d+$/);
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
   await page.getByRole("button", { name: "Toggle navigation" }).click();
   await expect(
     page
@@ -748,7 +749,7 @@ test("product rail and contextual navigation switch products without changing wo
       animations: "disabled",
     });
   await productRail.getByRole("link", { name: "Social", exact: true }).click();
-  await expect(page).toHaveURL(/\/w\/\d+\/publishing$/);
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/publishing$/);
   await expect(productRail.getByRole("link", { name: "Social", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -865,7 +866,7 @@ test("product rail and contextual navigation switch products without changing wo
     if (url.searchParams.get("subscribers_page") === "2") {
       subscribers.data = [
         {
-          id: 987654,
+          id: "01944387-9325-7f07-bbc5-9d8bd4b94962",
           email: "subscriber-page-two@example.test",
           status: "subscribed",
           consent_source: "E2E fixture",
@@ -1062,7 +1063,7 @@ test("product rail and contextual navigation switch products without changing wo
 
   const personalSocialLink = page.getByRole("link", { name: "Social", exact: true });
   const personalPublishingPath = await personalSocialLink.getAttribute("href");
-  expect(personalPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
+  expect(personalPublishingPath).toMatch(/^\/w\/[0-9a-f-]{36}\/publishing$/);
   await expect(page.getByRole("link", { name: "Create social post" })).toHaveAttribute(
     "href",
     personalPublishingPath,
@@ -1100,7 +1101,7 @@ test("product rail and contextual navigation switch products without changing wo
     .getByRole("navigation", { name: "Products" })
     .getByRole("link", { name: "Social", exact: true });
   const studioPublishingPath = await studioSocialLink.getAttribute("href");
-  expect(studioPublishingPath).toMatch(/^\/w\/\d+\/publishing$/);
+  expect(studioPublishingPath).toMatch(/^\/w\/[0-9a-f-]{36}\/publishing$/);
   expect(studioPublishingPath).not.toBe(personalPublishingPath);
   await studioSocialLink.click();
   await expect(page).toHaveURL(new URL(studioPublishingPath, base).href);

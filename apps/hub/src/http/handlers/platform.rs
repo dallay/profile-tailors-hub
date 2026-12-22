@@ -27,7 +27,7 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>, session: Ses
 }
 #[derive(Deserialize)]
 pub(crate) struct Entry {
-    id: u64,
+    id: uuid::Uuid,
 }
 #[laravel::input]
 #[validate(authenticated)]

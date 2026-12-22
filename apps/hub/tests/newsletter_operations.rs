@@ -16,7 +16,7 @@ async fn newsletter_workspace_resend_key_is_encrypted_and_not_returned_to_the_pa
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter sending settings"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     app.get(format!("/w/{workspace}/newsletters"))
@@ -61,7 +61,7 @@ async fn newsletter_analytics_reports_only_real_delivery_outcomes(app: Applicati
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter delivery analytics"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     app.get(format!("/w/{workspace}/newsletters"))
@@ -71,7 +71,7 @@ async fn newsletter_analytics_reports_only_real_delivery_outcomes(app: Applicati
         .component("Newsletters");
     let publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("main publication");
 
@@ -99,7 +99,7 @@ async fn newsletter_analytics_reports_only_real_delivery_outcomes(app: Applicati
     .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("publication_id").eq(publication))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter campaign");
     let mut subscribers = Vec::new();
@@ -108,7 +108,7 @@ async fn newsletter_analytics_reports_only_real_delivery_outcomes(app: Applicati
         let subscriber = db::table("newsletter_subscribers")
             .filter(col("publication_id").eq(publication))
             .filter(col("email").eq(email))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .expect("analytics subscriber");
         subscribers.push(subscriber);
@@ -121,7 +121,7 @@ async fn newsletter_analytics_reports_only_real_delivery_outcomes(app: Applicati
             ("suppressed", Some("complained")),
             ("pending", None),
         ]) {
-            tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state,provider_outcome) VALUES($1,$2,$3,$4)")
+            tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state,provider_outcome,publication_id) SELECT $1,$2,$3,$4,publication_id FROM newsletter_campaigns WHERE id=$1")
                 .bind(campaign)
                 .bind(subscriber)
                 .bind(state)
@@ -198,7 +198,7 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Workspace Resend sender"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     app.get(format!("/w/{workspace}/newsletters"))
@@ -208,7 +208,7 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
         .component("Newsletters");
     let publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("main publication");
 
@@ -228,7 +228,7 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
     .assert_redirect();
     let domain = db::table("newsletter_domains")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("workspace domain");
     app.post(format!(
@@ -274,7 +274,7 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("publication_id").eq(publication))
         .filter(col("email").eq("byok-reader@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("byok subscriber");
     app.post(format!(
@@ -287,7 +287,7 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
     .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("publication_id").eq(publication))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter campaign");
     let revision = db::table("newsletter_campaigns")

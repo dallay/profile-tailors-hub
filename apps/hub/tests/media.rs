@@ -25,7 +25,7 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
             .assert_ok();
         let workspace = db::table("workspaces")
             .filter(col("name").eq(name))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         let path = format!("/w/{workspace}/media");
@@ -41,7 +41,7 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
         let id = files
             .clone()
             .filter(col("name").eq("logo.png"))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         app.get(format!("{path}/{id}"))
@@ -69,12 +69,12 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
     app.assert_database_count("media_files", 2).await;
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Beta"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let file = db::table("media_files")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(format!("/w/{workspace}/media/{file}/delete"))
@@ -96,7 +96,7 @@ async fn ideas_with_images_can_be_published_to_threads(app: Application) -> lara
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Studio"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = format!("/w/{workspace}");
@@ -107,7 +107,7 @@ async fn ideas_with_images_can_be_published_to_threads(app: Application) -> lara
         .assert_ok();
     let file = db::table("media_files")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let posts = format!("{root}/publishing/posts?network=threads");
@@ -124,7 +124,7 @@ async fn ideas_with_images_can_be_published_to_threads(app: Application) -> lara
         .await
         .assert_status(409);
     let post = db::table("posts").filter(col("media_id").eq(file));
-    let id = post.clone().value::<u64>("id").await?.unwrap();
+    let id = post.clone().value::<uuid::Uuid>("id").await?.unwrap();
     let revision = post.value::<u64>("revision").await?.unwrap();
     for network in ["linkedin", "threads"] {
         app.post(format!("{root}/publishing/connect?network={network}"))

@@ -28,8 +28,8 @@ pub async fn deliver_one() -> Result<bool> {
 }
 
 pub(crate) async fn request_subscription(
-    workspace: u64,
-    publication_id: Option<u64>,
+    workspace: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
     referral_code: Option<String>,
     input: public::Request,
 ) -> Result<()> {

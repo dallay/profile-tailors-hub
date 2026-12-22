@@ -9,7 +9,7 @@ use crate::workflows::newsletter_sequence::RunNewsletterSequence;
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Sequence {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub trigger: String,
     pub status: String,
@@ -20,11 +20,11 @@ pub(crate) struct Sequence {
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Step {
-    pub id: u64,
-    pub sequence_id: u64,
+    pub id: uuid::Uuid,
+    pub sequence_id: uuid::Uuid,
     pub position: i16,
     pub kind: String,
-    pub template_id: Option<u64>,
+    pub template_id: Option<uuid::Uuid>,
     pub template_name: Option<String>,
     pub delay_days: i16,
 }
@@ -32,8 +32,8 @@ pub(crate) struct Step {
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Run {
-    pub id: u64,
-    pub sequence_id: u64,
+    pub id: uuid::Uuid,
+    pub sequence_id: uuid::Uuid,
     pub sequence_name: String,
     pub subscriber_email: String,
     pub status: String,
@@ -56,7 +56,7 @@ pub(crate) struct NewSequence {
 #[validate(anyone)]
 struct NewStep {
     kind: String,
-    template_id: Option<u64>,
+    template_id: Option<uuid::Uuid>,
     delay_days: Option<i16>,
 }
 
@@ -69,7 +69,7 @@ pub(crate) struct StatusInput {
 #[derive(Clone, FromRow, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StepSnapshot {
-    pub(crate) id: u64,
+    pub(crate) id: uuid::Uuid,
     pub(crate) position: i16,
     pub(crate) kind: String,
     pub(crate) delay_days: i16,
@@ -84,7 +84,7 @@ pub(crate) struct Snapshot {
     pub(crate) steps: Vec<StepSnapshot>,
 }
 
-pub(crate) async fn list(tx: &mut Transaction<'_>, publication: u64) -> laravel::Result<Vec<Sequence>> {
+pub(crate) async fn list(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Sequence>> {
     tx.query(
         "SELECT s.id,s.name,s.trigger,s.status,
          (SELECT COUNT(*) FROM newsletter_sequence_steps t WHERE t.sequence_id=s.id) AS step_count,
@@ -96,7 +96,11 @@ pub(crate) async fn list(tx: &mut Transaction<'_>, publication: u64) -> laravel:
     .await
 }
 
-pub(crate) async fn steps(tx: &mut Transaction<'_>, publication: u64, sequence: u64) -> laravel::Result<Vec<Step>> {
+pub(crate) async fn steps(
+    tx: &mut Transaction<'_>,
+    publication: uuid::Uuid,
+    sequence: uuid::Uuid,
+) -> laravel::Result<Vec<Step>> {
     tx.query(
         "SELECT s.id,s.sequence_id,s.position,s.kind,s.template_id,t.name AS template_name,s.delay_days
          FROM newsletter_sequence_steps s LEFT JOIN newsletter_templates t ON t.id=s.template_id
@@ -108,7 +112,7 @@ pub(crate) async fn steps(tx: &mut Transaction<'_>, publication: u64, sequence: 
     .await
 }
 
-pub(crate) async fn runs(tx: &mut Transaction<'_>, publication: u64) -> laravel::Result<Vec<Run>> {
+pub(crate) async fn runs(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Run>> {
     tx.query(
         "SELECT r.id,r.sequence_id,w.name AS sequence_name,s.email AS subscriber_email,r.status,r.current_step,r.started_at,r.finished_at
          FROM newsletter_sequence_runs r
@@ -122,11 +126,11 @@ pub(crate) async fn runs(tx: &mut Transaction<'_>, publication: u64) -> laravel:
 }
 
 pub(crate) async fn create(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
     input: NewSequence,
-) -> laravel::Result<u64> {
+) -> laravel::Result<uuid::Uuid> {
     let name = input.name.trim().to_owned();
     if name.is_empty() || name.chars().any(char::is_control) {
         return Err(laravel::abort(422));
@@ -190,7 +194,7 @@ pub(crate) async fn create(
             .select_one()
             .await?;
         let Some(row) = row else { return Err(laravel::abort(409)) };
-        let id: u64 = row.try_get("id")?;
+        let id: uuid::Uuid = row.try_get("id")?;
         for (position, kind, template_id, delay_days) in steps {
             tx.query(
                 "INSERT INTO newsletter_sequence_steps(sequence_id,publication_id,position,kind,template_id,delay_days,created_at)
@@ -213,10 +217,10 @@ pub(crate) async fn create(
 }
 
 pub(crate) async fn update_status(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
-    id: u64,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+    id: uuid::Uuid,
     input: StatusInput,
 ) -> laravel::Result<()> {
     if !matches!(input.status.as_str(), "active" | "paused") {
@@ -265,14 +269,14 @@ pub(crate) async fn update_status(
 
 pub(crate) async fn start_for_subscriber(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    publication: u64,
-    subscriber: u64,
+    workspace: uuid::Uuid,
+    publication: uuid::Uuid,
+    subscriber: uuid::Uuid,
 ) -> laravel::Result<()> {
     let sequences = tx
         .query("SELECT id FROM newsletter_sequences WHERE publication_id=$1 AND status='active' AND trigger='subscriber_confirmed' ORDER BY id")
         .bind(publication)
-        .select_as::<u64>()
+        .select_as::<uuid::Uuid>()
         .await?;
     for sequence in sequences {
         let row = tx
@@ -288,7 +292,7 @@ pub(crate) async fn start_for_subscriber(
             .select_one()
             .await?;
         let Some(row) = row else { continue };
-        let run_id: u64 = row.try_get("id")?;
+        let run_id: uuid::Uuid = row.try_get("id")?;
         let started = RunNewsletterSequence { run_id }
             .start()
             .unique(format!("newsletter-sequence-run:{run_id}"))
@@ -302,7 +306,7 @@ pub(crate) async fn start_for_subscriber(
     Ok(())
 }
 
-pub(crate) async fn workflow_snapshot(run_id: u64) -> laravel::Result<Snapshot> {
+pub(crate) async fn workflow_snapshot(run_id: uuid::Uuid) -> laravel::Result<Snapshot> {
     db::transaction(async move |tx| {
         let row = tx
             .query(
@@ -340,7 +344,7 @@ pub(crate) async fn workflow_snapshot(run_id: u64) -> laravel::Result<Snapshot> 
     .await
 }
 
-pub(crate) async fn still_active(run_id: u64) -> laravel::Result<bool> {
+pub(crate) async fn still_active(run_id: uuid::Uuid) -> laravel::Result<bool> {
     db::transaction(async move |tx| {
         Ok(tx
             .query(
@@ -358,11 +362,11 @@ pub(crate) async fn still_active(run_id: u64) -> laravel::Result<bool> {
     .await
 }
 
-pub(crate) async fn queue_email(run_id: u64, step: StepSnapshot) -> laravel::Result<bool> {
+pub(crate) async fn queue_email(run_id: uuid::Uuid, step: StepSnapshot) -> laravel::Result<bool> {
     db::transaction(async move |tx| {
         let row = tx
             .query(
-                "SELECT r.workspace_id,r.publication_id,r.subscriber_id,r.status AS run_status,
+                "SELECT r.workspace_id,r.publication_id,r.sequence_id,r.subscriber_id,r.status AS run_status,
                         s.status AS sequence_status,sub.status AS subscriber_status,w.archived_at
                  FROM newsletter_sequence_runs r
                  JOIN newsletter_sequences s ON s.id=r.sequence_id AND s.publication_id=r.publication_id
@@ -374,9 +378,9 @@ pub(crate) async fn queue_email(run_id: u64, step: StepSnapshot) -> laravel::Res
             .select_one()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        let workspace: u64 = row.try_get("workspace_id")?;
-        let publication: u64 = row.try_get("publication_id")?;
-        let subscriber: u64 = row.try_get("subscriber_id")?;
+        let workspace: uuid::Uuid = row.try_get("workspace_id")?;
+        let publication: uuid::Uuid = row.try_get("publication_id")?;
+        let subscriber: uuid::Uuid = row.try_get("subscriber_id")?;
         let status: String = row.try_get("run_status")?;
         let sequence_status: String = row.try_get("sequence_status")?;
         let subscriber_status: String = row.try_get("subscriber_status")?;
@@ -414,16 +418,19 @@ pub(crate) async fn queue_email(run_id: u64, step: StepSnapshot) -> laravel::Res
             .select_one()
             .await?
             .ok_or_else(|| laravel::abort(500))?;
-        let campaign: u64 = campaign.try_get("id")?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        let campaign: uuid::Uuid = campaign.try_get("id")?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) VALUES($1,$2,$3)")
             .bind(campaign)
             .bind(subscriber)
+            .bind(publication)
             .statement()
             .await?;
-        tx.query("INSERT INTO newsletter_sequence_step_runs(run_id,step_id,campaign_id) VALUES($1,$2,$3)")
+        tx.query("INSERT INTO newsletter_sequence_step_runs(run_id,step_id,campaign_id,sequence_id,publication_id) VALUES($1,$2,$3,$4,$5)")
             .bind(run_id)
             .bind(step.id)
             .bind(campaign)
+            .bind(row.try_get::<uuid::Uuid>("sequence_id")?)
+            .bind(publication)
             .statement()
             .await?;
         tx.query("UPDATE newsletter_sequence_runs SET current_step=$1 WHERE id=$2")
@@ -437,7 +444,7 @@ pub(crate) async fn queue_email(run_id: u64, step: StepSnapshot) -> laravel::Res
     .await
 }
 
-pub(crate) async fn set_run_status(run_id: u64, status: &str, position: i16) -> laravel::Result<()> {
+pub(crate) async fn set_run_status(run_id: uuid::Uuid, status: &str, position: i16) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         tx.query("UPDATE newsletter_sequence_runs SET status=$1,current_step=$2,finished_at=CASE WHEN $1 IN ('completed','cancelled') THEN $3 ELSE finished_at END WHERE id=$4")
             .bind(status)

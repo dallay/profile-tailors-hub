@@ -22,7 +22,7 @@ pub(crate) struct Deliverability {
 
 pub(crate) async fn summarize(
     tx: &mut Transaction<'_>,
-    publication: u64,
+    publication: uuid::Uuid,
 ) -> laravel::Result<(Analytics, Deliverability)> {
     let analytics = tx
         .query(

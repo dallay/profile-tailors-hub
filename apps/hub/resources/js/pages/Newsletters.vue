@@ -16,7 +16,7 @@ import { newsletterTabFromUrl, type NewsletterTab } from '@/lib/application-navi
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 type Subscriber = {
-    id: number;
+    id: string;
     email: string;
     status: string;
     consent_source: string;
@@ -25,7 +25,7 @@ type Subscriber = {
     referral_count: number;
 };
 type Campaign = {
-    id: number;
+    id: string;
     subject: string;
     body: string;
     revision: number;
@@ -48,15 +48,15 @@ type AnalyticsSummary = {
 };
 type DeliverabilitySummary = { bounced: number; complained: number };
 type Publication = {
-    id: number;
+    id: string;
     name: string;
     description: string;
     accentColor: string;
     publicEnabled: boolean;
 };
-type Template = { id: number; name: string; subject: string; body: string; updatedAt: number };
+type Template = { id: string; name: string; subject: string; body: string; updatedAt: number };
 type Recommendation = {
-    id: number;
+    id: string;
     name: string;
     url: string;
     description: string;
@@ -78,7 +78,7 @@ type DomainRecord = {
     priority: number | null;
 };
 type NewsletterDomain = {
-    id: number;
+    id: string;
     name: string;
     region: string;
     status: string;
@@ -88,19 +88,19 @@ type NewsletterDomain = {
 type NewsletterSender = {
     fromName: string;
     fromEmail: string;
-    domainId: number;
+    domainId: string;
     domainName: string;
     domainStatus: string;
 };
 type Segment = {
-    id: number;
+    id: string;
     name: string;
     status: string | null;
     consentSource: string | null;
     subscriberCount: number;
 };
 type Sequence = {
-    id: number;
+    id: string;
     name: string;
     trigger: string;
     status: 'draft' | 'active' | 'paused';
@@ -108,17 +108,17 @@ type Sequence = {
     runCount: number;
 };
 type SequenceStep = {
-    id: number;
-    sequenceId: number;
+    id: string;
+    sequenceId: string;
     position: number;
     kind: 'email' | 'wait';
-    templateId: number | null;
+    templateId: string | null;
     templateName: string | null;
     delayDays: number;
 };
 type SequenceRun = {
-    id: number;
-    sequenceId: number;
+    id: string;
+    sequenceId: string;
     sequenceName: string;
     subscriberEmail: string;
     status: string;
@@ -134,7 +134,7 @@ type Paginated<T> = {
     next_page_url: string | null;
 };
 const props = defineProps<{
-    activeWorkspace: { id: number; name: string; role: string };
+    activeWorkspace: { id: string; name: string; role: string };
     publications: Publication[];
     activePublication: Publication;
     activeSegment: Segment | null;
@@ -146,10 +146,10 @@ const props = defineProps<{
     sender: NewsletterSender | null;
     analytics: AnalyticsSummary;
     deliverability: DeliverabilitySummary;
-    activeSegmentId: number | null;
+    activeSegmentId: string | null;
     sequences: Sequence[];
     activeSequence: Sequence | null;
-    activeSequenceId: number | null;
+    activeSequenceId: string | null;
     sequenceSteps: SequenceStep[];
     sequenceRuns: SequenceRun[];
     mailDriver: string;
@@ -276,7 +276,7 @@ function setTab(next: NewsletterTab) {
 
 function switchPublication(event: Event) {
     if (busy.value || !(event.currentTarget instanceof HTMLSelectElement)) return;
-    const publicationId = Number(event.currentTarget.value);
+    const publicationId = event.currentTarget.value;
     if (
         busy.value ||
         publicationId === props.activePublication.id ||
@@ -377,21 +377,21 @@ function useTemplate(template: Template) {
     setTab('drafts');
 }
 
-function deleteTemplate(id: number) {
+function deleteTemplate(id: string) {
     actionForm.post(mutationUrl(path + '/templates/' + id + '/delete', 'templates'), {
         ...options,
         onSuccess: () => actionForm.reset(),
     });
 }
 
-function deleteSegment(id: number) {
+function deleteSegment(id: string) {
     actionForm.post(mutationUrl(path + '/segments/' + id + '/delete', 'segments'), {
         ...options,
         onSuccess: () => actionForm.reset(),
     });
 }
 
-function deleteRecommendation(id: number) {
+function deleteRecommendation(id: string) {
     actionForm.post(mutationUrl(path + '/recommendations/' + id + '/delete', 'recommendations'), {
         ...options,
         onSuccess: () => actionForm.reset(),
@@ -511,7 +511,7 @@ function saveSubscriber() {
     });
 }
 
-function unsubscribe(id: number) {
+function unsubscribe(id: string) {
     actionForm.post(mutationUrl(path + '/subscribers/' + id + '/unsubscribe', 'subscribers'), {
         ...options,
         onSuccess: clearAllNewsletterErrors,

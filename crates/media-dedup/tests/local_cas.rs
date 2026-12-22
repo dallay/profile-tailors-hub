@@ -56,10 +56,12 @@ fn local_cas_streams_blobs_and_keeps_workspaces_isolated() {
     let cas = LocalCas::new(&directory.0);
     let bytes = b"shared media bytes".to_vec();
 
-    let first = cas.store(7, Cursor::new(bytes.clone()), 1024).unwrap();
-    let second_workspace = ContentId::read(8, bytes.as_slice(), 1024).unwrap();
+    let first = cas
+        .store(uuid::Uuid::from_u128(7), Cursor::new(bytes.clone()), 1024)
+        .unwrap();
+    let second_workspace = ContentId::read(uuid::Uuid::from_u128(8), bytes.as_slice(), 1024).unwrap();
 
-    assert_eq!(first.workspace_id(), 7);
+    assert_eq!(first.workspace_id(), uuid::Uuid::from_u128(7));
     assert_eq!(first.digest(), blake3::hash(&bytes).to_hex().as_str());
     assert_eq!(first.size_bytes(), bytes.len() as u64);
     assert_eq!(read_blob(&cas, &first), bytes);
@@ -68,7 +70,9 @@ fn local_cas_streams_blobs_and_keeps_workspaces_isolated() {
         Err(CasError::Storage(error)) if error.kind() == io::ErrorKind::NotFound
     ));
 
-    let second = cas.store(8, Cursor::new(bytes.clone()), 1024).unwrap();
+    let second = cas
+        .store(uuid::Uuid::from_u128(8), Cursor::new(bytes.clone()), 1024)
+        .unwrap();
     assert_ne!(first, second);
     assert_eq!(read_blob(&cas, &second), bytes);
 }
@@ -79,11 +83,16 @@ fn local_cas_reuses_the_same_blob_for_repeated_writes() {
     let cas = LocalCas::new(&directory.0);
     let bytes = b"one physical blob";
 
-    let first = cas.store(7, bytes.as_slice(), 1024).unwrap();
-    let second = cas.store(7, bytes.as_slice(), 1024).unwrap();
+    let first = cas.store(uuid::Uuid::from_u128(7), bytes.as_slice(), 1024).unwrap();
+    let second = cas.store(uuid::Uuid::from_u128(7), bytes.as_slice(), 1024).unwrap();
 
     assert_eq!(first, second);
-    assert_eq!(fs::read_dir(directory.0.join("7")).unwrap().count(), 1);
+    assert_eq!(
+        fs::read_dir(directory.0.join(uuid::Uuid::from_u128(7).to_string()))
+            .unwrap()
+            .count(),
+        1
+    );
     assert_eq!(read_blob(&cas, &first), bytes);
 }
 
@@ -101,7 +110,8 @@ fn local_cas_concurrent_duplicate_writes_publish_one_complete_blob() {
             let bytes = bytes.clone();
             std::thread::spawn(move || {
                 barrier.wait();
-                cas.store(7, Cursor::new(bytes), 512 * 1024).unwrap()
+                cas.store(uuid::Uuid::from_u128(7), Cursor::new(bytes), 512 * 1024)
+                    .unwrap()
             })
         })
         .collect();
@@ -109,7 +119,12 @@ fn local_cas_concurrent_duplicate_writes_publish_one_complete_blob() {
     let identities: Vec<_> = writers.into_iter().map(|writer| writer.join().unwrap()).collect();
 
     assert!(identities.iter().all(|identity| identity == &identities[0]));
-    assert_eq!(fs::read_dir(directory.0.join("7")).unwrap().count(), 1);
+    assert_eq!(
+        fs::read_dir(directory.0.join(uuid::Uuid::from_u128(7).to_string()))
+            .unwrap()
+            .count(),
+        1
+    );
     assert_eq!(read_blob(&cas, &identities[0]), bytes);
 }
 
@@ -118,10 +133,15 @@ fn local_cas_rejects_oversized_content_without_publishing_a_blob() {
     let directory = TestDir::new();
     let cas = LocalCas::new(&directory.0);
 
-    let error = cas.store(7, &b"four"[..], 3).unwrap_err();
+    let error = cas.store(uuid::Uuid::from_u128(7), &b"four"[..], 3).unwrap_err();
 
     assert!(matches!(error, CasError::TooLarge { limit: 3 }));
-    assert_eq!(fs::read_dir(directory.0.join("7")).unwrap().count(), 0);
+    assert_eq!(
+        fs::read_dir(directory.0.join(uuid::Uuid::from_u128(7).to_string()))
+            .unwrap()
+            .count(),
+        0
+    );
 }
 
 #[test]
@@ -129,7 +149,9 @@ fn local_cas_preserves_reader_errors_and_removes_partial_files() {
     let directory = TestDir::new();
     let cas = LocalCas::new(&directory.0);
 
-    let error = cas.store(7, FailsAfterBytes(false), 1024).unwrap_err();
+    let error = cas
+        .store(uuid::Uuid::from_u128(7), FailsAfterBytes(false), 1024)
+        .unwrap_err();
 
     match &error {
         CasError::Read(source) => assert_eq!(source.kind(), io::ErrorKind::PermissionDenied),
@@ -138,7 +160,12 @@ fn local_cas_preserves_reader_errors_and_removes_partial_files() {
         }
     }
     assert!(std::error::Error::source(&error).is_some());
-    assert_eq!(fs::read_dir(directory.0.join("7")).unwrap().count(), 0);
+    assert_eq!(
+        fs::read_dir(directory.0.join(uuid::Uuid::from_u128(7).to_string()))
+            .unwrap()
+            .count(),
+        0
+    );
 }
 
 #[test]
@@ -148,7 +175,7 @@ fn local_cas_reports_filesystem_failures_as_storage_errors() {
     fs::write(&invalid_root, b"file").unwrap();
     let cas = LocalCas::new(invalid_root);
 
-    let error = cas.store(7, &b"content"[..], 1024).unwrap_err();
+    let error = cas.store(uuid::Uuid::from_u128(7), &b"content"[..], 1024).unwrap_err();
 
     match &error {
         CasError::Storage(_) => {}

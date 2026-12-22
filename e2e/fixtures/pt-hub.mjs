@@ -47,7 +47,7 @@ export async function enroll(page, { name, email, invite, showTour = false }) {
         const log = logSince(logStart);
         const candidates =
           log.match(
-            /http:\/\/127\.0\.0\.1:\d+\/verify-email\/\d+\/[a-f0-9]+\?expires=\d+&signature=[a-f0-9]+/g,
+            /http:\/\/127\.0\.0\.1:\d+\/verify-email\/[0-9a-f-]{36}\/[a-f0-9]+\?expires=\d+&signature=[a-f0-9]+/g,
           ) ?? [];
         verification = candidates.find((candidate) => new URL(candidate).origin === base.origin);
         return Boolean(verification);

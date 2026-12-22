@@ -35,7 +35,7 @@ fn is_demo_connection(config: &ConnectionConfig) -> bool {
             .is_ok_and(|address| address.ip().is_loopback())
 }
 
-async fn enroll(name: &str, email: &str, password: &str, invitation: Option<&str>) -> laravel::Result<u64> {
+async fn enroll(name: &str, email: &str, password: &str, invitation: Option<&str>) -> laravel::Result<uuid::Uuid> {
     let account = application::register(
         &LaravelEnrollmentStore,
         Registration {

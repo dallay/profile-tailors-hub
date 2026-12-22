@@ -8,7 +8,7 @@ const props = defineProps<{
     mode: 'subscribe' | 'confirm';
     value: string;
     csrfToken: string;
-    publicationId?: number | null;
+    publicationId?: string | null;
     publicationName?: string | null;
     referralCode?: string | null;
 }>();

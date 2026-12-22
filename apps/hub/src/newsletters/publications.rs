@@ -7,7 +7,7 @@ use serde::Serialize;
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Publication {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub description: String,
     pub accent_color: String,
@@ -35,8 +35,8 @@ pub(crate) struct AppearanceInput {
 
 pub(crate) async fn select(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    requested: Option<u64>,
+    workspace: uuid::Uuid,
+    requested: Option<uuid::Uuid>,
 ) -> laravel::Result<(Vec<Publication>, Publication)> {
     let mut publications = tx
         .query("SELECT id,name,description,accent_color,public_enabled FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id")
@@ -72,21 +72,21 @@ pub(crate) async fn select(
 
 pub(crate) async fn resolve(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    requested: Option<u64>,
+    workspace: uuid::Uuid,
+    requested: Option<uuid::Uuid>,
 ) -> laravel::Result<Publication> {
     Ok(select(tx, workspace, requested).await?.1)
 }
 
 pub(crate) async fn find(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    requested: Option<u64>,
+    workspace: uuid::Uuid,
+    requested: Option<uuid::Uuid>,
 ) -> laravel::Result<Option<Publication>> {
     let row = tx
         .query(
             "SELECT id,name,description,accent_color,public_enabled FROM newsletter_publications
-             WHERE workspace_id=$1 AND ($2::bigint IS NULL OR id=$2) ORDER BY id LIMIT 1",
+             WHERE workspace_id=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY id LIMIT 1",
         )
         .bind(workspace)
         .bind(requested)
@@ -106,9 +106,9 @@ pub(crate) async fn find(
 }
 
 pub(crate) async fn update_appearance(
-    workspace: u64,
-    user: u64,
-    publication: u64,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication: uuid::Uuid,
     input: AppearanceInput,
 ) -> laravel::Result<()> {
     let name = input.name.trim().to_owned();
@@ -145,14 +145,14 @@ pub(crate) async fn update_appearance(
 #[derive(FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublicIssue {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub subject: String,
     pub body: String,
     pub sent_count: i64,
 }
 
 pub(crate) async fn archive(
-    publication: u64,
+    publication: uuid::Uuid,
 ) -> laravel::Result<
     Option<(
         Publication,
@@ -191,7 +191,11 @@ pub(crate) async fn archive(
     .await
 }
 
-pub(crate) async fn create(workspace: u64, user: u64, input: NewPublication) -> laravel::Result<u64> {
+pub(crate) async fn create(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    input: NewPublication,
+) -> laravel::Result<uuid::Uuid> {
     let name = input.name.trim().to_owned();
     if name.is_empty() || name.chars().any(char::is_control) {
         return Err(laravel::abort(422));

@@ -14,7 +14,7 @@ async fn newsletter_publications_isolate_issues_and_subscribers(app: Application
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter publication isolation"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
 
@@ -29,13 +29,13 @@ async fn newsletter_publications_isolate_issues_and_subscribers(app: Application
     let first = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("name").eq("First publication"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("first publication");
     let second = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("name").eq("Second publication"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("second publication");
 
@@ -147,7 +147,7 @@ async fn newsletter_archive_uses_publication_appearance_and_only_sent_issues(app
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter archive"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     let mut publications = Vec::new();
@@ -161,7 +161,7 @@ async fn newsletter_archive_uses_publication_appearance_and_only_sent_issues(app
         let publication = db::table("newsletter_publications")
             .filter(col("workspace_id").eq(workspace))
             .filter(col("name").eq(name))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .expect("newsletter publication");
         publications.push(publication);
@@ -187,12 +187,12 @@ async fn newsletter_archive_uses_publication_appearance_and_only_sent_issues(app
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("publication_id").eq(first))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter issue");
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("publication_id").eq(first))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter subscriber");
     db::transaction(async move |tx| {
@@ -200,7 +200,7 @@ async fn newsletter_archive_uses_publication_appearance_and_only_sent_issues(app
             .bind(campaign)
             .statement()
             .await?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state) VALUES($1,$2,'sent')")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state,publication_id) SELECT $1,$2,'sent',publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(subscriber)
             .statement()
@@ -233,4 +233,56 @@ async fn newsletter_archive_uses_publication_appearance_and_only_sent_issues(app
         .assert_inertia()
         .equals("issues", json!([]));
     Ok(())
+}
+
+#[laravel::test]
+async fn database_rejects_mixed_newsletter_scopes(_app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    assert_eq!(owner.id.get_version_num(), 7);
+    db::transaction(async move |tx| {
+        // Catch only FK violations. Any other error (or a successful insert) fails the test.
+        tx.query(
+            "DO $$
+            DECLARE
+                a uuid; b uuid; p uuid; q uuid; reader uuid; issue uuid;
+                first_sequence uuid; second_sequence uuid; execution uuid; other_step uuid;
+            BEGIN
+                INSERT INTO workspaces(name,created_at,updated_at) VALUES('A',now(),now()) RETURNING id INTO a;
+                INSERT INTO workspaces(name,created_at,updated_at) VALUES('B',now(),now()) RETURNING id INTO b;
+                INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at)
+                    VALUES(a,'P',1,1) RETURNING id INTO p;
+                INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at)
+                    VALUES(a,'Q',1,1) RETURNING id INTO q;
+                INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at)
+                    VALUES(a,p,'reader@example.test','signup',1) RETURNING id INTO reader;
+                INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,created_at,updated_at)
+                    VALUES(a,q,'Issue','Body',1,1) RETURNING id INTO issue;
+                IF uuid_extract_version(issue) IS DISTINCT FROM 7 THEN RAISE EXCEPTION 'expected UUIDv7'; END IF;
+                BEGIN
+                    INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) VALUES(issue,reader,q);
+                    RAISE EXCEPTION 'cross-publication delivery accepted';
+                EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+                BEGIN
+                    INSERT INTO newsletter_provider_suppressions(workspace_id,subscriber_id,reason,created_at)
+                        VALUES(b,reader,'bounced',1);
+                    RAISE EXCEPTION 'cross-workspace suppression accepted';
+                EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+                INSERT INTO newsletter_sequences(workspace_id,publication_id,name,trigger,created_at,updated_at)
+                    VALUES(a,p,'First','subscriber_confirmed',1,1) RETURNING id INTO first_sequence;
+                INSERT INTO newsletter_sequences(workspace_id,publication_id,name,trigger,created_at,updated_at)
+                    VALUES(a,p,'Second','subscriber_confirmed',1,1) RETURNING id INTO second_sequence;
+                INSERT INTO newsletter_sequence_runs(workspace_id,publication_id,sequence_id,subscriber_id,status,started_at)
+                    VALUES(a,p,first_sequence,reader,'running',1) RETURNING id INTO execution;
+                INSERT INTO newsletter_sequence_steps(sequence_id,publication_id,position,kind,delay_days,created_at)
+                    VALUES(second_sequence,p,1,'wait',1,1) RETURNING id INTO other_step;
+                UPDATE newsletter_campaigns SET publication_id=p WHERE id=issue;
+                BEGIN
+                    INSERT INTO newsletter_sequence_step_runs(run_id,step_id,campaign_id,sequence_id,publication_id)
+                        VALUES(execution,other_step,issue,first_sequence,p);
+                    RAISE EXCEPTION 'step from another sequence accepted';
+                EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+            END $$",
+        ).statement().await?;
+        Ok(())
+    }).await
 }

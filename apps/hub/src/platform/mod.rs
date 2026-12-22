@@ -42,7 +42,7 @@ pub(crate) async fn join(input: Signup) -> laravel::Result<()> {
     }).await
 }
 
-pub(crate) async fn require_admin(tx: &mut Transaction<'_>, user: u64) -> laravel::Result<()> {
+pub(crate) async fn require_admin(tx: &mut Transaction<'_>, user: uuid::Uuid) -> laravel::Result<()> {
     tx.query("SELECT user_id FROM platform_administrators WHERE user_id=$1 FOR UPDATE")
         .bind(user)
         .select_one()
@@ -53,7 +53,7 @@ pub(crate) async fn require_admin(tx: &mut Transaction<'_>, user: u64) -> larave
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct WaitlistEntry {
-    id: u64,
+    id: uuid::Uuid,
     email: String,
     locale: String,
     marketing_requested: bool,
@@ -62,7 +62,7 @@ pub(crate) struct WaitlistEntry {
 }
 #[derive(FromRow, Serialize)]
 pub(crate) struct Account {
-    id: u64,
+    id: uuid::Uuid,
     name: String,
     email: String,
     verified: bool,
@@ -70,14 +70,14 @@ pub(crate) struct Account {
 }
 #[derive(FromRow, Serialize)]
 pub(crate) struct Audit {
-    id: u64,
-    actor_id: Option<u64>,
+    id: uuid::Uuid,
+    actor_id: Option<uuid::Uuid>,
     action: String,
-    subject_id: Option<u64>,
+    subject_id: Option<uuid::Uuid>,
     occurred_at: i64,
 }
 
-pub(crate) async fn dashboard(user: u64) -> laravel::Result<(Vec<WaitlistEntry>, Vec<Account>, Vec<Audit>)> {
+pub(crate) async fn dashboard(user: uuid::Uuid) -> laravel::Result<(Vec<WaitlistEntry>, Vec<Account>, Vec<Audit>)> {
     db::transaction(async move |tx| {
         require_admin(tx,user).await?;
         let waitlist=tx.query("SELECT id,email,locale,marketing_requested,requested_at,status FROM waitlist_entries ORDER BY id DESC LIMIT 200").select_as().await?;
@@ -87,7 +87,7 @@ pub(crate) async fn dashboard(user: u64) -> laravel::Result<(Vec<WaitlistEntry>,
     }).await
 }
 
-pub(crate) async fn change(user: u64, id: u64, action: &str) -> laravel::Result<()> {
+pub(crate) async fn change(user: uuid::Uuid, id: uuid::Uuid, action: &str) -> laravel::Result<()> {
     let action = action.to_owned();
     db::transaction(async move |tx| {
         require_admin(tx, user).await?;

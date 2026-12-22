@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub(crate) struct Scope {
-    id: u64,
+    id: uuid::Uuid,
 }
 
 pub(crate) async fn index(Params(scope): Params<Scope>) -> laravel::Result<Response> {

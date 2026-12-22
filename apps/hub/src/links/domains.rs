@@ -49,7 +49,7 @@ impl TxtResolver for SystemTxtResolver {
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Domain {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub status: String,
     pub verification_host: String,
@@ -77,7 +77,7 @@ fn normalize_domain(value: &str) -> laravel::Result<String> {
     Ok(value)
 }
 
-pub(crate) async fn list(workspace: u64, user: u64) -> laravel::Result<Vec<Domain>> {
+pub(crate) async fn list(workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Vec<Domain>> {
     db::transaction(async move |tx| {
         let row = tx
             .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2")
@@ -100,7 +100,7 @@ pub(crate) async fn list(workspace: u64, user: u64) -> laravel::Result<Vec<Domai
     .await
 }
 
-pub(crate) async fn create(workspace: u64, user: u64, input: NewDomain) -> laravel::Result<u64> {
+pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDomain) -> laravel::Result<uuid::Uuid> {
     let domain = normalize_domain(&input.name)?;
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
@@ -135,7 +135,12 @@ pub(crate) async fn create(workspace: u64, user: u64, input: NewDomain) -> larav
     .await
 }
 
-pub async fn verify_with(resolver: &impl TxtResolver, workspace: u64, user: u64, id: u64) -> laravel::Result<bool> {
+pub async fn verify_with(
+    resolver: &impl TxtResolver,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    id: uuid::Uuid,
+) -> laravel::Result<bool> {
     let (verification_host, token, status) = db::transaction(async move |tx| {
         authorize_owner_tx(tx, workspace, user).await?;
         let row = tx.query("SELECT verification_host,verification_token,status FROM link_domains WHERE id=$1 AND workspace_id=$2 FOR UPDATE")
@@ -171,7 +176,11 @@ pub async fn verify_with(resolver: &impl TxtResolver, workspace: u64, user: u64,
     .await
 }
 
-async fn authorize_owner_tx(tx: &mut laravel::db::Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+async fn authorize_owner_tx(
+    tx: &mut laravel::db::Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+) -> laravel::Result<()> {
     let row = tx
         .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2")
         .bind(workspace)
@@ -185,7 +194,7 @@ async fn authorize_owner_tx(tx: &mut laravel::db::Transaction<'_>, workspace: u6
     Ok(())
 }
 
-pub(crate) async fn delete(workspace: u64, user: u64, id: u64) -> laravel::Result<()> {
+pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         authorize_owner_tx(tx, workspace, user).await?;
         tx.query("DELETE FROM link_domains WHERE id=$1 AND workspace_id=$2 RETURNING id")

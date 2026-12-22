@@ -23,7 +23,7 @@ import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
 
-type Workspace = { id: number; name: string; role: string };
+type Workspace = { id: string; name: string; role: string };
 const props = defineProps<{
     workspaces: Workspace[];
     activeWorkspace?: Workspace | null;

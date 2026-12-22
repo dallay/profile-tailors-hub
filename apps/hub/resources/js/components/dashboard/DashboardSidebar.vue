@@ -53,8 +53,8 @@ import {
 } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 
-type Workspace = { id: number; name: string; role: string };
-type Publication = { id: number; name: string };
+type Workspace = { id: string; name: string; role: string };
+type Publication = { id: string; name: string };
 const page = usePage<{
     activeWorkspace?: Workspace | null;
     activePublication?: Publication | null;
@@ -101,7 +101,7 @@ function createWorkspace() {
     createOpen.value = true;
 }
 
-async function selectWorkspace(id: number) {
+async function selectWorkspace(id: string) {
     if (busy.value) return;
     busy.value = true;
     error.value = '';

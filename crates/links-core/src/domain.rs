@@ -9,7 +9,7 @@ pub struct LinkInput {
     pub slug: Option<String>,
     pub destination: Option<String>,
     pub expires_at: Option<i64>,
-    pub collection_id: Option<u64>,
+    pub collection_id: Option<uuid::Uuid>,
     pub action: Option<String>,
     pub revision: Option<i64>,
 }
@@ -20,23 +20,23 @@ pub enum LinkChange {
         slug: String,
         destination: String,
         expires_at: Option<i64>,
-        collection_id: Option<u64>,
+        collection_id: Option<uuid::Uuid>,
         created_at: i64,
     },
     Update {
-        id: u64,
+        id: uuid::Uuid,
         destination: String,
         expires_at: Option<i64>,
-        collection_id: Option<u64>,
+        collection_id: Option<uuid::Uuid>,
     },
     SetArchived {
-        id: u64,
+        id: uuid::Uuid,
         archived: bool,
     },
 }
 
 pub fn prepare_change(
-    id: Option<u64>,
+    id: Option<uuid::Uuid>,
     input: LinkInput,
     current_revision: Option<i64>,
     now: i64,
@@ -165,7 +165,7 @@ mod tests {
         archive.action = Some("archive".to_owned());
         archive.revision = Some(2);
         assert_eq!(
-            prepare_change(Some(7), archive, Some(3), 1_000).unwrap_err(),
+            prepare_change(Some(uuid::Uuid::from_u128(7)), archive, Some(3), 1_000).unwrap_err(),
             LinkError::Conflict,
         );
 
@@ -173,8 +173,8 @@ mod tests {
         restore.action = Some("restore".to_owned());
         restore.revision = Some(3);
         assert!(matches!(
-            prepare_change(Some(7), restore, Some(3), 1_000),
-            Ok(LinkChange::SetArchived { id: 7, archived: false })
+            prepare_change(Some(uuid::Uuid::from_u128(7)), restore, Some(3), 1_000),
+            Ok(LinkChange::SetArchived { id, archived: false }) if id == uuid::Uuid::from_u128(7)
         ));
 
         let mut expired = input(Some("my-link"), Some("https://example.com"));

@@ -5,7 +5,7 @@ use laravel::{
     testing::prelude::*,
 };
 
-async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<u64> {
+async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
     app.post("/workspaces")
         .acting_as(owner)
         .json(json!({"name":name}))
@@ -13,12 +13,12 @@ async fn create_workspace(app: &Application, owner: &User, name: &str) -> larave
         .assert_ok();
     Ok(db::table("workspaces")
         .filter(col("name").eq(name))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("posting workspace"))
 }
 
-async fn save_schedule(app: &Application, owner: &User, workspace: u64, time_zone: &str, local_time: &str) {
+async fn save_schedule(app: &Application, owner: &User, workspace: uuid::Uuid, time_zone: &str, local_time: &str) {
     app.post(format!("/w/{workspace}/publishing/schedule?network=linkedin"))
         .acting_as(owner)
         .form([
@@ -31,7 +31,7 @@ async fn save_schedule(app: &Application, owner: &User, workspace: u64, time_zon
         .assert_redirect();
 }
 
-async fn queue_post(app: &Application, owner: &User, workspace: u64, request_key: &str) -> laravel::Result<i64> {
+async fn queue_post(app: &Application, owner: &User, workspace: uuid::Uuid, request_key: &str) -> laravel::Result<i64> {
     app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
         .acting_as(owner)
         .json(json!({
@@ -44,7 +44,7 @@ async fn queue_post(app: &Application, owner: &User, workspace: u64, request_key
     let post = db::table("posts")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("request_key").eq(request_key))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("queued post");
     Ok(db::table("publications")
@@ -101,7 +101,7 @@ async fn publishing_schedule_queue_uses_the_next_slot_for_the_selected_channel(
     let post = db::table("posts")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("request_key").eq("queue-from-schedule"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("queued post");
     let due_at = db::table("publications")

@@ -11,6 +11,7 @@ publish = false
 name = "app"
 
 [dependencies]
+uuid = { version = "1", features = ["serde"] }
 base64 = "0.23"
 getrandom = "0.4"
 hmac = "0.13"

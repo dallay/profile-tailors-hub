@@ -188,7 +188,7 @@ pub(super) async fn publish(
     user_id: &str,
     body: &str,
     author: Author,
-    file: Option<u64>,
+    file: Option<uuid::Uuid>,
 ) -> Outcome {
     let config = laravel::config();
     let settings = config.section::<Threads>();
@@ -205,7 +205,7 @@ pub(super) async fn publish_with_base(
     user_id: &str,
     body: &str,
     author: Author,
-    file: Option<u64>,
+    file: Option<uuid::Uuid>,
 ) -> Outcome {
     let image = if let Some(file) = file {
         let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
