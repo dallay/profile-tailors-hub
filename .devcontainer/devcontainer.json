@@ -1,0 +1,42 @@
+{
+  "name": "Profile Tailors Hub",
+  "dockerComposeFile": ["../compose.yaml", "compose.yaml"],
+  "service": "devcontainer",
+  "workspaceFolder": "/workspaces/profile-tailors-hub",
+  "shutdownAction": "stopCompose",
+  "forwardPorts": [9890, 9891, 9892, 9893],
+  "portsAttributes": {
+    "9890": { "label": "Hub" },
+    "9891": { "label": "Links redirect" },
+    "9892": { "label": "Marketing" },
+    "9893": { "label": "Vite" }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "latest",
+      "profile": "default",
+      "components": "rust-analyzer,rustfmt,clippy"
+    },
+    "ghcr.io/devcontainers/features/node:2": {
+      "version": "24.22.3",
+      "pnpmVersion": "12.30.1"
+    },
+    "ghcr.io/devcontainers-extra/features/bun:1": {
+      "version": "1.4.5"
+    },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "postCreateCommand": "if [ ! -f apps/hub/.env ]; then cp apps/hub/.env.example apps/hub/.env; fi && pnpm install --frozen-lockfile",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "Vue.volar",
+        "bradlc.vscode-tailwindcss",
+        "ms-azuretools.vscode-docker"
+      ]
+    }
+  },
+  "remoteUser": "vscode"
+}

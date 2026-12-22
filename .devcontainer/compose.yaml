@@ -1,0 +1,18 @@
+services:
+  devcontainer:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - .:/workspaces/profile-tailors-hub:cached
+    command: sleep infinity
+    init: true
+    environment:
+      APP_DEBUG: "true"
+      DATABASE_URL: "postgres://postgres:postgres@db:5432/laravel"
+      SERVER_HOST: "0.0.0.0"
+      HOST: "0.0.0.0"
+      VITE_HOST: "0.0.0.0"
+    depends_on:
+      db:
+        condition: service_healthy

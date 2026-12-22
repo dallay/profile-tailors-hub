@@ -7,7 +7,7 @@ CARGO ?= cargo
 DOCKER_COMPOSE ?= docker compose
 PNPM ?= pnpm
 
-.PHONY: help dev dev-stack dev-server dev-queue dev-scheduler dev-vite dev-links dev-marketing
+.PHONY: help setup dev dev-stack dev-server dev-queue dev-scheduler dev-vite dev-links dev-marketing
 .PHONY: db-up db-down db-logs migrate
 .PHONY: check clippy fmt fmt-check lint lint-markdown lint-yaml lint-actions types-check
 .PHONY: test test-rust test-frontend test-e2e
@@ -15,6 +15,15 @@ PNPM ?= pnpm
 
 help: ## List available tasks
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  make %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+setup: ## Prepare the local environment, database, and application identity
+	test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
+	$(PNPM) install --frozen-lockfile
+	codegraph init
+	$(DOCKER_COMPOSE) up -d --wait db
+	if grep -qx 'APP_KEY=' apps/hub/.env; then $(PNPM) hub key:generate; fi
+	$(PNPM) hub migrate
+	$(PNPM) hub identity:bootstrap
 
 dev: ## Start the Hub, queue, scheduler, Vite, links, and marketing services
 	$(PNPM) dev
