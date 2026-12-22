@@ -15,7 +15,7 @@
     "check": "pnpm --filter @profiletailors/hub run check",
     "check:fix": "pnpm --filter @profiletailors/hub run check:fix",
     "lint:markdown": "markdownlint-cli2",
-    "lint:yaml": "yamllint --strict .yamllint .coderabbit.yaml .github/ISSUE_TEMPLATE/config.yml .github/workflows/*.yml codecov.yml compose.yaml lefthook.yml pnpm-workspace.yaml",
+    "lint:yaml": "yamllint --strict .yamllint .coderabbit.yaml .github/ISSUE_TEMPLATE/config.yml .github/workflows/*.yml codecov.yml compose.yaml infra/common.yml infra/apps/hub/compose.yaml infra/mailpit/compose.yaml infra/monitoring/compose.yaml infra/monitoring/configs/grafana/provisioning/dashboards/dashboards.yml infra/monitoring/configs/grafana/provisioning/datasources/datasources.yml infra/monitoring/configs/loki/loki.yml infra/monitoring/configs/prometheus/prometheus.yml infra/monitoring/configs/prometheus/targets/hub.yml.example infra/postgres/compose.yaml infra/wiremock/compose.yaml lefthook.yml pnpm-workspace.yaml",
     "lint:actions": "actionlint",
     "test": "pnpm --filter @profiletailors/hub run test",
     "hooks:install": "lefthook install",

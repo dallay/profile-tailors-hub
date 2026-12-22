@@ -1,0 +1,28 @@
+include:
+    - ../common.yml
+
+services:
+    postgres:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_DB: ${POSTGRES_DB:-laravel}
+            POSTGRES_USER: ${POSTGRES_USER:-postgres}
+            POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}"
+        ports:
+            - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 5s
+        labels:
+            com.profiletailors.logs: "true"
+        networks:
+            - profiletailors
+
+volumes:
+    postgres_data:
+        driver: local

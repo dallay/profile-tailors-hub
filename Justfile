@@ -60,6 +60,27 @@ db-down:
 db-logs:
     docker compose logs --follow db
 
+# Start PostgreSQL, Mailpit, WireMock, and local observability services.
+infra-up:
+    docker compose --profile mailpit --profile social-mocks --profile monitoring up -d --wait
+
+# Stop local infrastructure without removing its data volumes.
+infra-down:
+    docker compose --profile mailpit --profile social-mocks --profile monitoring down
+
+# Show the local infrastructure service URLs.
+infra-info:
+    @printf 'PostgreSQL: 127.0.0.1:%s\n' "$(docker compose port db 5432 | sed 's/.*://')"
+    @printf 'Mailpit SMTP: 127.0.0.1:%s\n' "$(docker compose --profile mailpit port mailpit 1025 | sed 's/.*://')"
+    @printf 'Mailpit UI: http://127.0.0.1:%s\n' "$(docker compose --profile mailpit port mailpit 8025 | sed 's/.*://')"
+    @printf 'WireMock: http://127.0.0.1:%s\n' "$(docker compose --profile social-mocks port social-api-wiremock 8080 | sed 's/.*://')"
+    @printf 'Prometheus: http://127.0.0.1:%s\n' "$(docker compose --profile monitoring port prometheus 9090 | sed 's/.*://')"
+    @printf 'Grafana: http://127.0.0.1:%s\n' "$(docker compose --profile monitoring port grafana 3000 | sed 's/.*://')"
+
+# Follow logs from all local infrastructure services.
+infra-logs:
+    docker compose --profile mailpit --profile social-mocks --profile monitoring logs --follow
+
 # Apply pending application database migrations.
 migrate:
     cd apps/hub && cargo run -- migrate

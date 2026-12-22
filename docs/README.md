@@ -32,6 +32,8 @@ the main data, HTTP, and event contracts.
 
 ## Operations and security
 
+- [Local Compose infrastructure](../infra/README.md) — PostgreSQL, Mailpit, social-provider WireMock,
+  and Grafana/Loki/Prometheus monitoring.
 - Start with the [operator checklist](architecture/pt-hub-readiness.md#operator-checklist-before-production)
   before hosting; the architecture guide documents current provider, worker, scheduler, and public
   redirect-process behavior.

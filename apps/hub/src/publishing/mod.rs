@@ -9,3 +9,6 @@ pub(crate) fn now() -> i64 {
 }
 mod threads;
 pub mod worker;
+
+#[cfg(test)]
+mod tests;

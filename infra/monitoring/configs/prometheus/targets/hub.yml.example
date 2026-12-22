@@ -1,0 +1,4 @@
+- targets:
+      - host.docker.internal:9890
+  labels:
+      service: profile-tailors-hub

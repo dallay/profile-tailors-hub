@@ -1,0 +1,381 @@
+use super::{domain::Outcome, infrastructure, threads};
+use laravel::axum::{
+    Router,
+    body::{Body, to_bytes},
+    extract::State,
+    http::{Request, Response, StatusCode, header::CONTENT_TYPE},
+    routing::any,
+};
+use reqwest::Client;
+use std::sync::Arc;
+use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle};
+
+#[derive(Clone, Default)]
+struct MockState(Arc<Mutex<Vec<RecordedRequest>>>);
+
+#[derive(Clone, Debug)]
+struct RecordedRequest {
+    method: String,
+    uri: String,
+    authorization: Option<String>,
+    content_type: Option<String>,
+    linkedin_version: Option<String>,
+    restli_version: Option<String>,
+    body: String,
+}
+
+struct MockServer {
+    base_url: String,
+    state: MockState,
+    task: JoinHandle<()>,
+}
+
+impl MockServer {
+    async fn start() -> Self {
+        let state = MockState::default();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = Router::new().fallback(any(respond)).with_state(state.clone());
+        let task = tokio::spawn(async move {
+            let _ = laravel::axum::serve(listener, router).await;
+        });
+
+        Self {
+            base_url: format!("http://{address}"),
+            state,
+            task,
+        }
+    }
+
+    async fn requests(&self) -> Vec<RecordedRequest> {
+        self.state.0.lock().await.clone()
+    }
+}
+
+impl Drop for MockServer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn respond(State(state): State<MockState>, request: Request<Body>) -> Response<Body> {
+    let (parts, body) = request.into_parts();
+    let body = to_bytes(body, 1024 * 1024).await.unwrap();
+    state.0.lock().await.push(RecordedRequest {
+        method: parts.method.to_string(),
+        uri: parts.uri.to_string(),
+        authorization: parts
+            .headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned),
+        content_type: parts
+            .headers
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned),
+        linkedin_version: parts
+            .headers
+            .get("linkedin-version")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned),
+        restli_version: parts
+            .headers
+            .get("x-restli-protocol-version")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned),
+        body: String::from_utf8(body.to_vec()).unwrap(),
+    });
+
+    let upload_host = parts
+        .headers
+        .get("host")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("localhost:8089");
+    let (status, body) = match (parts.method.as_str(), parts.uri.path()) {
+        ("POST", "/oauth/v2/accessToken") => (
+            StatusCode::OK,
+            Some(r#"{"access_token":"mock-linkedin-token","expires_in":5184000}"#),
+        ),
+        ("GET", "/v2/userinfo") => (StatusCode::OK, Some(r#"{"sub":"mock-linkedin-user"}"#)),
+        ("POST", "/oauth/access_token") => (
+            StatusCode::OK,
+            Some(r#"{"access_token":"mock-threads-short-token","user_id":"mock-threads-user-001"}"#),
+        ),
+        ("GET", "/access_token") => (
+            StatusCode::OK,
+            Some(r#"{"access_token":"mock-threads-long-token","expires_in":5184000}"#),
+        ),
+        ("POST", "/rest/posts") => (StatusCode::CREATED, Some(r#"{"id":"mock-linkedin-post-001"}"#)),
+        ("POST", "/rest/images") => (StatusCode::OK, None),
+        ("PUT", "/dms-uploads/mock-image/uploaded-image/0") => (StatusCode::CREATED, Some("")),
+        ("POST", "/v1.0/local-wiremock-threads-user-001/threads") => {
+            (StatusCode::OK, Some(r#"{"id":"local-wiremock-container-123"}"#))
+        }
+        ("GET", "/v1.0/local-wiremock-container-123") => (StatusCode::OK, Some(r#"{"status":"FINISHED"}"#)),
+        ("POST", "/v1.0/local-wiremock-threads-user-001/threads_publish") => {
+            (StatusCode::OK, Some(r#"{"id":"local-wiremock-post-123"}"#))
+        }
+        _ => (StatusCode::NOT_FOUND, Some("{}")),
+    };
+    let body = body.map(str::to_owned).unwrap_or_else(|| {
+        format!(
+            r#"{{"value":{{"uploadUrl":"http://{upload_host}/dms-uploads/mock-image/uploaded-image/0","image":"urn:li:image:mock-001"}}}}"#
+        )
+    });
+    let mut response = Response::new(Body::from(body));
+    *response.status_mut() = status;
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, "application/json".parse().unwrap());
+    if parts.uri.path() == "/rest/posts" {
+        response
+            .headers_mut()
+            .insert("x-restli-id", "mock-linkedin-post-001".parse().unwrap());
+    }
+    response
+}
+
+#[tokio::test]
+async fn linkedin_oauth_exchange_uses_the_configured_mock_base_url() {
+    let mock = MockServer::start().await;
+    let result = infrastructure::linkedin_exchange(
+        &Client::new(),
+        "authorization-code",
+        &mock.base_url,
+        &mock.base_url,
+        "client-id",
+        "client-secret",
+        "http://localhost:9890/oauth/linkedin/callback",
+    )
+    .await;
+
+    assert_eq!(
+        result,
+        Some((
+            "mock-linkedin-user".to_owned(),
+            "mock-linkedin-token".to_owned(),
+            5_184_000,
+        ))
+    );
+    let requests = mock.requests().await;
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].uri, "/oauth/v2/accessToken");
+    assert!(requests[0].body.contains("grant_type=authorization_code"));
+    assert!(requests[0].body.contains("code=authorization-code"));
+    assert_eq!(requests[1].method, "GET");
+    assert_eq!(requests[1].uri, "/v2/userinfo");
+    assert_eq!(requests[1].authorization.as_deref(), Some("Bearer mock-linkedin-token"));
+}
+
+#[tokio::test]
+async fn threads_oauth_uses_the_configured_mock_base_url() {
+    let mock = MockServer::start().await;
+    let result = threads::exchange_with_base(
+        &Client::new(),
+        "authorization-code",
+        &mock.base_url,
+        "client-id",
+        "client-secret",
+        "http://localhost:9890/oauth/threads/callback",
+    )
+    .await;
+
+    assert_eq!(
+        result,
+        Some((
+            "mock-threads-user-001".to_owned(),
+            "mock-threads-long-token".to_owned(),
+            5_184_000,
+        ))
+    );
+    let requests = mock.requests().await;
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].uri, "/oauth/access_token");
+    assert!(requests[0].body.contains("grant_type=authorization_code"));
+    assert!(requests[0].body.contains("code=authorization-code"));
+    assert_eq!(requests[1].method, "GET");
+    assert!(
+        requests[1]
+            .uri
+            .starts_with("/access_token?grant_type=th_exchange_token")
+    );
+    assert!(requests[1].uri.contains("access_token=mock-threads-short-token"));
+}
+
+#[test]
+fn linkedin_authorization_uses_the_configured_mock_base_url() {
+    let url = infrastructure::linkedin_authorization_url(
+        "http://localhost:8080",
+        "client-id",
+        "http://localhost:9890/oauth/linkedin/callback",
+        "oauth-state",
+    )
+    .unwrap();
+    let url = url::Url::parse(&url).unwrap();
+
+    assert_eq!(url.origin().ascii_serialization(), "http://localhost:8080");
+    assert_eq!(url.path(), "/oauth/v2/authorization");
+    assert_eq!(
+        url.query_pairs().find(|(key, _)| key == "state").unwrap().1,
+        "oauth-state"
+    );
+}
+
+#[test]
+fn threads_authorization_uses_the_configured_mock_base_url() {
+    let url = threads::authorization_url(
+        "http://localhost:8080",
+        "client-id",
+        "http://localhost:9890/oauth/threads/callback",
+        "oauth-state",
+    )
+    .unwrap();
+    let url = url::Url::parse(&url).unwrap();
+
+    assert_eq!(url.origin().ascii_serialization(), "http://localhost:8080");
+    assert_eq!(url.path(), "/oauth/authorize");
+    assert_eq!(
+        url.query_pairs().find(|(key, _)| key == "state").unwrap().1,
+        "oauth-state"
+    );
+}
+
+#[test]
+fn threads_accepts_mock_ids_only_for_local_wiremock_api_bases() {
+    assert!(threads::is_path_id("17841405793187218", "https://graph.threads.com"));
+    assert!(!threads::is_path_id(
+        "local-wiremock-user-001",
+        "https://graph.threads.com"
+    ));
+    assert!(threads::is_path_id("local-wiremock-user-001", "http://127.0.0.1:8089"));
+    assert!(threads::is_path_id("local-wiremock-user-001", "http://wiremock:8080"));
+    assert!(threads::is_path_id(
+        "local-wiremock-user-001",
+        "http://social-api-wiremock:8080"
+    ));
+    assert!(!threads::is_path_id(
+        "local-wiremock-user-001",
+        "http://remote-api:8080"
+    ));
+}
+
+#[test]
+fn threads_authorization_uses_mock_base_only_for_local_wiremock_api_urls() {
+    assert_eq!(infrastructure::threads_authorization_base(None), "https://threads.com");
+    assert_eq!(
+        infrastructure::threads_authorization_base(Some("https://graph.threads.com")),
+        "https://threads.com"
+    );
+    assert_eq!(
+        infrastructure::threads_authorization_base(Some("http://localhost:8089")),
+        "http://localhost:8089"
+    );
+    assert_eq!(
+        infrastructure::threads_authorization_base(Some("http://social-api-wiremock:8080")),
+        "http://social-api-wiremock:8080"
+    );
+}
+
+#[tokio::test]
+async fn linkedin_publish_uses_the_wiremock_rest_posts_contract() {
+    let mock = MockServer::start().await;
+    let outcome = infrastructure::linkedin_publish(
+        &Client::new(),
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        "mock-linkedin-user",
+        "A post sent through WireMock",
+        None,
+    )
+    .await;
+
+    assert!(matches!(outcome, Outcome::Accepted(id) if id == "mock-linkedin-post-001"));
+    let requests = mock.requests().await;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].uri, "/rest/posts");
+    assert_eq!(requests[0].authorization.as_deref(), Some("Bearer mock-linkedin-token"));
+    assert_eq!(requests[0].content_type.as_deref(), Some("application/json"));
+    assert_eq!(requests[0].linkedin_version.as_deref(), Some("202611"));
+    assert_eq!(requests[0].restli_version.as_deref(), Some("2.0.0"));
+    let payload: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
+    assert_eq!(payload["author"], "urn:li:person:mock-linkedin-user");
+    assert_eq!(payload["commentary"], "A post sent through WireMock");
+    assert_eq!(payload["visibility"], "PUBLIC");
+    assert_eq!(payload["lifecycleState"], "PUBLISHED");
+}
+
+#[tokio::test]
+async fn linkedin_image_upload_uses_wiremock_and_reuses_its_configured_origin() {
+    let mock = MockServer::start().await;
+    let image = infrastructure::linkedin_upload_image(
+        &Client::new(),
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        "mock-linkedin-user",
+        vec![1, 2, 3],
+    )
+    .await;
+
+    let requests = mock.requests().await;
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "POST");
+    assert!(requests[0].uri.starts_with("/rest/images?action=initializeUpload"));
+    assert_eq!(requests[0].linkedin_version.as_deref(), Some("202611"));
+    let payload: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
+    assert_eq!(
+        payload["initializeUploadRequest"]["owner"],
+        "urn:li:person:mock-linkedin-user"
+    );
+    assert_eq!(requests[1].method, "PUT");
+    assert_eq!(requests[1].uri, "/dms-uploads/mock-image/uploaded-image/0");
+    assert_eq!(requests[1].content_type.as_deref(), Some("application/octet-stream"));
+    assert_eq!(image.as_deref(), Some("urn:li:image:mock-001"));
+}
+
+#[tokio::test]
+async fn threads_publish_uses_wiremock_paths_tokens_and_nonnumeric_container_ids() {
+    let mock = MockServer::start().await;
+    let outcome = threads::publish_with_base(
+        &Client::new(),
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "A post sent through WireMock",
+        super::application::Author {
+            user: 1,
+            workspace: 1,
+            threads: true,
+        },
+        None,
+    )
+    .await;
+
+    assert!(matches!(outcome, Outcome::Accepted(id) if id == "local-wiremock-post-123"));
+    let requests = mock.requests().await;
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].uri, "/v1.0/local-wiremock-threads-user-001/threads");
+    assert_eq!(
+        requests[0].authorization.as_deref(),
+        Some("Bearer mock-threads-long-token")
+    );
+    assert!(requests[0].body.contains("access_token=mock-threads-long-token"));
+    assert!(requests[0].body.contains("media_type=TEXT"));
+    assert!(requests[0].body.contains("text=A+post+sent+through+WireMock"));
+    assert!(
+        requests[1]
+            .uri
+            .starts_with("/v1.0/local-wiremock-container-123?fields=status")
+    );
+    assert!(requests[1].uri.contains("access_token=mock-threads-long-token"));
+    assert_eq!(requests[2].method, "POST");
+    assert_eq!(requests[2].uri, "/v1.0/local-wiremock-threads-user-001/threads_publish");
+    assert!(requests[2].body.contains("access_token=mock-threads-long-token"));
+    assert!(requests[2].body.contains("creation_id=local-wiremock-container-123"));
+}

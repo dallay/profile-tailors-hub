@@ -1,0 +1,25 @@
+include:
+    - ../../common.yml
+    - ../../monitoring/compose.yaml
+
+services:
+    db:
+        extends:
+            service: postgres
+            file: ../../postgres/compose.yaml
+
+    mailpit:
+        extends:
+            service: mailpit
+            file: ../../mailpit/compose.yaml
+
+    social-api-wiremock:
+        extends:
+            service: wiremock
+            file: ../../wiremock/compose.yaml
+        ports:
+            - "127.0.0.1:${WIREMOCK_HOST_PORT:-8089}:8080"
+
+volumes:
+    postgres_data:
+        driver: local
