@@ -9,36 +9,36 @@ use crate::outbox::{self, DomainEvent};
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct WorkspaceSummary {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub role: String,
 }
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct ArchivedSummary {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
 }
 
 #[derive(FromRow)]
 struct StoredWorkspace {
-    id: u64,
+    id: uuid::Uuid,
     name: String,
     archived_at: Option<i64>,
-    archived_by: Option<u64>,
-    personal_user_id: Option<u64>,
+    archived_by: Option<uuid::Uuid>,
+    personal_user_id: Option<uuid::Uuid>,
 }
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct Member {
-    pub user_id: u64,
+    pub user_id: uuid::Uuid,
     pub name: String,
     pub role: String,
 }
 
 #[derive(Serialize)]
 struct RecordedWorkspaceChange {
-    workspace_id: u64,
+    workspace_id: uuid::Uuid,
     action: &'static str,
 }
 
@@ -49,7 +49,7 @@ impl DomainEvent for RecordedWorkspaceChange {
     }
 }
 
-async fn record(tx: &mut Transaction<'_>, id: u64, event: WorkspaceEvent) -> laravel::Result<()> {
+async fn record(tx: &mut Transaction<'_>, id: uuid::Uuid, event: WorkspaceEvent) -> laravel::Result<()> {
     let action = match event {
         WorkspaceEvent::Created { .. } => "created",
         WorkspaceEvent::Renamed { .. } => "renamed",
@@ -91,11 +91,11 @@ fn denial(error: WorkspaceError) -> laravel::Error {
     laravel::abort(status.as_u16())
 }
 
-fn members(id: u64) -> Builder {
+fn members(id: uuid::Uuid) -> Builder {
     db::table("workspace_memberships").filter(col("workspace_id").eq(id))
 }
 
-fn workspace(id: u64) -> Builder {
+fn workspace(id: uuid::Uuid) -> Builder {
     db::table("workspaces").filter(col("id").eq(id))
 }
 
@@ -106,7 +106,7 @@ fn role_label(role: Role) -> &'static str {
     }
 }
 
-async fn load(id: u64, locked: bool) -> laravel::Result<(Workspace, bool, Vec<Member>)> {
+async fn load(id: uuid::Uuid, locked: bool) -> laravel::Result<(Workspace, bool, Vec<Member>)> {
     let mut query = workspace(id);
     if locked {
         query = query.lock_for_update();
@@ -138,7 +138,7 @@ async fn load(id: u64, locked: bool) -> laravel::Result<(Workspace, bool, Vec<Me
     Ok((domain, row.personal_user_id.is_some(), people))
 }
 
-pub(crate) async fn list(user: u64) -> laravel::Result<Vec<WorkspaceSummary>> {
+pub(crate) async fn list(user: uuid::Uuid) -> laravel::Result<Vec<WorkspaceSummary>> {
     db::table("workspace_memberships")
         .join(
             "workspaces",
@@ -155,7 +155,7 @@ pub(crate) async fn list(user: u64) -> laravel::Result<Vec<WorkspaceSummary>> {
         .await
 }
 
-pub(crate) async fn archived(user: u64) -> laravel::Result<Vec<ArchivedSummary>> {
+pub(crate) async fn archived(user: uuid::Uuid) -> laravel::Result<Vec<ArchivedSummary>> {
     db::table("workspaces")
         .select(["id", "name"])
         .filter(col("archived_by").eq(user) & col("archived_at").gt(now().saturating_sub(ARCHIVE_RETENTION_SECONDS)))
@@ -164,7 +164,7 @@ pub(crate) async fn archived(user: u64) -> laravel::Result<Vec<ArchivedSummary>>
         .await
 }
 
-pub(crate) async fn settings(user: u64, id: u64) -> laravel::Result<(String, bool, bool, Vec<Member>)> {
+pub(crate) async fn settings(user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<(String, bool, bool, Vec<Member>)> {
     db::transaction(async move |_| {
         let (w, personal, people) = load(id, true).await?;
         w.can_switch(user).map_err(denial)?;
@@ -179,7 +179,7 @@ pub(crate) async fn settings(user: u64, id: u64) -> laravel::Result<(String, boo
     .await
 }
 
-pub(crate) async fn select(user: u64, id: u64) -> laravel::Result<()> {
+pub(crate) async fn select(user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |_| {
         let (w, _, _) = load(id, true).await?;
         w.can_switch(user).map_err(denial)
@@ -187,16 +187,11 @@ pub(crate) async fn select(user: u64, id: u64) -> laravel::Result<()> {
     .await
 }
 
-async fn insert(tx: &mut Transaction<'_>, user: u64, name: &str, personal: bool) -> laravel::Result<u64> {
-    // Validate before writing; the ID is only a placeholder for this pure validation.
-    Workspace::create(1, name, user).map_err(denial)?;
+async fn insert(tx: &mut Transaction<'_>, user: uuid::Uuid, name: &str, personal: bool) -> laravel::Result<uuid::Uuid> {
     let timestamp = laravel::now().timestamp();
-    let id = db::table("workspaces").insert_get_id(
-        values! {name: name.trim(), personal_user_id: personal.then_some(user), created_at: timestamp, updated_at: timestamp},
-        "id"
-    ).await?;
-    let id = u64::try_from(id).map_err(|_| laravel::abort(500))?;
+    let id = laravel::str::uuid7();
     let (_, event) = Workspace::create(id, name, user).map_err(denial)?;
+    db::table("workspaces").insert(values! {id: id, name: name.trim(), personal_user_id: personal.then_some(user), created_at: timestamp, updated_at: timestamp}).await?;
     members(id)
         .insert(values! {workspace_id: id, user_id: user, role: "owner", created_at: timestamp, updated_at: timestamp})
         .await?;
@@ -204,17 +199,17 @@ async fn insert(tx: &mut Transaction<'_>, user: u64, name: &str, personal: bool)
     Ok(id)
 }
 
-pub(crate) async fn provision_personal(tx: &mut Transaction<'_>, user: u64) -> laravel::Result<u64> {
+pub(crate) async fn provision_personal(tx: &mut Transaction<'_>, user: uuid::Uuid) -> laravel::Result<uuid::Uuid> {
     // Wins exactly once when account verification races a retry.
     db::table("users")
         .filter(col("id").eq(user))
         .lock_for_update()
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     if let Some(id) = db::table("workspaces")
         .filter(col("personal_user_id").eq(user))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
     {
         return Ok(id);
@@ -222,20 +217,20 @@ pub(crate) async fn provision_personal(tx: &mut Transaction<'_>, user: u64) -> l
     insert(tx, user, "Personal workspace", true).await
 }
 
-pub(crate) async fn create(user: u64, name: &str) -> laravel::Result<u64> {
+pub(crate) async fn create(user: uuid::Uuid, name: &str) -> laravel::Result<uuid::Uuid> {
     db::transaction(async move |tx| insert(tx, user, name, false).await).await
 }
 
 pub(crate) enum Action<'a> {
     Rename(&'a str),
-    Remove(u64),
-    Transfer(u64),
+    Remove(uuid::Uuid),
+    Transfer(uuid::Uuid),
     Leave,
     Restore,
     Delete(&'a str),
 }
 
-async fn persist(w: &Workspace, before: &BTreeMap<u64, Role>) -> laravel::Result<()> {
+async fn persist(w: &Workspace, before: &BTreeMap<uuid::Uuid, Role>) -> laravel::Result<()> {
     let id = w.id();
     let timestamp = laravel::now().timestamp();
     workspace(id)
@@ -264,7 +259,7 @@ async fn persist(w: &Workspace, before: &BTreeMap<u64, Role>) -> laravel::Result
     Ok(())
 }
 
-pub(crate) async fn change(user: u64, id: u64, action: Action<'_>) -> laravel::Result<()> {
+pub(crate) async fn change(user: uuid::Uuid, id: uuid::Uuid, action: Action<'_>) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         let (mut w, personal, _) = load(id, true).await?;
         if !matches!(action, Action::Restore) {
@@ -317,8 +312,8 @@ pub(crate) async fn change(user: u64, id: u64, action: Action<'_>) -> laravel::R
 
 #[derive(FromRow)]
 struct StoredInvite {
-    id: u64,
-    workspace_id: u64,
+    id: uuid::Uuid,
+    workspace_id: uuid::Uuid,
     email: String,
     expires_at: i64,
     state: String,
@@ -326,13 +321,13 @@ struct StoredInvite {
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct InvitationSummary {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub email: String,
     pub state: String,
     pub expires_at: i64,
 }
 
-fn invites(id: u64) -> Builder {
+fn invites(id: uuid::Uuid) -> Builder {
     db::table("workspace_invitations").filter(col("workspace_id").eq(id))
 }
 
@@ -351,7 +346,7 @@ fn encode_hex(bytes: &[u8]) -> String {
     encoded
 }
 
-pub(crate) async fn invitations(user: u64, id: u64) -> laravel::Result<Vec<InvitationSummary>> {
+pub(crate) async fn invitations(user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<Vec<InvitationSummary>> {
     db::transaction(async move |_| {
         let (w, personal, _) = load(id, true).await?;
         w.can_switch(user).map_err(denial)?;
@@ -370,7 +365,7 @@ pub(crate) async fn invitations(user: u64, id: u64) -> laravel::Result<Vec<Invit
 
 /// Return only once to the authenticated workspace owner. This proves an
 /// invitation grant, not mailbox ownership; registration still verifies email.
-pub(crate) async fn issue(user: u64, id: u64, email: String) -> laravel::Result<String> {
+pub(crate) async fn issue(user: uuid::Uuid, id: uuid::Uuid, email: String) -> laravel::Result<String> {
     db::transaction(async move |tx| {
         let (w, personal, _) = load(id, true).await?;
         w.can_switch(user).map_err(denial)?;
@@ -382,13 +377,9 @@ pub(crate) async fn issue(user: u64, id: u64, email: String) -> laravel::Result<
         let token = encode_hex(&bytes);
         let now = now();
         let expiry = now + 24 * 60 * 60;
-        let invite_id = invites(id)
-            .insert_get_id(
-                values! {workspace_id: id, email: email, digest: digest(&token), expires_at: expiry, state: "pending"},
-                "id",
-            )
-            .await?;
-        let invite_id = u64::try_from(invite_id).map_err(|_| laravel::abort(500))?;
+        let invite_id = laravel::str::uuid7();
+        invites(id)
+            .insert(values! {id: invite_id, workspace_id: id, email: email, digest: digest(&token), expires_at: expiry, state: "pending"}).await?;
         let (_, event) = w.invite(user, invite_id, expiry, now).map_err(denial)?;
         record(tx, id, event).await?;
         Ok(token)
@@ -412,7 +403,7 @@ fn invitation(row: &StoredInvite) -> laravel::Result<super::domain::Invitation> 
     })
 }
 
-pub(crate) async fn revoke(user: u64, id: u64, invite: u64) -> laravel::Result<()> {
+pub(crate) async fn revoke(user: uuid::Uuid, id: uuid::Uuid, invite: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         let (w, _, _) = load(id, true).await?;
         w.can_switch(user).map_err(denial)?;
@@ -430,17 +421,17 @@ pub(crate) async fn revoke(user: u64, id: u64, invite: u64) -> laravel::Result<(
 
 pub(crate) async fn accept_signup_invitation(
     tx: &mut Transaction<'_>,
-    user_id: u64,
+    user_id: uuid::Uuid,
     normalized_email: &str,
     raw_token: &str,
-) -> laravel::Result<Option<u64>> {
+) -> laravel::Result<Option<uuid::Uuid>> {
     if raw_token.len() != 64 || !raw_token.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Ok(None);
     }
     let hash = digest(raw_token);
     let id = db::table("workspace_invitations")
         .filter(col("digest").eq(&hash))
-        .value::<u64>("workspace_id")
+        .value::<uuid::Uuid>("workspace_id")
         .await?;
     let Some(id) = id else {
         return Ok(None);
@@ -477,12 +468,17 @@ pub(crate) async fn purge_expired() -> laravel::Result<u64> {
         .filter(col("archived_at").le(now().saturating_sub(ARCHIVE_RETENTION_SECONDS)))
         .order_by(col("archived_at").asc())
         .limit(100)
-        .pluck::<u64>("id")
+        .pluck::<uuid::Uuid>("id")
         .await?;
     let mut purged = 0;
     for id in ids {
         let deleted = db::transaction(async move |tx| {
-            if workspace(id).lock_for_update().value::<u64>("id").await?.is_none() {
+            if workspace(id)
+                .lock_for_update()
+                .value::<uuid::Uuid>("id")
+                .await?
+                .is_none()
+            {
                 return Ok(false);
             }
             let (w, _, _) = load(id, false).await?;

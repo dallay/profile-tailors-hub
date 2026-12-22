@@ -28,12 +28,12 @@ pub(crate) struct Page {
 
 #[derive(Deserialize)]
 pub(crate) struct Scope {
-    workspace: u64,
+    workspace: uuid::Uuid,
 }
 #[derive(Deserialize)]
 pub(crate) struct Item {
-    workspace: u64,
-    link: u64,
+    workspace: uuid::Uuid,
+    link: uuid::Uuid,
 }
 
 #[laravel::input]
@@ -42,7 +42,7 @@ pub(crate) struct Input {
     slug: Option<String>,
     destination: Option<String>,
     expires_at: Option<i64>,
-    collection_id: Option<u64>,
+    collection_id: Option<uuid::Uuid>,
     action: Option<String>,
     revision: Option<i64>,
 }

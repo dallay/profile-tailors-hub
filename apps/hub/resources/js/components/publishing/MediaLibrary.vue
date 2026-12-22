@@ -8,15 +8,15 @@ import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
-export type MediaFile = { id: number; name: string; size: number; attached: boolean };
+export type MediaFile = { id: string; name: string; size: number; attached: boolean };
 const props = defineProps<{
     files: MediaFile[];
     path: string;
     csrf: string;
     picker?: boolean;
-    selected?: number;
+    selected?: string;
 }>();
-const emit = defineEmits<{ choose: [id: number] }>();
+const emit = defineEmits<{ choose: [id: string] }>();
 const busy = ref(false),
     message = ref('');
 const input = ref<HTMLInputElement>();

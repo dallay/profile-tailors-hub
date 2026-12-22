@@ -5,9 +5,9 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { t } from '@/lib/locale';
 
 defineProps<{
-    publication: { id: number; name: string; description: string; accentColor: string };
-    issues: { id: number; subject: string; body: string; sentCount: number }[];
-    recommendations: { id: number; name: string; url: string; description: string }[];
+    publication: { id: string; name: string; description: string; accentColor: string };
+    issues: { id: string; subject: string; body: string; sentCount: number }[];
+    recommendations: { id: string; name: string; url: string; description: string }[];
 }>();
 </script>
 

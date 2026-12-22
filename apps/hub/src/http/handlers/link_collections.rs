@@ -8,13 +8,13 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub(crate) struct Scope {
-    workspace: u64,
+    workspace: uuid::Uuid,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct Item {
-    workspace: u64,
-    collection: u64,
+    workspace: uuid::Uuid,
+    collection: uuid::Uuid,
 }
 
 pub(crate) async fn store(

@@ -8,7 +8,7 @@ use crate::newsletters::{
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct WorkspaceSendContext {
-    pub workspace_id: u64,
+    pub workspace_id: uuid::Uuid,
     pub idempotency_key: String,
     pub headers: Vec<(String, String)>,
     pub tags: Vec<(String, String)>,

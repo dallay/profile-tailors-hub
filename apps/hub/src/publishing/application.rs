@@ -10,8 +10,8 @@ use serde::Serialize;
 
 #[derive(Clone, Copy, Serialize, serde::Deserialize)]
 pub(crate) struct Author {
-    pub workspace: u64,
-    pub user: u64,
+    pub workspace: uuid::Uuid,
+    pub user: uuid::Uuid,
     pub threads: bool,
 }
 
@@ -19,22 +19,22 @@ pub(crate) struct Author {
 #[validate(authenticated)]
 pub(crate) struct Edit {
     pub action: String,
-    pub id: Option<u64>,
+    pub id: Option<uuid::Uuid>,
     revision: Option<i64>,
     request_key: Option<String>,
     driver: Option<String>,
     body: Option<String>,
-    media_id: Option<u64>,
+    media_id: Option<uuid::Uuid>,
     due: Option<i64>,
     zone: Option<String>,
 }
 
 #[derive(Serialize, FromRow)]
 pub(crate) struct Entry {
-    id: u64,
+    id: uuid::Uuid,
     revision: i64,
     body: String,
-    media_id: Option<u64>,
+    media_id: Option<uuid::Uuid>,
     idea: bool,
     state: String,
     due_at: Option<i64>,
@@ -46,7 +46,7 @@ pub(crate) struct Entry {
 
 #[derive(FromRow)]
 pub(crate) struct OverviewPost {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub body: String,
     pub network: String,
     pub due_at: Option<i64>,
@@ -177,7 +177,7 @@ impl Author {
         .await
     }
 
-    async fn lock_or_create(self, tx: &mut Transaction<'_>, input: &Edit) -> laravel::Result<(u64, String)> {
+    async fn lock_or_create(self, tx: &mut Transaction<'_>, input: &Edit) -> laravel::Result<(uuid::Uuid, String)> {
         if let Some(id) = input.id {
             let row = tx
                 .query(
@@ -202,7 +202,7 @@ impl Author {
             .as_deref()
             .filter(|s| (1..=64).contains(&s.len()))
             .ok_or_else(|| laravel::abort(422))?;
-        let id: u64 = tx
+        let id: uuid::Uuid = tx
             .query(
                 "INSERT INTO posts(workspace_id,user_id,body,request_key,network) VALUES($1,$2,'',$3,$4)
              ON CONFLICT(workspace_id,user_id,request_key) DO NOTHING RETURNING id",
@@ -221,7 +221,7 @@ impl Author {
         Ok((id, String::from("draft")))
     }
 
-    async fn write(self, tx: &mut Transaction<'_>, id: u64, input: &Edit, state: &str) -> laravel::Result<()> {
+    async fn write(self, tx: &mut Transaction<'_>, id: uuid::Uuid, input: &Edit, state: &str) -> laravel::Result<()> {
         let body = input.body.as_deref().unwrap_or("").trim();
         if body.is_empty() || body.chars().count() > if self.threads { 500 } else { 3000 } {
             return Err(laravel::abort(422));
@@ -287,7 +287,7 @@ impl Author {
         Ok(())
     }
 
-    pub async fn edit(self, mut input: Edit) -> laravel::Result<u64> {
+    pub async fn edit(self, mut input: Edit) -> laravel::Result<uuid::Uuid> {
         db::transaction(async move |tx| {
             self.check(tx).await?;
             if input.action == "queue" {
@@ -336,8 +336,8 @@ impl Author {
 
 pub(crate) async fn overview(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    user: u64,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
     now: i64,
 ) -> laravel::Result<Overview> {
     Author {

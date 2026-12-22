@@ -11,7 +11,7 @@ use laravel::{
 
 #[derive(Queueable)]
 pub struct Publish {
-    pub id: u64,
+    pub id: uuid::Uuid,
 }
 
 #[job]
@@ -52,7 +52,7 @@ pub async fn dispatch_due() -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn process(id: u64) -> laravel::Result<()> {
+pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     // Only the transaction winning this conditional claim may call the provider.
     let claim = db::transaction(async move |tx| {
         let Some(row) = tx

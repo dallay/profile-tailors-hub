@@ -9,7 +9,7 @@ use serde::Serialize;
 pub(crate) struct Sender {
     pub from_name: String,
     pub from_email: String,
-    pub domain_id: u64,
+    pub domain_id: uuid::Uuid,
     pub domain_name: String,
     pub domain_status: String,
 }
@@ -20,10 +20,10 @@ pub(crate) struct SenderInput {
     use_global: bool,
     from_name: Option<String>,
     from_email: Option<String>,
-    domain_id: Option<u64>,
+    domain_id: Option<uuid::Uuid>,
 }
 
-pub(crate) async fn get(tx: &mut Transaction<'_>, publication: u64) -> laravel::Result<Option<Sender>> {
+pub(crate) async fn get(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Option<Sender>> {
     let rows = tx
         .query(
             "SELECT s.from_name,s.from_email,s.domain_id,d.domain_name,d.status AS domain_status
@@ -37,7 +37,12 @@ pub(crate) async fn get(tx: &mut Transaction<'_>, publication: u64) -> laravel::
     Ok(rows.into_iter().next())
 }
 
-pub(crate) async fn save(workspace: u64, user: u64, publication: u64, input: SenderInput) -> laravel::Result<()> {
+pub(crate) async fn save(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication: uuid::Uuid,
+    input: SenderInput,
+) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         super::authorize_owner(tx, workspace, user).await?;
         super::publications::resolve(tx, workspace, Some(publication)).await?;

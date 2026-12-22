@@ -404,8 +404,8 @@ async fn threads_publish_uses_wiremock_paths_tokens_and_nonnumeric_container_ids
         "local-wiremock-threads-user-001",
         "A post sent through WireMock",
         super::application::Author {
-            user: 1,
-            workspace: 1,
+            user: uuid::Uuid::from_u128(1),
+            workspace: uuid::Uuid::from_u128(1),
             threads: true,
         },
         None,

@@ -35,48 +35,48 @@ impl std::error::Error for WorkspaceError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceEvent {
     Created {
-        workspace_id: u64,
-        owner_id: u64,
+        workspace_id: uuid::Uuid,
+        owner_id: uuid::Uuid,
     },
     Renamed {
-        workspace_id: u64,
+        workspace_id: uuid::Uuid,
     },
     MemberRemoved {
-        workspace_id: u64,
-        user_id: u64,
+        workspace_id: uuid::Uuid,
+        user_id: uuid::Uuid,
     },
     OwnershipTransferred {
-        workspace_id: u64,
-        former_owner_id: u64,
-        owner_id: u64,
+        workspace_id: uuid::Uuid,
+        former_owner_id: uuid::Uuid,
+        owner_id: uuid::Uuid,
     },
     MemberLeft {
-        workspace_id: u64,
-        user_id: u64,
+        workspace_id: uuid::Uuid,
+        user_id: uuid::Uuid,
     },
     Archived {
-        workspace_id: u64,
-        former_owner_id: u64,
+        workspace_id: uuid::Uuid,
+        former_owner_id: uuid::Uuid,
     },
     Recovered {
-        workspace_id: u64,
-        owner_id: u64,
+        workspace_id: uuid::Uuid,
+        owner_id: uuid::Uuid,
     },
     Deleted {
-        workspace_id: u64,
+        workspace_id: uuid::Uuid,
     },
     InvitationIssued {
-        workspace_id: u64,
-        invitation_id: u64,
+        workspace_id: uuid::Uuid,
+        invitation_id: uuid::Uuid,
     },
     InvitationAccepted {
-        workspace_id: u64,
-        invitation_id: u64,
-        user_id: u64,
+        workspace_id: uuid::Uuid,
+        invitation_id: uuid::Uuid,
+        user_id: uuid::Uuid,
     },
     InvitationRevoked {
-        workspace_id: u64,
-        invitation_id: u64,
+        workspace_id: uuid::Uuid,
+        invitation_id: uuid::Uuid,
     },
 }
 
@@ -89,23 +89,23 @@ pub enum InvitationState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invitation {
-    pub id: u64,
-    pub workspace_id: u64,
+    pub id: uuid::Uuid,
+    pub workspace_id: uuid::Uuid,
     pub expires_at: i64,
     pub state: InvitationState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
-    id: u64,
+    id: uuid::Uuid,
     name: String,
     archived_at: Option<i64>,
-    archived_by: Option<u64>,
-    members: BTreeMap<u64, Role>,
+    archived_by: Option<uuid::Uuid>,
+    members: BTreeMap<uuid::Uuid, Role>,
 }
 
 impl Workspace {
-    pub fn create(id: u64, name: &str, owner: u64) -> Result<(Self, WorkspaceEvent), WorkspaceError> {
+    pub fn create(id: uuid::Uuid, name: &str, owner: uuid::Uuid) -> Result<(Self, WorkspaceEvent), WorkspaceError> {
         let w = Self::restore(
             id,
             name.trim().into(),
@@ -124,18 +124,18 @@ impl Workspace {
 
     /// Hydrate previously persisted state. Contradictory tenant data is rejected.
     pub fn restore(
-        id: u64,
+        id: uuid::Uuid,
         name: String,
         archived_at: Option<i64>,
-        archived_by: Option<u64>,
-        members: BTreeMap<u64, Role>,
+        archived_by: Option<uuid::Uuid>,
+        members: BTreeMap<uuid::Uuid, Role>,
     ) -> Result<Self, WorkspaceError> {
         let valid = match (archived_at, archived_by) {
             (None, None) => members.values().filter(|role| **role == Role::Owner).count() == 1,
-            (Some(at), Some(by)) => at >= 0 && by != 0 && members.is_empty(),
+            (Some(at), Some(by)) => at >= 0 && !by.is_nil() && members.is_empty(),
             _ => false,
         };
-        if !valid || id == 0 || members.contains_key(&0) {
+        if !valid || id.is_nil() || members.keys().any(uuid::Uuid::is_nil) {
             return Err(WorkspaceError::InvalidState);
         }
         Self::validate_name(&name)?;
@@ -148,7 +148,7 @@ impl Workspace {
         })
     }
 
-    pub const fn id(&self) -> u64 {
+    pub const fn id(&self) -> uuid::Uuid {
         self.id
     }
     pub fn name(&self) -> &str {
@@ -157,27 +157,27 @@ impl Workspace {
     pub const fn archived_at(&self) -> Option<i64> {
         self.archived_at
     }
-    pub const fn archived_by(&self) -> Option<u64> {
+    pub const fn archived_by(&self) -> Option<uuid::Uuid> {
         self.archived_by
     }
-    pub fn members(&self) -> &BTreeMap<u64, Role> {
+    pub fn members(&self) -> &BTreeMap<uuid::Uuid, Role> {
         &self.members
     }
-    pub fn role(&self, user: u64) -> Option<Role> {
+    pub fn role(&self, user: uuid::Uuid) -> Option<Role> {
         self.members.get(&user).copied()
     }
-    pub fn can_switch(&self, actor: u64) -> Result<(), WorkspaceError> {
+    pub fn can_switch(&self, actor: uuid::Uuid) -> Result<(), WorkspaceError> {
         self.require_active()?;
         self.role(actor).map(|_| ()).ok_or(WorkspaceError::NotMember)
     }
-    pub fn rename(&mut self, actor: u64, name: &str) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn rename(&mut self, actor: uuid::Uuid, name: &str) -> Result<WorkspaceEvent, WorkspaceError> {
         self.require_owner(actor)?;
         let name = name.trim();
         Self::validate_name(name)?;
         name.clone_into(&mut self.name);
         Ok(WorkspaceEvent::Renamed { workspace_id: self.id })
     }
-    pub fn remove(&mut self, actor: u64, target: u64) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn remove(&mut self, actor: uuid::Uuid, target: uuid::Uuid) -> Result<WorkspaceEvent, WorkspaceError> {
         self.require_owner(actor)?;
         match self.role(target) {
             None => return Err(WorkspaceError::NotMember),
@@ -190,7 +190,7 @@ impl Workspace {
             user_id: target,
         })
     }
-    pub fn transfer(&mut self, actor: u64, target: u64) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn transfer(&mut self, actor: uuid::Uuid, target: uuid::Uuid) -> Result<WorkspaceEvent, WorkspaceError> {
         self.require_owner(actor)?;
         if self.role(target) != Some(Role::Member) {
             return Err(WorkspaceError::NotMember);
@@ -203,7 +203,7 @@ impl Workspace {
             owner_id: target,
         })
     }
-    pub fn leave(&mut self, actor: u64, now: i64) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn leave(&mut self, actor: uuid::Uuid, now: i64) -> Result<WorkspaceEvent, WorkspaceError> {
         self.can_switch(actor)?;
         let owner = self.role(actor) == Some(Role::Owner);
         if owner && self.members.len() != 1 {
@@ -226,7 +226,7 @@ impl Workspace {
             user_id: actor,
         })
     }
-    pub fn recover(&mut self, actor: u64, now: i64) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn recover(&mut self, actor: uuid::Uuid, now: i64) -> Result<WorkspaceEvent, WorkspaceError> {
         if self.archived_by != Some(actor)
             || !self.members.is_empty()
             || !self
@@ -251,7 +251,11 @@ impl Workspace {
             })
     }
     /// The caller verifies the password for the current actor, never trusts a request boolean.
-    pub fn authorize_deletion(&self, actor: u64, reauthenticated: bool) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn authorize_deletion(
+        &self,
+        actor: uuid::Uuid,
+        reauthenticated: bool,
+    ) -> Result<WorkspaceEvent, WorkspaceError> {
         self.require_owner(actor)?;
         if self.members.len() != 1 {
             return Err(WorkspaceError::HasOtherMembers);
@@ -263,13 +267,13 @@ impl Workspace {
     }
     pub fn invite(
         &self,
-        actor: u64,
-        id: u64,
+        actor: uuid::Uuid,
+        id: uuid::Uuid,
         expires_at: i64,
         now: i64,
     ) -> Result<(Invitation, WorkspaceEvent), WorkspaceError> {
         self.require_owner(actor)?;
-        if id == 0 || now < 0 || expires_at <= now {
+        if id.is_nil() || now < 0 || expires_at <= now {
             return Err(WorkspaceError::InvitationUnavailable);
         }
         Ok((
@@ -289,12 +293,12 @@ impl Workspace {
     pub fn accept_invitation(
         &mut self,
         invitation: &mut Invitation,
-        actor: u64,
+        actor: uuid::Uuid,
         now: i64,
     ) -> Result<WorkspaceEvent, WorkspaceError> {
         self.require_active()?;
-        if actor == 0
-            || invitation.id == 0
+        if actor.is_nil()
+            || invitation.id.is_nil()
             || now < 0
             || invitation.workspace_id != self.id
             || invitation.state != InvitationState::Pending
@@ -313,7 +317,11 @@ impl Workspace {
             user_id: actor,
         })
     }
-    pub fn revoke_invitation(&self, invitation: &mut Invitation, actor: u64) -> Result<WorkspaceEvent, WorkspaceError> {
+    pub fn revoke_invitation(
+        &self,
+        invitation: &mut Invitation,
+        actor: uuid::Uuid,
+    ) -> Result<WorkspaceEvent, WorkspaceError> {
         self.require_owner(actor)?;
         if invitation.workspace_id != self.id || invitation.state != InvitationState::Pending {
             return Err(WorkspaceError::InvitationUnavailable);
@@ -336,7 +344,7 @@ impl Workspace {
         }
         Ok(())
     }
-    fn require_owner(&self, actor: u64) -> Result<(), WorkspaceError> {
+    fn require_owner(&self, actor: uuid::Uuid) -> Result<(), WorkspaceError> {
         self.require_active()?;
         if self.role(actor) != Some(Role::Owner) {
             return Err(WorkspaceError::NotOwner);
@@ -350,107 +358,135 @@ mod tests {
     use super::*;
     #[test]
     fn does_not_remove_last_owner_while_members_remain() {
-        let (mut w, _) = Workspace::create(7, "Team", 1).unwrap();
-        let (mut i, _) = w.invite(1, 10, 5, 0).unwrap();
-        w.accept_invitation(&mut i, 2, 4).unwrap();
-        assert_eq!(w.leave(1, 5), Err(WorkspaceError::LastOwner));
-        assert_eq!(w.role(1), Some(Role::Owner));
-        w.transfer(1, 2).unwrap();
-        w.leave(1, 5).unwrap();
-        assert_eq!(w.role(2), Some(Role::Owner));
+        let (mut w, _) = Workspace::create(uuid::Uuid::from_u128(7), "Team", uuid::Uuid::from_u128(1)).unwrap();
+        let (mut i, _) = w
+            .invite(uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(10), 5, 0)
+            .unwrap();
+        w.accept_invitation(&mut i, uuid::Uuid::from_u128(2), 4).unwrap();
+        assert_eq!(w.leave(uuid::Uuid::from_u128(1), 5), Err(WorkspaceError::LastOwner));
+        assert_eq!(w.role(uuid::Uuid::from_u128(1)), Some(Role::Owner));
+        w.transfer(uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)).unwrap();
+        w.leave(uuid::Uuid::from_u128(1), 5).unwrap();
+        assert_eq!(w.role(uuid::Uuid::from_u128(2)), Some(Role::Owner));
     }
     #[test]
     fn invitation_is_single_use_expires_and_is_workspace_scoped() {
-        let (mut a, _) = Workspace::create(1, "A", 1).unwrap();
-        let (mut b, _) = Workspace::create(2, "B", 1).unwrap();
-        let (mut i, _) = a.invite(1, 100, 10, 0).unwrap();
+        let (mut a, _) = Workspace::create(uuid::Uuid::from_u128(1), "A", uuid::Uuid::from_u128(1)).unwrap();
+        let (mut b, _) = Workspace::create(uuid::Uuid::from_u128(2), "B", uuid::Uuid::from_u128(1)).unwrap();
+        let (mut i, _) = a
+            .invite(uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(100), 10, 0)
+            .unwrap();
         assert_eq!(
-            b.accept_invitation(&mut i, 2, 2),
+            b.accept_invitation(&mut i, uuid::Uuid::from_u128(2), 2),
             Err(WorkspaceError::InvitationUnavailable)
         );
         assert_eq!(
-            a.accept_invitation(&mut i, 2, 10),
+            a.accept_invitation(&mut i, uuid::Uuid::from_u128(2), 10),
             Err(WorkspaceError::InvitationUnavailable)
         );
-        a.accept_invitation(&mut i, 2, 9).unwrap();
+        a.accept_invitation(&mut i, uuid::Uuid::from_u128(2), 9).unwrap();
         assert_eq!(
-            a.accept_invitation(&mut i, 3, 9),
+            a.accept_invitation(&mut i, uuid::Uuid::from_u128(3), 9),
             Err(WorkspaceError::InvitationUnavailable)
         );
     }
     #[test]
     fn invite_acceptance_rejects_malformed_or_existing_members_without_consuming_the_invite() {
-        let (mut workspace, _) = Workspace::create(7, "Team", 1).unwrap();
-        let (mut invitation, _) = workspace.invite(1, 10, 5, 0).unwrap();
+        let (mut workspace, _) = Workspace::create(uuid::Uuid::from_u128(7), "Team", uuid::Uuid::from_u128(1)).unwrap();
+        let (mut invitation, _) = workspace
+            .invite(uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(10), 5, 0)
+            .unwrap();
         for (actor, now) in [(0, 1), (2, -1)] {
             assert_eq!(
-                workspace.accept_invitation(&mut invitation, actor, now),
+                workspace.accept_invitation(&mut invitation, uuid::Uuid::from_u128(actor), now),
                 Err(WorkspaceError::InvitationUnavailable)
             );
         }
         let mut malformed = invitation.clone();
-        malformed.id = 0;
+        malformed.id = uuid::Uuid::from_u128(0);
         assert_eq!(
-            workspace.accept_invitation(&mut malformed, 2, 1),
+            workspace.accept_invitation(&mut malformed, uuid::Uuid::from_u128(2), 1),
             Err(WorkspaceError::InvitationUnavailable)
         );
         assert_eq!(
-            workspace.accept_invitation(&mut invitation, 1, 1),
+            workspace.accept_invitation(&mut invitation, uuid::Uuid::from_u128(1), 1),
             Err(WorkspaceError::AlreadyMember)
         );
         assert_eq!(invitation.state, InvitationState::Pending);
-        workspace.accept_invitation(&mut invitation, 2, 0).unwrap();
-        assert_eq!(workspace.role(2), Some(Role::Member));
+        workspace
+            .accept_invitation(&mut invitation, uuid::Uuid::from_u128(2), 0)
+            .unwrap();
+        assert_eq!(workspace.role(uuid::Uuid::from_u128(2)), Some(Role::Member));
     }
 
     #[test]
     fn archived_workspaces_cannot_authorize_owner_only_operations() {
-        let (mut workspace, _) = Workspace::create(7, "Team", 1).unwrap();
-        workspace.leave(1, 100).unwrap();
-        assert_eq!(workspace.authorize_deletion(1, true), Err(WorkspaceError::Archived));
+        let (mut workspace, _) = Workspace::create(uuid::Uuid::from_u128(7), "Team", uuid::Uuid::from_u128(1)).unwrap();
+        workspace.leave(uuid::Uuid::from_u128(1), 100).unwrap();
+        assert_eq!(
+            workspace.authorize_deletion(uuid::Uuid::from_u128(1), true),
+            Err(WorkspaceError::Archived)
+        );
     }
 
     #[test]
     fn last_departure_archives_until_deadline() {
-        let (mut w, _) = Workspace::create(1, "Team", 1).unwrap();
-        w.leave(1, 100).unwrap();
+        let (mut w, _) = Workspace::create(uuid::Uuid::from_u128(1), "Team", uuid::Uuid::from_u128(1)).unwrap();
+        w.leave(uuid::Uuid::from_u128(1), 100).unwrap();
         assert_eq!(w.archived_at(), Some(100));
-        assert_eq!(w.can_switch(1), Err(WorkspaceError::Archived));
+        assert_eq!(w.can_switch(uuid::Uuid::from_u128(1)), Err(WorkspaceError::Archived));
         assert!(!w.can_purge(100 + ARCHIVE_RETENTION_SECONDS - 1));
         assert!(w.can_purge(100 + ARCHIVE_RETENTION_SECONDS));
     }
 
     #[test]
     fn only_a_reauthenticated_sole_owner_can_delete() {
-        let (mut w, _) = Workspace::create(1, "Team", 1).unwrap();
-        assert_eq!(w.authorize_deletion(2, true), Err(WorkspaceError::NotOwner));
+        let (mut w, _) = Workspace::create(uuid::Uuid::from_u128(1), "Team", uuid::Uuid::from_u128(1)).unwrap();
         assert_eq!(
-            w.authorize_deletion(1, false),
+            w.authorize_deletion(uuid::Uuid::from_u128(2), true),
+            Err(WorkspaceError::NotOwner)
+        );
+        assert_eq!(
+            w.authorize_deletion(uuid::Uuid::from_u128(1), false),
             Err(WorkspaceError::ReauthenticationRequired)
         );
-        assert!(w.authorize_deletion(1, true).is_ok());
-        let (mut invite, _) = w.invite(1, 1, 100, 0).unwrap();
-        w.accept_invitation(&mut invite, 2, 1).unwrap();
-        assert_eq!(w.authorize_deletion(1, true), Err(WorkspaceError::HasOtherMembers));
+        assert!(w.authorize_deletion(uuid::Uuid::from_u128(1), true).is_ok());
+        let (mut invite, _) = w
+            .invite(uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(1), 100, 0)
+            .unwrap();
+        w.accept_invitation(&mut invite, uuid::Uuid::from_u128(2), 1).unwrap();
+        assert_eq!(
+            w.authorize_deletion(uuid::Uuid::from_u128(1), true),
+            Err(WorkspaceError::HasOtherMembers)
+        );
     }
 
     #[test]
     fn only_the_last_owner_can_recover_before_retention() {
-        let (mut w, _) = Workspace::create(1, "Team", 1).unwrap();
-        w.leave(1, 100).unwrap();
-        assert_eq!(w.recover(2, 101), Err(WorkspaceError::RecoveryUnavailable));
+        let (mut w, _) = Workspace::create(uuid::Uuid::from_u128(1), "Team", uuid::Uuid::from_u128(1)).unwrap();
+        w.leave(uuid::Uuid::from_u128(1), 100).unwrap();
         assert_eq!(
-            w.recover(1, 100 + ARCHIVE_RETENTION_SECONDS),
+            w.recover(uuid::Uuid::from_u128(2), 101),
             Err(WorkspaceError::RecoveryUnavailable)
         );
-        w.recover(1, 101).unwrap();
-        assert_eq!(w.role(1), Some(Role::Owner));
+        assert_eq!(
+            w.recover(uuid::Uuid::from_u128(1), 100 + ARCHIVE_RETENTION_SECONDS),
+            Err(WorkspaceError::RecoveryUnavailable)
+        );
+        w.recover(uuid::Uuid::from_u128(1), 101).unwrap();
+        assert_eq!(w.role(uuid::Uuid::from_u128(1)), Some(Role::Owner));
     }
 
     #[test]
     fn contradictory_persisted_state_fails_closed() {
         assert_eq!(
-            Workspace::restore(1, "Team".into(), Some(100), Some(1), BTreeMap::from([(1, Role::Owner)])),
+            Workspace::restore(
+                uuid::Uuid::from_u128(1),
+                "Team".into(),
+                Some(100),
+                Some(uuid::Uuid::from_u128(1)),
+                BTreeMap::from([(uuid::Uuid::from_u128(1), Role::Owner)])
+            ),
             Err(WorkspaceError::InvalidState)
         );
     }

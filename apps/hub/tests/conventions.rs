@@ -808,7 +808,7 @@ fn attaches_throttle(statement: &str) -> bool {
 #[test]
 fn user_model_hides_credentials_from_serialization() {
     let user = app::models::User {
-        id: 1,
+        id: uuid::Uuid::from_u128(1),
         name: "Ada Lovelace".to_string(),
         email: "ada@example.com".to_string(),
         email_verified_at: None,

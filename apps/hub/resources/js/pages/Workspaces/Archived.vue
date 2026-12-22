@@ -11,12 +11,12 @@ import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
 
 const props = defineProps<{
-    archivedWorkspaces: { id: number; name: string }[];
+    archivedWorkspaces: { id: string; name: string }[];
     csrfToken: string;
 }>();
 const busy = ref(false);
 const error = ref('');
-async function restore(id: number) {
+async function restore(id: string) {
     if (busy.value) return;
     busy.value = true;
     error.value = '';

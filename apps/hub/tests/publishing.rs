@@ -15,7 +15,7 @@ async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Applica
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Studio"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = format!("/w/{workspace}/publishing");
@@ -49,7 +49,7 @@ async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Applica
         .await
         .assert_status(409);
     let post = db::table("posts").filter(col("workspace_id").eq(workspace));
-    let id = post.clone().value::<u64>("id").await?.unwrap();
+    let id = post.clone().value::<uuid::Uuid>("id").await?.unwrap();
     let revision = post.value::<i64>("revision").await?.unwrap();
     let due = laravel::now().timestamp().as_second() + 300;
     let input = json!({"driver":"simulated","action":"schedule","id":id,"revision":revision,"body":"One","due":due,"zone":"Europe/Madrid"});
@@ -203,7 +203,7 @@ async fn concurrent_workers_claim_a_publication_once(app: Application) -> larave
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Concurrent Studio"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = format!("/w/{workspace}/publishing");
@@ -227,7 +227,7 @@ async fn concurrent_workers_claim_a_publication_once(app: Application) -> larave
         .assert_ok();
     let id = db::table("posts")
         .filter(col("request_key").eq("concurrent-claim"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
 
@@ -255,7 +255,7 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Private"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = format!("/w/{workspace}/publishing");
@@ -274,7 +274,7 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
             .await
             .assert_ok();
         let post = db::table("posts").filter(col("request_key").eq(key));
-        let id = post.clone().value::<u64>("id").await?.unwrap();
+        let id = post.clone().value::<uuid::Uuid>("id").await?.unwrap();
         let revision = post.value::<i64>("revision").await?.unwrap();
         match key {
             "cancel" => {

@@ -16,7 +16,7 @@ async fn newsletter_active_sequence_starts_once_when_a_subscriber_is_confirmed(
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter sequences"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     app.get(format!("/w/{workspace}/newsletters"))
@@ -26,7 +26,7 @@ async fn newsletter_active_sequence_starts_once_when_a_subscriber_is_confirmed(
         .component("Newsletters");
     let publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("main publication");
 
@@ -44,7 +44,7 @@ async fn newsletter_active_sequence_starts_once_when_a_subscriber_is_confirmed(
     .assert_redirect();
     let template = db::table("newsletter_templates")
         .filter(col("publication_id").eq(publication))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("welcome template");
     let template_id = template.to_string();
@@ -66,7 +66,7 @@ async fn newsletter_active_sequence_starts_once_when_a_subscriber_is_confirmed(
     .assert_redirect();
     let sequence = db::table("newsletter_sequences")
         .filter(col("publication_id").eq(publication))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("welcome series");
     assert_eq!(
@@ -135,7 +135,7 @@ async fn newsletter_active_sequence_starts_once_when_a_subscriber_is_confirmed(
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("publication_id").eq(publication))
         .filter(col("email").eq("new-reader@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("confirmed subscriber");
     assert_eq!(

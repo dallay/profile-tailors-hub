@@ -22,7 +22,7 @@ use serde_json::json;
 
 #[derive(Deserialize)]
 pub(crate) struct Scope {
-    pub(super) workspace: u64,
+    pub(super) workspace: uuid::Uuid,
 }
 
 impl Scope {
@@ -91,7 +91,7 @@ pub(crate) async fn edit(
     let id = channel.author(scope, &user)?.edit(input).await?;
     // The scheduler also recovers committed work when a queue is temporarily offline.
     if immediate && (Publish { id }).dispatch().await.is_err() {
-        tracing::warn!(id, "Publication awaiting scheduler");
+        tracing::warn!(%id, "Publication awaiting scheduler");
     }
     Ok(Json(json!({"id":id})).into_response())
 }

@@ -20,8 +20,8 @@ pub(crate) enum RegistrationError {
 
 #[derive(Serialize)]
 pub(crate) struct AccountRegistered {
-    pub account_id: u64,
-    pub personal_workspace_id: u64,
+    pub account_id: uuid::Uuid,
+    pub personal_workspace_id: uuid::Uuid,
 }
 
 pub(crate) trait EnrollmentStore<PasswordHash> {

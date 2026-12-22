@@ -56,14 +56,14 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
             .select_one()
             .await?;
         let Some(row) = row else { return Ok(None) };
-        let campaign: u64 = row.try_get("campaign_id")?;
-        let subscriber: u64 = row.try_get("subscriber_id")?;
+        let campaign: uuid::Uuid = row.try_get("campaign_id")?;
+        let subscriber: uuid::Uuid = row.try_get("subscriber_id")?;
         let attempt: i32 = row.try_get::<i32>("attempts")? + 1;
-        let workspace: u64 = row.try_get("workspace_id")?;
-        let publication: u64 = row.try_get("publication_id")?;
+        let workspace: uuid::Uuid = row.try_get("workspace_id")?;
+        let publication: uuid::Uuid = row.try_get("publication_id")?;
         let email: String = row.try_get("email")?;
         let subscriber_allowed = row.try_get::<String>("status")? == "subscribed" && row.try_get::<Option<i64>>("archived_at")?.is_none()
-            && tx.query("SELECT 1 FROM newsletter_provider_suppressions WHERE workspace_id=$1 AND subscriber_id=$2").bind(row.try_get::<u64>("workspace_id")?).bind(subscriber).select_one().await?.is_none()
+            && tx.query("SELECT 1 FROM newsletter_provider_suppressions WHERE workspace_id=$1 AND subscriber_id=$2").bind(row.try_get::<uuid::Uuid>("workspace_id")?).bind(subscriber).select_one().await?.is_none()
             && tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1").bind(&email).select_one().await?.is_none();
         let from_name: Option<String> = row.try_get("from_name")?;
         let from_email: Option<String> = row.try_get("from_email")?;

@@ -6,3 +6,4 @@ publish = false
 
 [dependencies]
 blake3 = "1"
+uuid = "1"

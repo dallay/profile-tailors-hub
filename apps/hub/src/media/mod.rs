@@ -7,13 +7,13 @@ use serde::Serialize;
 
 #[derive(Serialize, FromRow)]
 pub(crate) struct File {
-    id: u64,
+    id: uuid::Uuid,
     name: String,
     size: i64,
     attached: bool,
 }
 
-fn inspect(workspace: u64, bytes: &[u8]) -> Option<(ContentId, &'static str)> {
+fn inspect(workspace: uuid::Uuid, bytes: &[u8]) -> Option<(ContentId, &'static str)> {
     let identity = ContentId::read(workspace, bytes, 5 * 1024 * 1024).ok()?;
     let format = image::guess_format(bytes).ok()?;
     let mime = match format {
@@ -31,7 +31,7 @@ fn inspect(workspace: u64, bytes: &[u8]) -> Option<(ContentId, &'static str)> {
     Some((identity, mime))
 }
 
-pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> laravel::Result<u64> {
+pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> laravel::Result<uuid::Uuid> {
     if name.trim().is_empty() || name.len() > 255 || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
         return Err(laravel::abort(422));
     }
@@ -95,7 +95,7 @@ pub(crate) async fn list(author: Author) -> laravel::Result<Vec<File>> {
     .await
 }
 
-pub(crate) async fn remove(author: Author, id: u64) -> laravel::Result<()> {
+pub(crate) async fn remove(author: Author, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         author.check(tx).await?;
         let linked = tx
@@ -121,7 +121,7 @@ pub(crate) async fn remove(author: Author, id: u64) -> laravel::Result<()> {
     .await
 }
 
-pub(crate) async fn content(author: Author, id: u64) -> laravel::Result<(Vec<u8>, String)> {
+pub(crate) async fn content(author: Author, id: uuid::Uuid) -> laravel::Result<(Vec<u8>, String)> {
     db::transaction(async move |tx| {
         author.check(tx).await?;
         let row = tx
@@ -146,11 +146,11 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 #[derive(Serialize, serde::Deserialize)]
 struct ImageGrant {
     author: Author,
-    file: u64,
+    file: uuid::Uuid,
     expires: i64,
 }
 
-pub(crate) fn grant(author: Author, file: u64) -> laravel::Result<String> {
+pub(crate) fn grant(author: Author, file: uuid::Uuid) -> laravel::Result<String> {
     let token = laravel::crypt::encrypt(ImageGrant {
         author,
         file,
@@ -159,7 +159,7 @@ pub(crate) fn grant(author: Author, file: u64) -> laravel::Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(token))
 }
 
-pub(crate) fn open_grant(token: &str) -> laravel::Result<(Author, u64)> {
+pub(crate) fn open_grant(token: &str) -> laravel::Result<(Author, uuid::Uuid)> {
     let data = URL_SAFE_NO_PAD.decode(token).map_err(|_| laravel::abort(404))?;
     let raw = std::str::from_utf8(&data).map_err(|_| laravel::abort(404))?;
     let grant: ImageGrant = laravel::crypt::decrypt(raw).map_err(|_| laravel::abort(404))?;
@@ -184,7 +184,7 @@ mod tests {
             .assert_ok();
         let workspace = db::table("workspaces")
             .filter(db::col("name").eq("Media"))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         let author = Author {

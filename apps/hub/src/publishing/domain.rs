@@ -2,8 +2,8 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct Changed {
-    pub workspace_id: u64,
-    pub post_id: u64,
+    pub workspace_id: uuid::Uuid,
+    pub post_id: uuid::Uuid,
     pub action: String,
 }
 

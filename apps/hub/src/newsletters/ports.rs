@@ -10,8 +10,8 @@ pub enum DeliveryMode {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OutboundMessage {
-    pub workspace_id: u64,
-    pub publication_id: u64,
+    pub workspace_id: uuid::Uuid,
+    pub publication_id: uuid::Uuid,
     pub idempotency_key: String,
     pub from_name: Option<String>,
     pub from_email: Option<String>,
@@ -152,8 +152,8 @@ pub trait DeliveryLookup: Send + Sync {
 
 #[derive(Debug, Clone)]
 pub struct ReconciliationItem {
-    pub campaign: u64,
-    pub subscriber: u64,
+    pub campaign: uuid::Uuid,
+    pub subscriber: uuid::Uuid,
     pub recipient: String,
     pub reference: Option<String>,
     pub message_id: Option<String>,

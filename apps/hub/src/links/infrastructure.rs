@@ -7,7 +7,11 @@ pub(crate) struct Overview {
     pub clicks: i64,
 }
 
-pub(crate) async fn overview(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<Overview> {
+pub(crate) async fn overview(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+) -> laravel::Result<Overview> {
     tx.query(
         "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
          WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m",

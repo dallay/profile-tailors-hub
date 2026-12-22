@@ -9,10 +9,10 @@ pub struct PostgresLinkStore;
 
 #[derive(FromRow)]
 struct LinkRow {
-    id: u64,
+    id: uuid::Uuid,
     slug: String,
     destination: String,
-    collection_id: Option<u64>,
+    collection_id: Option<uuid::Uuid>,
     collection_name: Option<String>,
     archived: bool,
     expires_at: Option<i64>,
@@ -38,7 +38,7 @@ impl From<LinkRow> for Link {
     }
 }
 
-async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
     tx.query(
         "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
         WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m",
@@ -54,7 +54,7 @@ async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> larav
 impl LinkStore for PostgresLinkStore {
     type Error = laravel::Error;
 
-    async fn list(&self, workspace: u64, user: u64) -> laravel::Result<Vec<Link>> {
+    async fn list(&self, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Vec<Link>> {
         let rows: Vec<LinkRow> = db::transaction(async move |tx| {
             authorize(tx, workspace, user).await?;
             tx.query("SELECT l.id,l.slug,l.destination,l.collection_id,c.name AS collection_name,l.archived,l.expires_at,l.clicks,l.revision,l.created_at
@@ -69,9 +69,9 @@ impl LinkStore for PostgresLinkStore {
 
     async fn save<F>(
         &self,
-        workspace: u64,
-        user: u64,
-        id: Option<u64>,
+        workspace: uuid::Uuid,
+        user: uuid::Uuid,
+        id: Option<uuid::Uuid>,
         decide: F,
     ) -> Result<Result<(), LinkError>, Self::Error>
     where

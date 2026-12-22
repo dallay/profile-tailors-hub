@@ -292,12 +292,12 @@ pub(crate) async fn exchange(code: &str, threads: bool) -> Option<(String, Strin
 }
 
 pub(super) async fn deliver(
-    id: u64,
+    id: uuid::Uuid,
     subject: &str,
     body: &str,
     credential: &str,
     author: super::application::Author,
-    file: Option<u64>,
+    file: Option<uuid::Uuid>,
 ) -> Outcome {
     match driver(author.threads) {
         "simulated" => return Outcome::Accepted(format!("simulated:{id}")),

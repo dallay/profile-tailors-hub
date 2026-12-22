@@ -5,10 +5,10 @@ use laravel::{
     testing::prelude::*,
 };
 
-async fn workspace_named(name: &str) -> laravel::Result<u64> {
+async fn workspace_named(name: &str) -> laravel::Result<uuid::Uuid> {
     db::table("workspaces")
         .filter(col("name").eq(name))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .ok_or_else(|| laravel::Error::msg("workspace missing"))
 }
@@ -51,12 +51,12 @@ async fn only_workspace_owners_can_queue_campaigns_and_suppress_subscribers(app:
 
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
 

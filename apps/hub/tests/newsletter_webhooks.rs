@@ -61,7 +61,7 @@ async fn send(app: &Application, id: &str, body: &str, sig: &str, timestamp: &st
         .await
 }
 
-async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<u64> {
+async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
     app.post(route!(workspaces::create)?)
         .acting_as(owner)
         .json(json!({"name":name}))
@@ -69,7 +69,7 @@ async fn create_workspace(app: &Application, owner: &User, name: &str) -> larave
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq(name))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.get(format!("/w/{workspace}/newsletters"))
@@ -100,12 +100,12 @@ async fn signed_events_reconcile_and_persist_suppression(app: Application) -> la
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(route!(newsletters::send, workspace, campaign)?)
@@ -204,7 +204,7 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
             .assert_redirect();
         let campaign = db::table("newsletter_campaigns")
             .filter(col("workspace_id").eq(workspace))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         app.post(route!(newsletters::send, workspace, campaign)?)
@@ -216,12 +216,12 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
 
     let origin_campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(origin))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let second_campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(second))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let mail = laravel::mail::fake();
@@ -264,7 +264,7 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
 
     let second_subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(second))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.assert_database_has(
@@ -299,7 +299,7 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
         .assert_redirect();
     let future_campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(future))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(route!(newsletters::send, future, future_campaign)?)
@@ -416,7 +416,7 @@ async fn permanent_bounce_after_source_workspace_deletion_still_suppresses_other
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(source))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(route!(newsletters::send, source, campaign)?)
@@ -482,7 +482,7 @@ async fn provider_message_id_alone_reconciles_an_uncertain_delivery(app: Applica
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(route!(newsletters::send, workspace, campaign)?)
@@ -599,7 +599,7 @@ async fn nonpermanent_bounces_fail_deliveries_without_global_suppression(app: Ap
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(route!(newsletters::send, workspace, campaign)?)
@@ -613,7 +613,7 @@ async fn nonpermanent_bounces_fail_deliveries_without_global_suppression(app: Ap
     for (email, bounce_type, outcome, event_id) in bounce_types {
         let subscriber = db::table("newsletter_subscribers")
             .filter(col("email").eq(email))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         let reference = db::table("newsletter_deliveries")
@@ -784,7 +784,7 @@ async fn confirmation_bounce_after_workspace_deletion_still_suppresses_address(
         .assert_redirect();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(second))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let queued = mail.queued::<laravel::mail::Message>();
@@ -870,7 +870,7 @@ async fn mismatched_reference_and_message_id_do_not_reconcile_delivery(app: Appl
             .assert_redirect();
         let campaign = db::table("newsletter_campaigns")
             .filter(col("workspace_id").eq(workspace))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         app.post(route!(newsletters::send, workspace, campaign)?)
@@ -880,7 +880,7 @@ async fn mismatched_reference_and_message_id_do_not_reconcile_delivery(app: Appl
             .assert_redirect();
         let subscriber = db::table("newsletter_subscribers")
             .filter(col("workspace_id").eq(workspace))
-            .value::<u64>("id")
+            .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
         deliveries.push((campaign, subscriber));
@@ -939,7 +939,7 @@ async fn members_can_page_beyond_two_hundred_records(app: Application) -> larave
     let workspace = create_workspace(&app, &owner, "History").await?;
     let publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("main publication");
     db::transaction(async move |tx| {
