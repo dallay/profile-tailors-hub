@@ -10,6 +10,7 @@ function source(path) {
 }
 
 const applicationNavigation = await import('../../resources/js/lib/application-navigation.ts').catch(() => ({}));
+const publishingDeliveryTarget = await import('../../resources/js/lib/publishing-delivery-target.ts');
 
 test('workspace settings use the product rail and platform controls stay account scoped', () => {
     const navigation = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
@@ -62,10 +63,30 @@ test('Social and Newsletters side navigation stays synced with supported URL sta
     assert.match(newsletters, /watch\(\s*\(\) => page\.url/);
 });
 
-test('Publishing refreshes and submits the current delivery target', () => {
+test('Publishing refreshes and submits the current delivery target', async () => {
     const publishing = source('../../resources/js/pages/Publishing.vue');
-    assert.match(publishing, /function refresh\(\)\s*\{\s*router\.reload\(\{\s*only:\s*\[[^\]]*'deliveryTarget'/);
-    assert.match(publishing, /expected_delivery_target:\s*props\.deliveryTarget/);
+    assert.match(publishing, /refreshPublishingData\(\(options\) => router\.reload\(options\)\)/);
+    assert.match(
+        publishing,
+        /submitPublishingRequest\(\s*\(payload\) => post\([\s\S]*?payload,\s*props\.csrfToken\),\s*data,\s*props\.deliveryTarget,?\s*\)/,
+    );
+
+    const reloads = [];
+    publishingDeliveryTarget.refreshPublishingData((options) => reloads.push(options));
+    assert.deepEqual(reloads, [{ only: ['posts', 'connected', 'driver', 'deliveryTarget', 'media'] }]);
+
+    const requests = [];
+    let deliveryTarget = 'wiremock';
+    const send = async (data) => requests.push(data);
+    const data = { action: 'publish', body: 'Test post', zone: 'UTC', request_key: 'test', driver: 'linkedin' };
+    await publishingDeliveryTarget.submitPublishingRequest(send, data, deliveryTarget);
+    deliveryTarget = 'live';
+    await publishingDeliveryTarget.submitPublishingRequest(send, data, deliveryTarget);
+
+    assert.deepEqual(
+        requests.map(({ expected_delivery_target }) => expected_delivery_target),
+        ['wiremock', 'live'],
+    );
 });
 
 test('error page translates common failures and uses shared theme colors', () => {

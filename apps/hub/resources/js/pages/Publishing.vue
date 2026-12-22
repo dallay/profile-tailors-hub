@@ -15,6 +15,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { post } from '@/lib/workspace-requests';
 import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
+import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
@@ -299,7 +300,7 @@ function editEntry(id: string) {
     if (entry) editor(entry);
 }
 function refresh() {
-    router.reload({ only: ['posts', 'connected', 'driver', 'deliveryTarget', 'media'] });
+    refreshPublishingData((options) => router.reload(options));
 }
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
@@ -337,7 +338,6 @@ async function submit(action: string) {
             zone: zone.value,
             request_key: requestKey,
             driver: props.driver,
-            expected_delivery_target: props.deliveryTarget,
         };
         if (selected.value) {
             data.id = selected.value.id;
@@ -346,7 +346,11 @@ async function submit(action: string) {
         if (mediaId.value) data.media_id = mediaId.value;
         if (due) data.due = due;
         const endpoint = ['connect', 'disconnect'].includes(action) ? action : 'posts';
-        const result = await post(base.value + endpoint + '?network=' + props.network, data, props.csrfToken);
+        const result = await submitPublishingRequest(
+            (payload) => post(base.value + endpoint + '?network=' + props.network, payload, props.csrfToken),
+            data,
+            props.deliveryTarget,
+        );
         if (result.next) {
             window.location.assign(result.next);
             return;
