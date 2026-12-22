@@ -1,5 +1,6 @@
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::http::{IntoResponse, Request, Response};
+use laravel::prelude::ErrorContext;
 use sha2::Sha256;
 
 use crate::{
@@ -68,7 +69,8 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     }
     let health = PostgresOperations
         .delivery_health(laravel::now().timestamp().as_second())
-        .await?;
+        .await
+        .context("reading newsletter delivery health for metrics endpoint")?;
     Ok(metrics(health)
         .into_response()
         .with_header("content-type", "text/plain; version=0.0.4; charset=utf-8")
