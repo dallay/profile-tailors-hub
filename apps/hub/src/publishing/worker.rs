@@ -1,6 +1,6 @@
 use super::{
-    domain::{Changed, Outcome},
-    infrastructure::{deliver, driver},
+    domain::{Changed, Outcome, accepted_state},
+    infrastructure::{deliver, delivery_target, driver},
     now,
 };
 use crate::outbox;
@@ -57,7 +57,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     let claim = db::transaction(async move |tx| {
         let Some(row) = tx
             .query(
-                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,c.credential
+                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential
             FROM publications d JOIN posts p ON p.id=d.post_id JOIN workspaces w ON w.id=p.workspace_id
             JOIN workspace_memberships m ON m.workspace_id=w.id AND m.user_id=p.user_id
             LEFT JOIN social_connections c ON c.user_id=p.user_id AND c.workspace_id=w.id
@@ -98,22 +98,30 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         user: row.try_get("user_id")?,
         threads: row.try_get::<String>("network")? == "threads",
     };
-    let outcome = match row.try_get::<Option<String>>("credential")? {
-        Some(credential) if row.try_get::<String>("driver")? == driver(author.threads) => {
-            deliver(
-                id,
-                &row.try_get::<String>("subject")?,
-                &row.try_get::<String>("body")?,
-                &credential,
-                author,
-                row.try_get("media_id")?,
-            )
-            .await
+    let target: String = row.try_get("delivery_target")?;
+    let connection_target: Option<String> = row.try_get("connection_target")?;
+    let outcome = if delivery_target(author.threads) != Some(target.as_str()) {
+        Outcome::Failed("target_changed")
+    } else if connection_target.as_deref() != Some(target.as_str()) {
+        Outcome::Failed("reconnect")
+    } else {
+        match row.try_get::<Option<String>>("credential")? {
+            Some(credential) if row.try_get::<String>("driver")? == driver(author.threads) => {
+                deliver(
+                    id,
+                    &row.try_get::<String>("subject")?,
+                    &row.try_get::<String>("body")?,
+                    &credential,
+                    author,
+                    row.try_get("media_id")?,
+                )
+                .await
+            }
+            _ => Outcome::Failed("reconnect"),
         }
-        _ => Outcome::Failed("reconnect"),
     };
     let (state, external, error) = match outcome {
-        Outcome::Accepted(reference) => ("published", Some(reference), None),
+        Outcome::Accepted(reference) => (accepted_state(&target), Some(reference), None),
         Outcome::Failed(code) => ("failed", None, Some(code)),
         Outcome::Throttled if attempt < 3 => ("scheduled", None, Some("rate_limit")),
         Outcome::Throttled => ("failed", None, Some("rate_limit")),

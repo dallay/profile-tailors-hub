@@ -14,7 +14,7 @@
     "jsonBody": {
       "value": {
         "uploadUrlExpiresAt": 4102444800000,
-        "uploadUrl": "http://localhost:8089/dms-uploads/mock-document/uploaded-document/0",
+        "uploadUrl": "{{request.baseUrl}}/dms-uploads/mock-document/uploaded-document/0",
         "document": "urn:li:document:local-wiremock-{{randomValue length=10 type='ALPHANUMERIC'}}"
       }
     },

@@ -10,11 +10,13 @@ application.
 The root `compose.yaml` includes `infra/apps/hub/compose.yaml`. PostgreSQL remains the only service
 that starts without a profile, so the existing CI and `just db-up` workflows keep their behavior.
 
-To configure local host ports and the project name, copy the example without replacing an existing
-root `.env`:
+Initialize the ignored root `.env` before starting Compose. The helper copies the example when no
+file exists, fills a missing local PostgreSQL password, and generates a Grafana password when needed.
+It preserves other settings and existing non-default password values, and prepares a host-owned,
+collector-readable `tmp/logs` directory for Alloy:
 
 ```sh
-test -f .env || cp infra/.env.example .env
+sh scripts/ensure-compose-env.sh
 ```
 
 Start PostgreSQL, Mailpit, WireMock, and monitoring:
@@ -34,6 +36,9 @@ The `mailpit`, `social-mocks`, and `monitoring` profiles can also be started sep
 `docker compose --profile <profile> up -d`. The Compose services and configuration are grouped by
 purpose under `postgres/`, `mailpit/`, `wiremock/`, and `monitoring/`.
 
+PostgreSQL uses the internal `database` network. Only PostgreSQL and the Dev Container join it; the
+other development services remain on `profiletailors` and cannot connect to the database directly.
+
 ## Local service addresses
 
 | Service | Address | Purpose |
@@ -47,9 +52,8 @@ purpose under `postgres/`, `mailpit/`, `wiremock/`, and `monitoring/`.
 | Loki | Internal Compose service on port `3100` | Log storage queried through Grafana |
 
 Host ports can be changed in the root `.env` using the variables in `infra/.env.example`. The
-Grafana defaults are for local development only. Do not reuse the default admin password outside
-this machine. The default local login is `admin` / `admin`; set `GRAFANA_ADMIN_PASSWORD` in the root
-`.env` to change it.
+Grafana username defaults to `admin`; `sh scripts/ensure-compose-env.sh` generates a local password
+in the ignored root `.env`. Do not reuse that password outside this machine.
 
 ## WireMock
 
@@ -59,13 +63,17 @@ The Hub adapters already support these base URLs. Set the corresponding values i
 ```dotenv
 LINKEDIN_BASE_URL=http://localhost:8089
 LINKEDIN_TOKEN_BASE_URL=http://localhost:8089
+LINKEDIN_AUTHORIZATION_BASE_URL=http://localhost:8089
 THREADS_API_BASE_URL=http://localhost:8089
+THREADS_AUTHORIZATION_BASE_URL=http://localhost:8089
 ```
 
 The host port is `8089`; containers on the shared Compose network can reach WireMock at
-`http://social-api-wiremock:8080`. The image-upload mapping returns an upload URL based on the
-incoming request origin, so it works from either network. See `infra/wiremock/README.md` for the
-provider endpoints and mapping coverage.
+`http://social-api-wiremock:8080`. When the Hub runs in a container, use that service address only
+for API and token bases. Keep the authorization bases at `http://localhost:8089`, because the
+browser follows those redirects from the host. The image-upload mapping returns an upload URL based
+on the incoming request origin, so it works from either network. See `infra/wiremock/README.md` for
+the provider endpoints and mapping coverage.
 
 The mappings cover OAuth, profile lookup, post creation, image upload, and selected provider errors.
 They model the configured stub responses; they do not emulate every behavior of LinkedIn or
@@ -73,11 +81,12 @@ Threads. The separate `simulated` publishing driver remains independent and make
 
 ## Monitoring
 
-The `monitoring` profile provisions Prometheus and Loki as Grafana datasources. Alloy discovers
-Docker containers and forwards logs only from containers carrying the `com.profiletailors.logs=true`
-label. The Grafana dashboard shows Prometheus target health, Hub newsletter delivery metrics when
-configured, and container logs. Alloy requires read-only access to the Docker socket; only enable
-this profile on a trusted local machine and do not expose the socket to a network.
+The `monitoring` profile provisions Prometheus and Loki as Grafana datasources. Alloy runs as a
+non-root user and reads only the fixed development log file at `tmp/logs/development.log`, mounted
+read-only. `pnpm dev` writes its combined output to that ignored local file while continuing to show
+the output in the terminal. The Grafana dashboard shows Prometheus target health, Hub newsletter
+delivery metrics when configured, and those development logs. Alloy does not discover containers or
+mount the Docker socket; logs from PostgreSQL, Mailpit, and WireMock are not collected.
 
 Prometheus scrapes itself by default. The Hub metrics target is opt-in because `/api/internal/metrics`
 requires a dedicated bearer token and the Hub runs on the host rather than in this Compose network.
@@ -85,8 +94,9 @@ To enable it:
 
 1. Copy `infra/monitoring/configs/prometheus/targets/hub.yml.example` to
    `infra/monitoring/configs/prometheus/targets/hub.yml`.
-2. The example uses `host.docker.internal`. If the active Docker context is Dory, change the target
-   hostname to `host.dory.internal` to reach services on the Mac host.
+2. The example uses `host.docker.internal`; the Compose service adds the `host-gateway` mapping needed
+   by native Linux Docker Engine. If the active Docker context is Dory, change the target hostname to
+   `host.dory.internal` to reach services on the Mac host.
 3. Create `infra/monitoring/secrets/metrics-token` with a random value of at least 32 characters.
 4. Set the same value as `METRICS_BEARER_TOKEN` in `apps/hub/.env`.
 5. Set `SERVER_HOST=0.0.0.0` in `apps/hub/.env`, then restart the Hub.

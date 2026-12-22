@@ -1,3 +1,6 @@
 networks:
     profiletailors:
         driver: bridge
+    database:
+        driver: bridge
+        internal: true
