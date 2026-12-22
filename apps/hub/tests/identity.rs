@@ -145,3 +145,15 @@ async fn invite_signup_rolls_back_until_the_exact_recipient_redeems_it(app: Appl
     assert_eq!(db::table("workspaces").count().await?, 2);
     Ok(())
 }
+
+#[laravel::test]
+async fn bootstrap_skips_when_an_account_already_exists(app: Application) -> laravel::Result<()> {
+    User::factory().create().await?;
+
+    app.command("identity:bootstrap")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("already exists");
+
+    Ok(())
+}

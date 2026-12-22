@@ -34,6 +34,7 @@ export default defineConfig({
     },
     server: {
         host: process.env.VITE_HOST || 'localhost',
+        hmr: { host: process.env.VITE_HMR_HOST || 'localhost' },
         port: 9893,
         strictPort: true,
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.

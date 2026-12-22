@@ -6,6 +6,7 @@ use laravel::validation::Validate;
 use crate::identity::application::{self, Registration};
 use crate::identity::domain::{Enrollment, valid_password_length};
 use crate::identity::laravel_adapter::LaravelEnrollmentStore;
+use crate::models::User;
 
 #[derive(Validate)]
 struct BootstrapEmail {
@@ -15,6 +16,11 @@ struct BootstrapEmail {
 
 #[command("identity:bootstrap")]
 pub async fn bootstrap(console: &mut Console) -> laravel::Result<u8> {
+    if User::query().count().await? > 0 {
+        console.info("An account already exists. Skipping owner bootstrap.");
+        return Ok(0);
+    }
+
     let name = console.ask("Owner name").required(true).await?;
     let email = console.ask("Owner email").required(true).await?;
     let input = BootstrapEmail {

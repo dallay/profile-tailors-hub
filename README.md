@@ -67,8 +67,11 @@ pnpm dev
 ```
 
 The container uses the host Docker daemon for the isolated browser smoke tests, so open only trusted
-checkouts. The forwarded app URLs match the local setup below. Install Chromium with
-`pnpm exec playwright install chromium` when running the browser smoke tests.
+checkouts. Development listeners bind to the container network for port forwarding, so other
+containers attached to that Compose network can reach them directly; keep the network limited to
+trusted containers. The forwarded app URLs match the local setup below. Install Chromium and its
+system dependencies with `pnpm exec playwright install --with-deps chromium` when running the browser
+smoke tests.
 
 ### Run locally
 
@@ -119,7 +122,7 @@ scheduler.
 The end-to-end command builds the application and runs against isolated local services rather than your development database:
 
 ```sh
-pnpm exec playwright install chromium
+pnpm exec playwright install --with-deps chromium
 pnpm test:e2e
 ```
 
