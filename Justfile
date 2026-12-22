@@ -6,6 +6,16 @@ set dotenv-load
 help:
     @just --list
 
+# Prepare the local environment, database, and application identity.
+setup:
+    test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
+    pnpm install --frozen-lockfile
+    codegraph init
+    docker compose up -d --wait db
+    if grep -qx 'APP_KEY=' apps/hub/.env; then pnpm hub key:generate; fi
+    pnpm hub migrate
+    pnpm hub identity:bootstrap
+
 # Start the Hub, queue, scheduler, Vite, links, and marketing services.
 dev:
     pnpm dev
