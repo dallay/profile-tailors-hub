@@ -52,11 +52,11 @@ type QuickAction = {
 
 const props = defineProps<{
     tourAccountId: string;
-    activeWorkspace: { id: number; name: string; role: string };
+    activeWorkspace: { id: string; name: string; role: string };
     overview: {
         memberCount: number;
         pendingInvites: number | null;
-        recentActivity: { eventId: number; action: string; occurredAt: number }[];
+        recentActivity: { eventId: string; action: string; occurredAt: number }[];
         suite: {
             attention: AttentionItem[];
             upcoming: UpcomingItem[];

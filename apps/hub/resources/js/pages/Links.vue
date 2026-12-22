@@ -8,17 +8,17 @@ import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
 
 type ShortLink = {
-    id: number;
+    id: string;
     slug: string;
     destination: string;
-    collection_id: number | null;
+    collection_id: string | null;
     collection_name: string | null;
     archived: boolean;
     expires_at: number | null;
     clicks: number;
     revision: number;
 };
-type LinkCollection = { id: number; name: string; linkCount: number };
+type LinkCollection = { id: string; name: string; linkCount: number };
 type LinkAnalytics = {
     totalLinks: number;
     activeLinks: number;
@@ -26,7 +26,7 @@ type LinkAnalytics = {
     totalClicks: number;
 };
 type TopLink = {
-    id: number;
+    id: string;
     slug: string;
     destination: string;
     clicks: number;
@@ -34,7 +34,7 @@ type TopLink = {
     expiresAt: number | null;
 };
 type LinkDomain = {
-    id: number;
+    id: string;
     name: string;
     status: 'pending' | 'verified';
     verificationHost: string;
@@ -43,14 +43,14 @@ type LinkDomain = {
     verifiedAt: number | null;
 };
 const props = defineProps<{
-    activeWorkspace: { id: number; name: string; role: string };
+    activeWorkspace: { id: string; name: string; role: string };
     links: ShortLink[];
     collections: LinkCollection[];
     domains: LinkDomain[];
     analytics: LinkAnalytics;
     topLinks: TopLink[];
     cnameTarget: string | null;
-    defaultDomainId: number | null;
+    defaultDomainId: string | null;
     view: 'short-links' | 'domains' | 'collections' | 'preferences' | 'analytics';
     csrfToken: string;
     publicUrl: string | null;
@@ -121,7 +121,7 @@ async function submit(action = 'save') {
         if (selected.value) data.revision = selected.value.revision;
         if (action === 'save') {
             data.destination = destination.value;
-            data.collection_id = collectionId.value ? Number(collectionId.value) : null;
+            data.collection_id = collectionId.value ? collectionId.value : null;
             if (!selected.value) data.slug = shortName.value;
             if (expiry.value) data.expires_at = Math.floor(new Date(expiry.value + 'Z').getTime() / 1000);
         }
@@ -258,7 +258,7 @@ async function savePreferences() {
         await post(
             path + '/preferences',
             {
-                default_domain_id: defaultDomainChoice.value ? Number(defaultDomainChoice.value) : null,
+                default_domain_id: defaultDomainChoice.value ? defaultDomainChoice.value : null,
             },
             props.csrfToken,
         );

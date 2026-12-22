@@ -6,19 +6,19 @@ import { post } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
 type Entry = {
-    id: number;
+    id: string;
     email: string;
     locale: string;
     marketing_requested: boolean;
     requested_at: number;
     status: string;
 };
-type Account = { id: number; name: string; email: string; verified: boolean; admin: boolean };
+type Account = { id: string; name: string; email: string; verified: boolean; admin: boolean };
 type Audit = {
-    id: number;
-    actor_id: number | null;
+    id: string;
+    actor_id: string | null;
     action: string;
-    subject_id: number | null;
+    subject_id: string | null;
     occurred_at: number;
 };
 type DeliveryHealth = {

@@ -16,7 +16,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let platform_admin = if let Some(user) = user.as_ref() {
             laravel::db::table("platform_administrators")
                 .filter(laravel::db::col("user_id").eq(user.id))
-                .value::<u64>("user_id")
+                .value::<uuid::Uuid>("user_id")
                 .await?
                 .is_some()
         } else {

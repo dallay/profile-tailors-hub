@@ -22,35 +22,35 @@ pub mod urls {
         route!(platform::index)
     }
 
-    pub fn newsletter_index(workspace: u64) -> laravel::Result<String> {
+    pub fn newsletter_index(workspace: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::index, workspace)
     }
 
-    pub fn newsletter_subscribers(workspace: u64) -> laravel::Result<String> {
+    pub fn newsletter_subscribers(workspace: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::subscribe, workspace)
     }
 
-    pub fn newsletter_campaign_update(workspace: u64, id: u64) -> laravel::Result<String> {
+    pub fn newsletter_campaign_update(workspace: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::update, workspace, id)
     }
 
-    pub fn newsletter_subscriber_unsubscribe(workspace: u64, id: u64) -> laravel::Result<String> {
+    pub fn newsletter_subscriber_unsubscribe(workspace: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::suppress, workspace, id)
     }
 
-    pub fn newsletter_campaigns(workspace: u64) -> laravel::Result<String> {
+    pub fn newsletter_campaigns(workspace: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::create, workspace)
     }
 
-    pub fn newsletter_campaign_send(workspace: u64, id: u64) -> laravel::Result<String> {
+    pub fn newsletter_campaign_send(workspace: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::send, workspace, id)
     }
 
-    pub fn newsletter_subscribe(workspace: u64) -> laravel::Result<String> {
+    pub fn newsletter_subscribe(workspace: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::public_subscribe, workspace)
     }
 
-    pub fn newsletter_subscribe_form(workspace: u64) -> laravel::Result<String> {
+    pub fn newsletter_subscribe_form(workspace: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::subscribe_form, workspace)
     }
 

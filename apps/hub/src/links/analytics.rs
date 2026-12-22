@@ -12,7 +12,7 @@ pub(crate) struct Summary {
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct TopLink {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub slug: String,
     pub destination: String,
     pub clicks: i64,
@@ -20,7 +20,7 @@ pub(crate) struct TopLink {
     pub expires_at: Option<i64>,
 }
 
-pub(crate) async fn summarize(workspace: u64, now: i64) -> laravel::Result<(Summary, Vec<TopLink>)> {
+pub(crate) async fn summarize(workspace: uuid::Uuid, now: i64) -> laravel::Result<(Summary, Vec<TopLink>)> {
     db::transaction(async move |tx| {
         let summary = tx
             .query(

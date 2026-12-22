@@ -12,22 +12,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
 pub struct Scope {
-    pub(super) workspace: u64,
+    pub(super) workspace: uuid::Uuid,
 }
 #[derive(Deserialize)]
 pub struct Item {
-    pub(super) workspace: u64,
-    pub(super) id: u64,
+    pub(super) workspace: uuid::Uuid,
+    pub(super) id: uuid::Uuid,
 }
 #[laravel::query]
 #[derive(Default)]
 pub struct NewsletterPages {
     #[serde(rename = "publicationId")]
-    pub(super) publication_id: Option<u64>,
+    pub(super) publication_id: Option<uuid::Uuid>,
     #[serde(rename = "segmentId")]
-    pub(super) segment_id: Option<u64>,
+    pub(super) segment_id: Option<uuid::Uuid>,
     #[serde(rename = "sequenceId")]
-    pub(super) sequence_id: Option<u64>,
+    pub(super) sequence_id: Option<uuid::Uuid>,
     #[serde(rename = "ref")]
     pub(super) referral_code: Option<String>,
     pub(super) subscribers_page: Option<u64>,
@@ -116,7 +116,7 @@ struct NewsletterFeedback {
 pub(super) fn feedback(
     request: &Request,
     result: laravel::Result<()>,
-    workspace: Option<u64>,
+    workspace: Option<uuid::Uuid>,
     pages: Option<NewsletterPages>,
     code: &'static str,
 ) -> laravel::Result<Response> {

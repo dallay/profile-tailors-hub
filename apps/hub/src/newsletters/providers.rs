@@ -20,7 +20,7 @@ pub(crate) struct ResendKeyInput {
     api_key: String,
 }
 
-async fn authorize_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
     let row = tx
         .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace)
@@ -34,7 +34,7 @@ async fn authorize_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) ->
     Ok(())
 }
 
-pub(crate) async fn resend_status(tx: &mut Transaction<'_>, workspace: u64) -> laravel::Result<ResendAccount> {
+pub(crate) async fn resend_status(tx: &mut Transaction<'_>, workspace: uuid::Uuid) -> laravel::Result<ResendAccount> {
     let row = tx
         .query(
             "SELECT key_last_four,
@@ -61,7 +61,7 @@ pub(crate) async fn resend_status(tx: &mut Transaction<'_>, workspace: u64) -> l
     })
 }
 
-pub(crate) async fn resend_key(workspace: u64) -> laravel::Result<Option<String>> {
+pub(crate) async fn resend_key(workspace: uuid::Uuid) -> laravel::Result<Option<String>> {
     let row = db::table("newsletter_provider_accounts")
         .filter(laravel::db::col("workspace_id").eq(workspace))
         .filter(laravel::db::col("provider").eq("resend"))
@@ -71,7 +71,7 @@ pub(crate) async fn resend_key(workspace: u64) -> laravel::Result<Option<String>
         .transpose()
 }
 
-pub(crate) async fn resend_configured(workspace: u64) -> laravel::Result<bool> {
+pub(crate) async fn resend_configured(workspace: uuid::Uuid) -> laravel::Result<bool> {
     db::table("newsletter_provider_accounts")
         .filter(laravel::db::col("workspace_id").eq(workspace))
         .filter(laravel::db::col("provider").eq("resend"))
@@ -79,7 +79,11 @@ pub(crate) async fn resend_configured(workspace: u64) -> laravel::Result<bool> {
         .await
 }
 
-pub(crate) async fn store_resend_key(workspace: u64, user: u64, input: ResendKeyInput) -> laravel::Result<()> {
+pub(crate) async fn store_resend_key(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    input: ResendKeyInput,
+) -> laravel::Result<()> {
     let api_key = input.api_key.trim();
     if api_key.is_empty() || api_key.chars().any(char::is_control) {
         invalid!(api_key => "Enter a valid Resend API key.");
@@ -140,7 +144,7 @@ pub(crate) async fn store_resend_key(workspace: u64, user: u64, input: ResendKey
     .await
 }
 
-pub(crate) async fn delete_resend_key(workspace: u64, user: u64) -> laravel::Result<()> {
+pub(crate) async fn delete_resend_key(workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         authorize_owner(tx, workspace, user).await?;
         let has_dependencies = tx

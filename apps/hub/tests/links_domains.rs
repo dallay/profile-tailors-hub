@@ -26,7 +26,7 @@ async fn links_workspace_owner_can_register_a_custom_domain_for_txt_verification
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Custom link domain"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("link workspace");
     app.post(format!("/w/{workspace}/links"))
@@ -47,7 +47,7 @@ async fn links_workspace_owner_can_register_a_custom_domain_for_txt_verification
     let domain = db::table("link_domains")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("domain_name").eq("go.example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("custom domain");
     assert_eq!(

@@ -7,8 +7,8 @@ use laravel::db::{self, FromRow};
 pub struct PostgresReconciliationStore;
 #[derive(FromRow)]
 struct Row {
-    campaign_id: u64,
-    subscriber_id: u64,
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
     email: String,
     provider_ref: Option<String>,
     provider_message_id: Option<String>,

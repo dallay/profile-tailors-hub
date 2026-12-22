@@ -125,7 +125,7 @@ impl DeliveryLookup for EmptyMoreProvider {
     }
 }
 
-async fn setup(app: &Application) -> laravel::Result<u64> {
+async fn setup(app: &Application) -> laravel::Result<uuid::Uuid> {
     let owner = User::factory().create().await?;
     app.post(app::routes::web::urls::create_workspace()?)
         .acting_as(&owner)
@@ -134,7 +134,7 @@ async fn setup(app: &Application) -> laravel::Result<u64> {
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Reconciliation"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(app::routes::web::urls::newsletter_subscribers(workspace)?)
@@ -153,7 +153,7 @@ async fn setup(app: &Application) -> laravel::Result<u64> {
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(app::routes::web::urls::newsletter_campaign_send(workspace, campaign)?)
@@ -329,7 +329,7 @@ async fn stale_reconciliation_does_not_restore_released_complaint_suppression(ap
     let campaign = setup(&app).await?;
     let subscriber = db::table("newsletter_deliveries")
         .filter(col("campaign_id").eq(campaign))
-        .value::<u64>("subscriber_id")
+        .value::<uuid::Uuid>("subscriber_id")
         .await?
         .unwrap();
     db::transaction(async move |tx| {
@@ -381,7 +381,7 @@ async fn stale_orphan_reconciliation_does_not_restore_released_suppression(app: 
             .select_one()
             .await?
             .unwrap();
-        Ok((row.try_get::<u64>("workspace_id")?, row.try_get::<u64>("subscriber_id")?))
+        Ok((row.try_get::<uuid::Uuid>("workspace_id")?, row.try_get::<uuid::Uuid>("subscriber_id")?))
     })
     .await?;
     let recipient = laravel::crypt::encrypt("person@example.test".to_owned())?;

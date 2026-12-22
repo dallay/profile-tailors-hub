@@ -4,7 +4,7 @@ use serde::Serialize;
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Template {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub subject: String,
     pub body: String,
@@ -22,7 +22,7 @@ pub(crate) struct NewTemplate {
     body: String,
 }
 
-pub(crate) async fn list(tx: &mut Transaction<'_>, publication: u64) -> laravel::Result<Vec<Template>> {
+pub(crate) async fn list(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Template>> {
     tx.query(
         "SELECT id,name,subject,body,updated_at FROM newsletter_templates
          WHERE publication_id=$1 ORDER BY name,id LIMIT 100",
@@ -33,11 +33,11 @@ pub(crate) async fn list(tx: &mut Transaction<'_>, publication: u64) -> laravel:
 }
 
 pub(crate) async fn create(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
     input: NewTemplate,
-) -> laravel::Result<u64> {
+) -> laravel::Result<uuid::Uuid> {
     let name = input.name.trim().to_owned();
     let subject = input.subject.trim().to_owned();
     let body = input.body.trim().to_owned();
@@ -78,7 +78,12 @@ pub(crate) async fn create(
     .await
 }
 
-pub(crate) async fn delete(workspace: u64, user: u64, publication_id: Option<u64>, id: u64) -> laravel::Result<()> {
+pub(crate) async fn delete(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+    id: uuid::Uuid,
+) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         super::authorize_owner(tx, workspace, user).await?;
         let publication = super::publications::resolve(tx, workspace, publication_id).await?;

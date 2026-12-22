@@ -4,7 +4,7 @@ use super::ports::DeliveryEvent;
 
 #[derive(FromRow)]
 struct SuppressedWorkspace {
-    workspace_id: u64,
+    workspace_id: uuid::Uuid,
 }
 
 fn outcome_rank(value: &str) -> u8 {
@@ -156,8 +156,8 @@ async fn apply_matched_delivery(
     {
         return Ok(true);
     }
-    let subscriber: u64 = row.try_get("subscriber_id")?;
-    let campaign: u64 = row.try_get("campaign_id")?;
+    let subscriber: uuid::Uuid = row.try_get("subscriber_id")?;
+    let campaign: uuid::Uuid = row.try_get("campaign_id")?;
     let current: Option<String> = row.try_get("provider_outcome")?;
     let outcome_advanced = outcome_rank(current.as_deref().unwrap_or("")) < event.outcome.rank();
     if outcome_advanced {

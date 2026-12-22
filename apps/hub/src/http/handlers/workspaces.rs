@@ -12,7 +12,7 @@ pub(super) const SELECTED: &str = "active_workspace_id";
 
 #[derive(Deserialize)]
 pub(crate) struct WorkspaceParams {
-    workspace: u64,
+    workspace: uuid::Uuid,
 }
 
 #[laravel::input]
@@ -26,9 +26,9 @@ pub struct CreateForm {
 pub(crate) struct ActionForm {
     action: String,
     name: Option<String>,
-    member_id: Option<u64>,
+    member_id: Option<uuid::Uuid>,
     password: Option<String>,
-    invitation_id: Option<u64>,
+    invitation_id: Option<uuid::Uuid>,
 }
 
 #[laravel::input]
@@ -54,7 +54,7 @@ pub(super) fn active_workspace<'a>(
     spaces: &'a [adapter::WorkspaceSummary],
     session: &Session,
 ) -> Option<&'a adapter::WorkspaceSummary> {
-    let selected = session.get::<u64>(SELECTED);
+    let selected = session.get::<uuid::Uuid>(SELECTED);
     spaces
         .iter()
         .find(|space| Some(space.id) == selected)
@@ -164,7 +164,7 @@ pub(crate) async fn update(
     let leaving = matches!(action, Action::Leave | Action::Delete(_));
     adapter::change(user.id, id, action).await?;
     if leaving {
-        if session.get::<u64>(SELECTED) == Some(id) {
+        if session.get::<uuid::Uuid>(SELECTED) == Some(id) {
             session.forget(SELECTED);
         }
         return Ok(Json(serde_json::json!({"next": "/workspaces"})).into_response());
@@ -214,6 +214,6 @@ pub(crate) async fn accept(
     Ok(next(id))
 }
 
-fn next(id: u64) -> Response {
+fn next(id: uuid::Uuid) -> Response {
     Json(serde_json::json!({"next": format!("/workspaces/{id}")})).into_response()
 }

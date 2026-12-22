@@ -103,7 +103,7 @@ async fn invite_signup_rolls_back_until_the_exact_recipient_redeems_it(app: Appl
         .assert_ok();
     let workspace_id = db::table("workspaces")
         .filter(col("name").eq("Team"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let issued = app

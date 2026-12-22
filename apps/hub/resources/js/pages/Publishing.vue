@@ -22,8 +22,8 @@ import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 
 type Entry = {
     idea: boolean;
-    media_id: number | null;
-    id: number;
+    media_id: string | null;
+    id: string;
     revision: number;
     body: string;
     state: string;
@@ -35,7 +35,7 @@ type Entry = {
 };
 type CalendarMode = Extract<PublishingView, 'list' | 'week' | 'month'>;
 const props = defineProps<{
-    activeWorkspace: { id: number; name: string };
+    activeWorkspace: { id: string; name: string };
     posts: Entry[];
     media: MediaFile[];
     network: 'linkedin' | 'threads';
@@ -47,7 +47,7 @@ const props = defineProps<{
 const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
-const mediaId = ref<number>();
+const mediaId = ref<string>();
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
 const limit = computed(() => (props.network === 'threads' ? 500 : 3000));
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
@@ -287,7 +287,7 @@ function editor(entry?: Entry, day?: string, hour?: number) {
 function createFromSlot(day: string, hour: number) {
     editor(undefined, day, hour);
 }
-function editEntry(id: number) {
+function editEntry(id: string) {
     const entry = props.posts.find((item) => item.id === id);
     if (entry) editor(entry);
 }
@@ -344,7 +344,7 @@ async function submit(action: string) {
             return;
         }
         if (action === 'schedule') cursor.value = calendarDate(local.value.slice(0, 10));
-        open.value = false;
+        if (endpoint === 'posts') open.value = false;
         if (action === 'idea') setView('ideas');
         else if (action === 'save') setView('drafts');
         else if (action === 'queue') setView('queue');

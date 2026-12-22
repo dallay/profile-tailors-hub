@@ -8,7 +8,7 @@ use crate::workspaces::Role;
 
 #[derive(Serialize)]
 struct Changed {
-    workspace_id: u64,
+    workspace_id: uuid::Uuid,
     action: &'static str,
 }
 impl crate::outbox::DomainEvent for Changed {
@@ -32,7 +32,7 @@ pub async fn recover_outbox_events() -> laravel::Result<u64> {
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct Subscriber {
-    id: u64,
+    id: uuid::Uuid,
     email: String,
     consent_source: String,
     consented_at: i64,
@@ -42,7 +42,7 @@ pub(crate) struct Subscriber {
 }
 #[derive(FromRow, Serialize)]
 pub(crate) struct Campaign {
-    id: u64,
+    id: uuid::Uuid,
     subject: String,
     body: String,
     revision: i64,
@@ -57,7 +57,7 @@ pub(crate) struct Campaign {
 
 #[derive(FromRow)]
 pub(crate) struct OverviewDraft {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub subject: String,
 }
 
@@ -96,9 +96,9 @@ fn page<T>(
 }
 
 fn page_url(
-    workspace: u64,
-    publication: u64,
-    segment_id: Option<u64>,
+    workspace: uuid::Uuid,
+    publication: uuid::Uuid,
+    segment_id: Option<uuid::Uuid>,
     subscribers_page: u64,
     campaigns_page: u64,
     tab: &str,
@@ -110,9 +110,9 @@ fn page_url(
 }
 
 pub(crate) fn list_url(
-    workspace: u64,
-    publication: Option<u64>,
-    segment_id: Option<u64>,
+    workspace: uuid::Uuid,
+    publication: Option<uuid::Uuid>,
+    segment_id: Option<uuid::Uuid>,
     subscribers_page: u64,
     campaigns_page: u64,
     tab: &str,
@@ -132,7 +132,7 @@ pub(crate) fn list_url(
     )
 }
 
-async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<Role> {
+async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
     let row = tx
         .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace)
@@ -149,7 +149,7 @@ async fn authorize(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> larav
 
 /// Sending to the subscriber list and suppressing a subscriber are owner actions, because both
 /// act on every contact of the workspace from its own sending identity.
-async fn authorize_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
     let row = tx
         .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace)
@@ -177,7 +177,11 @@ pub(crate) async fn lock_address(tx: &mut Transaction<'_>, email: &str) -> larav
     Ok(())
 }
 
-pub(crate) async fn overview(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<Overview> {
+pub(crate) async fn overview(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+) -> laravel::Result<Overview> {
     authorize(tx, workspace, user).await?;
     let drafts = tx
         .query(
@@ -209,11 +213,11 @@ pub(crate) async fn overview(tx: &mut Transaction<'_>, workspace: u64, user: u64
     })
 }
 pub(crate) struct ListInput<'a> {
-    pub workspace: u64,
-    pub user: u64,
-    pub publication_id: Option<u64>,
-    pub segment_id: Option<u64>,
-    pub sequence_id: Option<u64>,
+    pub workspace: uuid::Uuid,
+    pub user: uuid::Uuid,
+    pub publication_id: Option<uuid::Uuid>,
+    pub segment_id: Option<uuid::Uuid>,
+    pub sequence_id: Option<uuid::Uuid>,
     pub tab: &'a str,
     pub subscribers_page: u64,
     pub campaigns_page: u64,
@@ -395,9 +399,9 @@ struct Email {
     email: String,
 }
 pub(crate) async fn subscribe(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
     input: NewSubscriber,
 ) -> laravel::Result<()> {
     let email = input.email.trim().to_ascii_lowercase();
@@ -426,14 +430,19 @@ pub(crate) async fn subscribe(
             .bind(workspace).bind(publication.id).bind(email).bind(source).bind(laravel::now().timestamp().as_second()).select_one().await?;
         let Some(row) = row else { return Err(laravel::abort(409)) };
         if confirmed {
-            let subscriber: u64 = row.try_get("id")?;
+            let subscriber: uuid::Uuid = row.try_get("id")?;
             sequences::start_for_subscriber(tx, workspace, publication.id, subscriber).await?;
         }
         crate::outbox::enqueue(tx,&Changed{workspace_id:workspace,action:"subscriber_added"}).await?;
         Ok(())
     }).await
 }
-pub(crate) async fn suppress(workspace: u64, user: u64, publication_id: Option<u64>, id: u64) -> laravel::Result<()> {
+pub(crate) async fn suppress(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+    id: uuid::Uuid,
+) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         authorize_owner(tx,workspace,user).await?;
         let publication = publications::resolve(tx, workspace, publication_id).await?;
@@ -451,10 +460,10 @@ pub(crate) struct Draft {
     revision: Option<i64>,
 }
 pub(crate) async fn save(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
-    id: Option<u64>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+    id: Option<uuid::Uuid>,
     input: Draft,
 ) -> laravel::Result<()> {
     let subject = input.subject.trim();
@@ -493,10 +502,10 @@ pub(crate) struct SendCampaign {
     revision: i64,
 }
 pub(crate) async fn queue_campaign(
-    workspace: u64,
-    user: u64,
-    publication_id: Option<u64>,
-    id: u64,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+    id: uuid::Uuid,
     input: SendCampaign,
 ) -> laravel::Result<()> {
     db::transaction(async move |tx|{
@@ -505,7 +514,7 @@ pub(crate) async fn queue_campaign(
         let row=tx.query("UPDATE newsletter_campaigns SET state='queued',revision=revision+1 WHERE id=$1 AND workspace_id=$2 AND publication_id=$3 AND revision=$4 AND state='draft' RETURNING id")
             .bind(id).bind(workspace).bind(publication.id).bind(input.revision).select_one().await?;
         if row.is_none(){return Err(laravel::abort(409))}
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) SELECT $1,s.id FROM newsletter_subscribers s WHERE s.workspace_id=$2 AND s.publication_id=$3 AND s.status='subscribed' AND NOT EXISTS (SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,s.id,s.publication_id FROM newsletter_subscribers s WHERE s.workspace_id=$2 AND s.publication_id=$3 AND s.status='subscribed' AND NOT EXISTS (SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email)")
             .bind(id).bind(workspace).bind(publication.id).statement().await?;
         crate::outbox::enqueue(tx,&Changed{workspace_id:workspace,action:"newsletter_campaign_queued"}).await?;
         Ok(())

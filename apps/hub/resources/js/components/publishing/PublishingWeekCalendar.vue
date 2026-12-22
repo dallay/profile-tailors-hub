@@ -7,7 +7,7 @@ import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
 type CalendarEntry = {
-    id: number;
+    id: string;
     idea: boolean;
     body: string;
     state: string;
@@ -24,7 +24,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     create: [day: string, hour: number];
-    edit: [entryId: number];
+    edit: [entryId: string];
 }>();
 
 const viewport = ref<HTMLElement>();

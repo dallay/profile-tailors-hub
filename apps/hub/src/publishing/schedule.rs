@@ -134,8 +134,8 @@ fn local_time(value: &str) -> Option<(i8, i8)> {
 
 pub(crate) async fn read(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    user: u64,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
     network: &str,
     lock: bool,
 ) -> laravel::Result<Schedule> {
@@ -175,8 +175,8 @@ pub(crate) async fn read(
 
 pub(crate) async fn save(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    user: u64,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
     network: &str,
     input: Input,
 ) -> laravel::Result<()> {

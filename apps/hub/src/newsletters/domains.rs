@@ -13,7 +13,7 @@ use super::infrastructure::resend_api::{ResendApiClient, ResendDomain};
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Domain {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub region: String,
     pub status: String,
@@ -30,7 +30,7 @@ pub(crate) struct NewDomain {
     region: String,
 }
 
-pub(crate) async fn list(tx: &mut Transaction<'_>, workspace: u64) -> laravel::Result<Vec<Domain>> {
+pub(crate) async fn list(tx: &mut Transaction<'_>, workspace: uuid::Uuid) -> laravel::Result<Vec<Domain>> {
     tx.query(
         "SELECT d.id,d.domain_name AS name,d.region,d.status,d.records,
          EXISTS(SELECT 1 FROM newsletter_publication_senders s WHERE s.domain_id=d.id AND s.workspace_id=d.workspace_id) AS in_use
@@ -65,11 +65,15 @@ fn records_json(domain: &ResendDomain) -> laravel::Result<Value> {
     serde_json::to_value(&domain.records).map_err(|error| laravel::Error::msg(error.to_string()))
 }
 
-async fn authorize_workspace_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+async fn authorize_workspace_owner(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+) -> laravel::Result<()> {
     super::authorize_owner(tx, workspace, user).await
 }
 
-pub(crate) async fn create(workspace: u64, user: u64, input: NewDomain) -> laravel::Result<u64> {
+pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDomain) -> laravel::Result<uuid::Uuid> {
     let name = normalize_domain(&input.name)?;
     let lookup_name = name.clone();
     let region = input.region.trim().to_owned();
@@ -123,7 +127,7 @@ pub(crate) async fn create(workspace: u64, user: u64, input: NewDomain) -> larav
             .select_one()
             .await?;
         let Some(row) = row else { return Err(laravel::abort(409)) };
-        let id: u64 = row.try_get("id")?;
+        let id: uuid::Uuid = row.try_get("id")?;
         crate::outbox::enqueue(tx, &super::Changed { workspace_id: workspace, action: "newsletter_domain_created" }).await?;
         Ok(id)
     })
@@ -136,7 +140,12 @@ pub(crate) async fn create(workspace: u64, user: u64, input: NewDomain) -> larav
     }
 }
 
-pub(crate) async fn refresh(workspace: u64, user: u64, id: u64, verify: bool) -> laravel::Result<()> {
+pub(crate) async fn refresh(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    id: uuid::Uuid,
+    verify: bool,
+) -> laravel::Result<()> {
     let provider_id = db::transaction(async move |tx| {
         authorize_workspace_owner(tx, workspace, user).await?;
         tx.query(
@@ -177,7 +186,7 @@ pub(crate) async fn refresh(workspace: u64, user: u64, id: u64, verify: bool) ->
     .await
 }
 
-pub(crate) async fn delete(workspace: u64, user: u64, id: u64) -> laravel::Result<()> {
+pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     let provider_id = db::transaction(async move |tx| {
         authorize_workspace_owner(tx, workspace, user).await?;
         if tx

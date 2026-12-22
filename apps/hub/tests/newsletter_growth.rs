@@ -14,7 +14,7 @@ async fn newsletter_recommendations_are_publication_scoped_and_require_https(app
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter recommendations"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     app.get(format!("/w/{workspace}/newsletters"))
@@ -24,7 +24,7 @@ async fn newsletter_recommendations_are_publication_scoped_and_require_https(app
         .component("Newsletters");
     let publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("main publication");
     app.post(format!("/w/{workspace}/newsletters/publications"))
@@ -36,7 +36,7 @@ async fn newsletter_recommendations_are_publication_scoped_and_require_https(app
     let other_publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("name").eq("Other publication"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("other publication");
 
@@ -93,7 +93,7 @@ async fn newsletter_referrals_count_only_subscribers_who_confirm_their_address(
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter referrals"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter workspace");
     app.get(format!("/w/{workspace}/newsletters"))
@@ -101,7 +101,7 @@ async fn newsletter_referrals_count_only_subscribers_who_confirm_their_address(
         .await
         .assert_inertia()
         .component("Newsletters");
-    let publication: u64 = db::table("newsletter_publications")
+    let publication: uuid::Uuid = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
         .value("id")
         .await?
@@ -121,7 +121,7 @@ async fn newsletter_referrals_count_only_subscribers_who_confirm_their_address(
     let referrer = db::table("newsletter_subscribers")
         .filter(col("publication_id").eq(publication))
         .filter(col("email").eq("referrer@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("referral source");
     let referral_code = db::table("newsletter_subscribers")
@@ -138,12 +138,16 @@ async fn newsletter_referrals_count_only_subscribers_who_confirm_their_address(
     let referred = db::table("newsletter_subscribers")
         .filter(col("publication_id").eq(publication))
         .filter(col("email").eq("referred@example.test"));
-    let referred_id = referred.clone().value::<u64>("id").await?.expect("referred subscriber");
+    let referred_id = referred
+        .clone()
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("referred subscriber");
     assert_eq!(
         referred.clone().value::<String>("status").await?.as_deref(),
         Some("pending")
     );
-    assert_eq!(referred.value::<u64>("referred_by").await?, Some(referrer));
+    assert_eq!(referred.value::<uuid::Uuid>("referred_by").await?, Some(referrer));
     app.get(format!(
         "/w/{workspace}/newsletters?publicationId={publication}&tab=referrals"
     ))
