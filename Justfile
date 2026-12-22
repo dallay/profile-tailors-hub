@@ -113,6 +113,10 @@ lint:
 lint-markdown:
     pnpm lint:markdown
 
+# Check links in maintained Markdown files.
+lint-links:
+    pnpm lint:links
+
 # Lint YAML configuration files.
 lint-yaml:
     pnpm lint:yaml
