@@ -21,14 +21,22 @@ pub enum Outcome {
     Uncertain,
 }
 
+pub fn accepted_state(delivery_target: &str) -> &'static str {
+    if delivery_target == "wiremock" {
+        "mocked"
+    } else {
+        "published"
+    }
+}
+
 pub fn transition(state: &str, action: &str) -> Option<&'static str> {
     match (state, action) {
         ("draft", "idea") => Some("draft"),
-        ("draft" | "cancelled" | "failed" | "scheduled" | "queued", "save") => Some("draft"),
-        ("draft" | "cancelled", "delete") => Some("deleted"),
-        ("draft" | "cancelled" | "failed" | "scheduled", "schedule") => Some("scheduled"),
-        ("draft" | "cancelled" | "failed" | "scheduled", "queue") => Some("scheduled"),
-        ("draft" | "cancelled" | "failed" | "scheduled", "publish") => Some("queued"),
+        ("draft" | "cancelled" | "failed" | "scheduled" | "queued" | "mocked", "save") => Some("draft"),
+        ("draft" | "cancelled" | "mocked", "delete") => Some("deleted"),
+        ("draft" | "cancelled" | "failed" | "scheduled" | "mocked", "schedule") => Some("scheduled"),
+        ("draft" | "cancelled" | "failed" | "scheduled" | "mocked", "queue") => Some("scheduled"),
+        ("draft" | "cancelled" | "failed" | "scheduled" | "mocked", "publish") => Some("queued"),
         ("scheduled" | "queued", "cancel") => Some("cancelled"),
         _ => None,
     }
@@ -44,5 +52,14 @@ mod tests {
                 assert_eq!(transition(state, action), None);
             }
         }
+    }
+
+    #[test]
+    fn wiremock_acceptances_are_editable_and_not_live_publications() {
+        assert_eq!(accepted_state("wiremock"), "mocked");
+        assert_eq!(accepted_state("live"), "published");
+        assert_eq!(transition("draft", "queue"), Some("scheduled"));
+        assert_eq!(transition("mocked", "publish"), Some("queued"));
+        assert_eq!(transition("mocked", "save"), Some("draft"));
     }
 }

@@ -68,14 +68,14 @@ pub(crate) async fn index(
         },
         &user,
     )?;
-    let (posts, connected, schedule) = author.read().await?;
+    let (posts, connected, schedule, delivery_target) = author.read().await?;
     let media = crate::media::list(author).await?;
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),network=>author.network(),media=>media,schedule=>schedule,
+            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),deliveryTarget=>delivery_target,network=>author.network(),media=>media,schedule=>schedule,
         },
     )
     .into_response())
@@ -111,11 +111,12 @@ pub(crate) async fn connect(
                 .await?
         }
         "linkedin" | "threads" => {
-            author.read().await?;
+            let (_, _, _, target) = author.read().await?;
+            let target = target.ok_or_else(|| laravel::abort(503))?;
             let mut bytes = [0u8; 32];
             getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
             let state = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-            session.put(PENDING, (author, state.clone(), now() + 600));
+            session.put(PENDING, (author, state.clone(), now() + 600, target.to_owned()));
             return Ok(Json(json!({"next":infrastructure::authorize(&state,author.threads)?})).into_response());
         }
         _ => return Err(laravel::abort(503)),
@@ -139,14 +140,15 @@ pub(crate) async fn callback(
     Params(provider): Params<Provider>,
     Query(query): Query<Callback>,
 ) -> laravel::Result<Redirect> {
-    let (author, state, expires) = session
-        .get::<(Author, String, i64)>(PENDING)
+    let (author, state, expires, target) = session
+        .get::<(Author, String, i64, String)>(PENDING)
         .ok_or_else(|| laravel::abort(403))?;
     if author.user != user.id
         || provider.provider != author.network()
         || !crate::publishing::oauth::state_matches(&state, &query.state)
         || expires <= now()
         || !matches!(driver(author.threads), "linkedin" | "threads")
+        || infrastructure::delivery_target(author.threads) != Some(target.as_str())
     {
         return Err(laravel::abort(403));
     }

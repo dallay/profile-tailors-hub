@@ -47,8 +47,95 @@ pub(super) fn is_local_wiremock_base(base: &str) -> bool {
 }
 
 fn provider_base(value: Option<&str>, default: &str, allowed_hosts: &[&str]) -> Option<String> {
-    let url = configured_base(value.unwrap_or(default), allowed_hosts)?;
+    let value = value.filter(|value| !value.trim().is_empty()).unwrap_or(default);
+    let url = configured_base(value, allowed_hosts)?;
     Some(url.origin().ascii_serialization())
+}
+
+pub(crate) fn delivery_target_for_bases(bases: &[&str]) -> Option<&'static str> {
+    let local = is_local_wiremock_base(bases.first()?);
+    if bases.iter().all(|base| is_local_wiremock_base(base) == local) {
+        Some(if local { "wiremock" } else { "live" })
+    } else {
+        None
+    }
+}
+
+fn provider_target(threads: bool) -> Option<&'static str> {
+    let config = laravel::config();
+    if threads {
+        let settings = config.section::<crate::config::services::Threads>();
+        let api = threads_api_base(settings.api_base_url.as_deref())?;
+        let authorization = provider_base(
+            settings.authorization_base_url.as_deref(),
+            THREADS_OAUTH,
+            &["threads.com", "www.threads.com"],
+        )?;
+        delivery_target_for_bases(&[&api, &authorization])
+    } else {
+        let settings = config.section::<Publishing>();
+        let api = linkedin_api_base(settings.api_base_url.as_deref())?;
+        let token = linkedin_token_base(settings.token_base_url.as_deref())?;
+        let authorization = provider_base(
+            settings.authorization_base_url.as_deref(),
+            LINKEDIN_OAUTH,
+            &["www.linkedin.com"],
+        )?;
+        delivery_target_for_bases(&[&api, &token, &authorization])
+    }
+}
+
+pub(crate) fn oauth_credentials_for_target<'a>(
+    target: &str,
+    live_client_id: Option<&'a str>,
+    live_secret: Option<&'a str>,
+    wiremock_client_id: Option<&'a str>,
+    wiremock_secret: Option<&'a str>,
+) -> Option<(&'a str, &'a str)> {
+    let (client_id, secret) = match target {
+        "live" => (live_client_id, live_secret),
+        "wiremock" => (wiremock_client_id, wiremock_secret),
+        _ => return None,
+    };
+    Some((
+        client_id.filter(|value| !value.trim().is_empty())?,
+        secret.filter(|value| !value.trim().is_empty())?,
+    ))
+}
+
+pub(crate) fn oauth_credentials(threads: bool, target: &str) -> Option<(String, String, String)> {
+    let config = laravel::config();
+    if threads {
+        let settings = config.section::<crate::config::services::Threads>();
+        let (client_id, secret) = oauth_credentials_for_target(
+            target,
+            settings.client_id.as_deref(),
+            settings.secret.as_deref(),
+            settings.wiremock_client_id.as_deref(),
+            settings.wiremock_secret.as_deref(),
+        )?;
+        let redirect = settings.redirect.as_deref().filter(|value| !value.trim().is_empty())?;
+        Some((client_id.to_owned(), secret.to_owned(), redirect.to_owned()))
+    } else {
+        let settings = config.section::<Publishing>();
+        let (client_id, secret) = oauth_credentials_for_target(
+            target,
+            settings.client_id.as_deref(),
+            settings.secret.as_deref(),
+            settings.wiremock_client_id.as_deref(),
+            settings.wiremock_secret.as_deref(),
+        )?;
+        let redirect = settings.redirect.as_deref().filter(|value| !value.trim().is_empty())?;
+        Some((client_id.to_owned(), secret.to_owned(), redirect.to_owned()))
+    }
+}
+
+pub(crate) fn delivery_target(threads: bool) -> Option<&'static str> {
+    match driver(threads) {
+        "simulated" => Some("simulated"),
+        "linkedin" | "threads" => provider_target(threads),
+        _ => None,
+    }
 }
 
 fn linkedin_api_base(value: Option<&str>) -> Option<String> {
@@ -77,31 +164,27 @@ fn linkedin_version(value: Option<&str>) -> &str {
 
 pub(crate) fn driver(threads: bool) -> &'static str {
     let config = laravel::config();
-    if threads {
-        let settings = config.section::<crate::config::services::Threads>();
-        return match settings.driver.as_deref() {
-            Some("simulated") if matches!(config.app.env, Environment::Local | Environment::Testing) => "simulated",
-            Some("threads")
-                if [&settings.client_id, &settings.secret, &settings.redirect]
-                    .iter()
-                    .all(|v| v.as_ref().is_some_and(|s| !s.is_empty())) =>
-            {
-                "threads"
-            }
-            _ => "disabled",
-        };
+    let configured = if threads {
+        config.section::<crate::config::services::Threads>().driver.clone()
+    } else {
+        config.section::<Publishing>().driver.clone()
+    };
+    if configured.as_deref() == Some("simulated") && matches!(config.app.env, Environment::Local | Environment::Testing)
+    {
+        return "simulated";
     }
-    let settings = config.section::<Publishing>();
-    match settings.driver.as_deref() {
-        Some("simulated") if matches!(config.app.env, Environment::Local | Environment::Testing) => "simulated",
-        Some("linkedin")
-            if [&settings.client_id, &settings.secret, &settings.redirect]
-                .iter()
-                .all(|v| v.as_ref().is_some_and(|s| !s.is_empty())) =>
-        {
-            "linkedin"
-        }
-        _ => "disabled",
+
+    let expected = if threads { "threads" } else { "linkedin" };
+    if configured.as_deref() != Some(expected) {
+        return "disabled";
+    }
+    let Some(target) = provider_target(threads) else {
+        return "disabled";
+    };
+    if oauth_credentials(threads, target).is_some() {
+        expected
+    } else {
+        "disabled"
     }
 }
 
@@ -113,19 +196,15 @@ fn client() -> Result<Client, reqwest::Error> {
 }
 
 pub(crate) fn authorize(state: &str, threads: bool) -> laravel::Result<String> {
+    let target = delivery_target(threads).ok_or_else(|| laravel::abort(503))?;
+    let (client_id, _, redirect) = oauth_credentials(threads, target).ok_or_else(|| laravel::abort(503))?;
     let config = laravel::config();
     if threads {
-        return super::threads::authorize(state);
+        return super::threads::authorize(state, target, &client_id, &redirect);
     }
     let settings = config.section::<Publishing>();
     let base = linkedin_authorization_base(settings.authorization_base_url.as_deref());
-    linkedin_authorization_url(
-        &base,
-        settings.client_id.as_deref().unwrap_or_default(),
-        settings.redirect.as_deref().unwrap_or_default(),
-        state,
-    )
-    .ok_or_else(|| laravel::abort(503))
+    linkedin_authorization_url(&base, &client_id, &redirect, state).ok_or_else(|| laravel::abort(503))
 }
 
 #[derive(Deserialize)]
@@ -197,24 +276,18 @@ pub(super) async fn linkedin_exchange(
 }
 
 pub(crate) async fn exchange(code: &str, threads: bool) -> Option<(String, String, i64)> {
+    let target = delivery_target(threads)?;
+    let (client_id, secret, redirect) = oauth_credentials(threads, target)?;
     let config = laravel::config();
     let http = client().ok()?;
     if threads {
-        return super::threads::exchange(http, code).await;
+        return super::threads::exchange(http, code, &client_id, &secret, &redirect).await;
     }
     let settings = config.section::<Publishing>();
     let token_base = linkedin_token_base(settings.token_base_url.as_deref())?;
     let api_base = linkedin_api_base(settings.api_base_url.as_deref())?;
-    let (subject, token, expires_in) = linkedin_exchange(
-        &http,
-        code,
-        &token_base,
-        &api_base,
-        settings.client_id.as_deref()?,
-        settings.secret.as_deref()?,
-        settings.redirect.as_deref()?,
-    )
-    .await?;
+    let (subject, token, expires_in) =
+        linkedin_exchange(&http, code, &token_base, &api_base, &client_id, &secret, &redirect).await?;
     Some((subject, token, now().checked_add(expires_in)?))
 }
 

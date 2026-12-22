@@ -20,6 +20,10 @@ pub struct Publishing {
     pub client_id: Option<String>,
     #[env("LINKEDIN_CLIENT_SECRET")]
     pub secret: Option<String>,
+    #[env("LINKEDIN_WIREMOCK_CLIENT_ID")]
+    pub wiremock_client_id: Option<String>,
+    #[env("LINKEDIN_WIREMOCK_CLIENT_SECRET")]
+    pub wiremock_secret: Option<String>,
     #[env("LINKEDIN_REDIRECT_URI")]
     pub redirect: Option<String>,
     #[env("LINKEDIN_BASE_URL")]
@@ -40,6 +44,10 @@ pub struct Threads {
     pub client_id: Option<String>,
     #[env("THREADS_CLIENT_SECRET")]
     pub secret: Option<String>,
+    #[env("THREADS_WIREMOCK_CLIENT_ID")]
+    pub wiremock_client_id: Option<String>,
+    #[env("THREADS_WIREMOCK_CLIENT_SECRET")]
+    pub wiremock_secret: Option<String>,
     #[env("THREADS_REDIRECT_URI")]
     pub redirect: Option<String>,
     #[env("THREADS_API_BASE_URL")]

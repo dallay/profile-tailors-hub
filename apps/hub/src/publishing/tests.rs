@@ -283,6 +283,58 @@ fn threads_authorization_base_uses_the_browser_origin_override() {
     );
 }
 
+#[test]
+fn provider_bases_must_share_a_delivery_target() {
+    assert_eq!(
+        infrastructure::delivery_target_for_bases(&[
+            "http://localhost:8089",
+            "http://social-api-wiremock:8080",
+            "http://localhost:8089",
+        ]),
+        Some("wiremock")
+    );
+    assert_eq!(
+        infrastructure::delivery_target_for_bases(&[
+            "https://api.linkedin.com",
+            "https://www.linkedin.com",
+            "https://www.linkedin.com",
+        ]),
+        Some("live")
+    );
+    assert_eq!(
+        infrastructure::delivery_target_for_bases(&["http://localhost:8089", "https://www.linkedin.com",]),
+        None
+    );
+}
+
+#[test]
+fn wiremock_oauth_uses_only_its_separate_client_credentials() {
+    assert_eq!(
+        infrastructure::oauth_credentials_for_target(
+            "wiremock",
+            Some("live-client"),
+            Some("live-secret"),
+            Some("mock-client"),
+            Some("mock-secret"),
+        ),
+        Some(("mock-client", "mock-secret"))
+    );
+    assert_eq!(
+        infrastructure::oauth_credentials_for_target("wiremock", Some("live-client"), Some("live-secret"), None, None,),
+        None
+    );
+    assert_eq!(
+        infrastructure::oauth_credentials_for_target(
+            "live",
+            Some("live-client"),
+            Some("live-secret"),
+            Some("mock-client"),
+            Some("mock-secret"),
+        ),
+        Some(("live-client", "live-secret"))
+    );
+}
+
 #[tokio::test]
 async fn linkedin_publish_uses_the_wiremock_rest_posts_contract() {
     let mock = MockServer::start().await;

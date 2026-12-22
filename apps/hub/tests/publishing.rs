@@ -85,6 +85,115 @@ async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Applica
 }
 
 #[laravel::test]
+async fn a_queued_post_fails_closed_when_its_delivery_target_changes(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Target Studio"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Target Studio"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let due = laravel::now().timestamp().as_second() + 300;
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({
+            "action":"schedule",
+            "body":"Target-bound post",
+            "due":due,
+            "driver":"simulated",
+            "request_key":"target-change",
+            "zone":"UTC"
+        }))
+        .await
+        .assert_ok();
+    let id = db::table("posts")
+        .filter(col("request_key").eq("target-change"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let target: String = db::table("publications")
+        .filter(col("post_id").eq(id))
+        .value("delivery_target")
+        .await?
+        .unwrap();
+    assert_eq!(target, "simulated");
+
+    db::transaction(async move |tx| {
+        tx.query("UPDATE publications SET delivery_target='live' WHERE post_id=$1")
+            .bind(id)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    app.travel(6.minutes());
+    worker::process(id).await?;
+
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":id,"state":"failed","error":"target_changed"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn scheduling_rejects_a_connection_from_another_delivery_target(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Connection Target Studio"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Connection Target Studio"))
+        .value::<u64>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    db::transaction(async move |tx| {
+        tx.query("UPDATE social_connections SET delivery_target='live' WHERE workspace_id=$1")
+            .bind(workspace)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    let due = laravel::now().timestamp().as_second() + 300;
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({
+            "action":"schedule",
+            "body":"Must reconnect for this target",
+            "due":due,
+            "driver":"simulated",
+            "request_key":"wrong-connection-target",
+            "zone":"UTC"
+        }))
+        .await
+        .assert_status(409);
+
+    app.assert_database_count("publications", 0).await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn concurrent_workers_claim_a_publication_once(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     app.post("/workspaces")
