@@ -1,4 +1,5 @@
 extensions = ["md"]
+include_fragments = true
 cache = true
 max_cache_age = "1d"
 max_concurrency = 8
@@ -7,6 +8,6 @@ no_progress = true
 
 exclude_path = [
     "(^|/)\\.agents(/|$)",
-    "^\\.github/skills(/|$)",
-    "^apps/web/marketing/dist(/|$)",
+    "(^|/)\\.github/skills(/|$)",
+    "(^|/)apps/web/marketing/dist(/|$)",
 ]
