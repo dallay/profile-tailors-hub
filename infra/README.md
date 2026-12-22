@@ -12,7 +12,8 @@ that starts without a profile, so the existing CI and `just db-up` workflows kee
 
 Initialize the ignored root `.env` before starting Compose. The helper copies the example when no
 file exists, fills a missing local PostgreSQL password, and generates a Grafana password when needed.
-It preserves other settings and existing non-default password values:
+It preserves other settings and existing non-default password values, and prepares a host-owned,
+collector-readable `tmp/logs` directory for Alloy:
 
 ```sh
 sh scripts/ensure-compose-env.sh

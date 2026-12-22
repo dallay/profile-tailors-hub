@@ -15,26 +15,40 @@ if [ ! -f "$env_file" ]; then
     (umask 077 && cp "$example_file" "$env_file")
 fi
 
+mkdir -p "$project_root/tmp/logs"
+chmod 0755 "$project_root/tmp/logs"
+
+has_local_value() {
+    check_key=$1
+    check_placeholder=$2
+
+    awk -F= -v key="$check_key" -v placeholder="$check_placeholder" '
+    {
+        normalized_key = $1
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", normalized_key)
+        if (normalized_key == key) {
+            value = substr($0, index($0, "=") + 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+            if (value != "" && value != "\"\"" && value != "\047\047" && value != placeholder) configured = 1
+        }
+    }
+    END { exit !configured }
+' "$env_file"
+}
+
 set_local_value() {
     key=$1
     value=$2
     placeholder=${3:-}
 
-    if awk -F= -v key="$key" -v placeholder="$placeholder" '
-    $1 == key {
-        value = substr($0, index($0, "=") + 1)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
-        if (value != "" && value != "\"\"" && value != "\047\047" && value != placeholder) configured = 1
-    }
-    END { exit !configured }
-' "$env_file"; then
+    if has_local_value "$key" "$placeholder"; then
         return 0
     fi
 
     temp_file=$(mktemp "$env_file.XXXXXX")
     trap 'rm -f "$temp_file"' EXIT HUP INT TERM
     awk -v key="$key" -v value="$value" '
-        BEGIN { pattern = "^[[:space:]]*" key "=" }
+        BEGIN { pattern = "^[[:space:]]*" key "[[:space:]]*=" }
         $0 ~ pattern {
             if (!replaced) {
                 print key "=" value
@@ -52,4 +66,7 @@ set_local_value() {
 }
 
 set_local_value POSTGRES_PASSWORD "$default_password"
-set_local_value GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 24)" admin
+if ! has_local_value GRAFANA_ADMIN_PASSWORD admin; then
+    grafana_password=$(openssl rand -hex 24)
+    set_local_value GRAFANA_ADMIN_PASSWORD "$grafana_password" admin
+fi

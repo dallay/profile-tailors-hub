@@ -12,7 +12,7 @@
         "types:check": "bun check --no-script --project tsconfig.ts7.json && vue-tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
-        "test": "node --test tests/frontend/*.test.mjs",
+        "test": "node --test tests/frontend/*.test.mjs ../../tests/scripts/*.test.mjs",
         "dev:scheduler": "cargo run --quiet -- schedule:work"
     },
     "dependencies": {
