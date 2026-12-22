@@ -1,38 +1,72 @@
-use super::{application::Author, domain::Outcome, now};
+use super::{application::Author, domain::Outcome, infrastructure, now};
 use crate::config::services::Threads;
 use reqwest::Client;
 use serde_json::Value;
-
-const GRAPH: &str = "https://graph.threads.net";
+use url::Url;
 
 pub(super) fn authorize(state: &str) -> laravel::Result<String> {
     let config = laravel::config();
     let settings = config.section::<Threads>();
-    let uri = url::Url::parse_with_params(
-        "https://www.threads.com/oauth/authorize",
+    let base = infrastructure::threads_authorization_base(settings.api_base_url.as_deref());
+    authorization_url(
+        &base,
+        settings.client_id.as_deref().unwrap_or_default(),
+        settings.redirect.as_deref().unwrap_or_default(),
+        state,
+    )
+    .ok_or_else(|| laravel::abort(503))
+}
+
+pub(super) fn authorization_url(base: &str, client_id: &str, redirect: &str, state: &str) -> Option<String> {
+    let endpoint = infrastructure::provider_endpoint(base, "oauth/authorize", &["threads.com", "www.threads.com"])?;
+    Url::parse_with_params(
+        endpoint.as_str(),
         [
             ("response_type", "code"),
-            ("client_id", settings.client_id.as_deref().unwrap_or_default()),
-            ("redirect_uri", settings.redirect.as_deref().unwrap_or_default()),
+            ("client_id", client_id),
+            ("redirect_uri", redirect),
             ("state", state),
             ("scope", "threads_basic,threads_content_publish"),
         ],
     )
-    .map_err(|_| laravel::abort(503))?;
-    Ok(uri.to_string())
+    .ok()
+    .map(|url| url.to_string())
 }
 
 pub(super) async fn exchange(http: Client, code: &str) -> Option<(String, String, i64)> {
     let config = laravel::config();
     let settings = config.section::<Threads>();
+    let base = infrastructure::threads_api_base(settings.api_base_url.as_deref())?;
+    let (subject, token, expires_in) = exchange_with_base(
+        &http,
+        code,
+        &base,
+        settings.client_id.as_deref()?,
+        settings.secret.as_deref()?,
+        settings.redirect.as_deref()?,
+    )
+    .await?;
+    Some((subject, token, now().checked_add(expires_in)?))
+}
+
+pub(super) async fn exchange_with_base(
+    http: &Client,
+    code: &str,
+    base: &str,
+    client_id: &str,
+    secret: &str,
+    redirect: &str,
+) -> Option<(String, String, i64)> {
+    let token_url = infrastructure::provider_endpoint(base, "oauth/access_token", &["graph.threads.net"])?;
+    let long_token_url = infrastructure::provider_endpoint(base, "access_token", &["graph.threads.net"])?;
     let token = http
-        .post(format!("{GRAPH}/oauth/access_token"))
+        .post(token_url)
         .form(&[
-            ("client_id", settings.client_id.as_deref()?),
-            ("client_secret", settings.secret.as_deref()?),
+            ("client_id", client_id),
+            ("client_secret", secret),
             ("code", code),
             ("grant_type", "authorization_code"),
-            ("redirect_uri", settings.redirect.as_deref()?),
+            ("redirect_uri", redirect),
         ])
         .send()
         .await
@@ -49,10 +83,10 @@ pub(super) async fn exchange(http: Client, code: &str) -> Option<(String, String
         id.as_u64()?.to_string()
     };
     let long = http
-        .get(format!("{GRAPH}/access_token"))
+        .get(long_token_url)
         .query(&[
             ("grant_type", "th_exchange_token"),
-            ("client_secret", settings.secret.as_deref()?),
+            ("client_secret", secret),
             ("access_token", token.get("access_token")?.as_str()?),
         ])
         .send()
@@ -66,20 +100,42 @@ pub(super) async fn exchange(http: Client, code: &str) -> Option<(String, String
     Some((
         subject,
         long["access_token"].as_str()?.into(),
-        now().checked_add(long["expires_in"].as_i64()?)?,
+        long["expires_in"].as_i64()?,
     ))
 }
 
-async fn container(http: &Client, token: &str, body: &str, url: Option<&str>) -> Result<String, Outcome> {
-    let mut fields = vec![("text", body)];
-    if let Some(image) = url {
-        fields.extend([("media_type", "IMAGE"), ("image_url", image)]);
-    } else {
-        fields.push(("media_type", "TEXT"));
+pub(super) fn is_path_id(value: &str, base: &str) -> bool {
+    let safe = !value.is_empty()
+        && value.len() <= 128
+        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    safe && (value.bytes().all(|byte| byte.is_ascii_digit()) || infrastructure::is_local_wiremock_base(base))
+}
+
+fn api_endpoint(base: &str, path: &str) -> Option<Url> {
+    infrastructure::provider_endpoint(base, path, &["graph.threads.net"])
+}
+
+async fn container(
+    http: &Client,
+    base: &str,
+    token: &str,
+    user_id: &str,
+    body: &str,
+    image: Option<&str>,
+) -> Result<String, Outcome> {
+    if !is_path_id(user_id, base) {
+        return Err(Outcome::Failed("container"));
+    }
+    let path = format!("v1.0/{user_id}/threads");
+    let url = api_endpoint(base, &path).ok_or(Outcome::Failed("disabled"))?;
+    let mut fields = vec![("access_token", token), ("text", body), ("media_type", "TEXT")];
+    if let Some(image) = image {
+        fields[2].1 = "IMAGE";
+        fields.push(("image_url", image));
     }
     let failure = || Outcome::Failed("container");
     let response = http
-        .post(format!("{GRAPH}/v1.0/me/threads"))
+        .post(url)
         .bearer_auth(token)
         .form(&fields)
         .send()
@@ -94,19 +150,29 @@ async fn container(http: &Client, token: &str, body: &str, url: Option<&str>) ->
     let result = response.json::<Value>().await.map_err(|_| failure())?;
     let id = result["id"]
         .as_str()
-        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        .filter(|id| is_path_id(id, base))
         .ok_or_else(failure)?;
     for _ in 0..8 {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let status = http
-            .get(format!("{GRAPH}/v1.0/{id}?fields=status"))
+        let path = format!("v1.0/{id}");
+        let mut status_url = api_endpoint(base, &path).ok_or(Outcome::Failed("disabled"))?;
+        status_url
+            .query_pairs_mut()
+            .append_pair("fields", "status")
+            .append_pair("access_token", token);
+        let response = http
+            .get(status_url)
             .bearer_auth(token)
             .send()
             .await
-            .map_err(|_| failure())?
-            .json::<Value>()
-            .await
             .map_err(|_| failure())?;
+        match response.status().as_u16() {
+            429 => return Err(Outcome::Throttled),
+            401 | 403 => return Err(Outcome::Failed("reconnect")),
+            200..=299 => {}
+            _ => return Err(failure()),
+        }
+        let status = response.json::<Value>().await.map_err(|_| failure())?;
         match status["status"].as_str() {
             Some("FINISHED") => return Ok(id.to_owned()),
             Some("IN_PROGRESS") => continue,
@@ -116,27 +182,55 @@ async fn container(http: &Client, token: &str, body: &str, url: Option<&str>) ->
     Err(failure())
 }
 
-pub(super) async fn publish(http: &Client, token: &str, body: &str, author: Author, file: Option<u64>) -> Outcome {
-    let url = if let Some(file) = file {
-        let base = laravel::config().app.url.trim_end_matches('/').to_owned();
-        if !base.starts_with("https://") {
+pub(super) async fn publish(
+    http: &Client,
+    token: &str,
+    user_id: &str,
+    body: &str,
+    author: Author,
+    file: Option<u64>,
+) -> Outcome {
+    let config = laravel::config();
+    let settings = config.section::<Threads>();
+    let Some(base) = infrastructure::threads_api_base(settings.api_base_url.as_deref()) else {
+        return Outcome::Failed("disabled");
+    };
+    publish_with_base(http, &base, token, user_id, body, author, file).await
+}
+
+pub(super) async fn publish_with_base(
+    http: &Client,
+    base: &str,
+    token: &str,
+    user_id: &str,
+    body: &str,
+    author: Author,
+    file: Option<u64>,
+) -> Outcome {
+    let image = if let Some(file) = file {
+        let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
+        if !app_url.starts_with("https://") {
             return Outcome::Failed("https_required");
         }
         let Ok(grant) = crate::media::grant(author, file) else {
             return Outcome::Failed("image");
         };
-        Some(format!("{base}/delivery/images/{grant}"))
+        Some(format!("{app_url}/delivery/images/{grant}"))
     } else {
         None
     };
-    let id = match container(http, token, body, url.as_deref()).await {
+    let id = match container(http, base, token, user_id, body, image.as_deref()).await {
         Ok(id) => id,
         Err(outcome) => return outcome,
     };
+    let path = format!("v1.0/{user_id}/threads_publish");
+    let Some(url) = api_endpoint(base, &path) else {
+        return Outcome::Failed("disabled");
+    };
     let Ok(response) = http
-        .post(format!("{GRAPH}/v1.0/me/threads_publish"))
+        .post(url)
         .bearer_auth(token)
-        .form(&[("creation_id", id)])
+        .form(&[("access_token", token), ("creation_id", id.as_str())])
         .send()
         .await
     else {

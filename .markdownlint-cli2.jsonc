@@ -8,7 +8,7 @@
     "MD033": false,
     "MD041": false,
   },
-  "globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
+  "globs": ["*.md", "docs/**/*.md", "infra/**/*.md", ".github/**/*.md"],
   "ignores": [
     "AGENTS.md",
     "CLAUDE.md",

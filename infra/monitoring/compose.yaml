@@ -1,0 +1,110 @@
+include:
+    - ../common.yml
+
+services:
+    prometheus:
+        image: prom/prometheus:v3.15.1
+        profiles: [monitoring]
+        ports:
+            - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
+        volumes:
+            - ./configs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+            - ./configs/prometheus/targets:/etc/prometheus/targets:ro
+            - ./secrets:/run/secrets:ro
+            - prometheus_data:/prometheus
+        command:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --web.console.libraries=/usr/share/prometheus/console_libraries
+            - --web.console.templates=/usr/share/prometheus/consoles
+            - --web.enable-lifecycle
+        read_only: true
+        tmpfs:
+            - /tmp:size=64m,mode=1777
+        security_opt:
+            - no-new-privileges:true
+        cap_drop: [ALL]
+        labels:
+            com.profiletailors.logs: "true"
+        networks:
+            - profiletailors
+        restart: unless-stopped
+
+    grafana:
+        image: grafana/grafana:13.2.4
+        profiles: [monitoring]
+        ports:
+            - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+        environment:
+            GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+            GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+            GF_USERS_ALLOW_SIGN_UP: "false"
+        volumes:
+            - grafana_data:/var/lib/grafana
+            - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+            - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+        read_only: true
+        tmpfs:
+            - /tmp:size=64m,mode=1777
+        security_opt:
+            - no-new-privileges:true
+        cap_drop: [ALL]
+        depends_on:
+            - prometheus
+            - loki
+        labels:
+            com.profiletailors.logs: "true"
+        networks:
+            - profiletailors
+        restart: unless-stopped
+
+    loki:
+        image: grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+        profiles: [monitoring]
+        command: -config.file=/etc/loki/loki.yml
+        volumes:
+            - ./configs/loki/loki.yml:/etc/loki/loki.yml:ro
+            - loki_data:/loki
+        read_only: true
+        tmpfs:
+            - /tmp:size=64m,mode=1777
+        security_opt:
+            - no-new-privileges:true
+        cap_drop: [ALL]
+        labels:
+            com.profiletailors.logs: "true"
+        networks:
+            - profiletailors
+        restart: unless-stopped
+
+    alloy:
+        image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
+        profiles: [monitoring]
+        user: "473:473"
+        group_add: ["0"]
+        command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+        volumes:
+            - ./configs/alloy/config.alloy:/etc/alloy/config.alloy:ro
+            - alloy_data:/var/lib/alloy/data
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+        read_only: true
+        tmpfs:
+            - /tmp:size=64m,mode=1777
+        security_opt:
+            - no-new-privileges:true
+        cap_drop: [ALL]
+        labels:
+            com.profiletailors.logs: "true"
+        networks:
+            - profiletailors
+        restart: unless-stopped
+
+volumes:
+    prometheus_data:
+        driver: local
+    grafana_data:
+        driver: local
+    loki_data:
+        driver: local
+    alloy_data:
+        driver: local

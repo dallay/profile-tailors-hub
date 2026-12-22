@@ -50,7 +50,7 @@ The system overview documents module boundaries, data ownership, and current con
 - Rust 1.99 or newer.
 - Docker with Compose.
 - CodeGraph CLI (`codegraph`).
-- Node.js `^22.18.0`, `^24.11.0`, or `>=26.0.0`, and pnpm `12.29.0`.
+- Node.js `^22.18.0`, `^24.11.0`, or `>=26.0.0`, and pnpm `12.30.1`.
 - Bun matching `.bun-version` for `pnpm types:check`.
 
 ### Use the Dev Container
@@ -103,6 +103,10 @@ instance its own counter. The [operator checklist](docs/architecture/pt-hub-read
 the deployment requirements of the security hardening, including the procedure that reissues the
 unsubscribe links the one-year expiry invalidated.
 
+PostgreSQL is the only service enabled by default in Docker Compose. Use the optional local
+infrastructure stack for Mailpit, social-provider WireMock stubs, and Grafana/Loki/Prometheus
+monitoring; see the [local infrastructure guide](infra/README.md).
+
 If updating an existing checkout, copy its root `.env` to `apps/hub/.env` instead of generating
 a new application key. The redirect process reuses the Hub environment during local development;
 configure its database connection explicitly when deploying it separately. The application-specific
@@ -153,6 +157,7 @@ Use a reachable, disposable PostgreSQL database for Rust tests; never point `TES
 - [Product architecture and rollout](docs/architecture/profile-tailors-rust-suite.md) — provider integrations and product decisions.
 - [Identity and workspaces](docs/architecture/identity-and-workspaces.md) — account, membership, and authorization boundaries.
 - [Operator checklist](docs/architecture/pt-hub-readiness.md) — readiness checks before hosting.
+- [Local infrastructure](infra/README.md) — Compose profiles, WireMock, and local monitoring.
 - [Short-link slug namespace](docs/architecture/short-link-slug-namespace.md) — decision brief for the
   shared link name space.
 - [Accessibility](ACCESSIBILITY.md) — accessibility standards and checks.

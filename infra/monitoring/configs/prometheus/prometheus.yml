@@ -1,0 +1,21 @@
+global:
+    scrape_interval: 15s
+    evaluation_interval: 15s
+    external_labels:
+        monitor: profile-tailors-hub
+        environment: development
+
+scrape_configs:
+    - job_name: prometheus
+      static_configs:
+          - targets: [prometheus:9090]
+
+    - job_name: profile-tailors-hub
+      metrics_path: /api/internal/metrics
+      scrape_interval: 30s
+      file_sd_configs:
+          - files:
+                - /etc/prometheus/targets/*.yml
+      authorization:
+          type: Bearer
+          credentials_file: /run/secrets/metrics-token
