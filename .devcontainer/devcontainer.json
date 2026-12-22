@@ -26,6 +26,7 @@
     },
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
+  "initializeCommand": "sh \"${localWorkspaceFolder}/scripts/ensure-compose-env.sh\"",
   "postCreateCommand": "if [ ! -f apps/hub/.env ]; then cp apps/hub/.env.example apps/hub/.env; fi && pnpm install --frozen-lockfile",
   "customizations": {
     "vscode": {

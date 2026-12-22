@@ -59,22 +59,16 @@ fn linkedin_token_base(value: Option<&str>) -> Option<String> {
     provider_base(value, LINKEDIN_OAUTH, &["www.linkedin.com"])
 }
 
+pub(crate) fn linkedin_authorization_base(value: Option<&str>) -> String {
+    provider_base(value, LINKEDIN_OAUTH, &["www.linkedin.com"]).unwrap_or_else(|| LINKEDIN_OAUTH.to_owned())
+}
+
 pub(super) fn threads_api_base(value: Option<&str>) -> Option<String> {
     provider_base(value, THREADS_API, &["graph.threads.net"])
 }
 
 pub(crate) fn threads_authorization_base(value: Option<&str>) -> String {
-    let Some(value) = value else {
-        return THREADS_OAUTH.to_owned();
-    };
-    let Some(url) = configured_base(value, &["graph.threads.net", "graph.threads.com"]) else {
-        return THREADS_OAUTH.to_owned();
-    };
-    if is_local_host(url.host_str().unwrap_or_default()) {
-        url.origin().ascii_serialization()
-    } else {
-        THREADS_OAUTH.to_owned()
-    }
+    provider_base(value, THREADS_OAUTH, &["threads.com", "www.threads.com"]).unwrap_or_else(|| THREADS_OAUTH.to_owned())
 }
 
 fn linkedin_version(value: Option<&str>) -> &str {
@@ -124,7 +118,7 @@ pub(crate) fn authorize(state: &str, threads: bool) -> laravel::Result<String> {
         return super::threads::authorize(state);
     }
     let settings = config.section::<Publishing>();
-    let base = linkedin_token_base(settings.token_base_url.as_deref()).ok_or_else(|| laravel::abort(503))?;
+    let base = linkedin_authorization_base(settings.authorization_base_url.as_deref());
     linkedin_authorization_url(
         &base,
         settings.client_id.as_deref().unwrap_or_default(),

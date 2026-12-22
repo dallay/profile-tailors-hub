@@ -21,6 +21,8 @@ services:
         read_only: true
         tmpfs:
             - /tmp:size=64m,mode=1777
+        extra_hosts:
+            - "host.docker.internal:host-gateway"
         security_opt:
             - no-new-privileges:true
         cap_drop: [ALL]
@@ -81,7 +83,7 @@ services:
         image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
         profiles: [monitoring]
         user: "473:473"
-        group_add: ["0"]
+        group_add: ["${DOCKER_SOCKET_GID:-0}"]
         command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
         volumes:
             - ./configs/alloy/config.alloy:/etc/alloy/config.alloy:ro

@@ -14,7 +14,8 @@
       "id": "local-wiremock-threads-user-001",
       "username": "wiremock_threads_user",
       "name": "WireMock Threads User",
-      "threads_profile_picture_url": "https://localhost:8080/__files/threads-profile-pic.jpg"
-    }
+      "threads_profile_picture_url": "{{request.baseUrl}}/__files/threads-profile-pic.svg"
+    },
+    "transformers": ["response-template"]
   }
 }

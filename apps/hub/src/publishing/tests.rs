@@ -208,7 +208,7 @@ async fn threads_oauth_uses_the_configured_mock_base_url() {
 #[test]
 fn linkedin_authorization_uses_the_configured_mock_base_url() {
     let url = infrastructure::linkedin_authorization_url(
-        "http://localhost:8080",
+        "http://localhost:8089",
         "client-id",
         "http://localhost:9890/oauth/linkedin/callback",
         "oauth-state",
@@ -216,7 +216,7 @@ fn linkedin_authorization_uses_the_configured_mock_base_url() {
     .unwrap();
     let url = url::Url::parse(&url).unwrap();
 
-    assert_eq!(url.origin().ascii_serialization(), "http://localhost:8080");
+    assert_eq!(url.origin().ascii_serialization(), "http://localhost:8089");
     assert_eq!(url.path(), "/oauth/v2/authorization");
     assert_eq!(
         url.query_pairs().find(|(key, _)| key == "state").unwrap().1,
@@ -227,7 +227,7 @@ fn linkedin_authorization_uses_the_configured_mock_base_url() {
 #[test]
 fn threads_authorization_uses_the_configured_mock_base_url() {
     let url = threads::authorization_url(
-        "http://localhost:8080",
+        "http://localhost:8089",
         "client-id",
         "http://localhost:9890/oauth/threads/callback",
         "oauth-state",
@@ -235,7 +235,7 @@ fn threads_authorization_uses_the_configured_mock_base_url() {
     .unwrap();
     let url = url::Url::parse(&url).unwrap();
 
-    assert_eq!(url.origin().ascii_serialization(), "http://localhost:8080");
+    assert_eq!(url.origin().ascii_serialization(), "http://localhost:8089");
     assert_eq!(url.path(), "/oauth/authorize");
     assert_eq!(
         url.query_pairs().find(|(key, _)| key == "state").unwrap().1,
@@ -263,19 +263,23 @@ fn threads_accepts_mock_ids_only_for_local_wiremock_api_bases() {
 }
 
 #[test]
-fn threads_authorization_uses_mock_base_only_for_local_wiremock_api_urls() {
-    assert_eq!(infrastructure::threads_authorization_base(None), "https://threads.com");
+fn linkedin_authorization_base_uses_the_browser_origin_override() {
     assert_eq!(
-        infrastructure::threads_authorization_base(Some("https://graph.threads.com")),
-        "https://threads.com"
+        infrastructure::linkedin_authorization_base(None),
+        "https://www.linkedin.com"
     );
+    assert_eq!(
+        infrastructure::linkedin_authorization_base(Some("http://localhost:8089")),
+        "http://localhost:8089"
+    );
+}
+
+#[test]
+fn threads_authorization_base_uses_the_browser_origin_override() {
+    assert_eq!(infrastructure::threads_authorization_base(None), "https://threads.com");
     assert_eq!(
         infrastructure::threads_authorization_base(Some("http://localhost:8089")),
         "http://localhost:8089"
-    );
-    assert_eq!(
-        infrastructure::threads_authorization_base(Some("http://social-api-wiremock:8080")),
-        "http://social-api-wiremock:8080"
     );
 }
 

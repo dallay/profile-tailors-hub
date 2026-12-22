@@ -18,7 +18,7 @@
   "response": {
     "status": 302,
     "headers": {
-      "Location": "{{#assign 'separator'}}{{#if (contains request.query.redirect_uri '?')}}&{{else}}?{{/if}}{{/assign}}{{{request.query.redirect_uri}}}{{separator}}code=local-wiremock-authorization-code&state={{{request.query.state}}}"
+      "Location": "{{#assign 'separator'}}{{#if (contains request.query.redirect_uri.0 '?')}}&{{else}}?{{/if}}{{/assign}}{{{request.query.redirect_uri}}}{{separator}}code=local-wiremock-authorization-code&state={{{request.query.state}}}"
     },
     "transformers": [
       "response-template"

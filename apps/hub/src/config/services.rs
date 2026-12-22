@@ -26,6 +26,8 @@ pub struct Publishing {
     pub api_base_url: Option<String>,
     #[env("LINKEDIN_TOKEN_BASE_URL")]
     pub token_base_url: Option<String>,
+    #[env("LINKEDIN_AUTHORIZATION_BASE_URL")]
+    pub authorization_base_url: Option<String>,
     #[env("LINKEDIN_API_VERSION")]
     pub api_version: Option<String>,
 }
@@ -42,6 +44,8 @@ pub struct Threads {
     pub redirect: Option<String>,
     #[env("THREADS_API_BASE_URL")]
     pub api_base_url: Option<String>,
+    #[env("THREADS_AUTHORIZATION_BASE_URL")]
+    pub authorization_base_url: Option<String>,
 }
 
 #[derive(Clone, Section)]

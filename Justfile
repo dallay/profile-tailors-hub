@@ -8,6 +8,7 @@ help:
 
 # Prepare the local environment, database, and application identity.
 setup:
+    sh scripts/ensure-compose-env.sh
     test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
     pnpm install --frozen-lockfile
     codegraph init
@@ -22,6 +23,7 @@ dev:
 
 # Start PostgreSQL, then all development services.
 dev-stack:
+    sh scripts/ensure-compose-env.sh
     docker compose up -d db && pnpm dev
 
 # Start only the Hub server.
@@ -50,6 +52,7 @@ dev-marketing:
 
 # Start the local PostgreSQL container.
 db-up:
+    sh scripts/ensure-compose-env.sh
     docker compose up -d db
 
 # Stop PostgreSQL without removing its data volume.
@@ -62,6 +65,7 @@ db-logs:
 
 # Start PostgreSQL, Mailpit, WireMock, and local observability services.
 infra-up:
+    sh scripts/ensure-compose-env.sh
     docker compose --profile mailpit --profile social-mocks --profile monitoring up -d --wait
 
 # Stop local infrastructure without removing its data volumes.

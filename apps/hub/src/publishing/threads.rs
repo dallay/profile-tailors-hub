@@ -7,7 +7,7 @@ use url::Url;
 pub(super) fn authorize(state: &str) -> laravel::Result<String> {
     let config = laravel::config();
     let settings = config.section::<Threads>();
-    let base = infrastructure::threads_authorization_base(settings.api_base_url.as_deref());
+    let base = infrastructure::threads_authorization_base(settings.authorization_base_url.as_deref());
     authorization_url(
         &base,
         settings.client_id.as_deref().unwrap_or_default(),
