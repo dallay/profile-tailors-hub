@@ -14,7 +14,7 @@ async fn workspace_access_is_scoped_and_archive_is_recoverable(app: Application)
         .assert_ok();
     let workspace_id = db::table("workspaces")
         .filter(col("name").eq("Recovery fixture"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("created workspace");
     let url = format!("/workspaces/{workspace_id}");
@@ -68,12 +68,12 @@ async fn workspace_settings_selects_the_workspace_in_its_route(app: Application)
     }
     let first_workspace = db::table("workspaces")
         .filter(col("name").eq("First settings space"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("first workspace");
     let second_workspace = db::table("workspaces")
         .filter(col("name").eq("Second settings space"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("second workspace");
 
@@ -111,7 +111,7 @@ async fn invitation_is_email_bound_and_single_use(app: Application) -> laravel::
         .assert_ok();
     let id = db::table("workspaces")
         .filter(col("name").eq("Invitation fixture"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("created workspace");
     let issued = app
@@ -163,7 +163,7 @@ async fn expired_pending_invitation_can_be_revoked_over_http(app: Application) -
         .assert_ok();
     let workspace_id = db::table("workspaces")
         .filter(col("name").eq("Expired invitation fixture"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("created workspace");
 
@@ -174,7 +174,7 @@ async fn expired_pending_invitation_can_be_revoked_over_http(app: Application) -
         .assert_ok();
     let invitation_id = db::table("workspace_invitations")
         .filter(col("workspace_id").eq(workspace_id))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("created invitation");
     db::table("workspace_invitations")
@@ -204,7 +204,7 @@ async fn workspace_deletion_requires_the_current_password(app: Application) -> l
         .assert_ok();
     let workspace_id = db::table("workspaces")
         .filter(col("name").eq("Deletion fixture"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("created workspace");
     let hash = laravel::hash::make("new-correct-password").await?;

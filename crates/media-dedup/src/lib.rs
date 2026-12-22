@@ -35,13 +35,13 @@ impl Error for ContentIdError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentId {
-    workspace: u64,
+    workspace: uuid::Uuid,
     digest: String,
     size: u64,
 }
 
 impl ContentId {
-    pub fn workspace_id(&self) -> u64 {
+    pub fn workspace_id(&self) -> uuid::Uuid {
         self.workspace
     }
 
@@ -53,7 +53,7 @@ impl ContentId {
         self.size
     }
 
-    pub fn read(workspace: u64, mut source: impl Read, limit: u64) -> Result<Self, ContentIdError> {
+    pub fn read(workspace: uuid::Uuid, mut source: impl Read, limit: u64) -> Result<Self, ContentIdError> {
         let (hash, size) = hash_stream(&mut source, limit, |_| Ok(())).map_err(|error| match error {
             StreamError::TooLarge { limit } => ContentIdError::TooLarge { limit },
             StreamError::Read(error) | StreamError::Write(error) => ContentIdError::Io(error),
@@ -108,11 +108,11 @@ mod tests {
     fn exact_bytes_and_scope_define_identity() {
         let id = |w, bytes: &[u8]| ContentId::read(w, bytes, 65536).unwrap();
         let file = vec![42; 65536];
-        let a = id(7, &file);
+        let a = id(uuid::Uuid::from_u128(7), &file);
         assert_eq!(a.digest(), blake3::hash(&file).to_hex().as_str());
-        assert_eq!(a, id(7, &file));
-        assert_ne!(a, id(8, &file));
-        assert_ne!(a, id(7, &file[..65535]));
-        assert!(ContentId::read(7, &file[..], 65535).is_err());
+        assert_eq!(a, id(uuid::Uuid::from_u128(7), &file));
+        assert_ne!(a, id(uuid::Uuid::from_u128(8), &file));
+        assert_ne!(a, id(uuid::Uuid::from_u128(7), &file[..65535]));
+        assert!(ContentId::read(uuid::Uuid::from_u128(7), &file[..], 65535).is_err());
     }
 }

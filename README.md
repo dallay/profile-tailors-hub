@@ -35,7 +35,7 @@ This monorepo contains a modular Laravel application, an independent redirect bi
 
 - **Application:** `apps/hub` uses Rust with [Laravel for Rust](https://laravel.com/rust).
 - **Product UI:** Vue 3, TypeScript, Inertia, and Tailwind CSS.
-- **Persistence:** PostgreSQL, shared by the Hub and redirect process.
+- **Persistence:** PostgreSQL 18+, shared by the Hub and redirect process. See the [UUIDv7 upgrade procedure](docs/architecture/business-identifiers.md) before migrating existing data.
 - **Background work:** Web server, queue worker, and scheduler run from the Hub application build.
 - **Marketing:** `apps/marketing` is built and shipped independently.
 - **Redirects:** `apps/links-redirect` provides the public short-link process.

@@ -15,7 +15,7 @@ async fn management_requires_membership_and_checks_conflicts(app: Application) -
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Links studio"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let path = format!("/w/{workspace}/links");
@@ -38,7 +38,7 @@ async fn management_requires_membership_and_checks_conflicts(app: Application) -
     app.post(&path).acting_as(&owner).json(body).await.assert_status(409);
     let id = db::table("short_links")
         .filter(col("slug").eq("my-link"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let destination = app::links::application::resolve(

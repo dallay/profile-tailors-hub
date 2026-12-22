@@ -36,7 +36,7 @@ async fn direct_postgres_connection(url: &str) -> laravel::Result<tokio_postgres
     Ok(client)
 }
 
-async fn main_publication(tx: &mut laravel::db::Transaction<'_>, workspace: u64) -> laravel::Result<u64> {
+async fn main_publication(tx: &mut laravel::db::Transaction<'_>, workspace: uuid::Uuid) -> laravel::Result<uuid::Uuid> {
     let now = laravel::now().timestamp().as_second();
     tx.query(
         "INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at)
@@ -56,7 +56,7 @@ async fn main_publication(tx: &mut laravel::db::Transaction<'_>, workspace: u64)
 
 #[laravel::test]
 async fn public_newsletter_page_shares_an_empty_account_name_for_guests(app: Application) -> laravel::Result<()> {
-    app.get(urls::newsletter_subscribe_form(1)?)
+    app.get(urls::newsletter_subscribe_form(uuid::Uuid::from_u128(1))?)
         .await
         .assert_inertia()
         .component("NewsletterPublic")
@@ -67,7 +67,7 @@ async fn public_newsletter_page_shares_an_empty_account_name_for_guests(app: App
 #[laravel::test]
 async fn authenticated_public_newsletter_page_shares_the_account_name(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    app.get(urls::newsletter_subscribe_form(1)?)
+    app.get(urls::newsletter_subscribe_form(uuid::Uuid::from_u128(1))?)
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -86,7 +86,7 @@ async fn public_subscription_uses_an_inertia_redirect(app: Application) -> larav
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter redirect"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.get(format!("/w/{workspace}/newsletters"))
@@ -120,7 +120,7 @@ async fn newsletter_management_forms_use_inertia_redirects(app: Application) -> 
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter forms"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let subscribers = urls::newsletter_subscribers(workspace)?;
@@ -155,7 +155,7 @@ async fn newsletter_mutations_redirect_to_the_current_list_state(app: Applicatio
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter pagination redirect"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let list_state = "?subscribers_page=1&campaigns_page=3&tab=subscribers";
@@ -170,7 +170,7 @@ async fn newsletter_mutations_redirect_to_the_current_list_state(app: Applicatio
 
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let expected = format!("/w/{workspace}/newsletters{list_state}");
@@ -205,7 +205,7 @@ async fn newsletter_mutations_redirect_to_the_current_list_state(app: Applicatio
         .assert_redirect_to(&expected);
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(format!(
@@ -232,7 +232,7 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = urls::newsletter_index(workspace)?;
@@ -270,7 +270,7 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_redirect();
     let id = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let unsubscribe = urls::newsletter_subscriber_unsubscribe(workspace, id)?;
@@ -306,7 +306,7 @@ async fn subscribers_and_drafts_are_private_and_suppressions_persist(app: Applic
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_campaign_update(workspace, campaign)?)
@@ -356,7 +356,7 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Public list"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.get(format!("/w/{workspace}/newsletters"))
@@ -376,7 +376,7 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
         .assert_redirect();
     mail.assert_queued_to::<laravel::mail::Message>("visitor@example.test");
     let subscriber = db::table("newsletter_subscribers").filter(col("workspace_id").eq(workspace));
-    let id = subscriber.clone().value::<u64>("id").await?.unwrap();
+    let id = subscriber.clone().value::<uuid::Uuid>("id").await?.unwrap();
     app.assert_database_has("newsletter_subscribers", json!({"id":id,"status":"pending"}))
         .await;
     let captured = std::sync::Mutex::new(String::new());
@@ -416,8 +416,8 @@ async fn confirmation_expiry_is_checked_after_waiting_for_the_address_lock(app: 
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
     let now = laravel::now().timestamp().as_second();
-    let workspace: u64 = db::transaction(async move |tx| {
-        let workspace: u64 = tx
+    let workspace: uuid::Uuid = db::transaction(async move |tx| {
+        let workspace: uuid::Uuid = tx
             .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
             .bind("Delayed confirmation")
             .select_one()
@@ -524,7 +524,7 @@ async fn public_signup_after_suppression_release_clears_the_local_delivery_block
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Released suppression"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.get(format!("/w/{workspace}/newsletters"))
@@ -541,7 +541,7 @@ async fn public_signup_after_suppression_release_clears_the_local_delivery_block
         .assert_redirect();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     db::transaction(async move |tx| {
@@ -621,8 +621,8 @@ async fn repeated_confirmation_request_preserves_the_previous_digest(app: Applic
         .collect::<String>();
     let existing_digest = old_digest.clone();
     let now = laravel::now().timestamp().as_second();
-    let workspace: u64 = db::transaction(async move |tx| {
-        let workspace: u64 = tx
+    let workspace: uuid::Uuid = db::transaction(async move |tx| {
+        let workspace: uuid::Uuid = tx
             .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
             .bind("Queue failure")
             .select_one()
@@ -672,7 +672,7 @@ async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Applicatio
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter pagination"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let publication = db::transaction(async move |tx| main_publication(tx, workspace).await).await?;
@@ -741,7 +741,7 @@ async fn exhausted_newsletter_outbox_events_can_be_recovered_by_the_workspace_co
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Outbox recovery"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     db::transaction(async move |tx| {
@@ -786,7 +786,7 @@ async fn global_provider_suppression_rejects_an_existing_confirmation_token(app:
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Suppressed confirmation"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.get(format!("/w/{workspace}/newsletters"))
@@ -801,7 +801,7 @@ async fn global_provider_suppression_rejects_an_existing_confirmation_token(app:
         .assert_redirect();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let captured = std::sync::Mutex::new(String::new());
@@ -844,7 +844,7 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Campaign"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = urls::newsletter_index(workspace)?;
@@ -861,7 +861,7 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
     }
     let second = db::table("newsletter_subscribers")
         .filter(col("email").eq("second@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(format!("{root}/campaigns"))
@@ -871,7 +871,7 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let send = format!("{root}/campaigns/{campaign}/send");
@@ -909,7 +909,7 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
 ) -> laravel::Result<()> {
     let now = laravel::now().timestamp().as_second();
     let (campaign, subscriber) = db::transaction(async move |tx| {
-        let workspace: u64 = tx
+        let workspace: uuid::Uuid = tx
             .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
             .bind("In-flight unsubscribe")
             .select_one()
@@ -917,7 +917,7 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
             .unwrap()
             .try_get("id")?;
         let publication = main_publication(tx, workspace).await?;
-        let subscriber: u64 = tx
+        let subscriber: uuid::Uuid = tx
             .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -927,7 +927,7 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
             .await?
             .unwrap()
             .try_get("id")?;
-        let campaign: u64 = tx
+        let campaign: uuid::Uuid = tx
             .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,'Hello','Body',1,'queued',$3,$3) RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -936,7 +936,7 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
             .await?
             .unwrap()
             .try_get("id")?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(subscriber)
             .statement()
@@ -969,7 +969,7 @@ async fn an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_mes
 async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Application) -> laravel::Result<()> {
     let now = laravel::now().timestamp().as_second();
     let (campaign, rejected_subscriber, rate_limited_subscriber, timeout_subscriber) = db::transaction(async move |tx| {
-        let workspace: u64 = tx
+        let workspace: uuid::Uuid = tx
             .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
             .bind("Definitive refusal")
             .select_one()
@@ -977,7 +977,7 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .unwrap()
             .try_get("id")?;
         let publication = main_publication(tx, workspace).await?;
-        let subscriber: u64 = tx
+        let subscriber: uuid::Uuid = tx
             .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -987,7 +987,7 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .await?
             .unwrap()
             .try_get("id")?;
-        let rate_limited_subscriber: u64 = tx
+        let rate_limited_subscriber: uuid::Uuid = tx
             .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -997,7 +997,7 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .await?
             .unwrap()
             .try_get("id")?;
-        let timeout_subscriber: u64 = tx
+        let timeout_subscriber: uuid::Uuid = tx
             .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -1007,7 +1007,7 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .await?
             .unwrap()
             .try_get("id")?;
-        let campaign: u64 = tx
+        let campaign: uuid::Uuid = tx
             .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,'Hello','Body',1,'queued',$3,$3) RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -1016,17 +1016,17 @@ async fn definitive_rejections_fail_but_timeouts_remain_uncertain(app: Applicati
             .await?
             .unwrap()
             .try_get("id")?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(subscriber)
             .statement()
             .await?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(rate_limited_subscriber)
             .statement()
             .await?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(timeout_subscriber)
             .statement()
@@ -1077,7 +1077,7 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
     app.freeze_time();
     let now = laravel::now().timestamp().as_second();
     let (campaign, subscriber) = db::transaction(async move |tx| {
-        let workspace: u64 = tx
+        let workspace: uuid::Uuid = tx
             .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
             .bind("Bounded rate limit")
             .select_one()
@@ -1085,7 +1085,7 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
             .unwrap()
             .try_get("id")?;
         let publication = main_publication(tx, workspace).await?;
-        let subscriber: u64 = tx
+        let subscriber: uuid::Uuid = tx
             .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,'confirmed signup',$4,'subscribed') RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -1095,7 +1095,7 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
             .await?
             .unwrap()
             .try_get("id")?;
-        let campaign: u64 = tx
+        let campaign: uuid::Uuid = tx
             .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,'Hello','Body',1,'queued',$3,$3) RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -1104,7 +1104,7 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
             .await?
             .unwrap()
             .try_get("id")?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(subscriber)
             .statement()
@@ -1171,7 +1171,7 @@ async fn interrupted_deliveries_are_not_resent(app: Application) -> laravel::Res
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Recovery"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_subscribers(workspace)?)
@@ -1190,7 +1190,7 @@ async fn interrupted_deliveries_are_not_resent(app: Application) -> laravel::Res
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
@@ -1233,7 +1233,7 @@ impl Mailer for RecordingMailer {
 }
 
 struct UnsubscribeDuringDeliveryMailer {
-    subscriber_id: u64,
+    subscriber_id: uuid::Uuid,
     deliveries: std::sync::Mutex<usize>,
 }
 
@@ -1297,7 +1297,7 @@ impl Mailer for ReceiptAfterStateChangeMailer {
 async fn delivery_preparation_failure_does_not_consume_the_claim(app: Application) -> laravel::Result<()> {
     let now = laravel::now().timestamp().as_second();
     let (campaign, subscriber) = db::transaction(async move |tx| {
-        let workspace: u64 = tx
+        let workspace: uuid::Uuid = tx
             .query("INSERT INTO workspaces(name,created_at,updated_at) VALUES($1,NOW(),NOW()) RETURNING id")
             .bind("Preparation failure")
             .select_one()
@@ -1305,7 +1305,7 @@ async fn delivery_preparation_failure_does_not_consume_the_claim(app: Applicatio
             .unwrap()
             .try_get("id")?;
         let publication = main_publication(tx, workspace).await?;
-        let subscriber: u64 = tx
+        let subscriber: uuid::Uuid = tx
             .query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) VALUES($1,$2,$3,$4,$5,'subscribed') RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -1316,7 +1316,7 @@ async fn delivery_preparation_failure_does_not_consume_the_claim(app: Applicatio
             .await?
             .unwrap()
             .try_get("id")?;
-        let campaign: u64 = tx
+        let campaign: uuid::Uuid = tx
             .query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) VALUES($1,$2,$3,$4,1,'queued',$5,$5) RETURNING id")
             .bind(workspace)
             .bind(publication)
@@ -1327,7 +1327,7 @@ async fn delivery_preparation_failure_does_not_consume_the_claim(app: Applicatio
             .await?
             .unwrap()
             .try_get("id")?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id) VALUES($1,$2)")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(subscriber)
             .statement()
@@ -1358,7 +1358,7 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Expired receipt"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_subscribers(workspace)?)
@@ -1395,7 +1395,7 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
@@ -1406,17 +1406,17 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
 
     let expired_subscriber = db::table("newsletter_subscribers")
         .filter(col("email").eq("expired@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let reclaimed_subscriber = db::table("newsletter_subscribers")
         .filter(col("email").eq("reclaimed@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let webhook_subscriber = db::table("newsletter_subscribers")
         .filter(col("email").eq("webhook@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     assert!(
@@ -1477,7 +1477,7 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
     Ok(())
 }
 
-async fn queue_test_campaign(app: &Application) -> laravel::Result<u64> {
+async fn queue_test_campaign(app: &Application) -> laravel::Result<uuid::Uuid> {
     let owner = User::factory().create().await?;
     app.post(urls::create_workspace()?)
         .acting_as(&owner)
@@ -1486,7 +1486,7 @@ async fn queue_test_campaign(app: &Application) -> laravel::Result<u64> {
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Injected mailer"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_subscribers(workspace)?)
@@ -1505,7 +1505,7 @@ async fn queue_test_campaign(app: &Application) -> laravel::Result<u64> {
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)

@@ -16,7 +16,7 @@ async fn links_collections_group_links_and_removing_a_collection_keeps_links_act
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Link collections"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("link workspace");
 
@@ -27,7 +27,7 @@ async fn links_collections_group_links_and_removing_a_collection_keeps_links_act
         .assert_ok();
     let collection = db::table("link_collections")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("link collection");
     app.post(format!("/w/{workspace}/links"))
@@ -58,7 +58,7 @@ async fn links_collections_group_links_and_removing_a_collection_keeps_links_act
         .filter(col("workspace_id").eq(workspace))
         .filter(col("slug").eq("newsletter-link"));
     assert_eq!(link.value::<bool>("archived").await?, Some(false));
-    assert_eq!(link.value::<u64>("collection_id").await?, None);
+    assert_eq!(link.value::<uuid::Uuid>("collection_id").await?, None);
     Ok(())
 }
 
@@ -74,7 +74,7 @@ async fn links_workspace_preferences_use_only_a_verified_domain_from_the_same_wo
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Link preferences"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("link workspace");
     app.get(format!("/w/{workspace}/links"))
@@ -90,7 +90,7 @@ async fn links_workspace_preferences_use_only_a_verified_domain_from_the_same_wo
     let domain = db::table("link_domains")
         .filter(col("workspace_id").eq(workspace))
         .filter(col("domain_name").eq("go.example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("workspace custom domain");
     db::transaction(async move |tx| {
@@ -125,7 +125,7 @@ async fn links_analytics_aggregates_clicks_recorded_by_the_redirect_resolver(app
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Link analytics"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("link workspace");
     app.post(format!("/w/{workspace}/links"))

@@ -50,7 +50,7 @@ export type ProductRailItem = {
     icon: ProductRailIcon;
 };
 
-export function productRailItems(workspaceId?: number): ProductRailItem[] {
+export function productRailItems(workspaceId?: string): ProductRailItem[] {
     const products: ProductRailItem[] = workspaceId
         ? [
               {
@@ -105,8 +105,8 @@ export function productRailItems(workspaceId?: number): ProductRailItem[] {
 export function productForUrl(url: string): ApplicationProduct {
     const pathname = url.split(/[?#]/)[0];
     if (pathname === '/platform') return 'platform';
-    if (/^\/workspaces\/\d+$/.test(pathname)) return 'settings';
-    const match = /^\/w\/\d+\/(publishing|newsletters|feedback|links)(?:\/|$)/.exec(pathname);
+    if (/^\/workspaces\/(?:\d+|[a-f0-9-]{36})$/.test(pathname)) return 'settings';
+    const match = /^\/w\/(?:\d+|[a-f0-9-]{36})\/(publishing|newsletters|feedback|links)(?:\/|$)/.exec(pathname);
 
     switch (match?.[1]) {
         case 'publishing':
@@ -124,8 +124,8 @@ export function productForUrl(url: string): ApplicationProduct {
 
 export function contextNavigation(
     product: ApplicationProduct,
-    workspaceId?: number,
-    publicationId?: number,
+    workspaceId?: string,
+    publicationId?: string,
 ): NavigationGroup[] {
     if (product === 'overview' || (workspaceId === undefined && product !== 'platform')) {
         return [

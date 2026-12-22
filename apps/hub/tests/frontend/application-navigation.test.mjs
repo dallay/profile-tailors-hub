@@ -237,3 +237,12 @@ test('product view state is parsed safely from the current URL', () => {
     assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=deliverability'), 'deliverability');
     assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=unknown'), 'issues');
 });
+
+test('UUID workspace routes keep the active product', () => {
+    assert.equal(navigation.productForUrl('/workspaces/archived'), 'overview');
+    const id = '01944387-9325-7f07-bbc5-9d8bd4b94962';
+    for (const product of ['social', 'newsletters', 'links', 'settings']) {
+        const { href } = navigation.productRailItems(id).find((item) => item.id === product);
+        assert.equal(navigation.productForUrl(href), product);
+    }
+});

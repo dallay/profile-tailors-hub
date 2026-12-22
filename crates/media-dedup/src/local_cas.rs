@@ -58,7 +58,7 @@ impl LocalCas {
     }
 
     /// Stream content into the CAS and return its workspace-scoped identity.
-    pub fn store(&self, workspace: u64, source: impl Read, limit: u64) -> Result<ContentId, CasError> {
+    pub fn store(&self, workspace: uuid::Uuid, source: impl Read, limit: u64) -> Result<ContentId, CasError> {
         let directory = self.root.join(workspace.to_string());
         fs::create_dir_all(&directory).map_err(CasError::Storage)?;
 

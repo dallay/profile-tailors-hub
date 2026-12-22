@@ -9,7 +9,7 @@ import { cn } from 'cn';
 import { productForUrl, productRailItems, type ProductRailItem } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 
-const page = usePage<{ activeWorkspace?: { id: number } | null }>();
+const page = usePage<{ activeWorkspace?: { id: string } | null }>();
 const { isMobile } = useSidebar();
 const items = computed(() => productRailItems(page.props.activeWorkspace?.id));
 const products = computed(() => items.value.filter((item) => item.id !== 'settings' && item.id !== 'workspaces'));

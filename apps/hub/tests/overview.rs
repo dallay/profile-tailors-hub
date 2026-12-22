@@ -37,7 +37,7 @@ async fn dashboard_overview_summarizes_workspace_product_data_without_cross_work
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Overview product data"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("overview workspace");
     let root = format!("/w/{workspace}");
@@ -49,7 +49,7 @@ async fn dashboard_overview_summarizes_workspace_product_data_without_cross_work
         .assert_ok();
     let post = db::table("posts")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("social draft");
 
@@ -60,7 +60,7 @@ async fn dashboard_overview_summarizes_workspace_product_data_without_cross_work
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter draft");
 
@@ -133,7 +133,7 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Overview social states"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("overview workspace");
     let root = format!("/w/{workspace}/publishing");
@@ -157,7 +157,7 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
         .assert_ok();
     let scheduled_post = db::table("posts")
         .filter(col("request_key").eq("overview-scheduled"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("scheduled post");
     app.post(format!("{root}/posts"))
@@ -167,7 +167,7 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
         .assert_ok();
     let failed_post = db::table("posts")
         .filter(col("request_key").eq("overview-failed"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("failed post");
     let owner_id = owner.id;
@@ -237,7 +237,7 @@ async fn dashboard_overview_counts_sent_newsletter_deliveries(app: Application) 
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Newsletter performance overview"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("overview workspace");
     app.post(app::routes::web::urls::newsletter_campaigns(workspace)?)
@@ -247,16 +247,16 @@ async fn dashboard_overview_counts_sent_newsletter_deliveries(app: Application) 
         .assert_redirect();
     let campaign = db::table("newsletter_campaigns")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("newsletter campaign");
     let publication = db::table("newsletter_publications")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("main publication");
     let subscriber = db::transaction(async move |tx| {
-        let id: Option<u64> = tx
+        let id: Option<uuid::Uuid> = tx
             .query(
                 "INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at)
              VALUES($1,$2,'overview-subscriber@example.test','confirmed test consent',$3) RETURNING id",
@@ -274,7 +274,7 @@ async fn dashboard_overview_counts_sent_newsletter_deliveries(app: Application) 
             .bind(campaign)
             .statement()
             .await?;
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state) VALUES($1,$2,'sent')")
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state,publication_id) SELECT $1,$2,'sent',publication_id FROM newsletter_campaigns WHERE id=$1")
             .bind(campaign)
             .bind(subscriber)
             .statement()
@@ -305,7 +305,7 @@ async fn dashboard_overview_counts_link_clicks_beyond_the_list_limit(app: Applic
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Link performance overview"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .expect("overview workspace");
     db::transaction(async move |tx| {

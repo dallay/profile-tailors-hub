@@ -8,7 +8,7 @@ use crate::newsletters::sequences;
 
 #[derive(Queueable)]
 pub(crate) struct RunNewsletterSequence {
-    pub run_id: u64,
+    pub run_id: uuid::Uuid,
 }
 
 #[workflow(name = "newsletters.sequence")]

@@ -9,7 +9,11 @@ use serde_json::json;
 
 const LINK_TTL_SECONDS: i64 = 365 * 24 * 60 * 60;
 
-async fn workspace_with_subscriber(app: &Application, name: &str, email: &str) -> laravel::Result<(u64, u64)> {
+async fn workspace_with_subscriber(
+    app: &Application,
+    name: &str,
+    email: &str,
+) -> laravel::Result<(uuid::Uuid, uuid::Uuid)> {
     let owner = User::factory().create().await?;
     app.post(urls::create_workspace()?)
         .acting_as(&owner)
@@ -18,7 +22,7 @@ async fn workspace_with_subscriber(app: &Application, name: &str, email: &str) -
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq(name))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     app.post(urls::newsletter_subscribers(workspace)?)
@@ -33,7 +37,7 @@ async fn workspace_with_subscriber(app: &Application, name: &str, email: &str) -
         .assert_redirect();
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     Ok((workspace, subscriber))
@@ -47,7 +51,7 @@ fn token_claims(token: &str) -> laravel::Result<serde_json::Value> {
     laravel::crypt::decrypt(&encrypted)
 }
 
-fn expired_token(workspace: u64, subscriber: u64) -> laravel::Result<String> {
+fn expired_token(workspace: uuid::Uuid, subscriber: uuid::Uuid) -> laravel::Result<String> {
     let now = laravel::now().timestamp().as_second();
     let encrypted = laravel::crypt::encrypt(json!({
         "workspace": workspace,
@@ -107,6 +111,42 @@ async fn fresh_unsubscribe_links_still_unsubscribe_the_contact(app: Application)
         .component("NewsletterUnsubscribe")
         .equals("expired", false);
     app.post(urls::newsletter_unsubscribe(&token)?).await.assert_redirect();
+    app.assert_database_has(
+        "newsletter_subscribers",
+        json!({"id": subscriber, "status": "unsubscribed"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn migrated_unsubscribe_links_require_the_original_pair_and_expiry(app: Application) -> laravel::Result<()> {
+    let (workspace, subscriber) = workspace_with_subscriber(&app, "Legacy", "legacy@example.test").await?;
+    db::transaction(async move |tx| {
+        tx.query(
+            "INSERT INTO newsletter_legacy_unsubscribe(legacy_workspace,legacy_subscriber,workspace_id,subscriber_id)
+                  VALUES(10,20,$1,$2)",
+        )
+        .bind(workspace)
+        .bind(subscriber)
+        .statement()
+        .await?;
+        Ok(())
+    })
+    .await?;
+    let now = laravel::now().timestamp().as_second();
+    for (old_workspace, expiry) in [(11, now + 60), (10, now - 1), (10, now + 60)] {
+        let encrypted = laravel::crypt::encrypt(json!({
+            "workspace": old_workspace, "subscriber": 20, "expires_at": expiry,
+        }))?;
+        let token = URL_SAFE_NO_PAD.encode(encrypted);
+        let response = app.post(urls::newsletter_unsubscribe(&token)?).await;
+        if old_workspace == 10 && expiry > now {
+            response.assert_redirect();
+        } else {
+            response.assert_not_found();
+        }
+    }
     app.assert_database_has(
         "newsletter_subscribers",
         json!({"id": subscriber, "status": "unsubscribed"}),

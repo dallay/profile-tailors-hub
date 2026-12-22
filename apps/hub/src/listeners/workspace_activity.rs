@@ -12,7 +12,8 @@ pub async fn apply(tx: &mut Transaction<'_>, event: &Envelope) -> laravel::Resul
         _ => return Err(laravel::Error::msg("unhandled outbox event version")),
     };
     let id = event.payload[key]
-        .as_u64()
+        .as_str()
+        .and_then(|value| uuid::Uuid::parse_str(value).ok())
         .ok_or_else(|| laravel::Error::msg("event has no workspace ID"))?;
     let action = action.ok_or_else(|| laravel::Error::msg("event has no activity action"))?;
 

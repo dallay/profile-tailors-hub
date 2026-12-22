@@ -72,12 +72,12 @@ struct QuickAction {
 #[derive(FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Activity {
-    event_id: u64,
+    event_id: uuid::Uuid,
     action: String,
     occurred_at: i64,
 }
 
-pub(crate) async fn overview(workspace_id: u64, actor: u64) -> laravel::Result<Option<Overview>> {
+pub(crate) async fn overview(workspace_id: uuid::Uuid, actor: uuid::Uuid) -> laravel::Result<Option<Overview>> {
     db::transaction(async move |tx| {
         // Workspace mutations acquire the same row lock first. Authorization and tenant
         // reads cannot straddle a concurrent membership removal, archive or deletion.
@@ -119,7 +119,7 @@ pub(crate) async fn overview(workspace_id: u64, actor: u64) -> laravel::Result<O
             .await?
             .unwrap_or_default();
         let recent_activity = tx
-            .query("SELECT event_id,action,occurred_at FROM workspace_activity WHERE workspace_id=$1 ORDER BY event_id DESC LIMIT 12")
+            .query("SELECT id AS event_id,action,occurred_at FROM workspace_activity WHERE workspace_id=$1 ORDER BY workspace_activity.event_id DESC LIMIT 12")
             .bind(workspace_id)
             .select_as::<Activity>()
             .await?;
@@ -137,8 +137,8 @@ pub(crate) async fn overview(workspace_id: u64, actor: u64) -> laravel::Result<O
 
 async fn suite_overview(
     tx: &mut Transaction<'_>,
-    workspace: u64,
-    actor: u64,
+    workspace: uuid::Uuid,
+    actor: uuid::Uuid,
     now: i64,
 ) -> laravel::Result<SuiteOverview> {
     let social = crate::publishing::application::overview(tx, workspace, actor, now).await?;

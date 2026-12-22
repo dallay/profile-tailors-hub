@@ -31,8 +31,8 @@ pub(crate) async fn upload(
 
 #[derive(Deserialize)]
 pub(crate) struct Asset {
-    workspace: u64,
-    file: u64,
+    workspace: uuid::Uuid,
+    file: uuid::Uuid,
 }
 impl Asset {
     fn author(&self, user: &User) -> Author {
@@ -51,7 +51,7 @@ pub(crate) async fn remove(
     Ok(Json(serde_json::json!({})).into_response())
 }
 
-async fn image(author: Author, id: u64) -> laravel::Result<Response> {
+async fn image(author: Author, id: uuid::Uuid) -> laravel::Result<Response> {
     let (bytes, mime) = media::content(author, id).await?;
     Ok(bytes
         .with_header("content-type", mime)

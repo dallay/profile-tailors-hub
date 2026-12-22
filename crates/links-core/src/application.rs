@@ -7,10 +7,10 @@ use crate::domain::{self, LinkChange, LinkError, LinkInput};
 
 #[derive(Serialize)]
 pub struct Link {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub slug: String,
     pub destination: String,
-    pub collection_id: Option<u64>,
+    pub collection_id: Option<uuid::Uuid>,
     pub collection_name: Option<String>,
     pub archived: bool,
     pub expires_at: Option<i64>,
@@ -22,28 +22,32 @@ pub struct Link {
 pub trait LinkStore: Send + Sync {
     type Error;
 
-    fn list(&self, workspace: u64, user: u64) -> impl Future<Output = Result<Vec<Link>, Self::Error>> + Send;
+    fn list(
+        &self,
+        workspace: uuid::Uuid,
+        user: uuid::Uuid,
+    ) -> impl Future<Output = Result<Vec<Link>, Self::Error>> + Send;
 
     fn save<F>(
         &self,
-        workspace: u64,
-        user: u64,
-        id: Option<u64>,
+        workspace: uuid::Uuid,
+        user: uuid::Uuid,
+        id: Option<uuid::Uuid>,
         decide: F,
     ) -> impl Future<Output = Result<Result<(), LinkError>, Self::Error>> + Send
     where
         F: FnOnce(Option<i64>) -> Result<LinkChange, LinkError> + Send;
 }
 
-pub async fn list<S: LinkStore>(store: &S, workspace: u64, user: u64) -> Result<Vec<Link>, S::Error> {
+pub async fn list<S: LinkStore>(store: &S, workspace: uuid::Uuid, user: uuid::Uuid) -> Result<Vec<Link>, S::Error> {
     store.list(workspace, user).await
 }
 
 pub async fn save<S: LinkStore>(
     store: &S,
-    workspace: u64,
-    user: u64,
-    id: Option<u64>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    id: Option<uuid::Uuid>,
     input: LinkInput,
     now: i64,
 ) -> Result<Result<(), LinkError>, S::Error> {

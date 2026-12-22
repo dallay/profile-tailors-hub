@@ -42,7 +42,7 @@ async fn platform_access_requires_verified_administrator_and_audits_changes(app:
         .acting_as(&other)
         .json(json!({"action":"delete"}))
         .await
-        .assert_status(403);
+        .assert_status(404);
     db::transaction(async move |tx|{
         tx.query("INSERT INTO platform_administrators(user_id) VALUES($1)").bind(admin.id).statement().await?;
         tx.query("INSERT INTO waitlist_entries(email,locale,marketing_requested,requested_at,request_version) VALUES('private@example.test','en',false,1,'1')").statement().await?;
@@ -50,9 +50,15 @@ async fn platform_access_requires_verified_administrator_and_audits_changes(app:
     }).await?;
     let id = db::table("waitlist_entries")
         .filter(col("email").eq("private@example.test"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    assert_eq!(id.get_version_num(), 7);
+    app.post(format!("/platform/waitlist/{id}"))
+        .acting_as(&other)
+        .json(json!({"action":"delete"}))
+        .await
+        .assert_status(403);
     app.get("/platform")
         .acting_as(&admin)
         .await

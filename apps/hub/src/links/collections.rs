@@ -7,7 +7,7 @@ use serde::Serialize;
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Collection {
-    pub id: u64,
+    pub id: uuid::Uuid,
     pub name: String,
     pub link_count: i64,
 }
@@ -19,7 +19,7 @@ pub(crate) struct NewCollection {
     name: String,
 }
 
-async fn authorize_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) -> laravel::Result<()> {
+async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
     let row = tx
         .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
         .bind(workspace)
@@ -33,7 +33,7 @@ async fn authorize_owner(tx: &mut Transaction<'_>, workspace: u64, user: u64) ->
     Ok(())
 }
 
-pub(crate) async fn list(workspace: u64) -> laravel::Result<Vec<Collection>> {
+pub(crate) async fn list(workspace: uuid::Uuid) -> laravel::Result<Vec<Collection>> {
     db::transaction(async move |tx| {
         tx.query(
             "SELECT c.id,c.name,COUNT(l.id) AS link_count
@@ -47,7 +47,11 @@ pub(crate) async fn list(workspace: u64) -> laravel::Result<Vec<Collection>> {
     .await
 }
 
-pub(crate) async fn create(workspace: u64, user: u64, input: NewCollection) -> laravel::Result<u64> {
+pub(crate) async fn create(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    input: NewCollection,
+) -> laravel::Result<uuid::Uuid> {
     let name = input.name.trim().to_owned();
     if name.is_empty() || name.chars().any(char::is_control) {
         invalid!(name => "Enter a valid collection name.");
@@ -68,7 +72,7 @@ pub(crate) async fn create(workspace: u64, user: u64, input: NewCollection) -> l
     .await
 }
 
-pub(crate) async fn delete(workspace: u64, user: u64, id: u64) -> laravel::Result<()> {
+pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         authorize_owner(tx, workspace, user).await?;
         tx.query("UPDATE short_links SET collection_id=NULL WHERE workspace_id=$1 AND collection_id=$2")

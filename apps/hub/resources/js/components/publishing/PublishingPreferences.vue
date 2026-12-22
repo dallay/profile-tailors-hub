@@ -26,7 +26,7 @@ type Schedule = {
 };
 const props = defineProps<{
     schedule: Schedule;
-    workspaceId: number;
+    workspaceId: string;
     network: 'linkedin' | 'threads';
 }>();
 const timeZoneListId = useId();

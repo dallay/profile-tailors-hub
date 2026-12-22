@@ -13,9 +13,9 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { t } from '@/lib/locale';
 
-type Workspace = { id: number; name: string; role: string };
+type Workspace = { id: string; name: string; role: string };
 defineProps<{ active?: Workspace | null; workspaces: Workspace[]; busy: boolean }>();
-defineEmits<{ select: [id: number]; create: [] }>();
+defineEmits<{ select: [id: string]; create: [] }>();
 const { isMobile } = useSidebar();
 </script>
 

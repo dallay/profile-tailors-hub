@@ -23,8 +23,8 @@ fn digest(value: &str) -> String {
 }
 
 pub(crate) async fn publication(
-    workspace: u64,
-    publication_id: Option<u64>,
+    workspace: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
 ) -> laravel::Result<Option<super::publications::Publication>> {
     db::transaction(async move |tx| {
         let workspace = tx
@@ -32,7 +32,7 @@ pub(crate) async fn publication(
             .bind(workspace)
             .select_one()
             .await?
-            .map(|row| row.try_get::<u64>("id"))
+            .map(|row| row.try_get::<uuid::Uuid>("id"))
             .transpose()?;
         let Some(workspace) = workspace else {
             return Ok(None);
@@ -43,8 +43,8 @@ pub(crate) async fn publication(
 }
 
 pub(crate) async fn request(
-    workspace: u64,
-    publication_id: Option<u64>,
+    workspace: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
     referral_code: Option<String>,
     input: Request,
     mailer: &impl Mailer,
@@ -89,7 +89,7 @@ pub(crate) async fn request(
                 .bind(&email)
                 .select_one()
                 .await?
-                .map(|row| row.try_get::<u64>("id"))
+                .map(|row| row.try_get::<uuid::Uuid>("id"))
                 .transpose()?
         } else {
             None
@@ -102,7 +102,7 @@ pub(crate) async fn request(
             .await?;
         let current_subscriber = match current {
             Some(row) => Some((
-                row.try_get::<u64>("id")?,
+                row.try_get::<uuid::Uuid>("id")?,
                 row.try_get::<String>("status")?,
                 row.try_get::<Option<String>>("confirmation_digest")?,
                 row.try_get::<Option<i64>>("confirmation_expires")?,
@@ -144,7 +144,7 @@ pub(crate) async fn request(
         let token_encrypted = laravel::crypt::encrypt(token)?;
         tx.query("INSERT INTO newsletter_confirmation_messages(provider_ref,subscriber_id,recipient_encrypted,confirmation_digest,token_encrypted,send_state) VALUES($1,$2,$3,$4,$5,'pending')")
             .bind(&reference)
-            .bind(row.try_get::<u64>("id")?)
+            .bind(row.try_get::<uuid::Uuid>("id")?)
             .bind(recipient_encrypted)
             .bind(&hashed)
             .bind(token_encrypted)
@@ -213,7 +213,7 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
             return Ok(None);
         };
         let reference: String = row.try_get("provider_ref")?;
-        let subscriber: Option<u64> = row.try_get("subscriber_id")?;
+        let subscriber: Option<uuid::Uuid> = row.try_get("subscriber_id")?;
         let recipient_encrypted: String = row.try_get("recipient_encrypted")?;
         let recipient: String = laravel::crypt::decrypt(&recipient_encrypted)?;
         super::lock_address(tx, &recipient).await?;
@@ -246,8 +246,8 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
             return Ok(Some((reference, None)));
         }
         let current = current.ok_or_else(|| laravel::abort(404))?;
-        let workspace: u64 = current.try_get("workspace_id")?;
-        let publication: u64 = current.try_get("publication_id")?;
+        let workspace: uuid::Uuid = current.try_get("workspace_id")?;
+        let publication: uuid::Uuid = current.try_get("publication_id")?;
         let sender = tx
             .query(
                 "SELECT ps.from_name,ps.from_email,d.status AS domain_status
@@ -364,9 +364,9 @@ pub(crate) async fn confirm(token: &str) -> laravel::Result<()> {
         let Some(updated) = updated else {
             return Ok(false);
         };
-        let subscriber: u64 = updated.try_get("id")?;
-        let workspace: u64 = updated.try_get("workspace_id")?;
-        let publication: u64 = updated.try_get("publication_id")?;
+        let subscriber: uuid::Uuid = updated.try_get("id")?;
+        let workspace: uuid::Uuid = updated.try_get("workspace_id")?;
+        let publication: uuid::Uuid = updated.try_get("publication_id")?;
         super::sequences::start_for_subscriber(tx, workspace, publication, subscriber).await?;
         Ok(true)
     })
@@ -380,13 +380,13 @@ mod tests {
     use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
     use laravel::{db, testing::prelude::*};
 
-    async fn create_workspace() -> laravel::Result<u64> {
+    async fn create_workspace() -> laravel::Result<uuid::Uuid> {
         db::transaction(async |tx| {
-            let workspace: u64 = tx.query("INSERT INTO workspaces(name,created_at,updated_at) VALUES('Confirmation outbox',NOW(),NOW()) RETURNING id")
+            let workspace: uuid::Uuid = tx.query("INSERT INTO workspaces(name,created_at,updated_at) VALUES('Confirmation outbox',NOW(),NOW()) RETURNING id")
                 .select_one()
                 .await?
                 .unwrap()
-                .try_get::<u64>("id")?;
+                .try_get::<uuid::Uuid>("id")?;
             let now = laravel::now().timestamp().as_second();
             tx.query("INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at) VALUES($1,'Main publication',$2,$2)")
                 .bind(workspace)
@@ -418,7 +418,7 @@ mod tests {
         .await
     }
 
-    async fn insert_pending_confirmation(workspace: u64, reference: &str, email: &str) -> laravel::Result<()> {
+    async fn insert_pending_confirmation(workspace: uuid::Uuid, reference: &str, email: &str) -> laravel::Result<()> {
         let token = super::digest(email);
         let digest = super::digest(&token);
         let message_digest = digest.clone();
@@ -428,7 +428,7 @@ mod tests {
         let reference = reference.to_owned();
         let email = email.to_owned();
         db::transaction(async move |tx| {
-            let publication: u64 = tx
+            let publication: uuid::Uuid = tx
                 .query("SELECT id FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id LIMIT 1")
                 .bind(workspace)
                 .select_one()
@@ -446,7 +446,7 @@ mod tests {
                 .select_one()
                 .await?
                 .unwrap();
-            let subscriber: u64 = subscriber.try_get("id")?;
+            let subscriber: uuid::Uuid = subscriber.try_get("id")?;
             tx.query("INSERT INTO newsletter_confirmation_messages(provider_ref,subscriber_id,recipient_encrypted,confirmation_digest,token_encrypted,send_state) VALUES($1,$2,$3,$4,$5,'pending')")
                 .bind(reference)
                 .bind(subscriber)

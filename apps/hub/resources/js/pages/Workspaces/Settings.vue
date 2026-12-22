@@ -32,13 +32,13 @@ import { t } from '@/lib/locale';
 
 const props = defineProps<{
     workspace: {
-        id: number;
+        id: string;
         name: string;
         owner: boolean;
         personal: boolean;
-        actor: number;
-        members: { user_id: number; name: string; role: string }[];
-        invitations: { id: number; email: string; state: string; expires_at: number }[];
+        actor: string;
+        members: { user_id: string; name: string; role: string }[];
+        invitations: { id: string; email: string; state: string; expires_at: number }[];
     };
     csrfToken: string;
 }>();

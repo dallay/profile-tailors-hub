@@ -3,17 +3,17 @@ use laravel::db;
 #[laravel::input]
 #[validate(authenticated)]
 pub(crate) struct Input {
-    default_domain_id: Option<u64>,
+    default_domain_id: Option<uuid::Uuid>,
 }
 
-pub(crate) async fn default_domain_id(workspace: u64) -> laravel::Result<Option<u64>> {
+pub(crate) async fn default_domain_id(workspace: uuid::Uuid) -> laravel::Result<Option<uuid::Uuid>> {
     db::table("link_workspace_preferences")
         .filter(laravel::db::col("workspace_id").eq(workspace))
-        .value::<u64>("default_domain_id")
+        .value::<uuid::Uuid>("default_domain_id")
         .await
 }
 
-pub(crate) async fn save(workspace: u64, user: u64, input: Input) -> laravel::Result<()> {
+pub(crate) async fn save(workspace: uuid::Uuid, user: uuid::Uuid, input: Input) -> laravel::Result<()> {
     laravel::db::transaction(async move |tx| {
         let row = tx
             .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
