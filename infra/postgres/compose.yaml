@@ -21,7 +21,7 @@ services:
         labels:
             com.profiletailors.logs: "true"
         networks:
-            - profiletailors
+            - database
 
 volumes:
     postgres_data:

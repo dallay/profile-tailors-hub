@@ -56,9 +56,11 @@ db-up: ## Start the local PostgreSQL container
 	$(DOCKER_COMPOSE) up -d db
 
 db-down: ## Stop PostgreSQL without removing its data volume
+	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) stop db
 
 db-logs: ## Follow PostgreSQL logs
+	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) logs --follow db
 
 migrate: ## Apply pending application database migrations

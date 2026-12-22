@@ -18,3 +18,4 @@ services:
         condition: service_healthy
     networks:
       - profiletailors
+      - database

@@ -13,35 +13,43 @@ fi
 
 if [ ! -f "$env_file" ]; then
     (umask 077 && cp "$example_file" "$env_file")
-    exit 0
 fi
 
-if awk -F= '
-    $1 == "POSTGRES_PASSWORD" {
+set_local_value() {
+    key=$1
+    value=$2
+    placeholder=${3:-}
+
+    if awk -F= -v key="$key" -v placeholder="$placeholder" '
+    $1 == key {
         value = substr($0, index($0, "=") + 1)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
-        if (value != "" && value != "\"\"" && value != "\047\047") configured = 1
+        if (value != "" && value != "\"\"" && value != "\047\047" && value != placeholder) configured = 1
     }
     END { exit !configured }
 ' "$env_file"; then
-    exit 0
-fi
+        return 0
+    fi
 
-temp_file=$(mktemp "$env_file.XXXXXX")
-trap 'rm -f "$temp_file"' EXIT HUP INT TERM
-awk -v password="$default_password" '
-    BEGIN { replaced = 0 }
-    /^POSTGRES_PASSWORD=/ {
-        if (!replaced) {
-            print "POSTGRES_PASSWORD=" password
-            replaced = 1
+    temp_file=$(mktemp "$env_file.XXXXXX")
+    trap 'rm -f "$temp_file"' EXIT HUP INT TERM
+    awk -v key="$key" -v value="$value" '
+        BEGIN { pattern = "^[[:space:]]*" key "=" }
+        $0 ~ pattern {
+            if (!replaced) {
+                print key "=" value
+                replaced = 1
+            }
+            next
         }
-        next
-    }
-    { print }
-    END {
-        if (!replaced) print "POSTGRES_PASSWORD=" password
-    }
-' "$env_file" > "$temp_file"
-mv "$temp_file" "$env_file"
-trap - EXIT HUP INT TERM
+        { print }
+        END {
+            if (!replaced) print key "=" value
+        }
+    ' "$env_file" > "$temp_file"
+    mv "$temp_file" "$env_file"
+    trap - EXIT HUP INT TERM
+}
+
+set_local_value POSTGRES_PASSWORD "$default_password"
+set_local_value GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 24)" admin

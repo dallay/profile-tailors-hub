@@ -1,5 +1,3 @@
-set dotenv-load
-
 # Keep these public tasks aligned with Makefile.
 
 # List available tasks.
@@ -57,10 +55,12 @@ db-up:
 
 # Stop PostgreSQL without removing its data volume.
 db-down:
+    sh scripts/ensure-compose-env.sh
     docker compose stop db
 
 # Follow PostgreSQL logs.
 db-logs:
+    sh scripts/ensure-compose-env.sh
     docker compose logs --follow db
 
 # Start PostgreSQL, Mailpit, WireMock, and local observability services.
@@ -70,10 +70,12 @@ infra-up:
 
 # Stop local infrastructure without removing its data volumes.
 infra-down:
+    sh scripts/ensure-compose-env.sh
     docker compose --profile mailpit --profile social-mocks --profile monitoring down
 
 # Show the local infrastructure service URLs.
 infra-info:
+    sh scripts/ensure-compose-env.sh
     @printf 'PostgreSQL: 127.0.0.1:%s\n' "$(docker compose port db 5432 | sed 's/.*://')"
     @printf 'Mailpit SMTP: 127.0.0.1:%s\n' "$(docker compose --profile mailpit port mailpit 1025 | sed 's/.*://')"
     @printf 'Mailpit UI: http://127.0.0.1:%s\n' "$(docker compose --profile mailpit port mailpit 8025 | sed 's/.*://')"
@@ -83,6 +85,7 @@ infra-info:
 
 # Follow logs from all local infrastructure services.
 infra-logs:
+    sh scripts/ensure-compose-env.sh
     docker compose --profile mailpit --profile social-mocks --profile monitoring logs --follow
 
 # Apply pending application database migrations.
