@@ -126,6 +126,7 @@ export function contextNavigation(
     product: ApplicationProduct,
     workspaceId?: string,
     publicationId?: string,
+    publishingNetwork?: PublishingNetwork,
 ): NavigationGroup[] {
     if (product === 'overview' || (workspaceId === undefined && product !== 'platform')) {
         return [
@@ -175,7 +176,9 @@ export function contextNavigation(
                     items: [platformAdminLink],
                 },
             ];
-        case 'social':
+        case 'social': {
+            const channel = publishingNetwork ? `&network=${publishingNetwork}` : '';
+            const socialView = (view: PublishingView) => `${base}/publishing?view=${view}${channel}`;
             return [
                 {
                     id: 'create',
@@ -184,21 +187,21 @@ export function contextNavigation(
                         {
                             id: 'ideas',
                             label: ['Ideas', 'Ideas'],
-                            href: `${base}/publishing?view=ideas`,
+                            href: socialView('ideas'),
                             icon: 'lightbulb',
                             matchQuery: { view: 'ideas' },
                         },
                         {
                             id: 'drafts',
                             label: ['Drafts', 'Borradores'],
-                            href: `${base}/publishing?view=drafts`,
+                            href: socialView('drafts'),
                             icon: 'file',
                             matchQuery: { view: 'drafts' },
                         },
                         {
                             id: 'media',
                             label: ['Media Library', 'Biblioteca de medios'],
-                            href: `${base}/publishing?view=media`,
+                            href: socialView('media'),
                             icon: 'image',
                             matchQuery: { view: 'media' },
                         },
@@ -211,28 +214,28 @@ export function contextNavigation(
                         {
                             id: 'calendar',
                             label: ['Calendar', 'Calendario'],
-                            href: `${base}/publishing?view=week`,
+                            href: socialView('week'),
                             icon: 'calendar',
                             matchQuery: { view: ['week', 'month'] },
                         },
                         {
                             id: 'queue',
                             label: ['Queue', 'Cola'],
-                            href: `${base}/publishing?view=queue`,
+                            href: socialView('queue'),
                             icon: 'clock',
                             matchQuery: { view: 'queue' },
                         },
                         {
                             id: 'published',
                             label: ['Published', 'Publicadas'],
-                            href: `${base}/publishing?view=published`,
+                            href: socialView('published'),
                             icon: 'check',
                             matchQuery: { view: 'published' },
                         },
                         {
                             id: 'posts',
                             label: ['Posts', 'Publicaciones'],
-                            href: `${base}/publishing?view=list`,
+                            href: socialView('list'),
                             icon: 'send',
                             matchQuery: { view: 'list' },
                             defaultQuery: { view: 'list' },
@@ -246,14 +249,14 @@ export function contextNavigation(
                         {
                             id: 'community',
                             label: ['Community', 'Comunidad'],
-                            href: `${base}/publishing?view=community`,
+                            href: socialView('community'),
                             icon: 'users',
                             matchQuery: { view: 'community' },
                         },
                         {
                             id: 'inbox',
                             label: ['Inbox', 'Bandeja de entrada'],
-                            href: `${base}/publishing?view=inbox`,
+                            href: socialView('inbox'),
                             icon: 'message',
                             matchQuery: { view: 'inbox' },
                         },
@@ -266,14 +269,14 @@ export function contextNavigation(
                         {
                             id: 'insights',
                             label: ['Insights', 'Estadísticas'],
-                            href: `${base}/publishing?view=insights`,
+                            href: socialView('insights'),
                             icon: 'dashboard',
                             matchQuery: { view: 'insights' },
                         },
                         {
                             id: 'reports',
                             label: ['Reports', 'Informes'],
-                            href: `${base}/publishing?view=reports`,
+                            href: socialView('reports'),
                             icon: 'file',
                             matchQuery: { view: 'reports' },
                         },
@@ -307,13 +310,14 @@ export function contextNavigation(
                         {
                             id: 'preferences',
                             label: ['Preferences', 'Preferencias'],
-                            href: `${base}/publishing?view=preferences`,
+                            href: socialView('preferences'),
                             icon: 'settings',
                             matchQuery: { view: 'preferences' },
                         },
                     ],
                 },
             ];
+        }
         case 'newsletters': {
             const publication = publicationId === undefined ? '' : `publicationId=${publicationId}&`;
             const href = (tab: NewsletterTab) => `${base}/newsletters?${publication}tab=${tab}`;
@@ -514,6 +518,13 @@ const publishingViews = [
     'reports',
 ] as const;
 export type PublishingView = (typeof publishingViews)[number];
+
+export type PublishingNetwork = 'linkedin' | 'threads';
+
+export function publishingNetworkFromUrl(url: string): PublishingNetwork | undefined {
+    const network = queryValue(url, 'network');
+    return network === 'linkedin' || network === 'threads' ? network : undefined;
+}
 
 export function publishingViewFromUrl(url: string): PublishingView {
     const view = queryValue(url, 'view');
