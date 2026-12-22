@@ -94,7 +94,7 @@ async fn a_queued_post_fails_closed_when_its_delivery_target_changes(app: Applic
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Target Studio"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = format!("/w/{workspace}/publishing");
@@ -118,7 +118,7 @@ async fn a_queued_post_fails_closed_when_its_delivery_target_changes(app: Applic
         .assert_ok();
     let id = db::table("posts")
         .filter(col("request_key").eq("target-change"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let target: String = db::table("publications")
@@ -157,7 +157,7 @@ async fn scheduling_rejects_a_connection_from_another_delivery_target(app: Appli
         .assert_ok();
     let workspace = db::table("workspaces")
         .filter(col("name").eq("Connection Target Studio"))
-        .value::<u64>("id")
+        .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
     let root = format!("/w/{workspace}/publishing");
