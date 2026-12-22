@@ -1,6 +1,6 @@
 use super::{
     domain::{Changed, transition},
-    infrastructure::driver,
+    infrastructure::{self, driver},
     now,
     schedule::{self, Input as ScheduleInput, Schedule},
 };
@@ -84,10 +84,14 @@ impl Author {
         Ok(())
     }
 
-    pub async fn read(self) -> laravel::Result<(Vec<Entry>, bool, Schedule)> {
+    pub async fn read(self) -> laravel::Result<(Vec<Entry>, bool, Schedule, Option<&'static str>)> {
         db::transaction(async move |tx| {
             self.check(tx).await?;
-            let connected = self.subject(tx).await?.is_some();
+            let target = infrastructure::delivery_target(self.threads);
+            let connected = match target {
+                Some(target) => self.subject(tx, target).await?.is_some(),
+                None => false,
+            };
             let schedule = schedule::read(tx, self.workspace, self.user, self.network(), false).await?;
             let entries = tx
                 .query(
@@ -99,7 +103,7 @@ impl Author {
                 .bind(self.user)
                 .bind(self.network()).select_as::<Entry>()
                 .await?;
-            Ok((entries, connected, schedule))
+            Ok((entries, connected, schedule, target))
         })
         .await
     }
@@ -112,17 +116,18 @@ impl Author {
         .await
     }
 
-    async fn subject(self, tx: &mut Transaction<'_>) -> laravel::Result<Option<String>> {
+    async fn subject(self, tx: &mut Transaction<'_>, target: &str) -> laravel::Result<Option<String>> {
         let subject = tx
             .query(
                 "SELECT subject FROM social_connections
-             WHERE workspace_id=$1 AND user_id=$2 AND driver=$3 AND expires_at>$4 AND network=$5",
+             WHERE workspace_id=$1 AND user_id=$2 AND driver=$3 AND expires_at>$4 AND network=$5 AND delivery_target=$6",
             )
             .bind(self.workspace)
             .bind(self.user)
             .bind(driver(self.threads))
             .bind(now())
             .bind(self.network())
+            .bind(target)
             .scalar()
             .await?;
         Ok(subject)
@@ -132,12 +137,13 @@ impl Author {
         db::transaction(async move |tx| {
             self.check(tx).await?;
             if let Some((subject, token, expires)) = profile {
+                let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(503))?;
                 let encrypted = laravel::crypt::encrypt_string(&token)?;
                 tx.query(
-                    "INSERT INTO social_connections(workspace_id,user_id,driver,subject,credential,expires_at,network)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(workspace_id,user_id,network) DO UPDATE SET
+                    "INSERT INTO social_connections(workspace_id,user_id,driver,subject,credential,expires_at,network,delivery_target)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(workspace_id,user_id,network) DO UPDATE SET
                      driver=excluded.driver,subject=excluded.subject,credential=excluded.credential,
-                     expires_at=excluded.expires_at",
+                     expires_at=excluded.expires_at,delivery_target=excluded.delivery_target",
                 )
                 .bind(self.workspace)
                 .bind(self.user)
@@ -146,6 +152,7 @@ impl Author {
                 .bind(encrypted)
                 .bind(expires)
                 .bind(self.network())
+                .bind(target)
                 .statement()
                 .await?;
             } else {
@@ -229,11 +236,16 @@ impl Author {
             "queued" => Some(now()),
             _ => None,
         };
-        let subject = if due.is_some() {
+        let target = if due.is_some() {
             if input.driver.as_deref() != Some(driver(self.threads)) {
                 return Err(laravel::abort(409));
             }
-            Some(self.subject(tx).await?.ok_or_else(|| laravel::abort(409))?)
+            Some(infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(409))?)
+        } else {
+            None
+        };
+        let subject = if let Some(target) = target {
+            Some(self.subject(tx, target).await?.ok_or_else(|| laravel::abort(409))?)
         } else {
             None
         };
@@ -262,12 +274,13 @@ impl Author {
             .bind(input.action == "idea")
             .statement()
             .await?;
-        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL WHERE post_id=$6")
+        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,delivery_target=COALESCE($6,delivery_target) WHERE post_id=$7")
             .bind(state)
             .bind(due)
             .bind(zone)
             .bind(subject)
             .bind(driver(self.threads))
+            .bind(target)
             .bind(id)
             .statement()
             .await?;

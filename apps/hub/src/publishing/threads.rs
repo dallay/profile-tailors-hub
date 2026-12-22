@@ -4,17 +4,13 @@ use reqwest::Client;
 use serde_json::Value;
 use url::Url;
 
-pub(super) fn authorize(state: &str) -> laravel::Result<String> {
+pub(super) fn authorize(state: &str, target: &str, client_id: &str, redirect: &str) -> laravel::Result<String> {
     let config = laravel::config();
     let settings = config.section::<Threads>();
     let base = infrastructure::threads_authorization_base(settings.authorization_base_url.as_deref());
-    authorization_url(
-        &base,
-        settings.client_id.as_deref().unwrap_or_default(),
-        settings.redirect.as_deref().unwrap_or_default(),
-        state,
-    )
-    .ok_or_else(|| laravel::abort(503))
+    authorization_url(&base, client_id, redirect, state)
+        .filter(|_| target == "live" || target == "wiremock")
+        .ok_or_else(|| laravel::abort(503))
 }
 
 pub(super) fn authorization_url(base: &str, client_id: &str, redirect: &str, state: &str) -> Option<String> {
@@ -33,19 +29,17 @@ pub(super) fn authorization_url(base: &str, client_id: &str, redirect: &str, sta
     .map(|url| url.to_string())
 }
 
-pub(super) async fn exchange(http: Client, code: &str) -> Option<(String, String, i64)> {
+pub(super) async fn exchange(
+    http: Client,
+    code: &str,
+    client_id: &str,
+    secret: &str,
+    redirect: &str,
+) -> Option<(String, String, i64)> {
     let config = laravel::config();
     let settings = config.section::<Threads>();
     let base = infrastructure::threads_api_base(settings.api_base_url.as_deref())?;
-    let (subject, token, expires_in) = exchange_with_base(
-        &http,
-        code,
-        &base,
-        settings.client_id.as_deref()?,
-        settings.secret.as_deref()?,
-        settings.redirect.as_deref()?,
-    )
-    .await?;
+    let (subject, token, expires_in) = exchange_with_base(&http, code, &base, client_id, secret, redirect).await?;
     Some((subject, token, now().checked_add(expires_in)?))
 }
 

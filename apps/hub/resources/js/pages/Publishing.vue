@@ -42,6 +42,7 @@ const props = defineProps<{
     csrfToken: string;
     connected: boolean;
     driver: string;
+    deliveryTarget: 'live' | 'wiremock' | 'simulated' | null;
     schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
 }>();
 const page = usePage();
@@ -83,7 +84,7 @@ const entries = computed(() => {
     }
 });
 const localPosts = computed(() => props.posts.filter((post) => !post.idea));
-const hasLocalMetrics = computed(() => localPosts.value.length > 0);
+const hasLocalMetrics = computed(() => localPosts.value.some((post) => post.state !== 'mocked'));
 const insightsMetrics = computed(() => [
     {
         label: t('Posts in queue', 'Publicaciones en cola'),
@@ -196,7 +197,7 @@ const emptyState = computed(() => {
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
 const cursor = shallowRef(calendarDate(today()));
 const editable = computed(
-    () => !selected.value || ['draft', 'failed', 'cancelled', 'scheduled'].includes(selected.value.state),
+    () => !selected.value || ['draft', 'failed', 'cancelled', 'scheduled', 'mocked'].includes(selected.value.state),
 );
 const dates = computed(() => plannerDates(cursor.value, view.value === 'month' ? 'month' : 'week'));
 const weekdays = computed(() =>
@@ -259,6 +260,7 @@ function label(state: string) {
         queue: ['Queue', 'Cola'],
         scheduled: ['Scheduled', 'Programada'],
         published: ['Published', 'Publicada'],
+        mocked: ['WireMock test', 'Prueba WireMock'],
         queued: ['Queued', 'En cola'],
         publishing: ['Publishing', 'Enviando'],
         failed: ['Failed', 'Fallida'],
@@ -270,6 +272,11 @@ function label(state: string) {
     };
     const translation = labels[state];
     return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
+}
+function errorText(value: string) {
+    return value === 'target_changed'
+        ? t('Delivery target changed; review and queue again.', 'Cambió el destino; revisa y vuelve a poner en cola.')
+        : value;
 }
 function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
@@ -700,6 +707,7 @@ async function submit(action: string) {
                     <span class="text-xs text-muted-foreground"
                         >{{ entry.due_at ? wallTime(entry.due_at, zone).replace('T', ' ') : '—' }}
                         {{ entry.driver === 'simulated' ? t('· Simulation', '· Simulación') : '' }}
+                        {{ entry.error ? `· ${errorText(entry.error)}` : '' }}
                         {{ entry.external_id }}</span
                     ></span
                 >
@@ -726,9 +734,24 @@ async function submit(action: string) {
                     }}</DialogTitle>
                     <DialogDescription
                         >{{
-                            driver === 'simulated'
-                                ? t('Simulation only', 'Solo simulación')
-                                : t('Public post on ', 'Publicación pública en ') + networkName
+                            selected?.state === 'mocked'
+                                ? t(
+                                      'WireMock accepted this test; no public post was created.',
+                                      'WireMock aceptó esta prueba; no se creó una publicación pública.',
+                                  )
+                                : props.deliveryTarget === 'wiremock'
+                                  ? t(
+                                        'WireMock test only; no public post will be created.',
+                                        'Solo es una prueba de WireMock; no se creará una publicación pública.',
+                                    )
+                                  : props.deliveryTarget === null
+                                    ? t(
+                                          'Provider configuration is incomplete.',
+                                          'La configuración del proveedor está incompleta.',
+                                      )
+                                    : driver === 'simulated'
+                                      ? t('Simulation only', 'Solo simulación')
+                                      : t('Public post on ', 'Publicación pública en ') + networkName
                         }}
                         · {{ zone }}</DialogDescription
                     ></DialogHeader
@@ -743,7 +766,7 @@ async function submit(action: string) {
                     :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
                 />
                 <div class="text-right text-xs text-muted-foreground">{{ body.length }} / {{ limit }}</div>
-                <p v-if="selected?.error" role="status">{{ selected.error }}</p>
+                <p v-if="selected?.error" role="status">{{ errorText(selected.error) }}</p>
                 <p v-if="error" role="alert">{{ error }}</p>
                 <template v-if="editable">
                     <label class="grid min-w-0 gap-2 text-sm"
@@ -777,13 +800,21 @@ async function submit(action: string) {
                             variant="outline"
                             :disabled="busy || !body.trim()"
                             @click="submit('queue')"
-                            >{{ t('Add to queue', 'Añadir a la cola') }}</Button
+                            >{{
+                                props.deliveryTarget === 'wiremock'
+                                    ? t('Queue WireMock test', 'Encolar prueba WireMock')
+                                    : t('Add to queue', 'Añadir a la cola')
+                            }}</Button
                         >
                         <Button
                             variant="outline"
                             :disabled="busy || !connected || !body.trim()"
                             @click="submit('publish')"
-                            >{{ t('Publish now', 'Publicar ahora') }}</Button
+                            >{{
+                                props.deliveryTarget === 'wiremock'
+                                    ? t('Run WireMock test', 'Ejecutar prueba WireMock')
+                                    : t('Publish now', 'Publicar ahora')
+                            }}</Button
                         >
                         <Button :disabled="busy || !connected || !local || !body.trim()" @click="submit('schedule')">{{
                             t('Schedule', 'Programar')
