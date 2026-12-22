@@ -17,6 +17,7 @@ help: ## List available tasks
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  make %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 setup: ## Prepare the local environment, database, and application identity
+	sh scripts/ensure-compose-env.sh
 	test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
 	$(PNPM) install --frozen-lockfile
 	codegraph init
@@ -29,6 +30,7 @@ dev: ## Start the Hub, queue, scheduler, Vite, links, and marketing services
 	$(PNPM) dev
 
 dev-stack: ## Start PostgreSQL, then all development services
+	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) up -d db && $(PNPM) dev
 
 dev-server: ## Start only the Hub server
@@ -50,12 +52,15 @@ dev-marketing: ## Start only the marketing site
 	$(PNPM) run dev:marketing
 
 db-up: ## Start the local PostgreSQL container
+	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) up -d db
 
 db-down: ## Stop PostgreSQL without removing its data volume
+	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) stop db
 
 db-logs: ## Follow PostgreSQL logs
+	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) logs --follow db
 
 migrate: ## Apply pending application database migrations

@@ -3,7 +3,7 @@
   "request": {
     "method": "POST",
     "urlPath": "/rest/posts",
-    "bodyPatterns": [{ "matchesJsonPath": "$[?(@.commentary =~ /.*LINKEDIN_VALIDATION_TEST.*/)]" }]
+    "bodyPatterns": [{ "matchesJsonPath": "$[?(@.commentary =~ /.*LINKEDIN_VALIDATION_TEST.*/s)]" }]
   },
   "response": {
     "status": 400,

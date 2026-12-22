@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently --kill-others --names server,queue,scheduler,vite,links,marketing --prefix-colors blue,green,yellow,magenta,cyan,red \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:scheduler\" \"pnpm run dev:vite\" \"pnpm run dev:links\" \"pnpm run dev:marketing\"",
+    "dev": "bash scripts/dev-with-logs.sh",
+    "dev:services": "concurrently --kill-others --names server,queue,scheduler,vite,links,marketing --prefix-colors blue,green,yellow,magenta,cyan,red \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:scheduler\" \"pnpm run dev:vite\" \"pnpm run dev:links\" \"pnpm run dev:marketing\"",
     "dev:server": "pnpm --filter @profiletailors/hub run dev:server",
     "dev:queue": "pnpm --filter @profiletailors/hub run dev:queue",
     "dev:vite": "pnpm --filter @profiletailors/hub run dev:vite",

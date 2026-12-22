@@ -1,5 +1,3 @@
-set dotenv-load
-
 # Keep these public tasks aligned with Makefile.
 
 # List available tasks.
@@ -8,6 +6,7 @@ help:
 
 # Prepare the local environment, database, and application identity.
 setup:
+    sh scripts/ensure-compose-env.sh
     test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
     pnpm install --frozen-lockfile
     codegraph init
@@ -22,6 +21,7 @@ dev:
 
 # Start PostgreSQL, then all development services.
 dev-stack:
+    sh scripts/ensure-compose-env.sh
     docker compose up -d db && pnpm dev
 
 # Start only the Hub server.
@@ -50,26 +50,32 @@ dev-marketing:
 
 # Start the local PostgreSQL container.
 db-up:
+    sh scripts/ensure-compose-env.sh
     docker compose up -d db
 
 # Stop PostgreSQL without removing its data volume.
 db-down:
+    sh scripts/ensure-compose-env.sh
     docker compose stop db
 
 # Follow PostgreSQL logs.
 db-logs:
+    sh scripts/ensure-compose-env.sh
     docker compose logs --follow db
 
 # Start PostgreSQL, Mailpit, WireMock, and local observability services.
 infra-up:
+    sh scripts/ensure-compose-env.sh
     docker compose --profile mailpit --profile social-mocks --profile monitoring up -d --wait
 
 # Stop local infrastructure without removing its data volumes.
 infra-down:
+    sh scripts/ensure-compose-env.sh
     docker compose --profile mailpit --profile social-mocks --profile monitoring down
 
 # Show the local infrastructure service URLs.
 infra-info:
+    sh scripts/ensure-compose-env.sh
     @printf 'PostgreSQL: 127.0.0.1:%s\n' "$(docker compose port db 5432 | sed 's/.*://')"
     @printf 'Mailpit SMTP: 127.0.0.1:%s\n' "$(docker compose --profile mailpit port mailpit 1025 | sed 's/.*://')"
     @printf 'Mailpit UI: http://127.0.0.1:%s\n' "$(docker compose --profile mailpit port mailpit 8025 | sed 's/.*://')"
@@ -79,6 +85,7 @@ infra-info:
 
 # Follow logs from all local infrastructure services.
 infra-logs:
+    sh scripts/ensure-compose-env.sh
     docker compose --profile mailpit --profile social-mocks --profile monitoring logs --follow
 
 # Apply pending application database migrations.

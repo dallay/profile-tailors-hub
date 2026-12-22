@@ -141,11 +141,11 @@
       },
       "targets": [
         {
-          "expr": "{job=\"docker\"}",
+          "expr": "{job=\"development\",service_name=\"profile-tailors-hub\"}",
           "refId": "A"
         }
       ],
-      "title": "Container logs",
+      "title": "Development logs",
       "type": "logs"
     }
   ],

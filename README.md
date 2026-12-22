@@ -56,7 +56,8 @@ The system overview documents module boundaries, data ownership, and current con
 ### Use the Dev Container
 
 Open the repository in a Dev Container. On first creation it installs the workspace dependencies,
-copies `apps/hub/.env.example` when no local environment exists, and starts the PostgreSQL service.
+initializes the ignored root `.env` for Compose without replacing existing values, copies
+`apps/hub/.env.example` when no local application environment exists, and starts PostgreSQL.
 Then, inside the container, initialize and start the application:
 
 ```sh
@@ -81,6 +82,7 @@ From the repository root:
 test -f apps/hub/.env || cp apps/hub/.env.example apps/hub/.env
 pnpm install --frozen-lockfile
 codegraph init
+sh scripts/ensure-compose-env.sh
 docker compose up -d --wait db
 
 # Generate a key only for a new local environment; keep existing keys stable.

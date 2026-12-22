@@ -1,22 +1,15 @@
-discovery.docker "containers" {
-  host = "unix:///var/run/docker.sock"
-}
-
-discovery.relabel "profile_tailors" {
-  targets = discovery.docker.containers.targets
-
-  rule {
-    source_labels = ["__meta_docker_container_label_com_profiletailors_logs"]
-    regex         = "true"
-    action        = "keep"
-  }
-}
-
-loki.source.docker "containers" {
-  host       = "unix:///var/run/docker.sock"
-  targets    = discovery.relabel.profile_tailors.output
-  labels     = { job = "docker" }
+loki.source.file "development" {
+  targets = [{
+    "__path__"    = "/var/log/profiletailors/development.log",
+    "job"         = "development",
+    "service_name" = "profile-tailors-hub",
+  }]
   forward_to = [loki.write.local.receiver]
+
+  file_match {
+    enabled     = true
+    sync_period = "5s"
+  }
 }
 
 loki.write "local" {

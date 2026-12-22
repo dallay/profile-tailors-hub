@@ -16,3 +16,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - profiletailors
+      - database
