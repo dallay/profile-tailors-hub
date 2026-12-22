@@ -84,9 +84,15 @@ impl Input {
     }
 }
 
+/// Local days that Queue searches for a free slot, starting today.
+pub(crate) const QUEUE_HORIZON_DAYS: i64 = 14;
+
 impl Schedule {
-    pub(crate) fn next_slot(&self, now: i64) -> Option<i64> {
-        self.upcoming_slots(now, 8).first().copied()
+    /// The earliest slot in the queue horizon that no pending post holds at that exact instant.
+    pub(crate) fn first_free_slot(&self, now: i64, taken: &[i64]) -> Option<i64> {
+        self.upcoming_slots(now, QUEUE_HORIZON_DAYS)
+            .into_iter()
+            .find(|slot| !taken.contains(slot))
     }
 
     /// Future slot instants on the local dates from today through `days - 1`, earliest first.
@@ -261,7 +267,32 @@ mod tests {
                 at("2026-12-30T08:15:00Z"),
             ]
         );
-        assert_eq!(slots.first().copied(), schedule.next_slot(now));
+        assert_eq!(slots.first().copied(), schedule.first_free_slot(now, &[]));
+    }
+
+    #[test]
+    fn queue_takes_the_first_free_slot_and_skips_occupied_ones() {
+        let schedule = schedule("UTC", &[(1, "09:00"), (1, "17:30"), (3, "08:15")]);
+        let now = at("2026-12-21T10:00:00Z");
+        let first = at("2026-12-21T17:30:00Z");
+        let second = at("2026-12-23T08:15:00Z");
+        let third = at("2026-12-28T09:00:00Z");
+        assert_eq!(schedule.first_free_slot(now, &[first]), Some(second));
+        assert_eq!(schedule.first_free_slot(now, &[second, first]), Some(third));
+        assert_eq!(
+            schedule.first_free_slot(now, &[at("2026-12-21T17:31:00Z")]),
+            Some(first),
+            "only an exact slot instant occupies a slot"
+        );
+    }
+
+    #[test]
+    fn queue_has_no_slot_when_every_slot_in_the_horizon_is_occupied() {
+        let schedule = schedule("UTC", &[(1, "09:00")]);
+        let now = at("2026-12-21T08:00:00Z");
+        let taken = schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS);
+        assert_eq!(taken.len(), 2);
+        assert_eq!(schedule.first_free_slot(now, &taken), None);
     }
 
     #[test]

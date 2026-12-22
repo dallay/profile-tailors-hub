@@ -251,3 +251,179 @@ async fn publishing_page_lists_upcoming_slots_starting_with_the_queue_slot(app: 
         .equals("upcomingSlots", json!([]));
     Ok(())
 }
+
+const WEEK: i64 = 7 * 86_400;
+
+/// The weekly Sunday 23:59 UTC slot that `save_schedule(.., "UTC", "23:59")` creates.
+fn first_sunday_slot() -> i64 {
+    let now = laravel::now().timestamp().as_second();
+    let midnight = now - now.rem_euclid(86_400);
+    (0..8)
+        .map(|day| midnight + day * 86_400 + 23 * 3_600 + 59 * 60)
+        .find(|slot| *slot > now && (slot.div_euclid(86_400) + 3).rem_euclid(7) == 6)
+        .expect("a Sunday slot within a week")
+}
+
+fn queue_request(key: &str) -> serde_json::Value {
+    json!({
+        "request_key":key,
+        "action":"queue",
+        "body":"Queued into a free slot",
+        "driver":"simulated",
+        "expected_delivery_target":"simulated"
+    })
+}
+
+async fn due_for(request_key: &str) -> laravel::Result<i64> {
+    let post = db::table("posts")
+        .filter(col("request_key").eq(request_key))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("post for request key");
+    Ok(db::table("publications")
+        .filter(col("post_id").eq(post))
+        .value::<i64>("due_at")
+        .await?
+        .expect("due instant"))
+}
+
+async fn queue_ready_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
+    let workspace = create_workspace(app, owner, name).await?;
+    save_schedule(app, owner, workspace, "UTC", "23:59").await;
+    app.post(format!("/w/{workspace}/publishing/connect?network=linkedin"))
+        .acting_as(owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    Ok(workspace)
+}
+
+#[laravel::test]
+async fn queue_skips_occupied_slots_and_reports_when_none_is_free(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = queue_ready_workspace(&app, &owner, "Free slot workspace").await?;
+    let slot = first_sunday_slot();
+
+    assert_eq!(queue_post(&app, &owner, workspace, "free-slot-first").await?, slot);
+    assert_eq!(
+        queue_post(&app, &owner, workspace, "free-slot-second").await?,
+        slot + WEEK
+    );
+    app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(queue_request("free-slot-third"))
+        .await
+        .assert_status(422)
+        .assert_see("No free posting slot in the next 14 days.");
+
+    app.assert_database_count("posts", 2).await;
+    assert_eq!(due_for("free-slot-first").await?, slot);
+    assert_eq!(due_for("free-slot-second").await?, slot + WEEK);
+    Ok(())
+}
+
+#[laravel::test]
+async fn queue_skips_an_exactly_scheduled_slot_without_moving_it(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = queue_ready_workspace(&app, &owner, "Exact slot workspace").await?;
+    let slot = first_sunday_slot();
+    let root = format!("/w/{workspace}/publishing/posts?network=linkedin");
+    for key in ["exact-slot-one", "exact-slot-two"] {
+        app.post(&root)
+            .acting_as(&owner)
+            .json(json!({
+                "request_key":key,
+                "action":"schedule",
+                "body":"Scheduled at an exact time",
+                "due":slot,
+                "zone":"UTC",
+                "driver":"simulated",
+                "expected_delivery_target":"simulated"
+            }))
+            .await
+            .assert_ok();
+    }
+
+    assert_eq!(
+        queue_post(&app, &owner, workspace, "after-exact-slot").await?,
+        slot + WEEK
+    );
+    assert_eq!(due_for("exact-slot-one").await?, slot);
+    assert_eq!(due_for("exact-slot-two").await?, slot);
+    Ok(())
+}
+
+#[laravel::test]
+async fn queue_retries_keep_the_allocated_slot(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = queue_ready_workspace(&app, &owner, "Queue retry workspace").await?;
+    let slot = first_sunday_slot();
+    assert_eq!(queue_post(&app, &owner, workspace, "queue-retry").await?, slot);
+
+    app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(queue_request("queue-retry"))
+        .await
+        .assert_status(409);
+
+    app.assert_database_count("posts", 1).await;
+    assert_eq!(due_for("queue-retry").await?, slot);
+    assert_eq!(queue_post(&app, &owner, workspace, "after-retry").await?, slot + WEEK);
+    Ok(())
+}
+
+#[laravel::test]
+async fn simultaneous_queue_requests_take_different_slots(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = queue_ready_workspace(&app, &owner, "Simultaneous queue workspace").await?;
+    let slot = first_sunday_slot();
+    let root = format!("/w/{workspace}/publishing/posts?network=linkedin");
+
+    let (first, second) = tokio::join!(
+        std::future::IntoFuture::into_future(app.post(&root).acting_as(&owner).json(queue_request("simultaneous-a"))),
+        std::future::IntoFuture::into_future(app.post(&root).acting_as(&owner).json(queue_request("simultaneous-b"))),
+    );
+    first.assert_ok();
+    second.assert_ok();
+
+    let mut dues = [due_for("simultaneous-a").await?, due_for("simultaneous-b").await?];
+    dues.sort_unstable();
+    assert_eq!(dues, [slot, slot + WEEK]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn queue_occupancy_is_scoped_to_the_channel_and_workspace(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let first = queue_ready_workspace(&app, &owner, "Occupied workspace").await?;
+    let second = queue_ready_workspace(&app, &owner, "Separate workspace").await?;
+    let slot = first_sunday_slot();
+    assert_eq!(queue_post(&app, &owner, first, "occupies-first-workspace").await?, slot);
+
+    let owner_id = owner.id;
+    db::transaction(async move |tx| {
+        let post: uuid::Uuid = tx
+            .query(
+                "INSERT INTO posts(workspace_id,user_id,body,request_key,network)
+                 VALUES($1,$2,'Threads post','threads-occupant','threads') RETURNING id",
+            )
+            .bind(second)
+            .bind(owner_id)
+            .scalar()
+            .await?
+            .expect("threads post");
+        tx.query("INSERT INTO publications(post_id,state,due_at,zone) VALUES($1,'scheduled',$2,'UTC')")
+            .bind(post)
+            .bind(slot)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    assert_eq!(
+        queue_post(&app, &owner, second, "separate-workspace-queue").await?,
+        slot
+    );
+    Ok(())
+}

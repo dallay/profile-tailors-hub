@@ -66,6 +66,18 @@ const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
+// Mirrors the server: Queue takes the earliest listed slot that no other pending post holds.
+const nextFreeSlot = computed(() =>
+    props.upcomingSlots.find(
+        (at) =>
+            !props.posts.some(
+                (post) =>
+                    post.id !== selected.value?.id &&
+                    post.due_at === at &&
+                    ['scheduled', 'queued', 'publishing'].includes(post.state),
+            ),
+    ),
+);
 watch(
     () => page.url,
     (url) => {
@@ -807,6 +819,26 @@ async function submit(action: string) {
                     <p v-if="!connected" class="text-sm">
                         {{ t('Connect a profile to publish.', 'Conecta un perfil para publicar.') }}
                     </p>
+                    <p v-else-if="nextFreeSlot" class="text-sm text-muted-foreground">
+                        {{ t('Add to queue uses the next free slot: ', 'Añadir a la cola usa el próximo hueco libre: ')
+                        }}{{ wallTime(nextFreeSlot, zone).replace('T', ' ') }}
+                    </p>
+                    <p v-else-if="schedule.enabled && schedule.slots.length" role="status" class="text-sm">
+                        {{
+                            t(
+                                'No free posting slot in the next 14 days. Schedule an exact time instead.',
+                                'No hay huecos libres en los próximos 14 días. Programa una hora exacta.',
+                            )
+                        }}
+                    </p>
+                    <p v-else role="status" class="text-sm">
+                        {{
+                            t(
+                                'Add to queue needs posting times. Set them in Preferences.',
+                                'Añadir a la cola necesita horarios. Configúralos en Preferencias.',
+                            )
+                        }}
+                    </p>
                     <div class="flex flex-wrap gap-2">
                         <Button
                             v-if="!selected || selected.state === 'draft'"
@@ -821,7 +853,7 @@ async function submit(action: string) {
                         <Button
                             v-if="connected"
                             variant="outline"
-                            :disabled="busy || !body.trim()"
+                            :disabled="busy || !body.trim() || !nextFreeSlot"
                             @click="submit('queue')"
                             >{{
                                 props.deliveryTarget === 'wiremock'
