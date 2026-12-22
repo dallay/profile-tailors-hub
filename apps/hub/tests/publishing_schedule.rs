@@ -37,7 +37,8 @@ async fn queue_post(app: &Application, owner: &User, workspace: uuid::Uuid, requ
         .json(json!({
             "request_key":request_key,
             "action":"queue",
-            "body":"Queued from the configured schedule"
+            "body":"Queued from the configured schedule",
+            "expected_delivery_target":"simulated"
         }))
         .await
         .assert_ok();
@@ -74,7 +75,7 @@ async fn publishing_schedule_defaults_to_empty_for_a_new_channel(app: Applicatio
         .assert_ok();
     app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
         .acting_as(&owner)
-        .json(json!({"request_key":"no-posting-schedule","action":"queue","body":"No schedule"}))
+        .json(json!({"request_key":"no-posting-schedule","action":"queue","body":"No schedule","expected_delivery_target":"simulated"}))
         .await
         .assert_status(409);
     Ok(())
@@ -95,7 +96,7 @@ async fn publishing_schedule_queue_uses_the_next_slot_for_the_selected_channel(
         .assert_ok();
     app.post(format!("{root}/posts?network=linkedin"))
         .acting_as(&owner)
-        .json(json!({"request_key":"queue-from-schedule","action":"queue","body":"Queued from preferences"}))
+        .json(json!({"request_key":"queue-from-schedule","action":"queue","body":"Queued from preferences","expected_delivery_target":"simulated"}))
         .await
         .assert_ok();
     let post = db::table("posts")

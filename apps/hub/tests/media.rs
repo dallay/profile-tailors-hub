@@ -139,8 +139,7 @@ async fn ideas_with_images_can_be_published_to_threads(app: Application) -> lara
         .json(json!({}))
         .await
         .assert_ok();
-    let input =
-        json!({"id":id,"revision":revision,"action":"publish","body":"Ready","media_id":file,"driver":"simulated"});
+    let input = json!({"id":id,"revision":revision,"action":"publish","body":"Ready","media_id":file,"driver":"simulated","expected_delivery_target":"simulated"});
     app.post(format!("{root}/publishing/posts"))
         .acting_as(&user)
         .json(input.clone())

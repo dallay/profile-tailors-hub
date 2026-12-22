@@ -299,7 +299,7 @@ function editEntry(id: string) {
     if (entry) editor(entry);
 }
 function refresh() {
-    router.reload({ only: ['posts', 'connected', 'driver', 'media'] });
+    router.reload({ only: ['posts', 'connected', 'driver', 'deliveryTarget', 'media'] });
 }
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
@@ -331,12 +331,13 @@ async function submit(action: string) {
     if (action === 'delete' && !window.confirm(t('Delete this draft?', '¿Eliminar el borrador?'))) return;
     busy.value = true;
     try {
-        const data: Record<string, string | number> = {
+        const data: Record<string, string | number | null> = {
             action,
             body: body.value,
             zone: zone.value,
             request_key: requestKey,
             driver: props.driver,
+            expected_delivery_target: props.deliveryTarget,
         };
         if (selected.value) {
             data.id = selected.value.id;

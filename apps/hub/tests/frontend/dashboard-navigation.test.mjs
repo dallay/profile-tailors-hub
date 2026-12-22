@@ -62,6 +62,12 @@ test('Social and Newsletters side navigation stays synced with supported URL sta
     assert.match(newsletters, /watch\(\s*\(\) => page\.url/);
 });
 
+test('Publishing refreshes and submits the current delivery target', () => {
+    const publishing = source('../../resources/js/pages/Publishing.vue');
+    assert.match(publishing, /function refresh\(\)\s*\{\s*router\.reload\(\{\s*only:\s*\[[^\]]*'deliveryTarget'/);
+    assert.match(publishing, /expected_delivery_target:\s*props\.deliveryTarget/);
+});
+
 test('error page translates common failures and uses shared theme colors', () => {
     const error = source('../../resources/js/pages/Error.vue');
     assert.match(error, /The page you requested could not be found\./);

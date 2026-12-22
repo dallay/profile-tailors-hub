@@ -23,6 +23,7 @@ pub(crate) struct Edit {
     revision: Option<i64>,
     request_key: Option<String>,
     driver: Option<String>,
+    expected_delivery_target: Option<String>,
     body: Option<String>,
     media_id: Option<uuid::Uuid>,
     due: Option<i64>,
@@ -274,7 +275,7 @@ impl Author {
             .bind(input.action == "idea")
             .statement()
             .await?;
-        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,delivery_target=COALESCE($6,delivery_target) WHERE post_id=$7")
+        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target) WHERE post_id=$7")
             .bind(state)
             .bind(due)
             .bind(zone)
@@ -290,6 +291,12 @@ impl Author {
     pub async fn edit(self, mut input: Edit) -> laravel::Result<uuid::Uuid> {
         db::transaction(async move |tx| {
             self.check(tx).await?;
+            if matches!(input.action.as_str(), "publish" | "schedule" | "queue") {
+                let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(409))?;
+                if input.expected_delivery_target.as_deref() != Some(target) {
+                    return Err(laravel::abort(409));
+                }
+            }
             if input.action == "queue" {
                 let schedule = schedule::read(tx, self.workspace, self.user, self.network(), true).await?;
                 input.due = Some(schedule.next_slot(now()).ok_or_else(|| laravel::abort(409))?);
