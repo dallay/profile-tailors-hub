@@ -9,6 +9,8 @@ jobs:
     test-compose:
         runs-on: ubuntu-latest
         timeout-minutes: 10
+        env:
+            POSTGRES_PASSWORD: postgres
 
         steps:
             - name: Checkout code
