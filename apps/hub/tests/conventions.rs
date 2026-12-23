@@ -40,6 +40,11 @@ fn strip_rust_comments(source: &str) -> String {
             }
             continue;
         }
+        if let Some(end) = raw_string_end(&chars, index) {
+            stripped.extend(&chars[index..end]);
+            index = end;
+            continue;
+        }
         if current == '"' {
             stripped.push(current);
             index += 1;
@@ -86,6 +91,51 @@ fn strip_rust_comments(source: &str) -> String {
     }
 
     stripped
+}
+
+#[test]
+fn comment_stripping_keeps_raw_strings_whole() {
+    let source = concat!(
+        "let a = r#\"a\" // SELECT 1 FROM workspace_memberships \"#; // gone one\n",
+        "let b = br##\"x\"# // workspace_memberships too\"##; // gone two\n",
+        "let c = r\"\\\"; let d = \"workspace_memberships\"; // gone three\n",
+        "let var = 1; // gone four\n",
+    );
+    let code = strip_rust_comments(source);
+    assert_eq!(code.matches("workspace_memberships").count(), 3, "{code}");
+    assert!(!code.contains("gone"), "{code}");
+    assert!(code.contains("let var = 1;"), "{code}");
+}
+
+/// The index just past a raw string (`r"…"`, `r#"…"#`, `br##"…"##`, `cr"…"`) starting at
+/// `index`, or `None` when no raw string starts there. Raw strings have no escapes and close only
+/// at a quote followed by as many `#` as opened them.
+fn raw_string_end(chars: &[char], index: usize) -> Option<usize> {
+    let starts_word = index == 0 || !(chars[index - 1].is_alphanumeric() || chars[index - 1] == '_');
+    let mut cursor = index;
+    if matches!(chars.get(cursor), Some('b' | 'c')) && chars.get(cursor + 1) == Some(&'r') {
+        cursor += 1;
+    }
+    if !starts_word || chars.get(cursor) != Some(&'r') {
+        return None;
+    }
+    cursor += 1;
+    let hashes = chars[cursor..]
+        .iter()
+        .take_while(|character| **character == '#')
+        .count();
+    cursor += hashes;
+    if chars.get(cursor) != Some(&'"') {
+        return None;
+    }
+    cursor += 1;
+    while cursor < chars.len() {
+        if chars[cursor] == '"' && chars[cursor + 1..].iter().take(hashes).filter(|c| **c == '#').count() == hashes {
+            return Some(cursor + 1 + hashes);
+        }
+        cursor += 1;
+    }
+    Some(chars.len())
 }
 
 /// A character literal is `'x'`, `'\n'` or `'\u{1F600}'`; a lifetime such as `'a` is not one.
