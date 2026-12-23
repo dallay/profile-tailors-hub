@@ -179,65 +179,32 @@ export function contextNavigation(
         case 'social': {
             const channel = publishingNetwork ? `&network=${publishingNetwork}` : '';
             const socialView = (view: PublishingView) => `${base}/publishing?view=${view}${channel}`;
+            const socialLink = (
+                id: string,
+                label: [string, string],
+                view: PublishingView,
+                icon: NavigationIcon,
+                match: PublishingView | readonly PublishingView[] = view,
+            ): NavigationItem => ({ id, label, href: socialView(view), icon, matchQuery: { view: match } });
             return [
                 {
                     id: 'create',
                     label: ['Create', 'Crear'],
                     items: [
-                        {
-                            id: 'ideas',
-                            label: ['Ideas', 'Ideas'],
-                            href: socialView('ideas'),
-                            icon: 'lightbulb',
-                            matchQuery: { view: 'ideas' },
-                        },
-                        {
-                            id: 'drafts',
-                            label: ['Drafts', 'Borradores'],
-                            href: socialView('drafts'),
-                            icon: 'file',
-                            matchQuery: { view: 'drafts' },
-                        },
-                        {
-                            id: 'media',
-                            label: ['Media Library', 'Biblioteca de medios'],
-                            href: socialView('media'),
-                            icon: 'image',
-                            matchQuery: { view: 'media' },
-                        },
+                        socialLink('ideas', ['Ideas', 'Ideas'], 'ideas', 'lightbulb'),
+                        socialLink('drafts', ['Drafts', 'Borradores'], 'drafts', 'file'),
+                        socialLink('media', ['Media Library', 'Biblioteca de medios'], 'media', 'image'),
                     ],
                 },
                 {
                     id: 'publish',
                     label: ['Publish', 'Publicar'],
                     items: [
+                        socialLink('calendar', ['Calendar', 'Calendario'], 'week', 'calendar', ['week', 'month']),
+                        socialLink('queue', ['Queue', 'Cola'], 'queue', 'clock'),
+                        socialLink('published', ['Published', 'Publicadas'], 'published', 'check'),
                         {
-                            id: 'calendar',
-                            label: ['Calendar', 'Calendario'],
-                            href: socialView('week'),
-                            icon: 'calendar',
-                            matchQuery: { view: ['week', 'month'] },
-                        },
-                        {
-                            id: 'queue',
-                            label: ['Queue', 'Cola'],
-                            href: socialView('queue'),
-                            icon: 'clock',
-                            matchQuery: { view: 'queue' },
-                        },
-                        {
-                            id: 'published',
-                            label: ['Published', 'Publicadas'],
-                            href: socialView('published'),
-                            icon: 'check',
-                            matchQuery: { view: 'published' },
-                        },
-                        {
-                            id: 'posts',
-                            label: ['Posts', 'Publicaciones'],
-                            href: socialView('list'),
-                            icon: 'send',
-                            matchQuery: { view: 'list' },
+                            ...socialLink('posts', ['Posts', 'Publicaciones'], 'list', 'send'),
                             defaultQuery: { view: 'list' },
                         },
                     ],
@@ -246,40 +213,16 @@ export function contextNavigation(
                     id: 'engage',
                     label: ['Engage', 'Participación'],
                     items: [
-                        {
-                            id: 'community',
-                            label: ['Community', 'Comunidad'],
-                            href: socialView('community'),
-                            icon: 'users',
-                            matchQuery: { view: 'community' },
-                        },
-                        {
-                            id: 'inbox',
-                            label: ['Inbox', 'Bandeja de entrada'],
-                            href: socialView('inbox'),
-                            icon: 'message',
-                            matchQuery: { view: 'inbox' },
-                        },
+                        socialLink('community', ['Community', 'Comunidad'], 'community', 'users'),
+                        socialLink('inbox', ['Inbox', 'Bandeja de entrada'], 'inbox', 'message'),
                     ],
                 },
                 {
                     id: 'analyze',
                     label: ['Analyze', 'Análisis'],
                     items: [
-                        {
-                            id: 'insights',
-                            label: ['Insights', 'Estadísticas'],
-                            href: socialView('insights'),
-                            icon: 'dashboard',
-                            matchQuery: { view: 'insights' },
-                        },
-                        {
-                            id: 'reports',
-                            label: ['Reports', 'Informes'],
-                            href: socialView('reports'),
-                            icon: 'file',
-                            matchQuery: { view: 'reports' },
-                        },
+                        socialLink('insights', ['Insights', 'Estadísticas'], 'insights', 'dashboard'),
+                        socialLink('reports', ['Reports', 'Informes'], 'reports', 'file'),
                     ],
                 },
                 {
@@ -306,15 +249,7 @@ export function contextNavigation(
                 {
                     id: 'settings',
                     label: ['Settings', 'Configuración'],
-                    items: [
-                        {
-                            id: 'preferences',
-                            label: ['Preferences', 'Preferencias'],
-                            href: socialView('preferences'),
-                            icon: 'settings',
-                            matchQuery: { view: 'preferences' },
-                        },
-                    ],
+                    items: [socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings')],
                 },
             ];
         }
