@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const { queueDays } = await import('../../resources/js/lib/publishing-queue.ts');
+
+const at = (value) => Date.parse(value) / 1000;
+
+test('queue groups posts and open posting slots by local day in time order', () => {
+    const posts = [
+        { id: 'late', due_at: at('2026-12-23T18:00:00Z') },
+        { id: 'slot-taken', due_at: at('2026-12-22T09:00:00Z') },
+        { id: 'unscheduled', due_at: null },
+    ];
+    const slots = [at('2026-12-22T09:00:00Z'), at('2026-12-22T23:30:00Z'), at('2026-12-23T09:00:00Z')];
+
+    const days = queueDays(posts, slots, 'Europe/Madrid');
+
+    assert.deepEqual(
+        days.map(({ day, items }) => [day, items.map((item) => (item.post ? item.post.id : `open ${item.at}`))]),
+        [
+            ['2026-12-22', ['slot-taken']],
+            ['2026-12-23', [`open ${at('2026-12-22T23:30:00Z')}`, `open ${at('2026-12-23T09:00:00Z')}`, 'late']],
+        ],
+    );
+});
+
+test('queue is empty without posts or slots', () => {
+    assert.deepEqual(queueDays([], [], 'UTC'), []);
+});

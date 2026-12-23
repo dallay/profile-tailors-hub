@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
+import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import { CalendarDate } from '@internationalized/date';
 import { router, usePage } from '@inertiajs/vue3';
@@ -45,6 +46,7 @@ const props = defineProps<{
     driver: string;
     deliveryTarget: 'live' | 'wiremock' | 'simulated' | null;
     schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
+    upcomingSlots: number[];
 }>();
 const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
@@ -228,6 +230,10 @@ const calendar = computed(() => {
 const hasVisibleCalendarEntries = computed(() => dates.value.some((date) => calendar.value.has(date.toString())));
 function move(n: number) {
     cursor.value = movePlannerDate(cursor.value, view.value === 'month' ? 'month' : 'week', n);
+}
+function createAtLocalTime(value: string) {
+    editor(undefined, value.slice(0, 10));
+    local.value = value;
 }
 function goToday() {
     cursor.value = todayDate.value;
@@ -700,6 +706,18 @@ async function submit(action: string) {
                 </div>
             </template>
         </section>
+        <PublishingQueue
+            v-else-if="view === 'queue'"
+            :entries="entries"
+            :slots="upcomingSlots"
+            :zone="zone"
+            :schedule-enabled="schedule.enabled && schedule.slots.length > 0"
+            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${network}`"
+            :state-label="label"
+            :error-label="errorText"
+            @create="createAtLocalTime"
+            @edit="editEntry"
+        />
         <div v-else class="grid gap-3">
             <button
                 v-for="entry in entries"

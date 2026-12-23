@@ -217,3 +217,37 @@ async fn publishing_schedule_skips_the_ambiguous_fall_back_slot(app: Application
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn publishing_page_lists_upcoming_slots_starting_with_the_queue_slot(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Upcoming slots workspace").await?;
+    let root = format!("/w/{workspace}/publishing");
+    app.get(format!("{root}?view=queue&network=linkedin"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("upcomingSlots", json!([]));
+
+    save_schedule(&app, &owner, workspace, "UTC", "23:59").await;
+    app.post(format!("{root}/connect?network=linkedin"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let queued = queue_post(&app, &owner, workspace, "upcoming-slot-queue").await?;
+
+    app.get(format!("{root}?view=queue&network=linkedin"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .has_count("upcomingSlots", 2)
+        .equals("upcomingSlots.0", queued)
+        .equals("upcomingSlots.1", queued + 7 * 86_400);
+    app.get(format!("{root}?view=queue&network=threads"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("upcomingSlots", json!([]));
+    Ok(())
+}
