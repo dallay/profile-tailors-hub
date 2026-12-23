@@ -446,6 +446,7 @@ const publishingViews = [
     'media',
     'queue',
     'published',
+    'attention',
     'preferences',
     'community',
     'inbox',

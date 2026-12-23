@@ -419,10 +419,10 @@ pub(crate) async fn overview(
         .await?;
     let mut attention = tx
         .query(
-            "SELECT d.state,NULL::text AS network,COUNT(*) AS count
+            "SELECT d.state,p.network,COUNT(*) AS count
              FROM posts p JOIN publications d ON d.post_id=p.id
              WHERE p.workspace_id=$1 AND p.user_id=$2 AND d.state IN ('failed','uncertain')
-             GROUP BY d.state ORDER BY d.state",
+             GROUP BY d.state,p.network ORDER BY d.state,p.network",
         )
         .bind(workspace)
         .bind(user)

@@ -5,10 +5,10 @@ import PublishingPostPreview from '@/components/publishing/PublishingPostPreview
 import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import { CalendarDate } from '@internationalized/date';
-import { router, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { computed, ref, shallowRef, onUnmounted, onMounted, watch } from 'vue';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
     AlertDialog,
@@ -25,9 +25,11 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { post } from '@/lib/workspace-requests';
-import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
+import { dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
+import { deliveryError } from '@/lib/publishing-errors';
+import { listTabViews, postList, postListTabs, type ListView } from '@/lib/publishing-lists';
 import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -101,20 +103,29 @@ watch(
         view.value = publishingViewFromUrl(url);
     },
 );
-const entries = computed(() => {
-    switch (view.value) {
-        case 'ideas':
-            return props.posts.filter((post) => post.idea);
-        case 'drafts':
-            return props.posts.filter((post) => !post.idea && post.state === 'draft');
-        case 'queue':
-            return props.posts.filter((post) => ['queued', 'scheduled', 'publishing'].includes(post.state));
-        case 'published':
-            return props.posts.filter((post) => post.state === 'published');
-        default:
-            return props.posts.filter((post) => !post.idea);
-    }
-});
+const listView = computed<ListView>(
+    () =>
+        (['ideas', 'drafts', 'queue', 'published', 'attention'] as const).find(
+            (candidate) => candidate === view.value,
+        ) ?? 'list',
+);
+const entries = computed(() => postList(props.posts, listView.value));
+const listTabs = computed(() => postListTabs(props.posts));
+const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
+function listTabClass(tab: (typeof listTabViews)[number]) {
+    const variant = view.value === tab ? 'outline' : 'ghost';
+    return cn(buttonVariants({ variant, size: 'sm' }), 'gap-1.5');
+}
+function listTabLabel(tab: (typeof listTabViews)[number]) {
+    const labels = {
+        queue: t('Queue', 'Cola'),
+        drafts: t('Drafts', 'Borradores'),
+        published: t('Sent', 'Enviadas'),
+        attention: t('Needs attention', 'Por revisar'),
+        list: t('All posts', 'Todas'),
+    };
+    return labels[tab];
+}
 const localPosts = computed(() => props.posts.filter((post) => !post.idea));
 const hasLocalMetrics = computed(() => localPosts.value.some((post) => post.state !== 'mocked'));
 const insightsMetrics = computed(() => [
@@ -174,6 +185,8 @@ const pageTitle = computed(() => {
             return t('Queue', 'Cola');
         case 'published':
             return t('Published', 'Publicadas');
+        case 'attention':
+            return t('Needs attention', 'Por revisar');
         case 'preferences':
             return t('Preferences', 'Preferencias');
         case 'community':
@@ -215,6 +228,14 @@ const emptyState = computed(() => {
             return [
                 t('No published posts yet', 'Todavía no hay publicaciones'),
                 t('Published posts will appear here.', 'Las publicaciones enviadas aparecerán aquí.'),
+            ];
+        case 'attention':
+            return [
+                t('Nothing needs attention', 'Nada por revisar'),
+                t(
+                    'Posts that failed or whose result is unknown will appear here.',
+                    'Las publicaciones fallidas o con resultado desconocido aparecerán aquí.',
+                ),
             ];
         default:
             return [
@@ -264,6 +285,16 @@ function createAtLocalTime(value: string) {
     editor(undefined, value.slice(0, 10));
     local.value = value;
 }
+// A month cell lists this many posts; the rest open in the week view.
+const monthDayLimit = 3;
+const undated = computed(() => undatedDrafts(props.posts));
+function previewOf(day: CalendarDate) {
+    return dayPreview(calendar.value.get(day.toString()) ?? [], monthDayLimit);
+}
+function showWeekOf(day: CalendarDate) {
+    cursor.value = day;
+    setView('week');
+}
 function goToday() {
     cursor.value = todayDate.value;
 }
@@ -310,9 +341,8 @@ function label(state: string) {
     return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
 }
 function errorText(value: string) {
-    return value === 'target_changed'
-        ? t('Delivery target changed; review and queue again.', 'Cambió el destino; revisa y vuelve a poner en cola.')
-        : value;
+    const text = deliveryError(value);
+    return text ? t(...text) : value;
 }
 function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
@@ -453,7 +483,26 @@ async function submit(action: string) {
             v-if="view !== 'media' && view !== 'preferences'"
             class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
         >
-            <div v-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1">
+            <nav
+                v-if="showListTabs"
+                :aria-label="t('Post lists', 'Listas de publicaciones')"
+                class="-mx-1 max-w-full overflow-x-auto px-1"
+            >
+                <div class="flex w-max rounded-lg bg-muted p-1 text-foreground">
+                    <Link
+                        v-for="tab in listTabs"
+                        :key="tab.view"
+                        :href="`/w/${activeWorkspace.id}/publishing?view=${tab.view}&network=${network}`"
+                        preserve-state
+                        preserve-scroll
+                        :aria-current="view === tab.view ? 'page' : undefined"
+                        :class="listTabClass(tab.view)"
+                        >{{ listTabLabel(tab.view)
+                        }}<span class="text-xs text-muted-foreground tabular-nums">{{ tab.count }}</span></Link
+                    >
+                </div>
+            </nav>
+            <div v-else-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1">
                 <Button size="icon" variant="ghost" :aria-label="t('Previous', 'Anterior')" @click="move(-1)">
                     <ChevronLeft />
                 </Button>
@@ -666,79 +715,124 @@ async function submit(action: string) {
                 </Card>
             </article>
         </section>
-        <section v-else-if="view === 'week' || view === 'month'">
-            <p v-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
-                {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
-            </p>
-            <PublishingWeekCalendar
-                v-if="view === 'week'"
-                :dates="dates"
-                :entries="entries"
-                :zone="zone"
-                :network-name="networkName"
-                :state-label="label"
-                @create="createFromSlot"
-                @edit="editEntry"
-            />
-            <template v-else>
-                <div class="mb-1 grid grid-cols-7 gap-px" aria-hidden="true">
-                    <div
-                        v-for="weekday in weekdays"
-                        :key="weekday"
-                        class="min-w-0 p-1 text-center text-xs text-muted-foreground"
-                    >
-                        {{ weekday }}
-                    </div>
-                </div>
-                <div class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
-                    <div
-                        v-for="day in dates"
-                        :key="day.toString()"
-                        class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-24 sm:p-2"
-                    >
-                        <button
-                            type="button"
-                            class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
-                            :class="
-                                cn(
-                                    isToday(day) && 'font-bold text-primary',
-                                    !isToday(day) && isInCurrentMonth(day) && 'text-foreground',
-                                    !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
-                                )
-                            "
-                            :aria-current="isToday(day) ? 'date' : undefined"
-                            :aria-label="formatCalendarDate(day, { dateStyle: 'full' })"
-                            @click="editor(undefined, day.toString())"
+        <section
+            v-else-if="view === 'week' || view === 'month'"
+            class="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_16rem]"
+        >
+            <div class="min-w-0">
+                <p v-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
+                    {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
+                </p>
+                <PublishingWeekCalendar
+                    v-if="view === 'week'"
+                    :dates="dates"
+                    :entries="entries"
+                    :zone="zone"
+                    :network-name="networkName"
+                    :state-label="label"
+                    @create="createFromSlot"
+                    @edit="editEntry"
+                />
+                <template v-else>
+                    <div class="mb-1 grid grid-cols-7 gap-px" aria-hidden="true">
+                        <div
+                            v-for="weekday in weekdays"
+                            :key="weekday"
+                            class="min-w-0 p-1 text-center text-xs text-muted-foreground"
                         >
-                            {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' }) }}
-                        </button>
+                            {{ weekday }}
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
+                        <div
+                            v-for="day in dates"
+                            :key="day.toString()"
+                            class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-24 sm:p-2"
+                        >
+                            <button
+                                type="button"
+                                class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
+                                :class="
+                                    cn(
+                                        isToday(day) && 'font-bold text-primary',
+                                        !isToday(day) && isInCurrentMonth(day) && 'text-foreground',
+                                        !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
+                                    )
+                                "
+                                :aria-current="isToday(day) ? 'date' : undefined"
+                                :aria-label="formatCalendarDate(day, { dateStyle: 'full' })"
+                                @click="editor(undefined, day.toString())"
+                            >
+                                {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' }) }}
+                            </button>
+                            <button
+                                v-for="entry in previewOf(day).shown"
+                                :key="entry.id"
+                                type="button"
+                                class="block w-full min-w-0 overflow-hidden rounded bg-primary/10 px-1 py-1 text-left text-xs"
+                                :aria-label="`${formatCalendarDate(day, { dateStyle: 'full' })}, ${wallTime(entry.due_at!, zone).slice(11)}, ${label(entry.state)}: ${entry.body}`"
+                                @click="editor(entry)"
+                            >
+                                <span class="block truncate"
+                                    >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
+                                >
+                                <span class="block truncate text-foreground">{{ entry.body }}</span>
+                            </button>
+                            <button
+                                v-if="previewOf(day).more"
+                                type="button"
+                                class="w-fit rounded px-1 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                                :aria-label="
+                                    t(
+                                        `${previewOf(day).more} more posts on ${formatCalendarDate(day, { dateStyle: 'full' })}; open the week`,
+                                        `${previewOf(day).more} publicaciones más el ${formatCalendarDate(day, { dateStyle: 'full' })}; abrir la semana`,
+                                    )
+                                "
+                                @click="showWeekOf(day)"
+                            >
+                                {{ t('+{n} more', '+{n} más').replace('{n}', String(previewOf(day).more)) }}
+                            </button>
+                            <button
+                                type="button"
+                                class="mt-auto inline-flex size-6 items-center justify-center self-start rounded text-muted-foreground hover:bg-muted"
+                                :aria-label="
+                                    t('Create draft for ', 'Crear borrador para ') +
+                                    formatCalendarDate(day, { dateStyle: 'full' })
+                                "
+                                @click="editor(undefined, day.toString())"
+                            >
+                                <Plus class="size-4" />
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <aside class="grid content-start gap-2" :aria-label="t('Drafts without a date', 'Borradores sin fecha')">
+                <h2 class="text-sm font-semibold">
+                    {{ t('Drafts without a date', 'Borradores sin fecha') }}
+                    <span class="font-normal text-muted-foreground tabular-nums">{{ undated.length }}</span>
+                </h2>
+                <p v-if="!undated.length" class="text-sm text-muted-foreground">
+                    {{
+                        t(
+                            'Every draft has a time. New drafts without one appear here.',
+                            'Todos los borradores tienen hora. Los nuevos sin hora aparecerán aquí.',
+                        )
+                    }}
+                </p>
+                <ul v-else class="grid max-h-[28rem] gap-1 overflow-y-auto">
+                    <li v-for="entry in undated" :key="entry.id">
                         <button
-                            v-for="entry in calendar.get(day.toString())"
-                            :key="entry.id"
                             type="button"
-                            class="block w-full min-w-0 overflow-hidden rounded bg-primary/10 px-1 py-1 text-left text-xs"
-                            :aria-label="`${formatCalendarDate(day, { dateStyle: 'full' })}, ${wallTime(entry.due_at!, zone).slice(11)}, ${label(entry.state)}: ${entry.body}`"
+                            class="w-full rounded-md border bg-background px-2 py-1.5 text-left text-sm hover:bg-muted"
+                            :aria-label="t('Open draft: ', 'Abrir borrador: ') + entry.body"
                             @click="editor(entry)"
                         >
-                            <span class="block truncate"
-                                >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
-                            >
-                            <span class="block truncate text-foreground">{{ entry.body }}</span>
+                            <span class="line-clamp-2 break-words">{{ entry.body }}</span>
                         </button>
-                        <button
-                            type="button"
-                            class="mt-auto inline-flex size-6 items-center justify-center self-start rounded text-muted-foreground hover:bg-muted"
-                            :aria-label="
-                                t('Create draft for ', 'Crear borrador para ') +
-                                formatCalendarDate(day, { dateStyle: 'full' })
-                            "
-                            @click="editor(undefined, day.toString())"
-                        >
-                            <Plus class="size-4" />
-                        </button>
-                    </div>
-                </div>
-            </template>
+                    </li>
+                </ul>
+            </aside>
         </section>
         <PublishingQueue
             v-else-if="view === 'queue'"
@@ -753,6 +847,14 @@ async function submit(action: string) {
             @edit="editEntry"
         />
         <div v-else class="grid gap-3">
+            <p v-if="view === 'attention' && entries.length" class="text-sm text-muted-foreground">
+                {{
+                    t(
+                        'A failed post can be edited and scheduled again. When the result is unknown, check the network first: the Hub never sends it again on its own.',
+                        'Una publicación fallida se puede editar y volver a programar. Si el resultado es desconocido, revisa primero la red: el Hub nunca la vuelve a enviar por su cuenta.',
+                    )
+                }}
+            </p>
             <button
                 v-for="entry in entries"
                 :key="entry.id"

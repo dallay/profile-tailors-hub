@@ -1,0 +1,28 @@
+/** Words for the error codes a publication can store, as [English, Spanish]. */
+const errors: Record<string, readonly [string, string]> = {
+    check_provider: [
+        'The result is unknown. Check the network before sending it again.',
+        'El resultado es desconocido. Revisa la red antes de volver a enviarla.',
+    ],
+    container: ['The network could not prepare the post.', 'La red no pudo preparar la publicación.'],
+    disabled: ['Publishing to this network is not set up.', 'La publicación en esta red no está configurada.'],
+    https_required: [
+        'Images need the Hub to be served over HTTPS.',
+        'Las imágenes requieren que el Hub se sirva por HTTPS.',
+    ],
+    image: ['The network did not accept the image.', 'La red no aceptó la imagen.'],
+    rate_limit: ['The network limited how often you can post.', 'La red limitó la frecuencia de publicación.'],
+    reconnect: [
+        'The connection is no longer valid. Reconnect the channel.',
+        'La conexión ya no es válida. Vuelve a conectar el canal.',
+    ],
+    rejected: ['The network rejected the post.', 'La red rechazó la publicación.'],
+    target_changed: [
+        'Delivery target changed; review and queue again.',
+        'Cambió el destino; revisa y vuelve a poner en cola.',
+    ],
+};
+
+export function deliveryError(code: string): readonly [string, string] | undefined {
+    return Object.hasOwn(errors, code) ? errors[code] : undefined;
+}
