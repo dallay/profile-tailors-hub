@@ -9,7 +9,7 @@ describe("robots.txt", (): void => {
     expect(body).toContain("User-agent: *");
     expect(body).toContain("Allow: /");
     expect(body).not.toContain("Disallow:");
-    expect(body).toContain("Sitemap: https://profiletailors.com/sitemap.xml");
+    expect(body).toContain("Sitemap: https://profiletailors.com/sitemap-index.xml");
     for (const bot of [
       "OAI-SearchBot",
       "GPTBot",
@@ -30,6 +30,6 @@ describe("robots.txt", (): void => {
   it("falls back to default origin when site is undefined", async (): Promise<void> => {
     const res: Response = await GET({ site: undefined } as never);
     const body: string = await res.text();
-    expect(body).toContain("Sitemap: https://profiletailors.com/sitemap.xml");
+    expect(body).toContain("Sitemap: https://profiletailors.com/sitemap-index.xml");
   });
 });

@@ -125,6 +125,9 @@ jobs:
               env:
                   CODECOV_TOKEN: ${{ github.event_name == 'push' && secrets.CODECOV_TOKEN || '' }}
 
+            - name: Validate marketing SEO artifacts
+              run: python3 apps/marketing/scripts/verify_seo.py
+
             - name: Prepare Lighthouse URLs
               id: lighthouse-urls
               run: |

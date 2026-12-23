@@ -1,0 +1,12 @@
+# Profile Tailors
+
+> A calendar-first workspace to draft, schedule, and review social content. Early access opens in waves.
+
+## Product
+
+- [Profile Tailors](https://profiletailors.com/): Product overview and waitlist.
+- [Profile Tailors (Spanish)](https://profiletailors.com/es/): Información del producto y lista de espera.
+- [Changelog](https://profiletailors.com/changelog/): Public product updates.
+- [Novedades](https://profiletailors.com/es/changelog/): Actualizaciones públicas del producto.
+- [Accessibility](https://profiletailors.com/accessibility/): Accessibility information.
+- [Accesibilidad](https://profiletailors.com/es/accessibility/): Información de accesibilidad.
