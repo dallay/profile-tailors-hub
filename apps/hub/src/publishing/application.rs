@@ -1,5 +1,5 @@
 use super::{
-    domain::{Changed, transition},
+    domain::{Changed, capability, transition},
     infrastructure::{self, driver},
     now,
     schedule::{self, Input as ScheduleInput, QUEUE_HORIZON_DAYS, Schedule},
@@ -247,7 +247,7 @@ impl Author {
 
     async fn write(self, tx: &mut Transaction<'_>, id: uuid::Uuid, input: &Edit, state: &str) -> laravel::Result<()> {
         let body = input.body.as_deref().unwrap_or("").trim();
-        if body.is_empty() || body.chars().count() > if self.threads { 500 } else { 3000 } {
+        if !capability(self.threads).accepts_text(body) {
             return Err(laravel::abort(422));
         }
         let due = match state {

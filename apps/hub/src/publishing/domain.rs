@@ -21,6 +21,39 @@ pub enum Outcome {
     Uncertain,
 }
 
+/// What a network accepts from the composer. The page receives the same values the server
+/// validates with, so the client never guesses a limit.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Capability {
+    pub network: &'static str,
+    pub max_characters: usize,
+    /// Characters are Unicode scalar values (`[...text].length` in JavaScript), not UTF-16 units.
+    pub character_count: &'static str,
+    pub max_media: usize,
+    pub media_types: &'static [&'static str],
+    pub max_media_bytes: u64,
+    pub max_media_pixels: u32,
+}
+
+impl Capability {
+    pub fn accepts_text(&self, body: &str) -> bool {
+        !body.is_empty() && body.chars().count() <= self.max_characters
+    }
+}
+
+pub fn capability(threads: bool) -> Capability {
+    Capability {
+        network: if threads { "threads" } else { "linkedin" },
+        max_characters: if threads { 500 } else { 3000 },
+        character_count: "unicode_scalar_values",
+        max_media: 1,
+        media_types: &crate::media::TYPES,
+        max_media_bytes: crate::media::MAX_BYTES,
+        max_media_pixels: crate::media::MAX_PIXELS,
+    }
+}
+
 pub fn accepted_state(delivery_target: &str) -> &'static str {
     if delivery_target == "wiremock" {
         "mocked"
@@ -45,6 +78,16 @@ pub fn transition(state: &str, action: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_limits_count_unicode_scalar_values() {
+        let threads = capability(true);
+        assert!(threads.accepts_text(&"😀".repeat(500)));
+        assert!(!threads.accepts_text(&"😀".repeat(501)));
+        assert!(!threads.accepts_text(""));
+        assert!(capability(false).accepts_text(&"a".repeat(3000)));
+        assert!(!capability(false).accepts_text(&"a".repeat(3001)));
+    }
     #[test]
     fn ambiguous_and_completed_deliveries_are_never_replayed() {
         for state in ["uncertain", "publishing", "published"] {
