@@ -46,3 +46,27 @@ test('hourly timeline exposes every local hour in order', () => {
         Array.from({ length: 24 }, (_, hour) => hour),
     );
 });
+
+test('a month day shows its first posts and counts the rest', () => {
+    assert.equal(typeof calendar.dayPreview, 'function');
+    const posts = ['a', 'b', 'c', 'd', 'e'];
+    assert.deepEqual(calendar.dayPreview(posts, 3), { shown: ['a', 'b', 'c'], more: 2 });
+    assert.deepEqual(calendar.dayPreview(posts.slice(0, 3), 3), { shown: ['a', 'b', 'c'], more: 0 });
+    assert.deepEqual(calendar.dayPreview([], 3), { shown: [], more: 0 });
+});
+
+test('undated drafts are drafts without a time, in page order', () => {
+    assert.equal(typeof calendar.undatedDrafts, 'function');
+    const posts = [
+        { id: 'old', idea: false, state: 'draft', due_at: null },
+        { id: 'idea', idea: true, state: 'draft', due_at: null },
+        { id: 'dated', idea: false, state: 'draft', due_at: 100 },
+        { id: 'queued', idea: false, state: 'scheduled', due_at: 200 },
+        { id: 'failed', idea: false, state: 'failed', due_at: null },
+        { id: 'new', idea: false, state: 'draft', due_at: null },
+    ];
+    assert.deepEqual(
+        calendar.undatedDrafts(posts).map((post) => post.id),
+        ['old', 'new'],
+    );
+});
