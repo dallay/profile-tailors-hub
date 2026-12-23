@@ -1,4 +1,5 @@
 use super::{
+    access::{self, Access, Action},
     domain::{Changed, capability, transition},
     infrastructure::{self, driver},
     now,
@@ -75,22 +76,9 @@ impl Author {
     pub fn network(self) -> &'static str {
         if self.threads { "threads" } else { "linkedin" }
     }
-    pub(crate) async fn check(self, tx: &mut Transaction<'_>) -> laravel::Result<()> {
-        tx.query(
-            "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
-             WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m",
-        )
-        .bind(self.workspace)
-        .bind(self.user)
-        .select_one()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-        Ok(())
-    }
-
     pub async fn read(self) -> laravel::Result<(Vec<Entry>, bool, Schedule, Option<&'static str>)> {
         db::transaction(async move |tx| {
-            self.check(tx).await?;
+            access::authorize(tx, self, Action::View).await?;
             let target = infrastructure::delivery_target(self.threads);
             let connected = match target {
                 Some(target) => self.subject(tx, target).await?.is_some(),
@@ -114,7 +102,7 @@ impl Author {
 
     pub async fn save_schedule(self, input: ScheduleInput) -> laravel::Result<()> {
         db::transaction(async move |tx| {
-            self.check(tx).await?;
+            access::authorize(tx, self, Action::EditSchedule).await?;
             schedule::save(tx, self.workspace, self.user, self.network(), input).await
         })
         .await
@@ -139,7 +127,8 @@ impl Author {
 
     pub async fn connect(self, profile: Option<(String, String, i64)>) -> laravel::Result<()> {
         db::transaction(async move |tx| {
-            self.check(tx).await?;
+            let action = if profile.is_some() { Action::Connect } else { Action::Disconnect };
+            access::authorize(tx, self, action).await?;
             if let Some((subject, token, expires)) = profile {
                 let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(503))?;
                 let encrypted = laravel::crypt::encrypt_string(&token)?;
@@ -201,20 +190,25 @@ impl Author {
         .await
     }
 
-    async fn lock_or_create(self, tx: &mut Transaction<'_>, input: &Edit) -> laravel::Result<(uuid::Uuid, String)> {
+    async fn lock_or_create(
+        self,
+        tx: &mut Transaction<'_>,
+        access: Access,
+        input: &Edit,
+    ) -> laravel::Result<(uuid::Uuid, String)> {
         if let Some(id) = input.id {
             let row = tx
                 .query(
-                    "SELECT p.revision,d.state FROM posts p JOIN publications d ON d.post_id=p.id
-                 WHERE p.id=$1 AND p.workspace_id=$2 AND p.user_id=$3 AND p.network=$4 FOR UPDATE",
+                    "SELECT p.user_id,p.revision,d.state FROM posts p JOIN publications d ON d.post_id=p.id
+                 WHERE p.id=$1 AND p.workspace_id=$2 AND p.network=$3 FOR UPDATE",
                 )
                 .bind(id)
                 .bind(self.workspace)
-                .bind(self.user)
                 .bind(self.network())
                 .select_one()
                 .await?
                 .ok_or_else(|| laravel::abort(404))?;
+            access.row(Action::EditPost, row.try_get("user_id")?)?;
             let revision: i64 = row.try_get("revision")?;
             if input.revision != Some(revision) {
                 return Err(laravel::abort(409));
@@ -245,7 +239,14 @@ impl Author {
         Ok((id, String::from("draft")))
     }
 
-    async fn write(self, tx: &mut Transaction<'_>, id: uuid::Uuid, input: &Edit, state: &str) -> laravel::Result<()> {
+    async fn write(
+        self,
+        tx: &mut Transaction<'_>,
+        access: Access,
+        id: uuid::Uuid,
+        input: &Edit,
+        state: &str,
+    ) -> laravel::Result<()> {
         let body = input.body.as_deref().unwrap_or("").trim();
         if !capability(self.threads).accepts_text(body) {
             return Err(laravel::abort(422));
@@ -283,13 +284,14 @@ impl Author {
             return Err(laravel::abort(422));
         }
         if let Some(file) = input.media_id {
-            tx.query("SELECT id FROM media_files WHERE id=$1 AND workspace_id=$2 AND user_id=$3")
+            let author = tx
+                .query("SELECT user_id FROM media_files WHERE id=$1 AND workspace_id=$2")
                 .bind(file)
                 .bind(self.workspace)
-                .bind(self.user)
-                .select_one()
+                .scalar::<uuid::Uuid>()
                 .await?
                 .ok_or_else(|| laravel::abort(404))?;
+            access.row(Action::ReadMedia, author)?;
         }
         tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,idea=$4 WHERE id=$2")
             .bind(body)
@@ -313,7 +315,7 @@ impl Author {
 
     pub async fn edit(self, mut input: Edit) -> laravel::Result<uuid::Uuid> {
         db::transaction(async move |tx| {
-            self.check(tx).await?;
+            let access = access::authorize(tx, self, Action::EditPost).await?;
             if matches!(input.action.as_str(), "publish" | "schedule" | "queue") {
                 let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(409))?;
                 if input.expected_delivery_target.as_deref() != Some(target) {
@@ -335,7 +337,7 @@ impl Author {
             {
                 return Err(laravel::abort(422));
             }
-            let (id, previous) = self.lock_or_create(tx, &input).await?;
+            let (id, previous) = self.lock_or_create(tx, access, &input).await?;
             let state = transition(&previous, &input.action).ok_or_else(|| laravel::abort(409))?;
             // Allocate only after the post is locked and may be queued, so a missing post, a stale
             // revision or a repeated request key keeps its 404/409 even when the queue is full.
@@ -366,7 +368,7 @@ impl Author {
                         .statement()
                         .await?;
                 }
-                _ => self.write(tx, id, &input, state).await?,
+                _ => self.write(tx, access, id, &input, state).await?,
             }
             let event = Changed {
                 workspace_id: self.workspace,
@@ -386,13 +388,12 @@ pub(crate) async fn overview(
     user: uuid::Uuid,
     now: i64,
 ) -> laravel::Result<Overview> {
-    Author {
+    let actor = Author {
         workspace,
         user,
         threads: false,
-    }
-    .check(tx)
-    .await?;
+    };
+    access::authorize(tx, actor, Action::View).await?;
 
     let drafts = tx
         .query(
