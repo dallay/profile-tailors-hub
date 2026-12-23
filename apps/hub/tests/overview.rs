@@ -151,6 +151,7 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
             "body":"Upcoming social post",
             "due":due,
             "driver":"simulated",
+            "expected_delivery_target":"simulated",
             "zone":"UTC"
         }))
         .await
