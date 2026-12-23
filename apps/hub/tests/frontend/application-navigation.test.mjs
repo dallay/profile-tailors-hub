@@ -70,12 +70,13 @@ test('context navigation contains only supported product views', () => {
     const newsletterGroups = navigation.contextNavigation('newsletters', 42, 17);
     assert.deepEqual(
         newsletterGroups.map(({ id }) => id),
-        ['publish', 'audience', 'automation', 'website', 'grow', 'analyze', 'settings'],
+        ['home', 'publish', 'audience', 'automation', 'website', 'grow', 'analyze', 'settings'],
     );
     const newsletters = newsletterGroups.flatMap((group) => group.items);
     assert.deepEqual(
         newsletters.map(({ id, href }) => [id, href]),
         [
+            ['overview', '/w/42/newsletters?publicationId=17&tab=overview'],
             ['issues', '/w/42/newsletters?publicationId=17&tab=issues'],
             ['drafts', '/w/42/newsletters?publicationId=17&tab=drafts'],
             ['templates', '/w/42/newsletters?publicationId=17&tab=templates'],
@@ -146,7 +147,12 @@ test('active product and contextual item follow route and supported query state'
         navigation.isContextItemActive('/w/42/publishing?network=threads', itemFor('social', 'threads')),
         true,
     );
-    assert.equal(navigation.isContextItemActive('/w/42/newsletters', itemFor('newsletters', 'issues')), true);
+    assert.equal(navigation.isContextItemActive('/w/42/newsletters', itemFor('newsletters', 'overview')), true);
+    assert.equal(navigation.isContextItemActive('/w/42/newsletters', itemFor('newsletters', 'issues')), false);
+    assert.equal(
+        navigation.isContextItemActive('/w/42/newsletters?tab=campaigns', itemFor('newsletters', 'issues')),
+        true,
+    );
     assert.equal(
         navigation.isContextItemActive(
             '/w/42/newsletters?publicationId=17&tab=drafts',
@@ -235,7 +241,8 @@ test('product view state is parsed safely from the current URL', () => {
     assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=domains'), 'domains');
     assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=analytics'), 'analytics');
     assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=deliverability'), 'deliverability');
-    assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=unknown'), 'issues');
+    assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=unknown'), 'overview');
+    assert.equal(navigation.newsletterTabFromUrl('/w/42/newsletters?tab=issues'), 'issues');
 });
 
 test('UUID workspace routes keep the active product', () => {
