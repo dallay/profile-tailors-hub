@@ -196,10 +196,10 @@ pub(crate) async fn save(
 ) -> laravel::Result<()> {
     let schedule = input.into_schedule()?;
     tx.query(
-        "INSERT INTO social_posting_schedules(workspace_id,user_id,network,enabled,time_zone)
-         VALUES($1,$2,$3,$4,$5)
+        "INSERT INTO social_posting_schedules(workspace_id,user_id,network,enabled,time_zone,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5,$2,$2)
          ON CONFLICT(workspace_id,user_id,network) DO UPDATE
-         SET enabled=excluded.enabled,time_zone=excluded.time_zone",
+         SET enabled=excluded.enabled,time_zone=excluded.time_zone,updated_by=excluded.updated_by",
     )
     .bind(workspace)
     .bind(user)
