@@ -28,6 +28,9 @@ jobs:
                   key: lychee-success-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
                   restore-keys: lychee-success-${{ runner.os }}-
 
+            - name: Filter restored Lychee cache
+              run: python3 scripts/filter_lychee_cache.py
+
             - name: Check documentation links
               uses: lycheeverse/lychee-action@8646ba30535128ac92d33dfc9133794bfdd9b411 # v2.8.0
               with:
@@ -38,24 +41,7 @@ jobs:
             - name: Keep only successful Lychee results
               id: filter-lychee-cache
               if: always() && steps.lychee-cache.outputs.cache-primary-key != ''
-              run: |
-                  python3 - <<'PY'
-                  import csv
-                  import re
-                  from pathlib import Path
-
-                  # Lychee 0.23.0 stores connection failures with an empty status.
-                  # Keep only its default accepted statuses (100–103 and 200–299).
-                  cache = Path(".lycheecache")
-                  if cache.is_file():
-                      with cache.open(encoding="utf-8", newline="") as source:
-                          rows = [
-                              row for row in csv.reader(source)
-                              if len(row) == 3 and re.fullmatch(r"10[0-3]|2[0-9]{2}", row[1])
-                          ]
-                      with cache.open("w", encoding="utf-8", newline="") as destination:
-                          csv.writer(destination, lineterminator="\n").writerows(rows)
-                  PY
+              run: python3 scripts/filter_lychee_cache.py
 
             - name: Save Lychee cache
               if: always() && steps.filter-lychee-cache.outcome == 'success'
