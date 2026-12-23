@@ -126,6 +126,7 @@ export function contextNavigation(
     product: ApplicationProduct,
     workspaceId?: string,
     publicationId?: string,
+    publishingNetwork?: PublishingNetwork,
 ): NavigationGroup[] {
     if (product === 'overview' || (workspaceId === undefined && product !== 'platform')) {
         return [
@@ -175,66 +176,35 @@ export function contextNavigation(
                     items: [platformAdminLink],
                 },
             ];
-        case 'social':
+        case 'social': {
+            const channel = publishingNetwork ? `&network=${publishingNetwork}` : '';
+            const socialView = (view: PublishingView) => `${base}/publishing?view=${view}${channel}`;
+            const socialLink = (
+                id: string,
+                label: [string, string],
+                view: PublishingView,
+                icon: NavigationIcon,
+                match: PublishingView | readonly PublishingView[] = view,
+            ): NavigationItem => ({ id, label, href: socialView(view), icon, matchQuery: { view: match } });
             return [
                 {
                     id: 'create',
                     label: ['Create', 'Crear'],
                     items: [
-                        {
-                            id: 'ideas',
-                            label: ['Ideas', 'Ideas'],
-                            href: `${base}/publishing?view=ideas`,
-                            icon: 'lightbulb',
-                            matchQuery: { view: 'ideas' },
-                        },
-                        {
-                            id: 'drafts',
-                            label: ['Drafts', 'Borradores'],
-                            href: `${base}/publishing?view=drafts`,
-                            icon: 'file',
-                            matchQuery: { view: 'drafts' },
-                        },
-                        {
-                            id: 'media',
-                            label: ['Media Library', 'Biblioteca de medios'],
-                            href: `${base}/publishing?view=media`,
-                            icon: 'image',
-                            matchQuery: { view: 'media' },
-                        },
+                        socialLink('ideas', ['Ideas', 'Ideas'], 'ideas', 'lightbulb'),
+                        socialLink('drafts', ['Drafts', 'Borradores'], 'drafts', 'file'),
+                        socialLink('media', ['Media Library', 'Biblioteca de medios'], 'media', 'image'),
                     ],
                 },
                 {
                     id: 'publish',
                     label: ['Publish', 'Publicar'],
                     items: [
+                        socialLink('calendar', ['Calendar', 'Calendario'], 'week', 'calendar', ['week', 'month']),
+                        socialLink('queue', ['Queue', 'Cola'], 'queue', 'clock'),
+                        socialLink('published', ['Published', 'Publicadas'], 'published', 'check'),
                         {
-                            id: 'calendar',
-                            label: ['Calendar', 'Calendario'],
-                            href: `${base}/publishing?view=week`,
-                            icon: 'calendar',
-                            matchQuery: { view: ['week', 'month'] },
-                        },
-                        {
-                            id: 'queue',
-                            label: ['Queue', 'Cola'],
-                            href: `${base}/publishing?view=queue`,
-                            icon: 'clock',
-                            matchQuery: { view: 'queue' },
-                        },
-                        {
-                            id: 'published',
-                            label: ['Published', 'Publicadas'],
-                            href: `${base}/publishing?view=published`,
-                            icon: 'check',
-                            matchQuery: { view: 'published' },
-                        },
-                        {
-                            id: 'posts',
-                            label: ['Posts', 'Publicaciones'],
-                            href: `${base}/publishing?view=list`,
-                            icon: 'send',
-                            matchQuery: { view: 'list' },
+                            ...socialLink('posts', ['Posts', 'Publicaciones'], 'list', 'send'),
                             defaultQuery: { view: 'list' },
                         },
                     ],
@@ -243,40 +213,16 @@ export function contextNavigation(
                     id: 'engage',
                     label: ['Engage', 'Participación'],
                     items: [
-                        {
-                            id: 'community',
-                            label: ['Community', 'Comunidad'],
-                            href: `${base}/publishing?view=community`,
-                            icon: 'users',
-                            matchQuery: { view: 'community' },
-                        },
-                        {
-                            id: 'inbox',
-                            label: ['Inbox', 'Bandeja de entrada'],
-                            href: `${base}/publishing?view=inbox`,
-                            icon: 'message',
-                            matchQuery: { view: 'inbox' },
-                        },
+                        socialLink('community', ['Community', 'Comunidad'], 'community', 'users'),
+                        socialLink('inbox', ['Inbox', 'Bandeja de entrada'], 'inbox', 'message'),
                     ],
                 },
                 {
                     id: 'analyze',
                     label: ['Analyze', 'Análisis'],
                     items: [
-                        {
-                            id: 'insights',
-                            label: ['Insights', 'Estadísticas'],
-                            href: `${base}/publishing?view=insights`,
-                            icon: 'dashboard',
-                            matchQuery: { view: 'insights' },
-                        },
-                        {
-                            id: 'reports',
-                            label: ['Reports', 'Informes'],
-                            href: `${base}/publishing?view=reports`,
-                            icon: 'file',
-                            matchQuery: { view: 'reports' },
-                        },
+                        socialLink('insights', ['Insights', 'Estadísticas'], 'insights', 'dashboard'),
+                        socialLink('reports', ['Reports', 'Informes'], 'reports', 'file'),
                     ],
                 },
                 {
@@ -303,17 +249,10 @@ export function contextNavigation(
                 {
                     id: 'settings',
                     label: ['Settings', 'Configuración'],
-                    items: [
-                        {
-                            id: 'preferences',
-                            label: ['Preferences', 'Preferencias'],
-                            href: `${base}/publishing?view=preferences`,
-                            icon: 'settings',
-                            matchQuery: { view: 'preferences' },
-                        },
-                    ],
+                    items: [socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings')],
                 },
             ];
+        }
         case 'newsletters': {
             const publication = publicationId === undefined ? '' : `publicationId=${publicationId}&`;
             const href = (tab: NewsletterTab) => `${base}/newsletters?${publication}tab=${tab}`;
@@ -514,6 +453,13 @@ const publishingViews = [
     'reports',
 ] as const;
 export type PublishingView = (typeof publishingViews)[number];
+
+export type PublishingNetwork = 'linkedin' | 'threads';
+
+export function publishingNetworkFromUrl(url: string): PublishingNetwork | undefined {
+    const network = queryValue(url, 'network');
+    return network === 'linkedin' || network === 'threads' ? network : undefined;
+}
 
 export function publishingViewFromUrl(url: string): PublishingView {
     const view = queryValue(url, 'view');
