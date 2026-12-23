@@ -76,7 +76,9 @@ pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> lara
                     .await?;
             }
         }
-        tx.query("INSERT INTO media_files(workspace_id,user_id,digest,name) VALUES($1,$2,$3,$4) RETURNING id")
+        tx.query(
+            "INSERT INTO media_files(workspace_id,user_id,digest,name,created_by,updated_by) VALUES($1,$2,$3,$4,$2,$2) RETURNING id",
+        )
             .bind(author.workspace)
             .bind(author.user)
             .bind(identity.digest())
