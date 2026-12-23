@@ -21,6 +21,8 @@ the main data, HTTP, and event contracts.
   membership lifecycle, and transactional outbox rules.
 - [Profile Tailors Hub readiness](architecture/pt-hub-readiness.md) — acceptance checks and the operator
   checklist before hosting.
+- [Social ownership and accounts](architecture/social-ownership-and-accounts.md) — proposed
+  decision on workspace-owned Social content, channel accounts, authorization and live delivery.
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 
