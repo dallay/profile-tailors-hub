@@ -19,6 +19,7 @@ type AttentionItem =
           id: string;
           product: 'social';
           kind: 'failed' | 'uncertain' | 'linkedin_disconnected' | 'threads_disconnected';
+          network?: 'linkedin' | 'threads';
           count: number;
           href: string;
       }
@@ -130,9 +131,9 @@ function productLabel(product: SuiteProduct) {
     return t(...productLabels[product]);
 }
 function attentionLabel(item: AttentionItem) {
-    return item.product === 'social'
-        ? t(...attentionLabels[`social:${item.kind}`])
-        : t(...attentionLabels[`newsletters:${item.kind}`]);
+    if (item.product !== 'social') return t(...attentionLabels[`newsletters:${item.kind}`]);
+    const label = t(...attentionLabels[`social:${item.kind}`]);
+    return item.network ? `${label} · ${item.network === 'threads' ? 'Threads' : 'LinkedIn'}` : label;
 }
 function metricLabel(metric: ProductMetric) {
     return t(...metricLabels[metric.id]);
