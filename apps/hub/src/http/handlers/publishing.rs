@@ -76,7 +76,7 @@ pub(crate) async fn index(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),deliveryTarget=>delivery_target,network=>author.network(),media=>media,schedule=>schedule,upcomingSlots=>upcoming_slots,
+            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),deliveryTarget=>delivery_target,network=>author.network(),media=>media,schedule=>schedule,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
         },
     )
     .into_response())
