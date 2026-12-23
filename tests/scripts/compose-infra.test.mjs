@@ -16,10 +16,24 @@ import { test } from 'node:test';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-test('PostgreSQL joins the host-accessible development network', () => {
+test('PostgreSQL is isolated from shared services and exposes its host-loopback port', () => {
     const compose = readFileSync(join(root, 'infra/postgres/compose.yaml'), 'utf8');
+    const networks = readFileSync(join(root, 'infra/common.yml'), 'utf8');
+    const sharedServices = [
+        '.devcontainer/compose.yaml',
+        'infra/mailpit/compose.yaml',
+        'infra/monitoring/compose.yaml',
+        'infra/wiremock/compose.yaml',
+    ];
 
-    assert.match(compose, /networks:\s*\n\s*- database\s*\n\s*- profiletailors/);
+    assert.match(compose, /ports:\s*\n\s*- "127\.0\.0\.1:\$\{POSTGRES_PORT:-5433\}:5432"/);
+    assert.match(compose, /networks:\s*\n\s*- database\s*\n\s*- postgres-host/);
+    assert.doesNotMatch(compose, /^\s*- profiletailors\s*$/m);
+    assert.match(networks, /database:\s*\n\s*driver:\s*bridge\s*\n\s*internal:\s*true/);
+    assert.match(networks, /postgres-host:\s*\n\s*driver:\s*bridge\s*\n\s*internal:\s*false/);
+    for (const serviceCompose of sharedServices) {
+        assert.doesNotMatch(readFileSync(join(root, serviceCompose), 'utf8'), /postgres-host/);
+    }
 });
 
 test('local Compose helpers preserve credentials and expose development logs safely', async (suite) => {

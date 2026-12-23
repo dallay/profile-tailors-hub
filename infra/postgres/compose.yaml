@@ -22,7 +22,7 @@ services:
             com.profiletailors.logs: "true"
         networks:
             - database
-            - profiletailors
+            - postgres-host
 
 volumes:
     postgres_data:

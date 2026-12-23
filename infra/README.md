@@ -36,8 +36,9 @@ The `mailpit`, `social-mocks`, and `monitoring` profiles can also be started sep
 `docker compose --profile <profile> up -d`. The Compose services and configuration are grouped by
 purpose under `postgres/`, `mailpit/`, `wiremock/`, and `monitoring/`.
 
-PostgreSQL uses the internal `database` network. Only PostgreSQL and the Dev Container join it; the
-other development services remain on `profiletailors` and cannot connect to the database directly.
+PostgreSQL uses the internal `database` network shared with the Dev Container, plus the dedicated
+`postgres-host` bridge for its published host port. The port binds to `127.0.0.1`; other development
+services remain on `profiletailors` and cannot connect to PostgreSQL directly.
 
 ## Local service addresses
 

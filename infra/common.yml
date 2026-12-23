@@ -4,3 +4,6 @@ networks:
     database:
         driver: bridge
         internal: true
+    postgres-host:
+        driver: bridge
+        internal: false
