@@ -503,6 +503,11 @@ test("Social queue lists queued posts and open posting slots by day", async ({ p
     await expect(composer.getByLabel(english ? "Schedule for" : "Programar para")).toHaveValue(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
     );
+    await expect(
+      composer.getByText(
+        english ? /^Add to queue uses the next free slot: / : /^Añadir a la cola usa el próximo hueco libre: /,
+      ),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(composer).toHaveCount(0);
   }
