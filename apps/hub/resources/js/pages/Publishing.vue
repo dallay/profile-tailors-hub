@@ -103,7 +103,10 @@ watch(
     },
 );
 const listView = computed<ListView>(
-    () => (['ideas', 'drafts', 'queue', 'published'] as const).find((candidate) => candidate === view.value) ?? 'list',
+    () =>
+        (['ideas', 'drafts', 'queue', 'published', 'attention'] as const).find(
+            (candidate) => candidate === view.value,
+        ) ?? 'list',
 );
 const entries = computed(() => postList(props.posts, listView.value));
 const listTabs = computed(() => postListTabs(props.posts));
@@ -117,6 +120,7 @@ function listTabLabel(tab: (typeof listTabViews)[number]) {
         queue: t('Queue', 'Cola'),
         drafts: t('Drafts', 'Borradores'),
         published: t('Sent', 'Enviadas'),
+        attention: t('Needs attention', 'Por revisar'),
         list: t('All posts', 'Todas'),
     };
     return labels[tab];
@@ -180,6 +184,8 @@ const pageTitle = computed(() => {
             return t('Queue', 'Cola');
         case 'published':
             return t('Published', 'Publicadas');
+        case 'attention':
+            return t('Needs attention', 'Por revisar');
         case 'preferences':
             return t('Preferences', 'Preferencias');
         case 'community':
@@ -221,6 +227,14 @@ const emptyState = computed(() => {
             return [
                 t('No published posts yet', 'Todavía no hay publicaciones'),
                 t('Published posts will appear here.', 'Las publicaciones enviadas aparecerán aquí.'),
+            ];
+        case 'attention':
+            return [
+                t('Nothing needs attention', 'Nada por revisar'),
+                t(
+                    'Posts that failed or whose result is unknown will appear here.',
+                    'Las publicaciones fallidas o con resultado desconocido aparecerán aquí.',
+                ),
             ];
         default:
             return [
@@ -833,6 +847,14 @@ async function submit(action: string) {
             @edit="editEntry"
         />
         <div v-else class="grid gap-3">
+            <p v-if="view === 'attention' && entries.length" class="text-sm text-muted-foreground">
+                {{
+                    t(
+                        'A failed post can be edited and scheduled again. When the result is unknown, check the network first: the Hub never sends it again on its own.',
+                        'Una publicación fallida se puede editar y volver a programar. Si el resultado es desconocido, revisa primero la red: el Hub nunca la vuelve a enviar por su cuenta.',
+                    )
+                }}
+            </p>
             <button
                 v-for="entry in entries"
                 :key="entry.id"

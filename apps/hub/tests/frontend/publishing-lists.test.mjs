@@ -20,6 +20,7 @@ test('each list holds the posts its view shows', () => {
     assert.deepEqual(ids(postList(posts, 'drafts')), ['draft']);
     assert.deepEqual(ids(postList(posts, 'queue')), ['scheduled', 'queued', 'sending']);
     assert.deepEqual(ids(postList(posts, 'published')), ['sent']);
+    assert.deepEqual(ids(postList(posts, 'attention')), ['failed', 'uncertain']);
     assert.deepEqual(ids(postList(posts, 'list')), [
         'draft',
         'scheduled',
@@ -36,6 +37,7 @@ test('tabs count the same posts their lists show', () => {
         { view: 'queue', count: 3 },
         { view: 'drafts', count: 1 },
         { view: 'published', count: 1 },
+        { view: 'attention', count: 2 },
         { view: 'list', count: 7 },
     ]);
 });

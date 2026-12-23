@@ -212,7 +212,7 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
                 "product":"social",
                 "kind":"failed",
                 "count":1,
-                "href":format!("/w/{workspace}/publishing")
+                "href":format!("/w/{workspace}/publishing?view=attention")
             }),
         )
         .contains(

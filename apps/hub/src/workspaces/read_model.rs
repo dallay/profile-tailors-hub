@@ -201,7 +201,7 @@ async fn suite_overview(
                 format!("/w/{workspace}/publishing?network=threads"),
             ),
             Some(_) => continue,
-            None => (item.state, format!("/w/{workspace}/publishing")),
+            None => (item.state, format!("/w/{workspace}/publishing?view=attention")),
         };
         suite.attention.push(AttentionItem {
             id: format!("social-{}", kind.replace('_', "-")),

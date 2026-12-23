@@ -638,6 +638,7 @@ test("Social post lists show their counts and keep the channel", async ({ page }
     await expect(tab("Queue", "Cola")).toHaveText(/1$/);
     await expect(tab("Drafts", "Borradores")).toHaveText(/2$/);
     await expect(tab("Sent", "Enviadas")).toHaveText(/0$/);
+    await expect(tab("Needs attention", "Por revisar")).toHaveText(/0$/);
     await expect(tab("All posts", "Todas")).toHaveText(/3$/);
     await expect(tab("Drafts", "Borradores")).toHaveAttribute("aria-current", "page");
     // Ideas live on the Ideas board, so no tab counts or lists them.
@@ -653,6 +654,13 @@ test("Social post lists show their counts and keep the channel", async ({ page }
     await expect(page).toHaveURL(/view=queue&network=linkedin$/);
     await expect(tab("Queue", "Cola")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("button", { name: /Post list-queued/ })).toBeVisible();
+
+    await tab("Needs attention", "Por revisar").click();
+    await expect(page).toHaveURL(/view=attention&network=linkedin$/);
+    await expect(tab("Needs attention", "Por revisar")).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.getByRole("heading", { name: english ? "Nothing needs attention" : "Nada por revisar" }),
+    ).toBeVisible();
   }
 });
 
