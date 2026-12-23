@@ -76,8 +76,23 @@ function slotEntries(date: CalendarDate, hour: number) {
     return entriesBySlot.value.get(slotKey(date, hour)) ?? [];
 }
 
+// An hour shows two posts; the rest open in place, so every post stays reachable.
+const expandedSlots = ref(new Set<string>());
+
+function isExpanded(date: CalendarDate, hour: number) {
+    return expandedSlots.value.has(slotKey(date, hour));
+}
+
+function toggleSlot(date: CalendarDate, hour: number) {
+    const next = new Set(expandedSlots.value);
+    const key = slotKey(date, hour);
+    if (!next.delete(key)) next.add(key);
+    expandedSlots.value = next;
+}
+
 function visibleEntries(date: CalendarDate, hour: number) {
-    return slotEntries(date, hour).slice(0, 2);
+    const entries = slotEntries(date, hour);
+    return isExpanded(date, hour) ? entries : entries.slice(0, 2);
 }
 
 function hiddenEntryCount(date: CalendarDate, hour: number) {
@@ -234,7 +249,13 @@ onUnmounted(() => clearInterval(clockTimer));
                     :key="`${date.toString()}-${hour}`"
                     role="cell"
                     class="relative min-w-0 border-r last:border-r-0"
-                    :class="cn(isToday(date) && 'bg-primary/[0.02]', !isToday(date) && 'bg-background')"
+                    :class="
+                        cn(
+                            isToday(date) && 'bg-primary/[0.02]',
+                            !isToday(date) && 'bg-background',
+                            isExpanded(date, hour) && 'overflow-y-auto',
+                        )
+                    "
                 >
                     <button
                         type="button"
@@ -252,6 +273,7 @@ onUnmounted(() => clearInterval(clockTimer));
                         class="pointer-events-none absolute inset-x-0 z-[5] border-t border-primary/70"
                         :style="{ top: `${(currentMinute * 96) / 60}px` }"
                     />
+
                     <button
                         v-for="entry in visibleEntries(date, hour)"
                         :key="entry.id"
@@ -268,10 +290,19 @@ onUnmounted(() => clearInterval(clockTimer));
                             {{ stateLabel(entry.state) }} · {{ entry.body }}
                         </span>
                     </button>
-                    <span v-if="hiddenEntryCount(date, hour)" class="relative z-10 mx-2 text-xs text-muted-foreground">
-                        +{{ hiddenEntryCount(date, hour) }}
-                        {{ t('more scheduled posts', 'publicaciones programadas más') }}
-                    </span>
+                    <button
+                        v-if="hiddenEntryCount(date, hour)"
+                        type="button"
+                        class="relative z-10 mx-1 rounded px-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        :aria-expanded="isExpanded(date, hour)"
+                        @click.stop="toggleSlot(date, hour)"
+                    >
+                        <template v-if="isExpanded(date, hour)">{{ t('Show fewer', 'Mostrar menos') }}</template>
+                        <template v-else>
+                            +{{ hiddenEntryCount(date, hour) }}
+                            {{ t('more scheduled posts', 'publicaciones programadas más') }}
+                        </template>
+                    </button>
                 </div>
             </div>
         </div>

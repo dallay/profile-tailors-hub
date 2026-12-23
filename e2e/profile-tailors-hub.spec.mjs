@@ -11,6 +11,47 @@ async function signOut(page) {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
 
+// Signs a new user up and returns their workspace and a sender for its LinkedIn Social endpoints.
+async function startSocial(page, user) {
+  await enroll(page, user);
+  const socialHref = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Social", exact: true })
+    .getAttribute("href");
+  const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
+  expect(workspace).toBeDefined();
+  const csrf = (await page.context().cookies(base.origin)).find((cookie) => cookie.name === "XSRF-TOKEN");
+  const headers = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") };
+  const send = async (path, options) => {
+    const url = new URL(`/w/${workspace}/publishing/${path}?network=linkedin`, base).toString();
+    const response = await page.request.post(url, { headers, maxRedirects: 0, ...options });
+    expect(response.status(), path).toBeLessThan(400);
+  };
+  return { workspace, send };
+}
+
+const socialVariants = [
+  { name: "desktop-light-en", width: 1280, height: 900, theme: "light", language: "en" },
+  { name: "desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" },
+  { name: "mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" },
+  { name: "mobile-light-es", width: 390, height: 844, theme: "light", language: "es" },
+];
+
+async function showVariant(page, variant, path) {
+  await page.context().addCookies(
+    ["language", "theme"].map((key) => ({ name: `pt_${key}`, value: variant[key], url: base.origin })),
+  );
+  await page.setViewportSize({ width: variant.width, height: variant.height });
+  await page.goto(path);
+  return variant.language === "en";
+}
+
+async function captureVariant(page, name) {
+  if (process.env.SAAS_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.SAAS_SCREENSHOT_DIR}/${name}.png`, fullPage: true, animations: "disabled" });
+  }
+}
+
 async function localDateTime(page, offsetMinutes) {
   return page.evaluate((offset) => {
     const date = new Date();
@@ -589,50 +630,22 @@ test("Social composer counts characters like the server and previews the post", 
 
 test("Social post lists show their counts and keep the channel", async ({ page }) => {
   test.setTimeout(150_000);
-  await enroll(page, { name: "Social Lists User", email: "social-lists@example.test" });
-  const socialHref = await page
-    .getByRole("navigation", { name: "Products" })
-    .getByRole("link", { name: "Social", exact: true })
-    .getAttribute("href");
-  const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
-  expect(workspace).toBeDefined();
-  const csrf = (await page.context().cookies(base.origin)).find((cookie) => cookie.name === "XSRF-TOKEN");
-  const headers = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") };
-  const endpoint = (path) => new URL(`/w/${workspace}/publishing/${path}?network=linkedin`, base).toString();
+  const { workspace, send } = await startSocial(page, { name: "Social Lists User", email: "social-lists@example.test" });
   const form = { time_zone: "UTC", enabled: "true", "slots[0][weekday]": "1", "slots[0][local_time]": "08:00" };
-  expect((await page.request.post(endpoint("schedule"), { form, headers, maxRedirects: 0 })).status()).toBeLessThan(400);
-  expect((await page.request.post(endpoint("connect"), { data: {}, headers })).ok()).toBe(true);
+  await send("schedule", { form });
+  await send("connect", { data: {} });
   for (const [key, action] of [
     ["list-draft-a", "save"],
     ["list-draft-b", "save"],
     ["list-queued", "queue"],
     ["list-idea", "idea"],
   ]) {
-    const created = await page.request.post(endpoint("posts"), {
-      data: {
-        request_key: key,
-        action,
-        body: `Post ${key}`,
-        driver: "simulated",
-        expected_delivery_target: "simulated",
-      },
-      headers,
-    });
-    expect(created.ok()).toBe(true);
+    const data = { request_key: key, action, body: `Post ${key}`, driver: "simulated", expected_delivery_target: "simulated" };
+    await send("posts", { data });
   }
 
-  for (const variant of [
-    { name: "desktop-light-en", width: 1280, height: 900, theme: "light", language: "en" },
-    { name: "desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" },
-    { name: "mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" },
-    { name: "mobile-light-es", width: 390, height: 844, theme: "light", language: "es" },
-  ]) {
-    const english = variant.language === "en";
-    await page.context().addCookies(
-      ["language", "theme"].map((key) => ({ name: `pt_${key}`, value: variant[key], url: base.origin })),
-    );
-    await page.setViewportSize({ width: variant.width, height: variant.height });
-    await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
+  for (const variant of socialVariants) {
+    const english = await showVariant(page, variant, `/w/${workspace}/publishing?view=drafts&network=linkedin`);
     const lists = page.getByRole("navigation", { name: english ? "Post lists" : "Listas de publicaciones" });
     const tab = (en, es) => lists.getByRole("link", { name: new RegExp(`^${english ? en : es} \\d+$`) });
     await expect(tab("Queue", "Cola")).toHaveText(/1$/);
@@ -644,12 +657,8 @@ test("Social post lists show their counts and keep the channel", async ({ page }
     // Ideas live on the Ideas board, so no tab counts or lists them.
     await expect(page.getByRole("button", { name: /Post list-idea/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    if (process.env.SAAS_SCREENSHOT_DIR) {
-      await page.screenshot({
-        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-lists-${variant.name}.png`,
-        animations: "disabled",
-      });
-    }
+    await captureVariant(page, `social-lists-${variant.name}`);
+
     await tab("Queue", "Cola").click();
     await expect(page).toHaveURL(/view=queue&network=linkedin$/);
     await expect(tab("Queue", "Cola")).toHaveAttribute("aria-current", "page");
@@ -664,92 +673,72 @@ test("Social post lists show their counts and keep the channel", async ({ page }
   }
 });
 
-test("Social month calendar folds busy days and lists drafts without a date", async ({ page }) => {
-  test.setTimeout(150_000);
-  await enroll(page, { name: "Social Calendar User", email: "social-calendar@example.test" });
-  const socialHref = await page
-    .getByRole("navigation", { name: "Products" })
-    .getByRole("link", { name: "Social", exact: true })
-    .getAttribute("href");
-  const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
-  expect(workspace).toBeDefined();
-  const csrf = (await page.context().cookies(base.origin)).find((cookie) => cookie.name === "XSRF-TOKEN");
-  const headers = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") };
-  const endpoint = (path) => new URL(`/w/${workspace}/publishing/${path}?network=linkedin`, base).toString();
-  expect((await page.request.post(endpoint("connect"), { data: {}, headers })).ok()).toBe(true);
-  const tomorrow = new Date();
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  tomorrow.setUTCHours(10, 0, 0, 0);
-  for (let index = 1; index <= 5; index += 1) {
-    const created = await page.request.post(endpoint("posts"), {
-      data: {
-        request_key: `busy-day-${index}`,
-        action: "schedule",
-        body: `Busy day post ${index}`,
-        due: tomorrow.getTime() / 1000 + index * 1800,
-        zone: "UTC",
-        driver: "simulated",
-        expected_delivery_target: "simulated",
-      },
-      headers,
-    });
-    expect(created.ok()).toBe(true);
-  }
-  const draft = await page.request.post(endpoint("posts"), {
-    data: { request_key: "undated-draft", action: "save", body: "Draft waiting for a time" },
-    headers,
-  });
-  expect(draft.ok()).toBe(true);
-  const idea = await page.request.post(endpoint("posts"), {
-    data: { request_key: "undated-idea", action: "idea", body: "Idea without a time" },
-    headers,
-  });
-  expect(idea.ok()).toBe(true);
+test.describe("Social month calendar", () => {
+  // The calendar groups posts by the browser's time zone, so the fixture times and the page agree.
+  test.use({ timezoneId: "UTC" });
 
-  for (const variant of [
-    { name: "desktop-light-en", width: 1280, height: 900, theme: "light", language: "en" },
-    { name: "wide-dark-en", width: 1600, height: 900, theme: "dark", language: "en" },
-    { name: "desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" },
-    { name: "mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" },
-    { name: "mobile-light-es", width: 390, height: 844, theme: "light", language: "es" },
-  ]) {
-    const english = variant.language === "en";
-    await page.context().addCookies(
-      ["language", "theme"].map((key) => ({ name: `pt_${key}`, value: variant[key], url: base.origin })),
-    );
-    await page.setViewportSize({ width: variant.width, height: variant.height });
-    await page.goto(`/w/${workspace}/publishing?view=month&network=linkedin`);
-    await expect(page.getByRole("button", { name: /Busy day post/ })).toHaveCount(3);
-    const more = page.getByRole("button", {
-      name: english ? /^2 more posts on .*; open the week$/ : /^2 publicaciones más el .*; abrir la semana$/,
+  test("folds busy days and lists drafts without a date", async ({ page }) => {
+    test.setTimeout(150_000);
+    const { workspace, send } = await startSocial(page, {
+      name: "Social Calendar User",
+      email: "social-calendar@example.test",
     });
-    await expect(more).toHaveText(english ? "+2 more" : "+2 más");
-    const undated = page.getByRole("complementary", {
-      name: english ? "Drafts without a date" : "Borradores sin fecha",
-    });
-    await expect(undated.getByRole("heading")).toContainText("1");
-    await expect(undated.getByRole("button", { name: /Draft waiting for a time/ })).toBeVisible();
-    await expect(undated.getByRole("button", { name: /Idea without a time/ })).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    if (process.env.SAAS_SCREENSHOT_DIR) {
-      await page.screenshot({
-        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-calendar-${variant.name}.png`,
-        fullPage: true,
-        animations: "disabled",
-      });
+    await send("connect", { data: {} });
+    const tomorrow = new Date();
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    tomorrow.setUTCHours(10, 0, 0, 0);
+    // Five posts in the same hour: the month shows three, the week's hour shows two.
+    for (let index = 1; index <= 5; index += 1) {
+      const due = tomorrow.getTime() / 1000 + index * 600;
+      const data = { request_key: `busy-day-${index}`, action: "schedule", body: `Busy day post ${index}`, due };
+      await send("posts", { data: { ...data, zone: "UTC", driver: "simulated", expected_delivery_target: "simulated" } });
     }
+    await send("posts", { data: { request_key: "undated-draft", action: "save", body: "Draft waiting for a time" } });
+    await send("posts", { data: { request_key: "undated-idea", action: "idea", body: "Idea without a time" } });
 
-    await more.click();
-    await expect(page).toHaveURL(/view=week&network=linkedin$/);
-    await expect(page.getByRole("button", { name: /Busy day post/ })).toHaveCount(5);
+    const wide = { name: "wide-dark-en", width: 1600, height: 900, theme: "dark", language: "en" };
+    for (const variant of [...socialVariants, wide]) {
+      const english = await showVariant(page, variant, `/w/${workspace}/publishing?view=month&network=linkedin`);
+      const busy = page.getByRole("button", { name: /Busy day post/ });
+      await expect(busy).toHaveCount(3);
+      const more = page.getByRole("button", {
+        name: english ? /^2 more posts on .*; open the week$/ : /^2 publicaciones más el .*; abrir la semana$/,
+      });
+      await expect(more).toHaveText(english ? "+2 more" : "+2 más");
+      const undated = page.getByRole("complementary", {
+        name: english ? "Drafts without a date" : "Borradores sin fecha",
+      });
+      await expect(undated.getByRole("heading")).toContainText("1");
+      await expect(undated.getByRole("button", { name: /Draft waiting for a time/ })).toBeVisible();
+      await expect(undated.getByRole("button", { name: /Idea without a time/ })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await captureVariant(page, `social-calendar-${variant.name}`);
 
-    await page.goto(`/w/${workspace}/publishing?view=month&network=linkedin`);
-    await undated.getByRole("button", { name: /Draft waiting for a time/ }).click();
-    await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue(
-      "Draft waiting for a time",
-    );
-    await page.keyboard.press("Escape");
-  }
+      await more.click();
+      await expect(page).toHaveURL(/view=week&network=linkedin$/);
+      await expect(busy).toHaveCount(2);
+      const hourMore = page.getByRole("button", {
+        name: english ? /^\+3 more scheduled posts$/ : /^\+3 publicaciones programadas más$/,
+      });
+      await expect(hourMore).toHaveAttribute("aria-expanded", "false");
+      await hourMore.click();
+      await expect(busy).toHaveCount(5);
+      const fewer = page.getByRole("button", { name: english ? "Show fewer" : "Mostrar menos" });
+      await expect(fewer).toHaveAttribute("aria-expanded", "true");
+      await busy.first().evaluate((entry) => entry.scrollIntoView({ block: "center" }));
+      await captureVariant(page, `social-week-expanded-${variant.name}`);
+      await busy.nth(4).click();
+      await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue("Busy day post 5");
+      await page.keyboard.press("Escape");
+
+      await page.goto(`/w/${workspace}/publishing?view=month&network=linkedin`);
+      await undated.getByRole("button", { name: /Draft waiting for a time/ }).click();
+      await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue(
+        "Draft waiting for a time",
+      );
+      await page.keyboard.press("Escape");
+    }
+  });
 });
 
 test("Social Ideas, Drafts, and Media Library show their own workspace content", async ({
