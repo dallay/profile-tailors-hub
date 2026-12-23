@@ -49,6 +49,7 @@ import {
     isContextItemActive,
     platformAdminNavigationItem,
     productForUrl,
+    publishingNetworkFromUrl,
     type NavigationIcon,
 } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -68,7 +69,12 @@ const createOpen = ref(false);
 const busy = ref(false);
 const error = ref('');
 const groups = computed(() =>
-    contextNavigation(productForUrl(page.url), page.props.activeWorkspace?.id, page.props.activePublication?.id),
+    contextNavigation(
+        productForUrl(page.url),
+        page.props.activeWorkspace?.id,
+        page.props.activePublication?.id,
+        publishingNetworkFromUrl(page.url),
+    ),
 );
 const platformAdminItem = computed(() => platformAdminNavigationItem(page.props.platformAdmin === true));
 const icons: Record<NavigationIcon, Component> = {
