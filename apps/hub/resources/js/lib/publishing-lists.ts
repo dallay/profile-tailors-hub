@@ -27,6 +27,9 @@ export function postList<T extends Listed>(posts: readonly T[], view: ListView):
 /** Tabs shown above the post lists, in display order. */
 export const listTabViews = ['queue', 'drafts', 'published', 'attention', 'list'] as const;
 
-export function postListTabs(posts: readonly Listed[]): { view: (typeof listTabViews)[number]; count: number }[] {
+export function postListTabs(posts: readonly Listed[]): {
+    view: (typeof listTabViews)[number];
+    count: number;
+}[] {
     return listTabViews.map((view) => ({ view, count: postList(posts, view).length }));
 }

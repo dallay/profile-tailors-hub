@@ -2,10 +2,10 @@
 # Expand deliberately; HTTP, serialization and SQL adapters are not covered here.
 examine_globs = ["apps/hub/src/identity/domain.rs", "apps/hub/src/workspaces/domain.rs"]
 examine_re = [
-  "Enrollment::for_request",
-  "valid_password_length",
-  "Workspace::authorize_deletion",
-  "Workspace::accept_invitation",
-  "Workspace::require_owner",
+    "Enrollment::for_request",
+    "valid_password_length",
+    "Workspace::authorize_deletion",
+    "Workspace::accept_invitation",
+    "Workspace::require_owner",
 ]
 additional_cargo_args = ["--lib", "--locked"]

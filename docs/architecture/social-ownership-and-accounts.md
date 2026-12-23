@@ -47,13 +47,13 @@ Today every Social row is private to its author inside a workspace:
 
 ## Entities
 
-| Concept | Meaning | Grants access? |
-| --- | --- | --- |
-| Shared workspace entity | `visibility = 'workspace'`; any member may read it | Yes, per the matrix |
-| Private legacy entity | `visibility = 'private'`; only `created_by` may read it | Only to its author |
-| Author / editor identity | `created_by`, `updated_by`; audit and display only | No |
-| Account destination identity | `social_accounts` row: provider + provider account id | Via role and account switch |
-| Delivery status | one row per (post, account): state, external id, attempts | No; follows the post |
+| Concept                      | Meaning                                                   | Grants access?              |
+|------------------------------|-----------------------------------------------------------|-----------------------------|
+| Shared workspace entity      | `visibility = 'workspace'`; any member may read it        | Yes, per the matrix         |
+| Private legacy entity        | `visibility = 'private'`; only `created_by` may read it   | Only to its author          |
+| Author / editor identity     | `created_by`, `updated_by`; audit and display only        | No                          |
+| Account destination identity | `social_accounts` row: provider + provider account id     | Via role and account switch |
+| Delivery status              | one row per (post, account): state, external id, attempts | No; follows the post        |
 
 ## Authorization matrix
 
@@ -61,22 +61,22 @@ Deny by default. A route or job that is not listed is denied. An ID outside the 
 workspace, or a private row of another author, answers **404**, never 403, so IDs cannot be
 enumerated. A visible row the caller may not change answers **403**.
 
-| Action | Owner | Member | Author of private legacy row | Other workspace |
-| --- | --- | --- | --- | --- |
-| View shared drafts, ideas, queue, calendar | ✓ | ✓ | — | 404 |
-| Create or edit a shared draft or idea | ✓ | ✓ | — | 404 |
-| Delete a shared draft or idea | ✓ | own only | — | 404 |
-| View or edit a private legacy row | only if author | only if author | ✓ | 404 |
-| Schedule, queue or publish through an account | ✓ | only if `members_can_publish` | through own legacy connection only | 404 |
-| Cancel a scheduled shared post | ✓ | own, if allowed to publish | own | 404 |
-| Resolve an `uncertain` delivery (never resends) | ✓ | 403 | own legacy only | 404 |
-| Connect, reconnect or disconnect an account; change its scopes | ✓ | 403 | disconnect own legacy | 404 |
-| Toggle `members_can_publish` | ✓ | 403 | — | 404 |
-| Edit the posting schedule of a shared account | ✓ | 403 | own legacy | 404 |
-| Transfer private rows to the workspace | author who is owner; or author with owner approval | author requests, owner approves | ✓ (request) | 404 |
-| Invite, remove members, change roles | ✓ (existing workspace rules) | 403 | — | 404 |
-| Read media used by a shared post | ✓ | ✓ | own private | 404 |
-| Read analytics of a shared account | ✓ | ✓ | own legacy | 404 |
+| Action                                                         | Owner                                              | Member                          | Author of private legacy row       | Other workspace |
+| -------------------------------------------------------------- | -------------------------------------------------- | ------------------------------- | ---------------------------------- | --------------- |
+| View shared drafts, ideas, queue, calendar                     | ✓                                                  | ✓                               | —                                  | 404             |
+| Create or edit a shared draft or idea                          | ✓                                                  | ✓                               | —                                  | 404             |
+| Delete a shared draft or idea                                  | ✓                                                  | own only                        | —                                  | 404             |
+| View or edit a private legacy row                              | only if author                                     | only if author                  | ✓                                  | 404             |
+| Schedule, queue or publish through an account                  | ✓                                                  | only if `members_can_publish`   | through own legacy connection only | 404             |
+| Cancel a scheduled shared post                                 | ✓                                                  | own, if allowed to publish      | own                                | 404             |
+| Resolve an `uncertain` delivery (never resends)                | ✓                                                  | 403                             | own legacy only                    | 404             |
+| Connect, reconnect or disconnect an account; change its scopes | ✓                                                  | 403                             | disconnect own legacy              | 404             |
+| Toggle `members_can_publish`                                   | ✓                                                  | 403                             | —                                  | 404             |
+| Edit the posting schedule of a shared account                  | ✓                                                  | 403                             | own legacy                         | 404             |
+| Transfer private rows to the workspace                         | author who is owner; or author with owner approval | author requests, owner approves | ✓ (request)                        | 404             |
+| Invite, remove members, change roles                           | ✓ (existing workspace rules)                       | 403                             | —                                  | 404             |
+| Read media used by a shared post                               | ✓                                                  | ✓                               | own private                        | 404             |
+| Read analytics of a shared account                             | ✓                                                  | ✓                               | own legacy                         | 404             |
 
 The person who connected an account may always disconnect it, even after losing the owner role,
 because the credential is their identity.
@@ -134,7 +134,8 @@ Required tests (all with the simulated driver):
 2. Turn off `members_can_publish`, then run the worker for a member's post: no provider call.
 3. Disconnect the account while a claim holds the lock: the disconnect waits; afterwards no
    second request starts.
-4. Revoke after the claim with an unclear simulated answer: `uncertain`, attempts = 1, never retried.
+4. Revoke after the claim with an unclear simulated answer: `uncertain`, attempts = 1, never
+   retried.
 5. Image upload succeeds, permission revoked, post step: no second provider call.
 6. Two workers race on the same delivery during a revocation: at most one claim, at most one call.
 
@@ -150,7 +151,8 @@ With workspace W (owner O, member M) and a user X in workspace V:
    nothing.
 6. Transfer dry run reports correct counts and blockers; apply makes rows visible to O; rollback
    restores privacy except for edited rows, which it reports.
-7. Removing M deletes M's private rows, keeps M's shared drafts and disconnects accounts M connected.
+7. Removing M deletes M's private rows, keeps M's shared drafts and disconnects accounts M
+   connected.
 8. X gets 404 on every W post, idea, media file, account, schedule, transfer and analytics ID,
    through HTTP and through the worker with a tampered ID.
 9. A user who accepts an invitation to W after the migration sees no legacy rows.

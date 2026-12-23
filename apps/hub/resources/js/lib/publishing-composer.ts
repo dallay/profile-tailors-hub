@@ -19,7 +19,12 @@ export function postText(text: string, capability: Pick<PublishingCapability, 'm
     // Code points on purpose: the server counts Rust `char`s, not graphemes or UTF-16 units.
     let count = 0;
     for (const _ of text.trim()) count++;
-    return { count, max: capability.maxCharacters, empty: count === 0, over: count > capability.maxCharacters };
+    return {
+        count,
+        max: capability.maxCharacters,
+        empty: count === 0,
+        over: count > capability.maxCharacters,
+    };
 }
 
 /** Only a live delivery target creates a public post, so only that path asks before sending. */
