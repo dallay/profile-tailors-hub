@@ -17,6 +17,7 @@ import { post } from '@/lib/workspace-requests';
 import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
+import { postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
@@ -47,19 +48,21 @@ const props = defineProps<{
     deliveryTarget: 'live' | 'wiremock' | 'simulated' | null;
     schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
     upcomingSlots: number[];
+    capabilities: PublishingCapability;
 }>();
 const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaId = ref<string>();
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
-const limit = computed(() => (props.network === 'threads' ? 500 : 3000));
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 const busy = ref(false),
     open = ref(false),
     error = ref(''),
     body = ref(''),
     local = ref('');
+const text = computed(() => postText(body.value, props.capabilities));
+const unsendable = computed(() => text.value.empty || text.value.over);
 const selected = ref<Entry>();
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -794,13 +797,29 @@ async function submit(action: string) {
                 <textarea
                     v-model="body"
                     rows="7"
-                    :maxlength="limit"
                     :readonly="!editable"
                     :aria-label="t('Post text', 'Texto')"
+                    :aria-invalid="text.over || undefined"
+                    aria-describedby="post-text-count"
                     class="w-full rounded-lg border p-3"
                     :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
                 />
-                <div class="text-right text-xs text-muted-foreground">{{ body.length }} / {{ limit }}</div>
+                <div
+                    id="post-text-count"
+                    aria-live="polite"
+                    :class="cn('text-right text-xs text-muted-foreground', text.over && 'font-medium text-destructive')"
+                >
+                    {{ text.count }} / {{ text.max }}
+                    <span v-if="text.over">
+                        ·
+                        {{
+                            t(
+                                `${text.count - text.max} characters over the ${networkName} limit`,
+                                `${text.count - text.max} caracteres por encima del límite de ${networkName}`,
+                            )
+                        }}</span
+                    >
+                </div>
                 <p v-if="selected?.error" role="status">{{ errorText(selected.error) }}</p>
                 <p v-if="error" role="alert">{{ error }}</p>
                 <template v-if="editable">
@@ -843,17 +862,17 @@ async function submit(action: string) {
                         <Button
                             v-if="!selected || selected.state === 'draft'"
                             variant="outline"
-                            :disabled="busy || !body.trim()"
+                            :disabled="busy || unsendable"
                             @click="submit('idea')"
                             >{{ t('Save idea', 'Guardar idea') }}</Button
                         >
-                        <Button variant="outline" :disabled="busy || !body.trim()" @click="submit('save')">{{
+                        <Button variant="outline" :disabled="busy || unsendable" @click="submit('save')">{{
                             t('Save draft', 'Guardar borrador')
                         }}</Button>
                         <Button
                             v-if="connected"
                             variant="outline"
-                            :disabled="busy || !body.trim() || !nextFreeSlot"
+                            :disabled="busy || unsendable || !nextFreeSlot"
                             @click="submit('queue')"
                             >{{
                                 props.deliveryTarget === 'wiremock'
@@ -863,7 +882,7 @@ async function submit(action: string) {
                         >
                         <Button
                             variant="outline"
-                            :disabled="busy || !connected || !body.trim()"
+                            :disabled="busy || !connected || unsendable"
                             @click="submit('publish')"
                             >{{
                                 props.deliveryTarget === 'wiremock'
@@ -871,7 +890,7 @@ async function submit(action: string) {
                                     : t('Publish now', 'Publicar ahora')
                             }}</Button
                         >
-                        <Button :disabled="busy || !connected || !local || !body.trim()" @click="submit('schedule')">{{
+                        <Button :disabled="busy || !connected || !local || unsendable" @click="submit('schedule')">{{
                             t('Schedule', 'Programar')
                         }}</Button>
                     </div>
