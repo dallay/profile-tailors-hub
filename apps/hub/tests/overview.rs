@@ -171,10 +171,21 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
         .value::<uuid::Uuid>("id")
         .await?
         .expect("failed post");
+    app.post(format!("{root}/posts?network=threads"))
+        .acting_as(&owner)
+        .json(json!({"request_key":"overview-failed-threads","action":"save","body":"Failed Threads post"}))
+        .await
+        .assert_ok();
+    let failed_threads_post = db::table("posts")
+        .filter(col("request_key").eq("overview-failed-threads"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("failed Threads post");
     let owner_id = owner.id;
     db::transaction(async move |tx| {
-        tx.query("UPDATE publications SET state='failed' WHERE post_id=$1")
+        tx.query("UPDATE publications SET state='failed' WHERE post_id IN ($1,$2)")
             .bind(failed_post)
+            .bind(failed_threads_post)
             .statement()
             .await?;
         tx.query(
@@ -208,11 +219,23 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
         .contains(
             "overview.suite.attention",
             json!({
-                "id":"social-failed",
+                "id":"social-failed-linkedin",
                 "product":"social",
                 "kind":"failed",
+                "network":"linkedin",
                 "count":1,
-                "href":format!("/w/{workspace}/publishing")
+                "href":format!("/w/{workspace}/publishing?view=attention&network=linkedin")
+            }),
+        )
+        .contains(
+            "overview.suite.attention",
+            json!({
+                "id":"social-failed-threads",
+                "product":"social",
+                "kind":"failed",
+                "network":"threads",
+                "count":1,
+                "href":format!("/w/{workspace}/publishing?view=attention&network=threads")
             }),
         )
         .contains(

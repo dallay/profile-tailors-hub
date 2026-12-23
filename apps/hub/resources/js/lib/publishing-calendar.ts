@@ -22,3 +22,15 @@ export function hourForLocalTime(value: string) {
     const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
     return match ? Number(match[1]) : null;
 }
+
+/** Month cells show their first posts; the rest are counted and reached through the week view. */
+export function dayPreview<T>(posts: readonly T[], limit: number): { shown: T[]; more: number } {
+    return { shown: posts.slice(0, limit), more: Math.max(0, posts.length - limit) };
+}
+
+/** Drafts with no time yet, which the calendar grid cannot place. Ideas stay on the Ideas board. */
+export function undatedDrafts<T extends { idea: boolean; state: string; due_at: number | null }>(
+    posts: readonly T[],
+): T[] {
+    return posts.filter((post) => !post.idea && post.state === 'draft' && post.due_at === null);
+}

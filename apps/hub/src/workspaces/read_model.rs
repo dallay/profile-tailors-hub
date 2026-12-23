@@ -28,6 +28,8 @@ struct AttentionItem {
     id: String,
     product: &'static str,
     kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    network: Option<String>,
     count: i64,
     href: String,
 }
@@ -191,22 +193,30 @@ async fn suite_overview(
         }
     }
     for item in social.attention {
-        let (kind, href) = match item.network.as_deref() {
-            Some("linkedin") => (
-                "linkedin_disconnected".into(),
-                format!("/w/{workspace}/publishing?network=linkedin"),
-            ),
-            Some("threads") => (
-                "threads_disconnected".into(),
-                format!("/w/{workspace}/publishing?network=threads"),
-            ),
-            Some(_) => continue,
-            None => (item.state, format!("/w/{workspace}/publishing")),
+        let Some(network @ ("linkedin" | "threads")) = item.network.as_deref() else {
+            continue;
+        };
+        // Posts are listed one network at a time, so each network gets its own item and link.
+        let (id, kind, network, href) = if item.state == "disconnected" {
+            (
+                format!("social-{network}-disconnected"),
+                format!("{network}_disconnected"),
+                None,
+                format!("/w/{workspace}/publishing?network={network}"),
+            )
+        } else {
+            (
+                format!("social-{}-{network}", item.state),
+                item.state,
+                Some(network.to_owned()),
+                format!("/w/{workspace}/publishing?view=attention&network={network}"),
+            )
         };
         suite.attention.push(AttentionItem {
-            id: format!("social-{}", kind.replace('_', "-")),
+            id,
             product: "social",
             kind,
+            network,
             count: item.count,
             href,
         });
@@ -224,6 +234,7 @@ async fn suite_overview(
             id: "newsletters-failed".into(),
             product: "newsletters",
             kind: "failed".into(),
+            network: None,
             count: newsletters.failed_deliveries,
             href: format!("/w/{workspace}/newsletters"),
         });
@@ -233,6 +244,7 @@ async fn suite_overview(
             id: "newsletters-uncertain".into(),
             product: "newsletters",
             kind: "uncertain".into(),
+            network: None,
             count: newsletters.uncertain_deliveries,
             href: format!("/w/{workspace}/newsletters"),
         });
