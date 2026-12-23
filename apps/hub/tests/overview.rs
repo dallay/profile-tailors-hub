@@ -229,6 +229,48 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
 }
 
 #[laravel::test]
+async fn dashboard_overview_lists_social_drafts_without_ideas(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Overview social drafts"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Overview social drafts"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("overview workspace");
+    let root = format!("/w/{workspace}/publishing");
+    for (key, action, body) in [
+        ("overview-idea", "idea", "Idea kept for later"),
+        ("overview-draft", "save", "Draft ready for review"),
+    ] {
+        app.post(format!("{root}/posts"))
+            .acting_as(&owner)
+            .json(json!({"request_key":key,"action":action,"body":body}))
+            .await
+            .assert_ok();
+    }
+    let draft = db::table("posts")
+        .filter(col("request_key").eq("overview-draft"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("draft post");
+
+    app.get("/").acting_as(&owner).await.assert_inertia().equals(
+        "overview.suite.drafts",
+        json!([{
+            "id":format!("social-{draft}"),
+            "product":"social",
+            "title":"Draft ready for review",
+            "href":format!("{root}?network=linkedin")
+        }]),
+    );
+    Ok(())
+}
+
+#[laravel::test]
 async fn dashboard_overview_counts_sent_newsletter_deliveries(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     app.post("/workspaces")

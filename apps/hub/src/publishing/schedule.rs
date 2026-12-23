@@ -86,35 +86,43 @@ impl Input {
 
 impl Schedule {
     pub(crate) fn next_slot(&self, now: i64) -> Option<i64> {
-        if !self.enabled || self.slots.is_empty() {
-            return None;
-        }
-        let now = Timestamp::from_second(now).ok()?;
-        let time_zone = TimeZone::get(&self.time_zone).ok()?;
-        let start = now.to_zoned_datetime(time_zone.clone()).date();
-        let mut next: Option<Timestamp> = None;
+        self.upcoming_slots(now, 8).first().copied()
+    }
 
-        for offset in 0_i64..=7 {
-            let date = start.checked_add(Span::new().days(offset)).ok()?;
+    /// Future slot instants on the local dates from today through `days - 1`, earliest first.
+    pub(crate) fn upcoming_slots(&self, now: i64, days: i64) -> Vec<i64> {
+        if !self.enabled || self.slots.is_empty() {
+            return Vec::new();
+        }
+        let (Ok(now), Ok(time_zone)) = (Timestamp::from_second(now), TimeZone::get(&self.time_zone)) else {
+            return Vec::new();
+        };
+        let start = now.to_zoned_datetime(time_zone.clone()).date();
+        let mut instants = Vec::new();
+
+        for offset in 0..days {
+            let Ok(date) = start.checked_add(Span::new().days(offset)) else {
+                break;
+            };
             let weekday = i64::from(date.weekday().to_monday_one_offset());
             for slot in self.slots.iter().filter(|slot| i64::from(slot.weekday) == weekday) {
                 let Some((hour, minute)) = local_time(&slot.local_time) else {
                     continue;
                 };
-                let datetime = date.at(hour, minute, 0, 0);
-                let Ok(timestamp) = time_zone.to_ambiguous_timestamp(datetime).unambiguous() else {
+                let Ok(timestamp) = time_zone
+                    .to_ambiguous_timestamp(date.at(hour, minute, 0, 0))
+                    .unambiguous()
+                else {
                     continue;
                 };
-                if timestamp.as_second() <= now.as_second() {
-                    continue;
-                }
-                if next.is_none_or(|current| timestamp < current) {
-                    next = Some(timestamp);
+                if timestamp > now {
+                    instants.push(timestamp.as_second());
                 }
             }
         }
 
-        next.map(|timestamp| timestamp.as_second())
+        instants.sort_unstable();
+        instants
     }
 }
 
@@ -214,4 +222,66 @@ pub(crate) async fn save(
         .await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn schedule(time_zone: &str, slots: &[(i16, &str)]) -> Schedule {
+        Schedule {
+            enabled: true,
+            time_zone: time_zone.into(),
+            slots: slots
+                .iter()
+                .map(|(weekday, local_time)| Slot {
+                    weekday: *weekday,
+                    local_time: (*local_time).into(),
+                })
+                .collect(),
+        }
+    }
+
+    fn at(value: &str) -> i64 {
+        value.parse::<Timestamp>().expect("test instant").as_second()
+    }
+
+    #[test]
+    fn upcoming_slots_list_future_times_in_order_and_start_with_the_queue_slot() {
+        let schedule = schedule("UTC", &[(1, "09:00"), (1, "17:30"), (3, "08:15")]);
+        let now = at("2026-12-21T10:00:00Z");
+        let slots = schedule.upcoming_slots(now, 14);
+        assert_eq!(
+            slots,
+            vec![
+                at("2026-12-21T17:30:00Z"),
+                at("2026-12-23T08:15:00Z"),
+                at("2026-12-28T09:00:00Z"),
+                at("2026-12-28T17:30:00Z"),
+                at("2026-12-30T08:15:00Z"),
+            ]
+        );
+        assert_eq!(slots.first().copied(), schedule.next_slot(now));
+    }
+
+    #[test]
+    fn upcoming_slots_skip_nonexistent_and_repeated_local_times() {
+        let schedule = schedule("America/New_York", &[(7, "02:30"), (7, "01:30"), (7, "10:00")]);
+        let spring = schedule.upcoming_slots(at("2026-03-08T05:00:00Z"), 1);
+        assert_eq!(spring, vec![at("2026-03-08T06:30:00Z"), at("2026-03-08T14:00:00Z")]);
+        let autumn = schedule.upcoming_slots(at("2026-11-01T04:30:00Z"), 1);
+        assert_eq!(autumn, vec![at("2026-11-01T07:30:00Z"), at("2026-11-01T15:00:00Z")]);
+    }
+
+    #[test]
+    fn upcoming_slots_are_empty_for_a_disabled_or_empty_schedule() {
+        let mut disabled = schedule("UTC", &[(1, "09:00")]);
+        disabled.enabled = false;
+        assert!(disabled.upcoming_slots(at("2026-12-21T00:00:00Z"), 14).is_empty());
+        assert!(
+            schedule("UTC", &[])
+                .upcoming_slots(at("2026-12-21T00:00:00Z"), 14)
+                .is_empty()
+        );
+    }
 }
