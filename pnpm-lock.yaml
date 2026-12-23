@@ -188,6 +188,7 @@ overrides:
   minimatch@>=7.0.0 <11.0.1: ^11.0.1
   minimatch@>=7.4.0 <=11.0.7: ^11.0.8
   '@codecov/vite-plugin>vite:peer': 4.x || 5.x || 6.x || 8.x
+  svgo@4.1.0>css-select: 7.0.0
   undici-types: 8.14.1
   zod@<4.6.6: ^4.6.6
   katex: 0.19.1

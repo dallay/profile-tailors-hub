@@ -12,9 +12,11 @@ Git hooks with `pnpm hooks:install` after installing dependencies. For Rust
 integration tests and the pre-push hook, set `TEST_DATABASE_URL` to a disposable
 PostgreSQL database, never to development or production data.
 
-For documentation and workflow changes, install `yamllint==1.37.1` and
-`actionlint@1.7.12` (`go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`).
-Run `pnpm lint:markdown`, `pnpm lint:yaml`, and `pnpm lint:actions` as applicable.
+For documentation and workflow changes, install `yamllint==1.37.1`,
+`actionlint@1.7.12` (`go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`),
+and `lychee@0.23.0` (`cargo install lychee --version 0.23.0 --locked`). Run
+`pnpm lint:markdown`, `pnpm lint:links`, `pnpm lint:yaml`, and `pnpm lint:actions`
+as applicable.
 
 Run the checks relevant to your change. For Rust, use `cargo fmt --all -- --check`,
 `cargo clippy --all-targets -- -D warnings`, and

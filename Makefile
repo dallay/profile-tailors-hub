@@ -9,7 +9,7 @@ PNPM ?= pnpm
 
 .PHONY: help setup dev dev-stack dev-server dev-queue dev-scheduler dev-vite dev-links dev-marketing
 .PHONY: db-up db-down db-logs migrate
-.PHONY: check clippy fmt fmt-check lint lint-markdown lint-yaml lint-actions types-check
+.PHONY: check clippy fmt fmt-check lint lint-markdown lint-links lint-yaml lint-actions types-check
 .PHONY: test test-rust test-frontend test-e2e
 .PHONY: build build-ssr build-rust marketing-build marketing-check clean
 
@@ -87,6 +87,9 @@ lint: ## Run the frontend lint and formatting checks
 
 lint-markdown: ## Lint Markdown files
 	$(PNPM) lint:markdown
+
+lint-links: ## Check links in maintained Markdown files
+	$(PNPM) lint:links
 
 lint-yaml: ## Lint YAML configuration files
 	$(PNPM) lint:yaml
