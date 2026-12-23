@@ -631,7 +631,9 @@ test("Social composer counts characters like the server and previews the post", 
 test("Social post lists show their counts and keep the channel", async ({ page }) => {
   test.setTimeout(150_000);
   const { workspace, send } = await startSocial(page, { name: "Social Lists User", email: "social-lists@example.test" });
-  const form = { time_zone: "UTC", enabled: "true", "slots[0][weekday]": "1", "slots[0][local_time]": "08:00" };
+  // The only slot is three days ahead (Monday is 1), so the queued post cannot fall due mid-test.
+  const weekday = ((new Date().getUTCDay() + 3) % 7) || 7;
+  const form = { time_zone: "UTC", enabled: "true", "slots[0][weekday]": String(weekday), "slots[0][local_time]": "08:00" };
   await send("schedule", { form });
   await send("connect", { data: {} });
   for (const [key, action] of [
