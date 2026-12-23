@@ -930,7 +930,9 @@ test("product rail and contextual navigation switch products without changing wo
       animations: "disabled",
     });
   await contextualNavigation.getByRole("link", { name: "Posts", exact: true }).click();
-  await expect(page).toHaveURL(/\/publishing\?view=list$/);
+  // Section links keep the channel that is open, so Posts stays on Threads.
+  await expect(page).toHaveURL(/\/publishing\?view=list&network=threads$/);
+  await expect(page.getByRole("heading", { name: "My posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await page.getByRole("button", { name: "Switch workspace" }).click();
