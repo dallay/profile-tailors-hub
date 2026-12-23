@@ -320,22 +320,13 @@ impl Author {
                     return Err(laravel::abort(409));
                 }
             }
-            if input.action == "queue" {
-                // The locked schedule row serializes queue requests for this channel, so the
-                // occupancy read below already sees every slot an earlier request took.
-                let schedule = schedule::read(tx, self.workspace, self.user, self.network(), true).await?;
-                let now = now();
-                if schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS).is_empty() {
-                    return Err(laravel::abort(409));
-                }
-                let taken = self.occupied_slots(tx, now, input.id).await?;
-                let Some(slot) = schedule.first_free_slot(now, &taken) else {
-                    invalid!(due => "No free posting slot in the next 14 days.");
-                };
-                input.due = Some(slot);
-                input.zone = Some(schedule.time_zone);
-                input.driver = Some(driver(self.threads).into());
-            }
+            // Queue requests lock the channel schedule before the post, so they serialize on it
+            // and the occupancy read below already sees every slot an earlier request took.
+            let queue = if input.action == "queue" {
+                Some(schedule::read(tx, self.workspace, self.user, self.network(), true).await?)
+            } else {
+                None
+            };
             if input.id.is_none()
                 && !matches!(
                     input.action.as_str(),
@@ -346,6 +337,21 @@ impl Author {
             }
             let (id, previous) = self.lock_or_create(tx, &input).await?;
             let state = transition(&previous, &input.action).ok_or_else(|| laravel::abort(409))?;
+            // Allocate only after the post is locked and may be queued, so a missing post, a stale
+            // revision or a repeated request key keeps its 404/409 even when the queue is full.
+            if let Some(schedule) = queue {
+                let now = now();
+                if schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS).is_empty() {
+                    return Err(laravel::abort(409));
+                }
+                let taken = self.occupied_slots(tx, now, Some(id)).await?;
+                let Some(slot) = schedule.first_free_slot(now, &taken) else {
+                    invalid!(due => "No free posting slot in the next 14 days.");
+                };
+                input.due = Some(slot);
+                input.zone = Some(schedule.time_zone);
+                input.driver = Some(driver(self.threads).into());
+            }
             match state {
                 "deleted" => {
                     tx.query("DELETE FROM posts WHERE id=$1").bind(id).statement().await?;

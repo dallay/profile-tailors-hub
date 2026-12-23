@@ -427,3 +427,149 @@ async fn queue_occupancy_is_scoped_to_the_channel_and_workspace(app: Application
     );
     Ok(())
 }
+
+/// Fills both Sunday slots inside the 14-day queue horizon.
+async fn exhausted_queue_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
+    let workspace = queue_ready_workspace(app, owner, name).await?;
+    let slot = first_sunday_slot();
+    assert_eq!(queue_post(app, owner, workspace, &format!("{name} first")).await?, slot);
+    assert_eq!(
+        queue_post(app, owner, workspace, &format!("{name} second")).await?,
+        slot + WEEK
+    );
+    Ok(workspace)
+}
+
+async fn post_state(request_key: &str) -> laravel::Result<(uuid::Uuid, i64, String, Option<i64>)> {
+    let posts = || db::table("posts").filter(col("request_key").eq(request_key));
+    let id = posts().value::<uuid::Uuid>("id").await?.expect("post for request key");
+    let revision = posts().value::<i64>("revision").await?.expect("post revision");
+    let publication = || db::table("publications").filter(col("post_id").eq(id));
+    let state = publication()
+        .value::<String>("state")
+        .await?
+        .expect("publication state");
+    let due = publication().value::<Option<i64>>("due_at").await?.flatten();
+    Ok((id, revision, state, due))
+}
+
+#[laravel::test]
+async fn queue_retry_reports_the_duplicate_before_a_full_horizon(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = exhausted_queue_workspace(&app, &owner, "Full retry").await?;
+    let slot = first_sunday_slot();
+
+    app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(queue_request("Full retry second"))
+        .await
+        .assert_status(409);
+
+    app.assert_database_count("posts", 2).await;
+    assert_eq!(due_for("Full retry first").await?, slot);
+    assert_eq!(due_for("Full retry second").await?, slot + WEEK);
+    app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(queue_request("Full retry fresh"))
+        .await
+        .assert_status(422)
+        .assert_see("No free posting slot in the next 14 days.");
+    app.assert_database_count("posts", 2).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn queue_with_a_stale_revision_reports_the_conflict_before_a_full_horizon(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = exhausted_queue_workspace(&app, &owner, "Full stale").await?;
+    let root = format!("/w/{workspace}/publishing/posts?network=linkedin");
+    app.post(&root)
+        .acting_as(&owner)
+        .json(json!({"request_key":"Full stale draft","action":"save","body":"A draft"}))
+        .await
+        .assert_ok();
+    let (id, revision, _, _) = post_state("Full stale draft").await?;
+
+    let mut stale = queue_request("unused");
+    stale["id"] = json!(id);
+    stale["revision"] = json!(revision - 1);
+    app.post(&root).acting_as(&owner).json(stale).await.assert_status(409);
+
+    let mut current = queue_request("unused");
+    current["id"] = json!(id);
+    current["revision"] = json!(revision);
+    app.post(&root)
+        .acting_as(&owner)
+        .json(current)
+        .await
+        .assert_status(422)
+        .assert_see("No free posting slot in the next 14 days.");
+
+    assert_eq!(
+        post_state("Full stale draft").await?,
+        (id, revision, String::from("draft"), None)
+    );
+    app.assert_database_count("posts", 3).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn queue_for_an_inaccessible_post_is_not_found_before_a_full_horizon(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = exhausted_queue_workspace(&app, &owner, "Full scope").await?;
+    let other = create_workspace(&app, &owner, "Other scope").await?;
+    app.post(format!("/w/{other}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(json!({"request_key":"Other scope draft","action":"save","body":"Elsewhere"}))
+        .await
+        .assert_ok();
+    let (foreign, revision, _, _) = post_state("Other scope draft").await?;
+    let root = format!("/w/{workspace}/publishing/posts?network=linkedin");
+
+    for id in [foreign, uuid::Uuid::new_v4()] {
+        let mut request = queue_request("unused");
+        request["id"] = json!(id);
+        request["revision"] = json!(revision);
+        app.post(&root).acting_as(&owner).json(request).await.assert_status(404);
+    }
+
+    assert_eq!(
+        post_state("Other scope draft").await?,
+        (foreign, revision, String::from("draft"), None)
+    );
+    assert_eq!(due_for("Full scope first").await?, first_sunday_slot());
+    assert_eq!(due_for("Full scope second").await?, first_sunday_slot() + WEEK);
+    Ok(())
+}
+
+#[laravel::test]
+async fn queue_for_a_post_that_cannot_be_queued_reports_the_conflict_before_a_full_horizon(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = exhausted_queue_workspace(&app, &owner, "Full transition").await?;
+    let root = format!("/w/{workspace}/publishing/posts?network=linkedin");
+    app.post(&root)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key":"Full transition sending",
+            "action":"publish",
+            "body":"Publishing now",
+            "driver":"simulated",
+            "expected_delivery_target":"simulated"
+        }))
+        .await
+        .assert_ok();
+    let before = post_state("Full transition sending").await?;
+    assert_eq!(before.2, "published");
+
+    let mut request = queue_request("unused");
+    request["id"] = json!(before.0);
+    request["revision"] = json!(before.1);
+    app.post(&root).acting_as(&owner).json(request).await.assert_status(409);
+
+    assert_eq!(post_state("Full transition sending").await?, before);
+    Ok(())
+}
