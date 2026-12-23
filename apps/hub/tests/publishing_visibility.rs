@@ -39,10 +39,21 @@ const SOCIAL_TABLES: [(&str, &str, &str); 4] = [
 ];
 
 const ROLLBACK: &str = include_str!("../database/rollbacks/social_visibility.sql");
+const LEDGER_SIZE: &str = "SELECT count(*) FROM migrations";
+const RECORDED: &str = "SELECT count(*) FROM migrations WHERE migration='2026_12_23_000000_social_visibility'";
 
-fn is_sql(line: &str) -> bool {
-    let line = line.trim();
-    !line.is_empty() && !line.starts_with("--")
+/// Runs `change` and then the rollback in one transaction that is abandoned either way, and
+/// returns the rollback's error.
+async fn refused_rollback(change: &'static str) -> String {
+    let outcome = db::transaction(async move |tx| {
+        tx.query(change).statement().await?;
+        tx.query(ROLLBACK).statement().await?;
+        Err::<(), _>(laravel::Error::msg("the rollback ran"))
+    })
+    .await;
+    let error = outcome.expect_err("abandoned").to_string();
+    // The driver appends the statement, which quotes every message; keep only the database's.
+    error.split(" (Connection:").next().unwrap_or_default().to_owned()
 }
 
 fn png() -> Vec<u8> {
@@ -205,9 +216,12 @@ async fn the_rollback_drops_the_columns_and_keeps_every_row(app: Application) ->
     // Run the rollback inside a transaction that is then abandoned, so the database other tests
     // use keeps the columns.
     let outcome = db::transaction(async move |tx| {
-        for statement in ROLLBACK.split(';').filter(|part| part.lines().any(is_sql)) {
-            tx.query(statement).statement().await?;
-        }
+        let ledger = tx.query(LEDGER_SIZE).scalar::<i64>().await?.unwrap_or(0);
+        tx.query(ROLLBACK).statement().await?;
+        let after = tx.query(LEDGER_SIZE).scalar::<i64>().await?.unwrap_or(0);
+        assert_eq!(after, ledger - 1, "exactly one ledger row removed");
+        let recorded = tx.query(RECORDED).scalar::<i64>().await?;
+        assert_eq!(recorded, Some(0), "so the next deploy applies the migration again");
         for (table, total, _) in SOCIAL_TABLES {
             let left = tx
                 .query(
@@ -235,5 +249,30 @@ async fn the_rollback_drops_the_columns_and_keeps_every_row(app: Application) ->
     assert!(error.contains("abandon the rollback"), "{error}");
     app.assert_database_has("posts", json!({"request_key":"kept-row","visibility":"private"}))
         .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_rollback_refuses_once_a_row_is_shared(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Shared before rollback").await?;
+    write_everything(&app, &owner, workspace, "shared-row").await?;
+    let error = refused_rollback("UPDATE posts SET visibility='workspace'").await;
+    assert!(error.contains("rows are shared"), "{error}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_rollback_refuses_once_a_later_migration_ran(_app: Application) -> laravel::Result<()> {
+    let error =
+        refused_rollback("INSERT INTO migrations(migration,batch) VALUES('2026_12_24_000000_later_step',999)").await;
+    assert!(error.contains("later migration"), "{error}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_rollback_refuses_when_the_migration_is_not_recorded(_app: Application) -> laravel::Result<()> {
+    let error = refused_rollback("DELETE FROM migrations WHERE migration='2026_12_23_000000_social_visibility'").await;
+    assert!(error.contains("not recorded"), "{error}");
     Ok(())
 }
