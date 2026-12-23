@@ -1,6 +1,8 @@
 # Social ownership, channel accounts and authorization
 
-**Status:** Proposed. No schema or permission change may land until this record is reviewed.
+**Status:** Accepted on 2026-12-23 by Yuniel Acosta, with the two decisions recorded under
+*Decisions on the open questions*. Each step of the migration contract lands in its own pull
+request, only after the previous step is reviewed and merged.
 **Scope:** the Social bounded context (posts, publications, ideas, media used by posts, channel
 connections, posting schedules, and later engagement and metrics).
 
@@ -44,6 +46,9 @@ Today every Social row is private to its author inside a workspace:
    `members_can_publish` on that account.** The default is off.
 6. **Delivery is recorded per destination** (post intent → one delivery per account), so success,
    failure and `uncertain` are independent per account. Multichannel work depends on accounts.
+7. **Private rows stay author-only, owners included.** Nothing moves to the workspace on its own:
+   transfer needs the author's explicit consent and, when the author is a member, the workspace
+   owner's approval. No step widens the OAuth scopes a provider granted.
 
 ## Entities
 
@@ -61,22 +66,22 @@ Deny by default. A route or job that is not listed is denied. An ID outside the 
 workspace, or a private row of another author, answers **404**, never 403, so IDs cannot be
 enumerated. A visible row the caller may not change answers **403**.
 
-| Action                                                         | Owner                                              | Member                          | Author of private legacy row       | Other workspace |
-| -------------------------------------------------------------- | -------------------------------------------------- | ------------------------------- | ---------------------------------- | --------------- |
-| View shared drafts, ideas, queue, calendar                     | ✓                                                  | ✓                               | —                                  | 404             |
-| Create or edit a shared draft or idea                          | ✓                                                  | ✓                               | —                                  | 404             |
-| Delete a shared draft or idea                                  | ✓                                                  | own only                        | —                                  | 404             |
-| View or edit a private legacy row                              | only if author                                     | only if author                  | ✓                                  | 404             |
-| Schedule, queue or publish through an account                  | ✓                                                  | only if `members_can_publish`   | through own legacy connection only | 404             |
-| Cancel a scheduled shared post                                 | ✓                                                  | own, if allowed to publish      | own                                | 404             |
-| Resolve an `uncertain` delivery (never resends)                | ✓                                                  | 403                             | own legacy only                    | 404             |
-| Connect, reconnect or disconnect an account; change its scopes | ✓                                                  | 403                             | disconnect own legacy              | 404             |
-| Toggle `members_can_publish`                                   | ✓                                                  | 403                             | —                                  | 404             |
-| Edit the posting schedule of a shared account                  | ✓                                                  | 403                             | own legacy                         | 404             |
-| Transfer private rows to the workspace                         | author who is owner; or author with owner approval | author requests, owner approves | ✓ (request)                        | 404             |
-| Invite, remove members, change roles                           | ✓ (existing workspace rules)                       | 403                             | —                                  | 404             |
-| Read media used by a shared post                               | ✓                                                  | ✓                               | own private                        | 404             |
-| Read analytics of a shared account                             | ✓                                                  | ✓                               | own legacy                         | 404             |
+| Action                                                         | Owner                                  | Member                                 | Author of private legacy row       | Other workspace |
+| -------------------------------------------------------------- | -------------------------------------- | -------------------------------------- | ---------------------------------- | --------------- |
+| View shared drafts, ideas, queue, calendar                     | ✓                                      | ✓                                      | —                                  | 404             |
+| Create or edit a shared draft or idea                          | ✓                                      | ✓                                      | —                                  | 404             |
+| Delete a shared draft or idea                                  | ✓ any                                  | own only (403 otherwise)               | —                                  | 404             |
+| View or edit a private legacy row                              | only if author                         | only if author                         | ✓                                  | 404             |
+| Schedule, queue or publish through an account                  | ✓                                      | only if `members_can_publish`          | through own legacy connection only | 404             |
+| Cancel a scheduled shared post                                 | ✓                                      | own, if allowed to publish             | own                                | 404             |
+| Resolve an `uncertain` delivery (never resends)                | ✓                                      | 403                                    | own legacy only                    | 404             |
+| Connect, reconnect or disconnect an account; change its scopes | ✓                                      | 403                                    | disconnect own legacy              | 404             |
+| Toggle `members_can_publish`                                   | ✓                                      | 403                                    | —                                  | 404             |
+| Edit the posting schedule of a shared account                  | ✓                                      | 403                                    | own legacy                         | 404             |
+| Transfer private rows to the workspace                         | author consents; no approval needed    | author consents, then owner approves   | only the author can consent        | 404             |
+| Invite, remove members, change roles                           | ✓ (existing workspace rules)           | 403                                    | —                                  | 404             |
+| Read media used by a shared post                               | ✓                                      | ✓                                      | own private                        | 404             |
+| Read analytics of a shared account                             | ✓                                      | ✓                                      | own legacy                         | 404             |
 
 The person who connected an account may always disconnect it, even after losing the owner role,
 because the credential is their identity.
@@ -88,8 +93,9 @@ analytics queries. Hidden buttons are a convenience, not a control.
 
 The change is additive and reversible in this order. Each step is its own pull request.
 
-1. **Authorization module, no schema.** One `social::authorize(actor, action, resource)` used by
-   every handler and the worker; behaviour unchanged because every row is still private.
+1. **Authorization module, no schema.** One `publishing::access::authorize(actor, action, resource)`
+   (the Social bounded context lives in the `publishing` module) used by every handler and the
+   worker; behaviour unchanged because every row is still private.
 2. **Columns.** Add `visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private',
    'workspace'))`, `created_by` (backfilled from `user_id`) and `updated_by` to posts, media files,
    connections and schedules. Backfill sets `visibility = 'private'` for every existing row, so
@@ -165,8 +171,13 @@ With workspace W (owner O, member M) and a user X in workspace V:
 - Queue slot occupancy, today scoped to `(workspace, author, network)`, moves to `(account)` in
   step 5.
 
-## Open questions for review
+## Decisions on the open questions
 
-- Should members be able to delete shared drafts they did not write? Proposed: no.
-- Should transfer require owner approval when the author is a member, or is author consent enough
-  for content the author already wrote? Proposed: owner approval.
+Both were accepted as proposed on 2026-12-23:
+
+- **Deleting shared drafts and ideas:** a member may delete only the shared drafts and ideas they
+  created; an owner may delete any shared draft or idea. A member deleting someone else's answers
+  403, because the row is visible to them.
+- **Transfer approval:** moving existing private content to the workspace needs the author's
+  explicit consent. When the author is a member, an owner must also approve. An owner can never
+  move another author's private rows, and nothing is moved automatically.

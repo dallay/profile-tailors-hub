@@ -310,8 +310,12 @@ pub(super) async fn deliver(
     let Ok(http) = client() else {
         return Outcome::Failed("disabled");
     };
+    // The claim checked access before the first provider call. Image uploads and Threads
+    // containers take long enough for access to be revoked, so the post itself asks again.
+    let owned_subject = subject.to_owned();
+    let recheck = async move || super::access::recheck_delivery(author, owned_subject).await;
     if author.threads {
-        return super::threads::publish(&http, &token, subject, body, author, file).await;
+        return super::threads::publish(&http, &token, subject, body, author, file, recheck).await;
     }
     let config = laravel::config();
     let settings = config.section::<Publishing>();
@@ -319,18 +323,36 @@ pub(super) async fn deliver(
         return Outcome::Failed("disabled");
     };
     let version = linkedin_version(settings.api_version.as_deref());
+    linkedin_deliver(&http, &api_base, version, &token, subject, body, author, file, recheck).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn linkedin_deliver(
+    http: &Client,
+    api_base: &str,
+    version: &str,
+    token: &str,
+    subject: &str,
+    body: &str,
+    author: super::application::Author,
+    file: Option<uuid::Uuid>,
+    recheck: impl AsyncFnOnce() -> Result<(), &'static str>,
+) -> Outcome {
     let image = if let Some(file) = file {
         let Ok((bytes, _mime)) = crate::media::content(author, file).await else {
             return Outcome::Failed("image");
         };
-        let Some(image) = linkedin_upload_image(&http, &api_base, version, &token, subject, bytes).await else {
+        let Some(image) = linkedin_upload_image(http, api_base, version, token, subject, bytes).await else {
             return Outcome::Failed("image");
         };
         Some(image)
     } else {
         None
     };
-    linkedin_publish(&http, &api_base, version, &token, subject, body, image.as_deref()).await
+    if let Err(code) = recheck().await {
+        return Outcome::Failed(code);
+    }
+    linkedin_publish(http, api_base, version, token, subject, body, image.as_deref()).await
 }
 
 pub(super) async fn linkedin_publish(
