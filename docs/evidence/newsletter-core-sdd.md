@@ -86,7 +86,7 @@ overlap), `workflow:recover` and `outbox:dispatch`, each every minute.
 | 7 | Scheduling, cancel, reschedule | Missing | No `scheduled_at`/timezone column; `queue_campaign` (`mod.rs:504`) queues immediately | — | — |
 | 8 | Send with recipient snapshot | Existing | `queue_campaign`: owner only, `draft→queued`, inserts one delivery per subscribed, non-suppressed subscriber of the publication | `only_workspace_owners_can_queue_campaigns_and_suppress_subscribers` | Send issue (owner) |
 | 9 | Audience targeting (include/exclude segments) | Missing | Segments filter the subscriber list only (`mod.rs:272-296`); sends always target every subscribed address | — | — |
-| 10 | Dispatch claim, idempotency, retry policy | Existing | `delivery.rs:20-149`: stale claims → `uncertain`, `SKIP LOCKED` claim of 100/run, `Idempotency-Key`, retry only on 429 (max 5, honours `Retry-After`), ambiguous → `uncertain`, never resent | `newsletters.rs:838-1600` (10 dispatch tests incl. `overlapping_dispatchers_send_a_claimed_delivery_once`, `interrupted_deliveries_are_not_resent`) | Delivery counts |
+| 10 | Dispatch claim, idempotency, retry policy | Existing | `delivery.rs:20-149`: stale claims → `uncertain`, `SKIP LOCKED` claim of 100/run, retry only on 429 (max 5, honours `Retry-After`), ambiguous → `uncertain`, never resent. The Hub sends an `Idempotency-Key` only through workspace-owned Resend accounts (`infrastructure/laravel_mail.rs:79-99`, `resend_api.rs:125`); sends through the global mailer carry no Hub-set key, so duplicate protection there rests on the ledger alone. Whether the framework's own `resend` transport adds a key is not verified | `newsletters.rs:838-1600` (10 dispatch tests incl. `overlapping_dispatchers_send_a_claimed_delivery_once`, `interrupted_deliveries_are_not_resent`) | Delivery counts |
 | 11 | Consent and suppression recheck at dispatch | Existing | `delivery.rs:65-67` checks subscriber status, archived workspace, provider and global suppression | `an_unsubscribe_after_a_delivery_claim_does_not_cancel_the_in_flight_message` | — |
 | 12 | Sender snapshot at confirmation | Partial | Recipients and content are fixed at queue time; the From identity is read at claim time (`delivery.rs:44-45`) | — | — |
 | 13 | Verified sender and domains | Existing | `senders.rs:40` needs a verified domain; `domains.rs` creates, verifies, refreshes, deletes through Resend, with remote compensation on insert failure (`:134-139`). DNS records come from the provider | `workspace_resend_key_verifies_domain_and_sends_with_publication_sender` | Sending, Domains |
@@ -266,8 +266,13 @@ production data.
   exact publication; exclusion wins; recipient estimate; recheck at dispatch stays as is.
 - **P1-6** Sequences: edit as a new version, pause that holds runs instead of cancelling them,
   tests for wait and pause; fix the 404-after-commit defect.
-- **P1-7** Growth series: daily subscribed and unsubscribed counts from existing timestamps, and
-  a chart on Overview.
+- **P1-7** Growth series: an append-only subscription event log (subscribed, confirmed,
+  unsubscribed, suppressed, with time and source) written in the same transaction as each status
+  change, and daily counts and an Overview chart read from it. The current `consented_at` and
+  `unsubscribed_at` cannot serve: a new confirmation overwrites `consented_at` and clears
+  `unsubscribed_at` (`src/newsletters/public.rs:358`), so earlier events are lost. Periods before
+  the log exists are shown as unavailable, not as zero or as partial growth. *Tests:*
+  unsubscribe then confirm again keeps both events; days before the log are marked unavailable.
 - **P1-8** CSV import with dry run, duplicate and error report (after D9); export for owners.
 - **P1-9** Template edit, duplicate and default.
 - **P1-10** BYOK webhook secrets and per-account reconciliation (after D5, D6).
