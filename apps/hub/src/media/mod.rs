@@ -135,18 +135,23 @@ pub(crate) async fn remove(author: Author, id: uuid::Uuid) -> laravel::Result<()
 pub(crate) async fn content(author: Author, id: uuid::Uuid) -> laravel::Result<(Vec<u8>, String)> {
     db::transaction(async move |tx| {
         let access = access::authorize(tx, author, Action::ReadMedia).await?;
-        let row = tx
-            .query(
-                "SELECT f.user_id,b.content,b.mime FROM media_files f JOIN media_blobs b USING(workspace_id,digest)
-            WHERE f.workspace_id=$1 AND f.id=$2",
-            )
+        // Decide on the file row first, so a denied request never reads the image bytes.
+        let file = tx
+            .query("SELECT user_id,digest FROM media_files WHERE workspace_id=$1 AND id=$2")
             .bind(author.workspace)
             .bind(id)
             .select_one()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        access.row(Action::ReadMedia, row.try_get("user_id")?)?;
-        Ok((row.try_get("content")?, row.try_get("mime")?))
+        access.row(Action::ReadMedia, file.try_get("user_id")?)?;
+        let blob = tx
+            .query("SELECT content,mime FROM media_blobs WHERE workspace_id=$1 AND digest=$2")
+            .bind(author.workspace)
+            .bind(file.try_get::<String>("digest")?)
+            .select_one()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        Ok((blob.try_get("content")?, blob.try_get("mime")?))
     })
     .await
 }
