@@ -5,10 +5,10 @@ import PublishingPostPreview from '@/components/publishing/PublishingPostPreview
 import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import { CalendarDate } from '@internationalized/date';
-import { router, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { computed, ref, shallowRef, onUnmounted, onMounted, watch } from 'vue';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
     AlertDialog,
@@ -28,6 +28,7 @@ import { post } from '@/lib/workspace-requests';
 import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
+import { listTabViews, postList, postListTabs, type ListView } from '@/lib/publishing-lists';
 import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -101,20 +102,25 @@ watch(
         view.value = publishingViewFromUrl(url);
     },
 );
-const entries = computed(() => {
-    switch (view.value) {
-        case 'ideas':
-            return props.posts.filter((post) => post.idea);
-        case 'drafts':
-            return props.posts.filter((post) => !post.idea && post.state === 'draft');
-        case 'queue':
-            return props.posts.filter((post) => ['queued', 'scheduled', 'publishing'].includes(post.state));
-        case 'published':
-            return props.posts.filter((post) => post.state === 'published');
-        default:
-            return props.posts.filter((post) => !post.idea);
-    }
-});
+const listView = computed<ListView>(
+    () => (['ideas', 'drafts', 'queue', 'published'] as const).find((candidate) => candidate === view.value) ?? 'list',
+);
+const entries = computed(() => postList(props.posts, listView.value));
+const listTabs = computed(() => postListTabs(props.posts));
+const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
+function listTabClass(tab: (typeof listTabViews)[number]) {
+    const variant = view.value === tab ? 'outline' : 'ghost';
+    return cn(buttonVariants({ variant, size: 'sm' }), 'gap-1.5');
+}
+function listTabLabel(tab: (typeof listTabViews)[number]) {
+    const labels = {
+        queue: t('Queue', 'Cola'),
+        drafts: t('Drafts', 'Borradores'),
+        published: t('Sent', 'Enviadas'),
+        list: t('All posts', 'Todas'),
+    };
+    return labels[tab];
+}
 const localPosts = computed(() => props.posts.filter((post) => !post.idea));
 const hasLocalMetrics = computed(() => localPosts.value.some((post) => post.state !== 'mocked'));
 const insightsMetrics = computed(() => [
@@ -453,7 +459,26 @@ async function submit(action: string) {
             v-if="view !== 'media' && view !== 'preferences'"
             class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
         >
-            <div v-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1">
+            <nav
+                v-if="showListTabs"
+                :aria-label="t('Post lists', 'Listas de publicaciones')"
+                class="-mx-1 max-w-full overflow-x-auto px-1"
+            >
+                <div class="flex w-max rounded-lg bg-muted p-1 text-foreground">
+                    <Link
+                        v-for="tab in listTabs"
+                        :key="tab.view"
+                        :href="`/w/${activeWorkspace.id}/publishing?view=${tab.view}&network=${network}`"
+                        preserve-state
+                        preserve-scroll
+                        :aria-current="view === tab.view ? 'page' : undefined"
+                        :class="listTabClass(tab.view)"
+                        >{{ listTabLabel(tab.view)
+                        }}<span class="text-xs text-muted-foreground tabular-nums">{{ tab.count }}</span></Link
+                    >
+                </div>
+            </nav>
+            <div v-else-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1">
                 <Button size="icon" variant="ghost" :aria-label="t('Previous', 'Anterior')" @click="move(-1)">
                     <ChevronLeft />
                 </Button>

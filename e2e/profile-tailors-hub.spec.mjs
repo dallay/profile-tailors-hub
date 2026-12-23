@@ -587,6 +587,75 @@ test("Social composer counts characters like the server and previews the post", 
   }
 });
 
+test("Social post lists show their counts and keep the channel", async ({ page }) => {
+  test.setTimeout(150_000);
+  await enroll(page, { name: "Social Lists User", email: "social-lists@example.test" });
+  const socialHref = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Social", exact: true })
+    .getAttribute("href");
+  const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
+  expect(workspace).toBeDefined();
+  const csrf = (await page.context().cookies(base.origin)).find((cookie) => cookie.name === "XSRF-TOKEN");
+  const headers = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") };
+  const endpoint = (path) => new URL(`/w/${workspace}/publishing/${path}?network=linkedin`, base).toString();
+  const form = { time_zone: "UTC", enabled: "true", "slots[0][weekday]": "1", "slots[0][local_time]": "08:00" };
+  expect((await page.request.post(endpoint("schedule"), { form, headers, maxRedirects: 0 })).status()).toBeLessThan(400);
+  expect((await page.request.post(endpoint("connect"), { data: {}, headers })).ok()).toBe(true);
+  for (const [key, action] of [
+    ["list-draft-a", "save"],
+    ["list-draft-b", "save"],
+    ["list-queued", "queue"],
+    ["list-idea", "idea"],
+  ]) {
+    const created = await page.request.post(endpoint("posts"), {
+      data: {
+        request_key: key,
+        action,
+        body: `Post ${key}`,
+        driver: "simulated",
+        expected_delivery_target: "simulated",
+      },
+      headers,
+    });
+    expect(created.ok()).toBe(true);
+  }
+
+  for (const variant of [
+    { name: "desktop-light-en", width: 1280, height: 900, theme: "light", language: "en" },
+    { name: "desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" },
+    { name: "mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" },
+    { name: "mobile-light-es", width: 390, height: 844, theme: "light", language: "es" },
+  ]) {
+    const english = variant.language === "en";
+    await page.context().addCookies(
+      ["language", "theme"].map((key) => ({ name: `pt_${key}`, value: variant[key], url: base.origin })),
+    );
+    await page.setViewportSize({ width: variant.width, height: variant.height });
+    await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
+    const lists = page.getByRole("navigation", { name: english ? "Post lists" : "Listas de publicaciones" });
+    const tab = (en, es) => lists.getByRole("link", { name: new RegExp(`^${english ? en : es} \\d+$`) });
+    await expect(tab("Queue", "Cola")).toHaveText(/1$/);
+    await expect(tab("Drafts", "Borradores")).toHaveText(/2$/);
+    await expect(tab("Sent", "Enviadas")).toHaveText(/0$/);
+    await expect(tab("All posts", "Todas")).toHaveText(/3$/);
+    await expect(tab("Drafts", "Borradores")).toHaveAttribute("aria-current", "page");
+    // Ideas live on the Ideas board, so no tab counts or lists them.
+    await expect(page.getByRole("button", { name: /Post list-idea/ })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (process.env.SAAS_SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-lists-${variant.name}.png`,
+        animations: "disabled",
+      });
+    }
+    await tab("Queue", "Cola").click();
+    await expect(page).toHaveURL(/view=queue&network=linkedin$/);
+    await expect(tab("Queue", "Cola")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("button", { name: /Post list-queued/ })).toBeVisible();
+  }
+});
+
 test("Social Ideas, Drafts, and Media Library show their own workspace content", async ({
   page,
 }) => {
