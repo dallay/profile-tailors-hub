@@ -13,7 +13,8 @@ import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { useNewsletterWorkspace, type Template } from './workspace';
 
 const workspace = useNewsletterWorkspace();
-const { campaignForm, busy, isOwner, path, mutationUrl, postAction, setTab } = workspace;
+const { campaignForm, campaignHasUnsavedChanges, editCampaign, busy, isOwner, path, mutationUrl, postAction, setTab } =
+    workspace;
 const { templates } = toRefs(workspace.props);
 const templateDialog = ref(false);
 const templateBody = ref('');
@@ -23,10 +24,22 @@ const templateBodyError = computed(() =>
         : undefined,
 );
 
+// A template always starts a new draft, so it never saves over the draft being edited.
 function useTemplate(template: Template) {
+    if (
+        busy.value ||
+        (campaignHasUnsavedChanges.value &&
+            !window.confirm(
+                t(
+                    'Discard your unsaved draft changes and start a new draft from this template?',
+                    '¿Descartar los cambios sin guardar del borrador y empezar uno nuevo con esta plantilla?',
+                ),
+            ))
+    )
+        return;
+    editCampaign();
     campaignForm.subject = template.subject;
     campaignForm.body = template.body;
-    campaignForm.revision = undefined;
     setTab('drafts');
 }
 

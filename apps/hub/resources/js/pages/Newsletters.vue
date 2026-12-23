@@ -222,7 +222,8 @@ const formError = computed(
         </p>
         <output v-if="feedback" class="text-sm text-muted-foreground">{{ feedback }}</output>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-        <component :is="screen" />
+        <!-- Screen-local state, such as an open dialog's fields, belongs to one publication. -->
+        <component :is="screen" :key="activePublication.id" />
         <p class="text-xs text-muted-foreground">
             {{ t('Each list shows up to 50 records per page.', 'Cada lista muestra hasta 50 registros por página.') }}
         </p>

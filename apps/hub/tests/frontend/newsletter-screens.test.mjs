@@ -75,3 +75,49 @@ test('delivery records count every delivery state once', () => {
     assert.equal(deliveryRecords({ sent: 4, pending: 3, uncertain: 2, failed: 1, suppressed: 5 }), 15);
     assert.equal(deliveryRecords({ sent: 0, pending: 0, uncertain: 0, failed: 0, suppressed: 0 }), 0);
 });
+
+const memory = await import('../../resources/js/lib/newsletter-draft-memory.ts');
+const saved = { id: 'draft-1', state: 'draft', subject: 'Saved subject', body: 'Saved body', revision: 3 };
+
+test('a remembered draft edit keeps the campaign it edits, and only within its publication', () => {
+    const drafts = memory.createDraftMemory();
+    const main = memory.draftKey('ws', 'main');
+    const second = memory.draftKey('ws', 'second');
+    drafts.remember(main, { editing: saved, subject: 'Edited subject', body: 'Saved body', revision: 3 });
+
+    assert.deepEqual(drafts.recall(main), {
+        editing: saved,
+        subject: 'Edited subject',
+        body: 'Saved body',
+        revision: 3,
+    });
+    assert.deepEqual(drafts.recall(second), memory.emptyDraft());
+    assert.deepEqual(drafts.recall(memory.draftKey('other-ws', 'main')), memory.emptyDraft());
+});
+
+test('an empty composer forgets its publication draft', () => {
+    const drafts = memory.createDraftMemory();
+    const key = memory.draftKey('ws', 'main');
+    drafts.remember(key, { editing: undefined, subject: 'New idea', body: '', revision: undefined });
+    drafts.remember(key, memory.emptyDraft());
+    assert.deepEqual(drafts.recall(key), memory.emptyDraft());
+});
+
+test('recalled drafts are copies, so typing does not rewrite the memory', () => {
+    const drafts = memory.createDraftMemory();
+    const key = memory.draftKey('ws', 'main');
+    drafts.remember(key, { editing: undefined, subject: 'Kept', body: '', revision: undefined });
+    drafts.recall(key).subject = 'Changed elsewhere';
+    assert.equal(drafts.recall(key).subject, 'Kept');
+});
+
+test('unsaved changes compare an edit with its campaign and a new draft with nothing', () => {
+    assert.equal(memory.hasUnsavedChanges(memory.emptyDraft()), false);
+    assert.equal(memory.hasUnsavedChanges({ ...memory.emptyDraft(), subject: '  ' }), false);
+    assert.equal(memory.hasUnsavedChanges({ ...memory.emptyDraft(), body: 'text' }), true);
+    assert.equal(
+        memory.hasUnsavedChanges({ editing: saved, subject: saved.subject, body: saved.body, revision: 3 }),
+        false,
+    );
+    assert.equal(memory.hasUnsavedChanges({ editing: saved, subject: 'Other', body: saved.body, revision: 3 }), true);
+});

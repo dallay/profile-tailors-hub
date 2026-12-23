@@ -1,7 +1,15 @@
-import { computed, inject, provide, type InjectionKey } from 'vue';
+import { computed, inject, provide, ref, watch, type InjectionKey } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { newsletterTabFromUrl, type NewsletterTab } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
+import {
+    createDraftMemory,
+    draftKey,
+    emptyDraft,
+    hasUnsavedChanges,
+    type DraftEdit,
+    type EditedCampaign,
+} from '@/lib/newsletter-draft-memory';
 
 export type Subscriber = {
     id: string;
@@ -147,10 +155,13 @@ export type NewsletterPageProps = {
     campaigns: Paginated<Campaign>;
 };
 
+// Browser memory only: during server rendering nothing is typed, so nothing is kept.
+const draftMemory = typeof window === 'undefined' ? undefined : createDraftMemory();
+
 /**
  * The state every Newsletters screen shares: the page props, the active tab from the URL, and the
- * forms whose requests block switching tab or publication while they run. The campaign form lives
- * here so "Use template" can fill a draft and then open the Drafts screen.
+ * forms whose requests block switching tab or publication while they run. The draft being written
+ * and the campaign it edits live here together, so they are kept or dropped as one.
  */
 export function createNewsletterWorkspace(props: NewsletterPageProps) {
     const page = usePage();
@@ -165,6 +176,51 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
     const actionForm = useForm({});
     const busy = computed(
         () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
+    );
+    const editingCampaign = ref<EditedCampaign>();
+
+    const currentDraftKey = () => draftKey(props.activeWorkspace.id, props.activePublication.id);
+    const currentDraft = (): DraftEdit => ({
+        editing: editingCampaign.value,
+        subject: campaignForm.subject,
+        body: campaignForm.body,
+        revision: campaignForm.revision,
+    });
+    const campaignHasUnsavedChanges = computed(() => hasUnsavedChanges(currentDraft()));
+
+    /** Puts a draft in the composer: an existing campaign to edit, or a new one. */
+    function openDraft(draft: DraftEdit) {
+        editingCampaign.value = draft.editing;
+        campaignForm.subject = draft.subject;
+        campaignForm.body = draft.body;
+        campaignForm.revision = draft.revision;
+        campaignForm.clearErrors();
+    }
+
+    function editCampaign(campaign?: EditedCampaign) {
+        openDraft({
+            editing: campaign,
+            subject: campaign?.subject ?? '',
+            body: campaign?.body ?? '',
+            revision: campaign?.revision,
+        });
+    }
+
+    openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
+    watch(
+        () => [editingCampaign.value, campaignForm.subject, campaignForm.body, campaignForm.revision],
+        () => draftMemory?.remember(currentDraftKey(), currentDraft()),
+    );
+
+    // Switching publication keeps the page, so nothing typed for one publication may stay on screen
+    // for the next one: its own unsaved draft comes back, and the other forms start empty.
+    watch(
+        () => props.activePublication.id,
+        () => {
+            openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
+            subscriberForm.reset();
+            clearErrors();
+        },
     );
 
     /** Where a mutation posts so the server redirects back to the same screen and pages. */
@@ -235,6 +291,9 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         subscriberForm,
         sendForm,
         actionForm,
+        editingCampaign,
+        campaignHasUnsavedChanges,
+        editCampaign,
         requestOptions,
         mutationUrl,
         tabUrl,

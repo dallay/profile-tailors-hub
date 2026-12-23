@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, toRefs } from 'vue';
+import { computed, toRefs } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
-import { useNewsletterWorkspace, type Campaign } from './workspace';
+import type { EditedCampaign } from '@/lib/newsletter-draft-memory';
+import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { campaignForm, sendForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
+const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign } = workspace;
 const { campaigns } = toRefs(workspace.props);
-const editing = ref<Campaign>();
 const campaignHeading = computed(() =>
     editing.value
         ? t('Edit issue', 'Editar edición')
@@ -28,13 +29,9 @@ const campaignBodyError = computed(() =>
         : t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.'),
 );
 
-function edit(campaign?: Campaign) {
+function edit(campaign?: EditedCampaign) {
     if (busy.value) return;
-    editing.value = campaign;
-    campaignForm.subject = campaign?.subject ?? '';
-    campaignForm.body = campaign?.body ?? '';
-    campaignForm.revision = campaign?.revision;
-    campaignForm.clearErrors();
+    editCampaign(campaign);
 }
 
 function saveCampaign() {
@@ -47,16 +44,15 @@ function saveCampaign() {
         {
             ...requestOptions(),
             onSuccess: () => {
+                editCampaign();
                 clearErrors();
-                editing.value = undefined;
-                campaignForm.reset();
             },
         },
     );
 }
 
 // Sending to the subscriber list is an owner action; the server enforces it as well.
-function send(campaign: Campaign) {
+function send(campaign: EditedCampaign) {
     if (
         busy.value ||
         !window.confirm(
@@ -71,9 +67,8 @@ function send(campaign: Campaign) {
     sendForm.post(mutationUrl(path + '/campaigns/' + campaign.id + '/send', 'issues'), {
         ...requestOptions(),
         onSuccess: () => {
+            editCampaign();
             clearErrors();
-            editing.value = undefined;
-            campaignForm.reset();
         },
     });
 }
@@ -118,9 +113,14 @@ function send(campaign: Campaign) {
                 :disabled="busy || campaignForm.subject !== editing.subject || campaignForm.body !== editing.body"
                 @click="send(editing)"
                 >{{ t('Send issue', 'Enviar edición') }}</Button
-            ><Button v-if="editing" type="button" variant="outline" :disabled="busy" @click="edit()">{{
-                t('Cancel', 'Cancelar')
-            }}</Button>
+            ><Button
+                v-if="editing || campaignHasUnsavedChanges"
+                type="button"
+                variant="outline"
+                :disabled="busy"
+                @click="edit()"
+                >{{ editing ? t('Cancel', 'Cancelar') : t('Discard', 'Descartar') }}</Button
+            >
         </div>
         <p
             v-if="
