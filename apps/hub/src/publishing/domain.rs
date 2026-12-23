@@ -14,6 +14,7 @@ impl crate::outbox::DomainEvent for Changed {
     }
 }
 
+#[derive(Debug)]
 pub enum Outcome {
     Accepted(String),
     Throttled,

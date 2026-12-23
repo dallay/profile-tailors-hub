@@ -5,6 +5,7 @@ const { deliveryError } = await import('../../resources/js/lib/publishing-errors
 
 // Every code the worker and delivery guard store on a publication.
 const stored = [
+    'access_check',
     'access_revoked',
     'check_provider',
     'container',

@@ -312,9 +312,10 @@ pub(super) async fn deliver(
     };
     // The claim checked access before the first provider call. Image uploads and Threads
     // containers take long enough for access to be revoked, so the post itself asks again.
-    let still_allowed = async move || super::access::still_allows(author, super::access::Action::Deliver).await;
+    let owned_subject = subject.to_owned();
+    let recheck = async move || super::access::recheck_delivery(author, owned_subject).await;
     if author.threads {
-        return super::threads::publish(&http, &token, subject, body, author, file, still_allowed).await;
+        return super::threads::publish(&http, &token, subject, body, author, file, recheck).await;
     }
     let config = laravel::config();
     let settings = config.section::<Publishing>();
@@ -322,18 +323,7 @@ pub(super) async fn deliver(
         return Outcome::Failed("disabled");
     };
     let version = linkedin_version(settings.api_version.as_deref());
-    linkedin_deliver(
-        &http,
-        &api_base,
-        version,
-        &token,
-        subject,
-        body,
-        author,
-        file,
-        still_allowed,
-    )
-    .await
+    linkedin_deliver(&http, &api_base, version, &token, subject, body, author, file, recheck).await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -346,7 +336,7 @@ pub(super) async fn linkedin_deliver(
     body: &str,
     author: super::application::Author,
     file: Option<uuid::Uuid>,
-    still_allowed: impl AsyncFnOnce() -> bool,
+    recheck: impl AsyncFnOnce() -> Result<(), &'static str>,
 ) -> Outcome {
     let image = if let Some(file) = file {
         let Ok((bytes, _mime)) = crate::media::content(author, file).await else {
@@ -359,8 +349,8 @@ pub(super) async fn linkedin_deliver(
     } else {
         None
     };
-    if !still_allowed().await {
-        return Outcome::Failed("access_revoked");
+    if let Err(code) = recheck().await {
+        return Outcome::Failed(code);
     }
     linkedin_publish(http, api_base, version, token, subject, body, image.as_deref()).await
 }

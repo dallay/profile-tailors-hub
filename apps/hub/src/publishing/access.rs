@@ -90,12 +90,35 @@ pub(crate) async fn lookup(tx: &mut Transaction<'_>, actor: Author, action: Acti
         }))
 }
 
-/// A fresh [`lookup`] in its own transaction, for a delivery step that runs after the claim
-/// committed. A failed check counts as a denial: nothing has been sent at that point.
-pub(crate) async fn still_allows(actor: Author, action: Action) -> bool {
-    db::transaction(async move |tx| Ok(lookup(tx, actor, action).await?.is_some()))
-        .await
-        .unwrap_or(false)
+/// The fresh check for a delivery step that runs after the claim committed: the author may
+/// still deliver here, and the account the claim used (`subject`) is still connected. `Err`
+/// carries the error code to store; nothing has been sent at that point.
+pub(crate) async fn recheck_delivery(actor: Author, subject: String) -> Result<(), &'static str> {
+    let checked = db::transaction(async move |tx| {
+        if lookup(tx, actor, Action::Deliver).await?.is_none() {
+            return Ok(Err("access_revoked"));
+        }
+        let connected = tx
+            .query(
+                "SELECT EXISTS(SELECT FROM social_connections WHERE workspace_id=$1 AND user_id=$2
+                 AND network=$3 AND subject=$4 AND expires_at>$5)",
+            )
+            .bind(actor.workspace)
+            .bind(actor.user)
+            .bind(actor.network())
+            .bind(subject)
+            .bind(super::now())
+            .scalar::<bool>()
+            .await?;
+        Ok(if connected == Some(true) {
+            Ok(())
+        } else {
+            Err("reconnect")
+        })
+    })
+    .await;
+    // A check that could not run is not a revocation, but it still must not let the post out.
+    checked.unwrap_or(Err("access_check"))
 }
 
 /// Like [`lookup`], answering 404 when the action is not allowed.

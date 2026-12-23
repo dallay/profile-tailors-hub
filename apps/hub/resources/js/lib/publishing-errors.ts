@@ -1,5 +1,9 @@
 /** Words for the error codes a publication can store, as [English, Spanish]. */
 const errors: Record<string, readonly [string, string]> = {
+    access_check: [
+        'The Hub could not confirm access before sending. Nothing was published; queue it again.',
+        'El Hub no pudo confirmar el acceso antes del envío. No se publicó nada; vuelve a ponerla en cola.',
+    ],
     access_revoked: [
         'Access to this workspace ended before the post was sent. Nothing was published.',
         'El acceso a este espacio terminó antes del envío. No se publicó nada.',
