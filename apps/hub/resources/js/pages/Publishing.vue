@@ -28,6 +28,7 @@ import { post } from '@/lib/workspace-requests';
 import { dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
+import { deliveryError } from '@/lib/publishing-errors';
 import { listTabViews, postList, postListTabs, type ListView } from '@/lib/publishing-lists';
 import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
@@ -340,9 +341,8 @@ function label(state: string) {
     return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
 }
 function errorText(value: string) {
-    return value === 'target_changed'
-        ? t('Delivery target changed; review and queue again.', 'Cambió el destino; revisa y vuelve a poner en cola.')
-        : value;
+    const text = deliveryError(value);
+    return text ? t(...text) : value;
 }
 function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
