@@ -183,6 +183,7 @@ settings:
 
 overrides:
   css-what@>=2.0.0 <8.1.0: ^8.1.0
+  svgo>css-select: ^7.0.0
   glob@<=14.0.5: ^15.0.0
   minimatch@>=7.0.0 <11.0.1: ^11.0.1
   minimatch@>=7.4.0 <=11.0.7: ^11.0.8

@@ -52,7 +52,7 @@ async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Applica
     let id = post.clone().value::<uuid::Uuid>("id").await?.unwrap();
     let revision = post.value::<i64>("revision").await?.unwrap();
     let due = laravel::now().timestamp().as_second() + 300;
-    let input = json!({"driver":"simulated","action":"schedule","id":id,"revision":revision,"body":"One","due":due,"zone":"Europe/Madrid"});
+    let input = json!({"driver":"simulated","expected_delivery_target":"simulated","action":"schedule","id":id,"revision":revision,"body":"One","due":due,"zone":"Europe/Madrid"});
     app.post(&posts)
         .acting_as(&stranger)
         .json(input.clone())
@@ -111,6 +111,7 @@ async fn a_queued_post_fails_closed_when_its_delivery_target_changes(app: Applic
             "body":"Target-bound post",
             "due":due,
             "driver":"simulated",
+            "expected_delivery_target":"simulated",
             "request_key":"target-change",
             "zone":"UTC"
         }))
@@ -183,6 +184,7 @@ async fn scheduling_rejects_a_connection_from_another_delivery_target(app: Appli
             "body":"Must reconnect for this target",
             "due":due,
             "driver":"simulated",
+            "expected_delivery_target":"simulated",
             "request_key":"wrong-connection-target",
             "zone":"UTC"
         }))
@@ -220,6 +222,7 @@ async fn concurrent_workers_claim_a_publication_once(app: Application) -> larave
             "body":"One simulated post",
             "due":due,
             "driver":"simulated",
+            "expected_delivery_target":"simulated",
             "request_key":"concurrent-claim",
             "zone":"UTC"
         }))
@@ -267,7 +270,7 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
     let due = laravel::now().timestamp().as_second() + 300;
     let mut interrupted = None;
     for key in ["cancel", "interrupt", "disconnect"] {
-        let input = json!({"driver":"simulated","action":"schedule","body":key,"due":due,"request_key":key});
+        let input = json!({"driver":"simulated","expected_delivery_target":"simulated","action":"schedule","body":key,"due":due,"request_key":key});
         app.post(format!("{root}/posts"))
             .acting_as(&owner)
             .json(input)
@@ -326,5 +329,136 @@ async fn cancelled_disconnected_and_interrupted_posts_are_not_sent(app: Applicat
     worker::dispatch_due().await?;
     worker::process(interrupted).await?;
     app.assert_database_count("publication_attempts", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn publishing_actions_reject_a_stale_expected_delivery_target(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Stale target workspace"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Stale target workspace"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    app.post(format!("{root}/schedule"))
+        .acting_as(&owner)
+        .form([
+            ("time_zone", "UTC"),
+            ("enabled", "true"),
+            ("slots[0][weekday]", "7"),
+            ("slots[0][local_time]", "23:59"),
+        ])
+        .await
+        .assert_redirect();
+
+    let due = laravel::now().timestamp().as_second() + 300;
+    for action in ["publish", "schedule", "queue"] {
+        app.post(format!("{root}/posts"))
+            .acting_as(&owner)
+            .json(json!({
+                "action":action,
+                "body":"Keep this post on the intended destination",
+                "due":due,
+                "driver":"simulated",
+                "expected_delivery_target":"wiremock",
+                "request_key":format!("stale-{action}"),
+                "zone":"UTC"
+            }))
+            .await
+            .assert_status(409);
+    }
+
+    app.assert_database_count("publications", 0).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn resetting_a_mocked_post_clears_its_external_reference(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Mocked reference workspace"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Mocked reference workspace"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .unwrap();
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({"action":"save","body":"Draft","request_key":"mocked-reference"}))
+        .await
+        .assert_ok();
+    let post = db::table("posts").filter(col("request_key").eq("mocked-reference"));
+    let id = post.clone().value::<uuid::Uuid>("id").await?.unwrap();
+    let revision = post.value::<i64>("revision").await?.unwrap();
+    db::transaction(async move |tx| {
+        tx.query("UPDATE publications SET state='mocked',external_id='mock-publication-id' WHERE post_id=$1")
+            .bind(id)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({"action":"save","body":"Revised draft","id":id,"revision":revision}))
+        .await
+        .assert_ok();
+    app.assert_database_has("publications", json!({"post_id":id,"state":"draft","external_id":null}))
+        .await;
+
+    let revision = db::table("posts")
+        .filter(col("id").eq(id))
+        .value::<i64>("revision")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        tx.query("UPDATE publications SET state='mocked',external_id='mock-publication-id' WHERE post_id=$1")
+            .bind(id)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    let due = laravel::now().timestamp().as_second() + 300;
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({
+            "action":"schedule",
+            "body":"Scheduled again",
+            "driver":"simulated",
+            "due":due,
+            "expected_delivery_target":"simulated",
+            "id":id,
+            "revision":revision,
+            "zone":"UTC"
+        }))
+        .await
+        .assert_ok();
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":id,"state":"scheduled","external_id":null}),
+    )
+    .await;
     Ok(())
 }
