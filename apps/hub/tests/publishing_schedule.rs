@@ -1,22 +1,12 @@
+mod support;
+
 use app::models::User;
 use jiff::Timestamp;
 use laravel::{
     db::{self, col},
     testing::prelude::*,
 };
-
-async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
-    app.post("/workspaces")
-        .acting_as(owner)
-        .json(json!({"name":name}))
-        .await
-        .assert_ok();
-    Ok(db::table("workspaces")
-        .filter(col("name").eq(name))
-        .value::<uuid::Uuid>("id")
-        .await?
-        .expect("posting workspace"))
-}
+use support::create_workspace;
 
 async fn save_schedule(app: &Application, owner: &User, workspace: uuid::Uuid, time_zone: &str, local_time: &str) {
     app.post(format!("/w/{workspace}/publishing/schedule?network=linkedin"))

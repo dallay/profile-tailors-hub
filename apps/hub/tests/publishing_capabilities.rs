@@ -1,21 +1,8 @@
-use app::models::User;
-use laravel::{
-    db::{self, col},
-    testing::prelude::*,
-};
+mod support;
 
-async fn create_workspace(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
-    app.post("/workspaces")
-        .acting_as(owner)
-        .json(json!({"name":name}))
-        .await
-        .assert_ok();
-    Ok(db::table("workspaces")
-        .filter(col("name").eq(name))
-        .value::<uuid::Uuid>("id")
-        .await?
-        .expect("capability workspace"))
-}
+use app::models::User;
+use laravel::testing::prelude::*;
+use support::create_workspace;
 
 #[laravel::test]
 async fn publishing_page_describes_what_the_selected_network_accepts(app: Application) -> laravel::Result<()> {
