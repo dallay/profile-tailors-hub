@@ -13,9 +13,21 @@
 DO $rollback$
 BEGIN
     LOCK TABLE migrations IN SHARE ROW EXCLUSIVE MODE;
-    -- Wait for in-flight Social writes and block new ones, so the shared-row check below sees
-    -- every committed row and nothing can be shared between the check and the drops.
-    LOCK TABLE posts, media_files, social_connections, social_posting_schedules IN ACCESS EXCLUSIVE MODE;
+    -- Hold every Social table before the shared-row check, so it sees every committed row and
+    -- nothing can be shared before the drops. Requests touch these tables in different orders,
+    -- so never wait while holding one: take all four or none, then retry.
+    FOR attempt IN 1..100 LOOP
+        BEGIN
+            LOCK TABLE posts, media_files, social_connections, social_posting_schedules
+                IN ACCESS EXCLUSIVE MODE NOWAIT;
+            EXIT;
+        EXCEPTION WHEN lock_not_available THEN
+            IF attempt = 100 THEN
+                RAISE EXCEPTION 'social_visibility rollback refused: Social tables stayed busy, try again';
+            END IF;
+            PERFORM pg_sleep(0.1);
+        END;
+    END LOOP;
     IF NOT EXISTS (SELECT FROM migrations WHERE migration = '2026_12_23_000000_social_visibility') THEN
         RAISE EXCEPTION 'social_visibility rollback refused: the migration is not recorded as applied';
     END IF;
