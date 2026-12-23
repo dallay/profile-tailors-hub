@@ -1,10 +1,8 @@
 ---
 import EarlyAccessStatus from "./EarlyAccessStatus.astro";
-import InteractiveWaitlistForm from "./InteractiveWaitlistForm.astro";
 import WorkspacePreview from "./WorkspacePreview.astro";
 import type { Locale } from "@i18n/utils";
 import { useTranslations } from "@i18n/utils";
-import { WAITLIST_ENABLED } from "astro:env/client";
 
 interface Props {
   locale: Locale;
@@ -12,67 +10,115 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = useTranslations(locale);
-const showWaitlistForm = WAITLIST_ENABLED;
 ---
 
-<section class="px-6 pt-16 pb-24 sm:pt-24 max-w-6xl mx-auto">
-  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] gap-12 lg:gap-16 items-center">
-    <div class="max-w-2xl">
+<section class="px-4 pb-10 pt-8 sm:px-6 sm:pb-16 sm:pt-10 max-[374px]:pt-3">
+  <div
+    data-idea-demo
+    class="marketing-hero-panel mx-auto max-w-6xl rounded-3xl p-4 sm:p-8 lg:p-10 max-[374px]:p-3"
+  >
+    <div class="mx-auto max-w-3xl text-center">
       <h1
-        data-hero-headline
-        class="font-display text-[2.75rem] sm:text-6xl xl:text-7xl font-medium text-text-display leading-[0.98] tracking-[-0.03em] mb-7 max-w-[13ch] whitespace-pre-line"
+        class="mx-auto mb-5 max-w-[20ch] whitespace-pre-line font-display text-[clamp(2rem,8.5vw,4.25rem)] font-medium leading-[0.98] tracking-[-0.04em] text-text-display text-balance max-[374px]:mb-3 max-[374px]:text-[1.875rem]"
       >
         {t.hero.headline}
       </h1>
 
-      <p
-        data-hero-sub
-        class="font-display text-lg sm:text-xl text-text-secondary max-w-xl leading-relaxed mb-7"
+      <p class="mx-auto mb-4 max-w-2xl font-display text-base leading-relaxed text-text-secondary sm:text-lg max-[374px]:mb-3 max-[374px]:text-sm">
+        <span class="max-[374px]:hidden">{t.hero.sub}</span>
+        <span class="hidden max-[374px]:inline">{t.hero.subCompact}</span>
+      </p>
+
+      <a
+        href="#waitlist"
+        class="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-medium text-bg-primary transition-opacity duration-200 hover:opacity-90"
       >
-        {t.hero.sub}
+        {t.nav.join}
+      </a>
+      <ul class="mx-auto mt-4 flex max-w-4xl flex-wrap items-center justify-center gap-x-4 gap-y-2 font-display text-sm text-text-body sm:gap-x-6 max-[374px]:mt-3 max-[374px]:gap-y-1">
+        {t.hero.proof.map((item, index) => (
+          <li>
+            {index === 0 ? (
+              <a
+                href={t.trust.githubHref}
+                class="underline decoration-text-secondary underline-offset-4 hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                {item}
+              </a>
+            ) : (
+              <span>{item}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p class="mx-auto mt-3 max-w-xl font-display text-sm leading-relaxed text-text-secondary max-[374px]:mt-2">
+        <span class="max-[374px]:hidden">{t.hero.roadmap}</span>
+        <span class="hidden max-[374px]:inline">{t.hero.roadmapCompact}</span>
       </p>
-
-      <p class="flex items-start gap-3 font-display text-sm text-text-secondary max-w-xl leading-relaxed mb-8">
-        <span
-          class="mt-1.5 size-2 shrink-0 rounded-full bg-status-success"
-          aria-hidden="true"
-        ></span>
-        {t.hero.roadmap}
-      </p>
-
-      {showWaitlistForm ? (
-        <div id="waitlist" data-hero-form data-hero-form-active>
-          <InteractiveWaitlistForm locale={locale} formId="waitlist-hero" />
-          <p class="font-display text-sm text-text-muted mt-4 max-w-md">{t.hero.caveat}</p>
-          <noscript>
-            <EarlyAccessStatus message={t.hero.status} />
-          </noscript>
+      <form
+        action="#hero-calendar"
+        method="get"
+        aria-labelledby={`idea-demo-label-${locale}`}
+        data-idea-demo-form
+        data-idea-demo-added={t.hero.ideaAdded}
+        class="invisible mx-auto mt-4 max-w-3xl text-left max-[374px]:mt-1"
+      >
+        <label
+          id={`idea-demo-label-${locale}`}
+          for={`idea-demo-input-${locale}`}
+          class="mb-1.5 block font-display text-sm font-medium text-text-display"
+        >
+          {t.hero.ideaLabel}
+        </label>
+        <div class="flex items-center gap-2">
+          <input
+            id={`idea-demo-input-${locale}`}
+            type="text"
+            name="idea"
+            required
+            maxlength="100"
+            placeholder={t.hero.ideaPlaceholder}
+            aria-describedby={`idea-demo-note-${locale}`}
+            data-idea-demo-input
+            class="min-h-12 min-w-0 flex-1 rounded-md border border-border-visible bg-bg-primary px-3 font-display text-base text-text-display placeholder:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          />
+          <button
+            type="submit"
+            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-accent px-3 font-display text-sm font-medium text-bg-primary transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5"
+          >
+            <span class="sm:hidden">{t.hero.ideaActionShort}</span>
+            <span class="hidden sm:inline">{t.hero.ideaAction}</span>
+          </button>
         </div>
-      ) : (
-        <div id="waitlist" data-hero-form>
-          <EarlyAccessStatus message={t.waitlist.disabled} />
-        </div>
-      )}
+        <p
+          id={`idea-demo-note-${locale}`}
+          data-idea-demo-note
+          role="status"
+          aria-atomic="true"
+          class="mt-1 font-display text-sm leading-relaxed text-text-secondary"
+        >
+          <span class="max-[374px]:hidden">{t.hero.ideaNote}</span>
+          <span class="hidden max-[374px]:inline">{t.hero.ideaNoteCompact}</span>
+        </p>
+      </form>
+      <noscript>
+        <EarlyAccessStatus message={t.hero.status} />
+      </noscript>
     </div>
 
-    <div class="lg:translate-y-6">
-      <WorkspacePreview variant="calendar" caption={t.hero.previewCaption} locale={locale} />
-      <p class="mt-5">
-        <a
-          href="#demo"
-          class="inline-flex min-h-11 items-center font-display text-sm text-text-display underline underline-offset-4 decoration-border-visible hover:decoration-text-display"
-        >
-          {t.hero.demoLink}
-        </a>
-      </p>
+    <div class="mx-auto mt-7 max-w-6xl sm:mt-10">
+      <WorkspacePreview
+        variant="calendar"
+        caption={t.hero.previewCaption}
+        locale={locale}
+        interactive
+      />
     </div>
   </div>
 </section>
 
 <script>
-  import { initHeroAnimations } from "../scripts/hero-animations";
+  import { bindIdeaPreview } from "../scripts/idea-preview";
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initHeroAnimations();
-  });
+  document.querySelectorAll<HTMLElement>("[data-idea-demo]").forEach(bindIdeaPreview);
 </script>

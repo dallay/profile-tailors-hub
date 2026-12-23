@@ -12,12 +12,13 @@ interface Props {
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 const showWaitlistForm = WAITLIST_ENABLED;
+const liveWaitlistHref = "https://profiletailors.com/#waitlist";
 ---
 
-<section class="px-6 py-24 max-w-6xl mx-auto">
-  <div class="grid gap-8 border-t border-border pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)] lg:gap-16">
+<section id="waitlist" class="px-4 py-16 sm:px-6 sm:py-20">
+  <div class="marketing-cta-panel mx-auto grid max-w-6xl grid-cols-1 gap-8 rounded-2xl border border-border p-6 sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)] lg:items-center lg:gap-16">
     <div>
-      <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-4 max-w-xl">
+      <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-4 max-w-xl text-balance">
         {t.finalCta.title}
       </h2>
       <p class="font-display text-base text-text-secondary leading-relaxed max-w-xl">
@@ -36,7 +37,15 @@ const showWaitlistForm = WAITLIST_ENABLED;
           ariaLabel={t.waitlist.formAriaLabelFinal}
         />
       ) : (
-        <EarlyAccessStatus message={t.waitlist.disabled} />
+        <div class="flex flex-col items-start gap-3">
+          <EarlyAccessStatus message={t.waitlist.disabled} />
+          <a
+            href={liveWaitlistHref}
+            class="inline-flex min-h-11 items-center font-display text-sm font-medium text-text-display underline decoration-text-secondary underline-offset-4 hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {t.waitlist.liveLink}
+          </a>
+        </div>
       )}
     </div>
   </div>

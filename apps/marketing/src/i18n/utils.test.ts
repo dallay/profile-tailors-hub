@@ -26,13 +26,13 @@ describe("i18n utils", () => {
       {
         pathname: "https://example.com/",
         expectedLangSwitch: "ES",
-        expectedHeroHeadline: "Automate the routine.\nKeep your voice.",
+        expectedHeroHeadline: "Plan content.\nKeep your voice.",
         scenario: "root URL",
       },
       {
         pathname: "https://example.com/es/",
         expectedLangSwitch: "EN",
-        expectedHeroHeadline: "Automatiza la rutina.\nConserva tu voz.",
+        expectedHeroHeadline: "Planifica ideas.\nConserva tu voz.",
         scenario: "/es/",
       },
     ])(
@@ -43,6 +43,33 @@ describe("i18n utils", () => {
 
         expect(t.nav.langSwitch).toBe(expectedLangSwitch);
         expect(t.hero.headline).toBe(expectedHeroHeadline);
+      },
+    );
+  });
+
+  describe("marketing FAQ pricing copy", () => {
+    it.each([
+      {
+        pathname: "https://example.com/",
+        expectedCurrentStatus: /free at present/i,
+        earlyAccessDuration: /during early access/i,
+        scenario: "English",
+      },
+      {
+        pathname: "https://example.com/es/",
+        expectedCurrentStatus: /gratuito por ahora/i,
+        earlyAccessDuration: /durante el acceso anticipado/i,
+        scenario: "Spanish",
+      },
+    ])(
+      "limits the $scenario price statement to the current terms",
+      ({ pathname, expectedCurrentStatus, earlyAccessDuration }) => {
+        const t = useTranslations(new URL(pathname));
+        const pricingAnswer = t.faq.items.find(({ q }) => /free|gratis/i.test(q))?.a;
+
+        expect(pricingAnswer).toBeDefined();
+        expect(pricingAnswer).toMatch(expectedCurrentStatus);
+        expect(pricingAnswer).not.toMatch(earlyAccessDuration);
       },
     );
   });
@@ -279,8 +306,36 @@ describe("i18n utils", () => {
       expect(tEs.hero.roadmap).toContain("Threads");
       expect(tEn.hero.roadmap).toMatch(/LinkedIn.*validat/i);
       expect(tEs.hero.roadmap).toMatch(/LinkedIn.*valid/i);
-      expect(tEn.faq.items[1].a).toContain("Publishing remains gated");
-      expect(tEs.faq.items[1].a).toContain("publicación sigue restringida");
+      expect(tEn.scope.items.map((item) => item.status)).toEqual([
+        "Ready",
+        "Validating",
+        "Next",
+      ]);
+      expect(tEs.scope.items.map((item) => item.status)).toEqual([
+        "Listo",
+        "En validación",
+        "Siguiente",
+      ]);
+      expect(tEn.scope.items[1].body).toMatch(/publishing.*validation/i);
+      expect(tEs.scope.items[1].body).toMatch(/publicación.*validación/i);
+      expect(tEn.preview.editor.status).not.toMatch(/validation/i);
+      expect(tEs.preview.editor.status).not.toMatch(/validación/i);
+      expect(JSON.stringify(tEn.features.items)).not.toMatch(/publishing.*validat/i);
+      expect(JSON.stringify(tEs.features.items)).not.toMatch(/publicación.*valid/i);
+      expect(JSON.stringify(tEn.faq.items)).not.toMatch(/publishing.*validat/i);
+      expect(JSON.stringify(tEs.faq.items)).not.toMatch(/publicación.*valid/i);
+      expect(tEn.preview.newsletter.subject).toBeTruthy();
+      expect(tEs.preview.newsletter.subject).toBeTruthy();
+      expect(JSON.stringify(tEn.preview.newsletter)).not.toMatch(/consent|unsubscribe/i);
+      expect(JSON.stringify(tEs.preview.newsletter)).not.toMatch(/consent|cancelar suscripción/i);
+      expect(tEn.hero.proof).toContain("Hosted in Frankfurt");
+      expect(tEn.hero.proof).toContain("No AI-written posts");
+      expect(tEs.hero.proof).toContain("Alojado en Frankfurt");
+      expect(tEs.hero.proof).toContain("Sin publicaciones escritas por IA");
+      expect(tEn.waitlist.liveLink).toBe("Join the live waitlist");
+      expect(tEs.waitlist.liveLink).toBe("Abrir la lista de espera");
+      expect(tEn.waitlist.disabled).toContain("preview");
+      expect(tEs.waitlist.disabled).toContain("vista previa");
       expect(tEn.hero.status).toContain("JavaScript is required");
       expect(tEs.hero.status).toContain("Hace falta JavaScript");
       expect(tEn.meta.description.length).toBeGreaterThanOrEqual(120);

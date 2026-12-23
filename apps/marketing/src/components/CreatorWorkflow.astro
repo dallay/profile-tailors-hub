@@ -1,0 +1,30 @@
+---
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+---
+
+<section id="how" class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
+  <div class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
+    <div class="max-w-xl">
+      <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-5">
+        {t.workflow.title}
+      </h2>
+      <p class="font-display text-lg text-text-secondary leading-relaxed">{t.workflow.intro}</p>
+    </div>
+    <ol class="flex flex-col border-t border-border">
+      {t.workflow.steps.map((step) => (
+        <li class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(9rem,0.55fr)_minmax(0,1fr)] sm:gap-8 border-b border-border py-5">
+          <h3 class="font-display text-lg font-medium text-text-display">{step.title}</h3>
+          <p class="font-display text-base text-text-secondary leading-relaxed">{step.body}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
