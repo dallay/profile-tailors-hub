@@ -1,0 +1,329 @@
+import { computed, inject, provide, ref, watch, type InjectionKey } from 'vue';
+import { router, useForm, usePage } from '@inertiajs/vue3';
+import { newsletterTabFromUrl, type NewsletterTab } from '@/lib/application-navigation';
+import { t } from '@/lib/locale';
+import {
+    createDraftMemory,
+    draftKey,
+    emptyDraft,
+    hasUnsavedChanges,
+    type DraftEdit,
+    type EditedCampaign,
+} from '@/lib/newsletter-draft-memory';
+
+export type Subscriber = {
+    id: string;
+    email: string;
+    status: string;
+    consent_source: string;
+    consented_at: number;
+    referral_code: string;
+    referral_count: number;
+};
+export type Campaign = {
+    id: string;
+    subject: string;
+    body: string;
+    revision: number;
+    state: string;
+    sent: number;
+    pending: number;
+    uncertain: number;
+    suppressed: number;
+    failed: number;
+    updated_at: number;
+};
+export type AnalyticsSummary = {
+    subscribers: number;
+    activeSubscribers: number;
+    sent: number;
+    pending: number;
+    uncertain: number;
+    failed: number;
+    suppressed: number;
+};
+export type DeliverabilitySummary = { bounced: number; complained: number };
+export type Publication = {
+    id: string;
+    name: string;
+    description: string;
+    accentColor: string;
+    publicEnabled: boolean;
+};
+export type Template = { id: string; name: string; subject: string; body: string; updatedAt: number };
+export type Recommendation = {
+    id: string;
+    name: string;
+    url: string;
+    description: string;
+    enabled: boolean;
+};
+export type ResendAccount = {
+    configured: boolean;
+    keyLastFour: string | null;
+    domainCount: number;
+    hasSenderOverride: boolean;
+};
+export type DomainRecord = {
+    record: string;
+    name: string;
+    recordType: string;
+    value: string;
+    status: string;
+    ttl: string | number | null;
+    priority: number | null;
+};
+export type NewsletterDomain = {
+    id: string;
+    name: string;
+    region: string;
+    status: string;
+    records: DomainRecord[];
+    inUse: boolean;
+};
+export type NewsletterSender = {
+    fromName: string;
+    fromEmail: string;
+    domainId: string;
+    domainName: string;
+    domainStatus: string;
+};
+export type Segment = {
+    id: string;
+    name: string;
+    status: string | null;
+    consentSource: string | null;
+    subscriberCount: number;
+};
+export type Sequence = {
+    id: string;
+    name: string;
+    trigger: string;
+    status: 'draft' | 'active' | 'paused';
+    stepCount: number;
+    runCount: number;
+};
+export type SequenceStep = {
+    id: string;
+    sequenceId: string;
+    position: number;
+    kind: 'email' | 'wait';
+    templateId: string | null;
+    templateName: string | null;
+    delayDays: number;
+};
+export type SequenceRun = {
+    id: string;
+    sequenceId: string;
+    sequenceName: string;
+    subscriberEmail: string;
+    status: string;
+    currentStep: number;
+    startedAt: number;
+    finishedAt: number | null;
+};
+export type Paginated<T> = {
+    data: T[];
+    current_page: number;
+    previous_page_url: string | null;
+    next_page_url: string | null;
+};
+
+/** The props the `Newsletters` Inertia page receives from `newsletters::index`. */
+export type NewsletterPageProps = {
+    activeWorkspace: { id: string; name: string; role: string };
+    publications: Publication[];
+    activePublication: Publication;
+    activeSegment: Segment | null;
+    templates: Template[];
+    segments: Segment[];
+    recommendations: Recommendation[];
+    resendAccount: ResendAccount;
+    domains: NewsletterDomain[];
+    sender: NewsletterSender | null;
+    analytics: AnalyticsSummary;
+    deliverability: DeliverabilitySummary;
+    activeSegmentId: string | null;
+    sequences: Sequence[];
+    activeSequence: Sequence | null;
+    activeSequenceId: string | null;
+    sequenceSteps: SequenceStep[];
+    sequenceRuns: SequenceRun[];
+    mailDriver: string;
+    csrfToken: string;
+    subscribers: Paginated<Subscriber> | null;
+    campaigns: Paginated<Campaign>;
+};
+
+// Browser memory only: during server rendering nothing is typed, so nothing is kept.
+const draftMemory = typeof window === 'undefined' ? undefined : createDraftMemory();
+
+/**
+ * The state every Newsletters screen shares: the page props, the active tab from the URL, and the
+ * forms whose requests block switching tab or publication while they run. The draft being written
+ * and the campaign it edits live here together, so they are kept or dropped as one.
+ */
+export function createNewsletterWorkspace(props: NewsletterPageProps) {
+    const page = usePage();
+    const path = '/w/' + props.activeWorkspace.id + '/newsletters';
+    const tab = computed(() => newsletterTabFromUrl(page.url));
+    const isOwner = computed(() => props.activeWorkspace.role === 'owner');
+    const requestOptions = () => ({ headers: { 'X-CSRF-TOKEN': props.csrfToken }, preserveScroll: true });
+
+    const campaignForm = useForm({ subject: '', body: '', revision: undefined as number | undefined });
+    const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
+    const sendForm = useForm({ revision: 0 });
+    const actionForm = useForm({});
+    const busy = computed(
+        () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
+    );
+    const editingCampaign = ref<EditedCampaign>();
+
+    const currentDraftKey = () => draftKey(props.activeWorkspace.id, props.activePublication.id);
+    const currentDraft = (): DraftEdit => ({
+        editing: editingCampaign.value,
+        subject: campaignForm.subject,
+        body: campaignForm.body,
+        revision: campaignForm.revision,
+    });
+    const campaignHasUnsavedChanges = computed(() => hasUnsavedChanges(currentDraft()));
+
+    /** Puts a draft in the composer: an existing campaign to edit, or a new one. */
+    function openDraft(draft: DraftEdit) {
+        editingCampaign.value = draft.editing;
+        campaignForm.subject = draft.subject;
+        campaignForm.body = draft.body;
+        campaignForm.revision = draft.revision;
+        campaignForm.clearErrors();
+    }
+
+    function editCampaign(campaign?: EditedCampaign) {
+        openDraft({
+            editing: campaign,
+            subject: campaign?.subject ?? '',
+            body: campaign?.body ?? '',
+            revision: campaign?.revision,
+        });
+    }
+
+    openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
+    watch(
+        () => [editingCampaign.value, campaignForm.subject, campaignForm.body, campaignForm.revision],
+        () => draftMemory?.remember(currentDraftKey(), currentDraft()),
+    );
+
+    // Switching publication keeps the page, so nothing typed for one publication may stay on screen
+    // for the next one: its own unsaved draft comes back, and the other forms start empty.
+    watch(
+        () => props.activePublication.id,
+        () => {
+            openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
+            subscriberForm.reset();
+            clearErrors();
+        },
+    );
+
+    /** Where a mutation posts so the server redirects back to the same screen and pages. */
+    function mutationUrl(url: string, nextTab: NewsletterTab = tab.value) {
+        const state = new URLSearchParams({
+            publicationId: String(props.activePublication.id),
+            subscribers_page: String(props.subscribers?.current_page ?? 1),
+            campaigns_page: String(props.campaigns.current_page),
+            tab: nextTab,
+        });
+        if (nextTab === 'subscribers' && props.activeSegmentId) {
+            state.set('segmentId', String(props.activeSegmentId));
+        }
+        return `${url}?${state.toString()}`;
+    }
+
+    function tabUrl(next: NewsletterTab) {
+        return `${path}?publicationId=${props.activePublication.id}&tab=${next}`;
+    }
+
+    function setTab(next: NewsletterTab) {
+        if (busy.value || tab.value === next) return;
+        router.get(
+            path,
+            {
+                publicationId: String(props.activePublication.id),
+                ...(next === 'subscribers' && props.activeSegmentId
+                    ? { segmentId: String(props.activeSegmentId) }
+                    : {}),
+                subscribers_page: String(props.subscribers?.current_page ?? 1),
+                campaigns_page: String(props.campaigns.current_page),
+                tab: next,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    }
+
+    function postAction(url: string, nextTab: NewsletterTab) {
+        actionForm.post(mutationUrl(url, nextTab), {
+            ...requestOptions(),
+            onSuccess: () => actionForm.reset(),
+        });
+    }
+
+    /** The hosted signup form of the active publication. */
+    const publicFormUrl = computed(
+        () => `/newsletters/subscribe/${props.activeWorkspace.id}?publicationId=${props.activePublication.id}`,
+    );
+
+    function updateSequenceStatus(sequence: Sequence, status: 'active' | 'paused') {
+        router.post(mutationUrl(path + `/sequences/${sequence.id}/status`, 'workflows'), { status }, requestOptions());
+    }
+
+    function clearErrors() {
+        campaignForm.clearErrors();
+        subscriberForm.clearErrors();
+        sendForm.clearErrors();
+        actionForm.clearErrors();
+    }
+
+    return {
+        props,
+        path,
+        tab,
+        isOwner,
+        busy,
+        campaignForm,
+        subscriberForm,
+        sendForm,
+        actionForm,
+        editingCampaign,
+        campaignHasUnsavedChanges,
+        editCampaign,
+        requestOptions,
+        mutationUrl,
+        tabUrl,
+        setTab,
+        postAction,
+        publicFormUrl,
+        updateSequenceStatus,
+        clearErrors,
+    };
+}
+
+export function sequenceStatusLabel(status: Sequence['status']) {
+    const labels: Record<Sequence['status'], [string, string]> = {
+        draft: ['Draft', 'Borrador'],
+        active: ['Active', 'Activo'],
+        paused: ['Paused', 'Pausado'],
+    };
+    return t(...labels[status]);
+}
+
+export type NewsletterWorkspace = ReturnType<typeof createNewsletterWorkspace>;
+
+const workspaceKey: InjectionKey<NewsletterWorkspace> = Symbol('newsletter-workspace');
+
+export function provideNewsletterWorkspace(workspace: NewsletterWorkspace) {
+    provide(workspaceKey, workspace);
+}
+
+export function useNewsletterWorkspace(): NewsletterWorkspace {
+    const workspace = inject(workspaceKey);
+    if (!workspace) throw new Error('Newsletter screens render inside the Newsletters page.');
+    return workspace;
+}

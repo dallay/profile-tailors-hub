@@ -5,7 +5,7 @@ import { parse } from '@vue/compiler-sfc';
 
 function source(path) {
     const file = readFileSync(new URL(path, import.meta.url), 'utf8');
-    assert.deepEqual(parse(file).errors, []);
+    if (path.endsWith('.vue')) assert.deepEqual(parse(file).errors, []);
     return file;
 }
 
@@ -55,12 +55,12 @@ test('workspace shell separates the product rail from contextual navigation', ()
 
 test('Social and Newsletters side navigation stays synced with supported URL state', () => {
     const publishing = source('../../resources/js/pages/Publishing.vue');
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const newsletters = source('../../resources/js/components/newsletters/workspace.ts');
     assert.match(publishing, /WorkspaceShell :title="pageTitle"/);
     assert.match(publishing, /publishingViewFromUrl\(page\.url\)/);
     assert.match(publishing, /watch\(\s*\(\) => page\.url/);
-    assert.match(newsletters, /newsletterTabFromUrl\(page\.url\)/);
-    assert.match(newsletters, /watch\(\s*\(\) => page\.url/);
+    // The active tab is derived from the URL on every visit, so it cannot drift from the sidebar.
+    assert.match(newsletters, /computed\(\(\) => newsletterTabFromUrl\(page\.url\)\)/);
 });
 
 test('Publishing refreshes and submits the current delivery target', async () => {

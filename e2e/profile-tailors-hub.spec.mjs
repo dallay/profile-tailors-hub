@@ -885,8 +885,12 @@ test("Newsletters selects a publication and keeps its public signup form scoped"
     .getByRole("link", { name: "Newsletters", exact: true })
     .click();
   await expect(page).toHaveURL(/\/newsletters$/);
-  await expect(page.getByRole("heading", { name: "Issues", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   const productNavigation = page.getByRole("navigation", { name: "Product navigation" });
+  await expect(productNavigation.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await productNavigation.getByRole("link", { name: "Forms", exact: true }).click();
   const mainFormHref = await page
     .getByRole("link", { name: "Open public form", exact: true })
@@ -1079,6 +1083,218 @@ test("Newsletters selects a publication and keeps its public signup form scoped"
   await productNavigation.getByRole("link", { name: "Drafts", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
   await expect(page.getByText("Signals draft", { exact: true })).toHaveCount(0);
+});
+
+async function newsletterWorkspace(page, user) {
+  await enroll(page, user);
+  const href = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Newsletters", exact: true })
+    .getAttribute("href");
+  const workspace = /\/w\/([0-9a-f-]{36})\/newsletters/.exec(href ?? "")?.[1];
+  expect(workspace).toBeDefined();
+  return workspace;
+}
+
+test("Newsletters keep an open draft edit across tabs and save it to the same draft", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter Draft Identity User",
+    email: "newsletter-draft-identity@example.test",
+  });
+  const navigation = page.getByRole("navigation", { name: "Product navigation" });
+  await page.goto(`/w/${workspace}/newsletters?tab=drafts`);
+  await page.getByLabel("Subject", { exact: true }).fill("Original synthetic draft");
+  await page.getByLabel("Content", { exact: true }).fill("Synthetic body that stays the same.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  const drafts = page.getByRole("button", { name: /synthetic draft/ });
+  await expect(drafts).toHaveCount(1);
+
+  await drafts.click();
+  await expect(page.getByRole("heading", { name: "Edit issue", exact: true })).toBeVisible();
+  await page.getByLabel("Subject", { exact: true }).fill("Edited synthetic draft");
+  await navigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await expect(page).toHaveURL(/tab=subscribers/);
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await captureVariant(page, "newsletters-draft-identity-returned");
+
+  // Soft checks keep the run going so the evidence shows both the editor and the saved list.
+  await expect.soft(page.getByRole("heading", { name: "Edit issue", exact: true })).toBeVisible();
+  await expect.soft(page.getByLabel("Subject", { exact: true })).toHaveValue("Edited synthetic draft");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Draft saved.");
+  await captureVariant(page, "newsletters-draft-identity-saved");
+  await expect(drafts).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Edited synthetic draft/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Original synthetic draft/ })).toHaveCount(0);
+
+  // Using a template starts a new draft; it never inherits the draft being edited.
+  await page.getByRole("button", { name: /Edited synthetic draft/ }).click();
+  await navigation.getByRole("link", { name: "Templates", exact: true }).click();
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  const templateDialog = page.getByRole("dialog");
+  await templateDialog.getByLabel("Template name", { exact: true }).fill("Synthetic template");
+  await templateDialog.getByLabel("Subject", { exact: true }).fill("From the synthetic template");
+  await templateDialog.getByLabel("Content", { exact: true }).fill("Template body.");
+  await templateDialog.getByRole("button", { name: "Save template", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Use template", exact: true })).toBeVisible();
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit issue", exact: true })).toBeVisible();
+  await page.getByLabel("Content", { exact: true }).fill("An unsaved change to the edited draft.");
+  await navigation.getByRole("link", { name: "Templates", exact: true }).click();
+
+  // Unsaved changes are only replaced after the person confirms it.
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Use template", exact: true }).click();
+  await expect(page).toHaveURL(/tab=templates/);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Use template", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await expect(page.getByRole("heading", { name: "New draft", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("From the synthetic template");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("button", { name: /From the synthetic template/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Edited synthetic draft/ })).toBeVisible();
+});
+
+test("Newsletters never carry unsaved edits, consent or errors into another publication", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter Publication Isolation User",
+    email: "newsletter-publication-isolation@example.test",
+  });
+  const navigation = page.getByRole("navigation", { name: "Product navigation" });
+  const selector = page.getByRole("combobox", { name: "Publication" });
+  await page.goto(`/w/${workspace}/newsletters?tab=drafts`);
+  const mainPublication = await selector.inputValue();
+  await page.getByRole("button", { name: "New publication", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Publication name", { exact: true }).fill("Second synthetic publication");
+  await page.getByRole("dialog").getByRole("button", { name: "Create publication", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const secondPublication = await selector.inputValue();
+  expect(secondPublication).not.toBe(mainPublication);
+
+  await selector.selectOption(mainPublication);
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}`));
+  await navigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  for (const attempt of [1, 2]) {
+    await page.getByLabel("Email", { exact: true }).fill("isolation@example.test");
+    await page.getByLabel("Consent evidence", { exact: true }).fill(`Synthetic consent ${attempt}`);
+    await page.getByLabel("I have permission to send this person newsletters.").check();
+    await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+  }
+  await expect(page.getByRole("alert")).toContainText("Already exists");
+  await expect(page.getByLabel("Consent evidence", { exact: true })).toHaveValue("Synthetic consent 2");
+
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await page.getByLabel("Subject", { exact: true }).fill("Main publication draft");
+  await page.getByLabel("Content", { exact: true }).fill("Only for the main publication.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: /Main publication draft/ }).click();
+  await page.getByLabel("Subject", { exact: true }).fill("Unsaved main edit");
+
+  await selector.selectOption(secondPublication);
+  await expect(page).toHaveURL(new RegExp(`publicationId=${secondPublication}`));
+  await captureVariant(page, "newsletters-publication-isolation-switched");
+  await expect.soft(page.getByRole("heading", { name: "New draft", exact: true })).toBeVisible();
+  await expect.soft(page.getByLabel("Subject", { exact: true })).toHaveValue("");
+  await expect.soft(page.getByLabel("Content", { exact: true })).toHaveValue("");
+  await expect.soft(page.getByRole("alert")).toHaveCount(0);
+  await navigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await expect.soft(page.getByLabel("Email", { exact: true })).toHaveValue("");
+  await expect.soft(page.getByLabel("Consent evidence", { exact: true })).toHaveValue("");
+  await expect.soft(page.getByLabel("I have permission to send this person newsletters.")).not.toBeChecked();
+
+  // Saving in the second publication creates its own draft and leaves the main one untouched.
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await page.getByLabel("Subject", { exact: true }).fill("Second publication draft");
+  await page.getByLabel("Content", { exact: true }).fill("Only for the second publication.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Second publication draft/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Main publication draft|Unsaved main edit/ })).toHaveCount(0);
+
+  for (const step of ["back", "forward"]) {
+    if (step === "back") await page.goBack();
+    else await page.goForward();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Edit issue", exact: true })).toHaveCount(0);
+    const subject = page.getByLabel("Subject", { exact: true });
+    if (await subject.count()) await expect(subject).not.toHaveValue(/Unsaved main edit|Main publication draft/);
+    const consent = page.getByLabel("Consent evidence", { exact: true });
+    if (await consent.count()) await expect(consent).not.toHaveValue(/Synthetic consent/);
+  }
+  await selector.selectOption(mainPublication);
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Main publication draft/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Second publication draft|Unsaved main edit/ })).toHaveCount(0);
+});
+
+test("Newsletters screens render their own content on desktop and mobile in both themes and languages", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await enroll(page, { name: "Newsletter Screens User", email: "newsletter-screens@example.test" });
+  const newslettersHref = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Newsletters", exact: true })
+    .getAttribute("href");
+  const workspace = /\/w\/([0-9a-f-]{36})\/newsletters/.exec(newslettersHref ?? "")?.[1];
+  expect(workspace).toBeDefined();
+
+  await page.goto(`/w/${workspace}/newsletters?tab=drafts`);
+  await page.getByLabel("Subject", { exact: true }).fill("Synthetic welcome issue");
+  await page.getByLabel("Content", { exact: true }).fill("Synthetic fixture content for screenshots.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Synthetic welcome issue/ })).toBeVisible();
+  await page.goto(`/w/${workspace}/newsletters?tab=subscribers`);
+  await page.getByLabel("Email", { exact: true }).fill("reader@example.test");
+  await page.getByLabel("Consent evidence", { exact: true }).fill("Synthetic fixture consent");
+  await page.getByLabel("I have permission to send this person newsletters.").check();
+  await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+  await expect(page.getByText("reader@example.test", { exact: true })).toBeVisible();
+
+  const screens = [
+    { tab: "overview", heading: ["Overview", "Resumen"] },
+    { tab: "drafts", heading: ["Drafts", "Borradores"] },
+    { tab: "subscribers", heading: ["Subscribers", "Suscriptores"] },
+    { tab: "sending", heading: ["Sending", "Envío"] },
+    { tab: "workflows", heading: ["Workflows", "Flujos de trabajo"] },
+  ];
+  const variants = [
+    { name: "desktop-light-en", width: 1280, height: 900, theme: "light", language: "en" },
+    { name: "mobile-dark-es", width: 390, height: 844, theme: "dark", language: "es" },
+  ];
+  for (const variant of variants) {
+    const english = await showVariant(page, variant, `/w/${workspace}/newsletters`);
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", variant.theme);
+    for (const screen of screens) {
+      await page.goto(`/w/${workspace}/newsletters?tab=${screen.tab}`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: screen.heading[english ? 0 : 1], exact: true }),
+      ).toBeVisible();
+      await captureVariant(page, `newsletters-${screen.tab}-${variant.name}`);
+    }
+  }
+
+  await showVariant(page, variants[0], `/w/${workspace}/newsletters`);
+  await expect(page.getByRole("heading", { name: "Set up this publication", exact: true })).toBeVisible();
+  // The overview reads only recorded data: one subscriber, no deliveries, so no delivery percentage.
+  await expect(page.getByText("100% of 1 recorded", { exact: true })).toBeVisible();
+  await expect(page.getByText("No deliveries recorded yet.", { exact: true })).toBeVisible();
+  const setup = page.getByRole("listitem").filter({ hasText: "Add your first subscribers" });
+  await expect(setup.getByText("Done", { exact: true })).toBeVisible();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Save a template" })
+    .getByRole("link", { name: "Open: Save a template" })
+    .click();
+  await expect(page).toHaveURL(/tab=templates/);
+  await expect(page.getByRole("heading", { level: 1, name: "Templates", exact: true })).toBeVisible();
+
+  await page.goto(`/w/${workspace}/newsletters`);
+  const overviewA11y = await new AxeBuilder({ page }).analyze();
+  expect(overviewA11y.violations).toEqual([]);
 });
 
 test("product rail and contextual navigation switch products without changing workspace data", async ({
