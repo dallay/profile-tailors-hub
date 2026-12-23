@@ -99,8 +99,12 @@ The change is additive and reversible in this order. Each step is its own pull r
 2. **Columns.** Add `visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private',
    'workspace'))`, `created_by` (backfilled from `user_id`) and `updated_by` to posts, media files,
    connections and schedules. Backfill sets `visibility = 'private'` for every existing row, so
-   nothing changes for readers. Shared rows need a workspace foreign key instead of the membership
-   cascade, so the cascade applies to private rows only. Rollback: drop the columns.
+   nothing changes for readers. Each table also gains a workspace foreign key. A shared row must
+   not be deleted with its author's membership; that change lands in step 3, together with the
+   first shared row, because no shared row can exist before then and changing the membership
+   cascade earlier would change what removing a member does today. An insert shim fills
+   `created_by` from `user_id`, so reverting the code alone stays safe. Rollback: revert the code,
+   then run `apps/hub/database/rollbacks/social_visibility.sql` to drop the columns.
 3. **Reads.** Queries filter `visibility = 'workspace' OR created_by = actor`. New rows default to
    `workspace` in team workspaces; personal workspaces behave the same either way. Rollback:
    restore author-only filters; shared rows become private to their creator again.

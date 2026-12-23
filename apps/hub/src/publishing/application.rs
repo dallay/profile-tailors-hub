@@ -133,10 +133,10 @@ impl Author {
                 let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(503))?;
                 let encrypted = laravel::crypt::encrypt_string(&token)?;
                 tx.query(
-                    "INSERT INTO social_connections(workspace_id,user_id,driver,subject,credential,expires_at,network,delivery_target)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(workspace_id,user_id,network) DO UPDATE SET
+                    "INSERT INTO social_connections(workspace_id,user_id,driver,subject,credential,expires_at,network,delivery_target,created_by,updated_by)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$2,$2) ON CONFLICT(workspace_id,user_id,network) DO UPDATE SET
                      driver=excluded.driver,subject=excluded.subject,credential=excluded.credential,
-                     expires_at=excluded.expires_at,delivery_target=excluded.delivery_target",
+                     expires_at=excluded.expires_at,delivery_target=excluded.delivery_target,updated_by=excluded.updated_by",
                 )
                 .bind(self.workspace)
                 .bind(self.user)
@@ -222,7 +222,7 @@ impl Author {
             .ok_or_else(|| laravel::abort(422))?;
         let id: uuid::Uuid = tx
             .query(
-                "INSERT INTO posts(workspace_id,user_id,body,request_key,network) VALUES($1,$2,'',$3,$4)
+                "INSERT INTO posts(workspace_id,user_id,body,request_key,network,created_by,updated_by) VALUES($1,$2,'',$3,$4,$2,$2)
              ON CONFLICT(workspace_id,user_id,request_key) DO NOTHING RETURNING id",
             )
             .bind(self.workspace)
@@ -293,11 +293,12 @@ impl Author {
                 .ok_or_else(|| laravel::abort(404))?;
             access.row(Action::ReadMedia, author)?;
         }
-        tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,idea=$4 WHERE id=$2")
+        tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,idea=$4,updated_by=$5 WHERE id=$2")
             .bind(body)
             .bind(id)
             .bind(input.media_id)
             .bind(input.action == "idea")
+            .bind(self.user)
             .statement()
             .await?;
         tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target) WHERE post_id=$7")
@@ -363,8 +364,9 @@ impl Author {
                         .bind(id)
                         .statement()
                         .await?;
-                    tx.query("UPDATE posts SET revision=revision+1 WHERE id=$1")
+                    tx.query("UPDATE posts SET revision=revision+1,updated_by=$2 WHERE id=$1")
                         .bind(id)
+                        .bind(self.user)
                         .statement()
                         .await?;
                 }
