@@ -21,3 +21,8 @@ export function postText(text: string, capability: Pick<PublishingCapability, 'm
     for (const _ of text.trim()) count++;
     return { count, max: capability.maxCharacters, empty: count === 0, over: count > capability.maxCharacters };
 }
+
+/** Only a live delivery target creates a public post, so only that path asks before sending. */
+export function confirmsBeforePublishing(target: 'live' | 'wiremock' | 'simulated' | null): boolean {
+    return target === 'live';
+}
