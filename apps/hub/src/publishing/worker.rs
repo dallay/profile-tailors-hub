@@ -1,4 +1,6 @@
 use super::{
+    access::{self, Action},
+    application::Author,
     domain::{Changed, Outcome, accepted_state},
     infrastructure::{deliver, delivery_target, driver},
     now,
@@ -55,15 +57,33 @@ pub async fn dispatch_due() -> laravel::Result<()> {
 pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     // Only the transaction winning this conditional claim may call the provider.
     let claim = db::transaction(async move |tx| {
+        // A post never changes workspace, author or network, so this unlocked read is safe. The
+        // permission check then locks the workspace and membership before the post, the same
+        // order every request takes.
+        let Some(post) = tx
+            .query("SELECT workspace_id,user_id,network FROM posts WHERE id=$1")
+            .bind(id)
+            .select_one()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let sender = Author {
+            workspace: post.try_get("workspace_id")?,
+            user: post.try_get("user_id")?,
+            threads: post.try_get::<String>("network")? == "threads",
+        };
+        if access::lookup(tx, sender, Action::Deliver).await?.is_none() {
+            return Ok(None);
+        }
         let Some(row) = tx
             .query(
                 "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential
-            FROM publications d JOIN posts p ON p.id=d.post_id JOIN workspaces w ON w.id=p.workspace_id
-            JOIN workspace_memberships m ON m.workspace_id=w.id AND m.user_id=p.user_id
-            LEFT JOIN social_connections c ON c.user_id=p.user_id AND c.workspace_id=w.id
+            FROM publications d JOIN posts p ON p.id=d.post_id
+            LEFT JOIN social_connections c ON c.user_id=p.user_id AND c.workspace_id=p.workspace_id
                 AND c.network=p.network AND c.driver=d.driver AND c.subject=d.subject AND c.expires_at>$2
-            WHERE p.id=$1 AND d.state IN ('queued','scheduled') AND d.due_at<=$2 AND w.archived_at IS NULL
-            FOR UPDATE OF w,m,p,d",
+            WHERE p.id=$1 AND d.state IN ('queued','scheduled') AND d.due_at<=$2
+            FOR UPDATE OF p,d",
             )
             .bind(id)
             .bind(now())
@@ -93,7 +113,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     .await?;
     let Some((row, attempt)) = claim else { return Ok(()) };
     let workspace_id = row.try_get("workspace_id")?;
-    let author = super::application::Author {
+    let author = Author {
         workspace: workspace_id,
         user: row.try_get("user_id")?,
         threads: row.try_get::<String>("network")? == "threads",
