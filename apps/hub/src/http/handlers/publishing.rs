@@ -51,8 +51,6 @@ impl Channel {
     }
 }
 
-const QUEUE_DAYS: i64 = 14;
-
 pub(crate) async fn index(
     Authenticated(user): Authenticated<User>,
     Params(scope): Params<Scope>,
@@ -72,13 +70,13 @@ pub(crate) async fn index(
     )?;
     let (posts, connected, schedule, delivery_target) = author.read().await?;
     let media = crate::media::list(author).await?;
-    let upcoming_slots = schedule.upcoming_slots(now(), QUEUE_DAYS);
+    let upcoming_slots = schedule.upcoming_slots(now(), crate::publishing::schedule::QUEUE_HORIZON_DAYS);
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),deliveryTarget=>delivery_target,network=>author.network(),media=>media,schedule=>schedule,upcomingSlots=>upcoming_slots,
+            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),deliveryTarget=>delivery_target,network=>author.network(),media=>media,schedule=>schedule,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
         },
     )
     .into_response())

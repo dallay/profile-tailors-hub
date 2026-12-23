@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
+import PublishingPostPreview from '@/components/publishing/PublishingPostPreview.vue';
 import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import { CalendarDate } from '@internationalized/date';
@@ -9,6 +10,16 @@ import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { computed, ref, shallowRef, onUnmounted, onMounted, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +28,7 @@ import { post } from '@/lib/workspace-requests';
 import { movePlannerDate, plannerDates } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
+import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
@@ -47,25 +59,42 @@ const props = defineProps<{
     deliveryTarget: 'live' | 'wiremock' | 'simulated' | null;
     schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
     upcomingSlots: number[];
+    capabilities: PublishingCapability;
 }>();
 const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaId = ref<string>();
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
-const limit = computed(() => (props.network === 'threads' ? 500 : 3000));
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 const busy = ref(false),
     open = ref(false),
     error = ref(''),
     body = ref(''),
     local = ref('');
+const text = computed(() => postText(body.value, props.capabilities));
+const unsendable = computed(() => text.value.empty || text.value.over);
+const composerPanel = ref<'edit' | 'preview'>('edit');
+const confirmPublish = ref(false);
+const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
 const selected = ref<Entry>();
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
+// Mirrors the server: Queue takes the earliest listed slot that no other pending post holds.
+const nextFreeSlot = computed(() =>
+    props.upcomingSlots.find(
+        (at) =>
+            !props.posts.some(
+                (post) =>
+                    post.id !== selected.value?.id &&
+                    post.due_at === at &&
+                    ['scheduled', 'queued', 'publishing'].includes(post.state),
+            ),
+    ),
+);
 watch(
     () => page.url,
     (url) => {
@@ -290,6 +319,7 @@ function editor(entry?: Entry, day?: string, hour?: number) {
     mediaId.value = entry?.media_id ?? undefined;
     requestKey = crypto.randomUUID();
     error.value = '';
+    composerPanel.value = 'edit';
     body.value = entry?.body ?? '';
     local.value = entry?.due_at
         ? wallTime(entry.due_at, zone.value)
@@ -297,6 +327,10 @@ function editor(entry?: Entry, day?: string, hour?: number) {
           ? `${day}T${String(hour ?? 9).padStart(2, '0')}:00`
           : '';
     open.value = true;
+}
+function publishNow() {
+    if (confirmsBeforePublishing(props.deliveryTarget)) confirmPublish.value = true;
+    else void submit('publish');
 }
 function createFromSlot(day: string, hour: number) {
     editor(undefined, day, hour);
@@ -746,8 +780,8 @@ async function submit(action: string) {
             </Empty>
         </div>
         <Dialog v-model:open="open"
-            ><DialogContent class="max-h-[90dvh] overflow-y-auto">
-                <DialogHeader
+            ><DialogContent class="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-5xl">
+                <DialogHeader class="border-b p-4 pr-12"
                     ><DialogTitle>{{
                         selected
                             ? selected.idea
@@ -779,88 +813,192 @@ async function submit(action: string) {
                         · {{ zone }}</DialogDescription
                     ></DialogHeader
                 >
-                <textarea
-                    v-model="body"
-                    rows="7"
-                    :maxlength="limit"
-                    :readonly="!editable"
-                    :aria-label="t('Post text', 'Texto')"
-                    class="w-full rounded-lg border p-3"
-                    :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
-                />
-                <div class="text-right text-xs text-muted-foreground">{{ body.length }} / {{ limit }}</div>
-                <p v-if="selected?.error" role="status">{{ errorText(selected.error) }}</p>
-                <p v-if="error" role="alert">{{ error }}</p>
-                <template v-if="editable">
-                    <label class="grid min-w-0 gap-2 text-sm"
-                        >{{ t('Schedule for', 'Programar para')
-                        }}<input v-model="local" type="datetime-local" class="min-w-0 rounded-md border p-2"
-                    /></label>
-                    <MediaLibrary
-                        :files="media"
-                        :path="mediaBase"
-                        :csrf="csrfToken"
-                        picker
-                        :selected="mediaId"
-                        @choose="mediaId = $event"
-                    />
-                    <p v-if="!connected" class="text-sm">
-                        {{ t('Connect a profile to publish.', 'Conecta un perfil para publicar.') }}
-                    </p>
-                    <div class="flex flex-wrap gap-2">
-                        <Button
-                            v-if="!selected || selected.state === 'draft'"
-                            variant="outline"
-                            :disabled="busy || !body.trim()"
-                            @click="submit('idea')"
-                            >{{ t('Save idea', 'Guardar idea') }}</Button
+                <div
+                    class="flex gap-1 border-b px-4 py-2 lg:hidden"
+                    role="group"
+                    :aria-label="t('Composer panels', 'Paneles del editor')"
+                >
+                    <Button
+                        v-for="panel in ['edit', 'preview'] as const"
+                        :key="panel"
+                        size="sm"
+                        :variant="composerPanel === panel ? 'outline' : 'ghost'"
+                        :class="cn(composerPanel === panel && 'font-semibold')"
+                        :aria-pressed="composerPanel === panel"
+                        @click="composerPanel = panel"
+                        >{{ panel === 'edit' ? t('Edit', 'Editar') : t('Preview', 'Vista previa') }}</Button
+                    >
+                </div>
+                <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
+                    <div :class="cn('grid content-start gap-4 p-4', composerPanel !== 'edit' && 'hidden lg:grid')">
+                        <textarea
+                            v-model="body"
+                            rows="7"
+                            :readonly="!editable"
+                            :aria-label="t('Post text', 'Texto')"
+                            :aria-invalid="text.over || undefined"
+                            aria-describedby="post-text-count"
+                            class="w-full rounded-lg border p-3"
+                            :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
+                        />
+                        <div
+                            id="post-text-count"
+                            aria-live="polite"
+                            :class="
+                                cn(
+                                    'text-right text-xs text-muted-foreground',
+                                    text.over && 'font-medium text-destructive',
+                                )
+                            "
                         >
-                        <Button variant="outline" :disabled="busy || !body.trim()" @click="submit('save')">{{
-                            t('Save draft', 'Guardar borrador')
-                        }}</Button>
-                        <Button
-                            v-if="connected"
-                            variant="outline"
-                            :disabled="busy || !body.trim()"
-                            @click="submit('queue')"
-                            >{{
-                                props.deliveryTarget === 'wiremock'
-                                    ? t('Queue WireMock test', 'Encolar prueba WireMock')
-                                    : t('Add to queue', 'Añadir a la cola')
-                            }}</Button
-                        >
-                        <Button
-                            variant="outline"
-                            :disabled="busy || !connected || !body.trim()"
-                            @click="submit('publish')"
-                            >{{
-                                props.deliveryTarget === 'wiremock'
-                                    ? t('Run WireMock test', 'Ejecutar prueba WireMock')
-                                    : t('Publish now', 'Publicar ahora')
-                            }}</Button
-                        >
-                        <Button :disabled="busy || !connected || !local || !body.trim()" @click="submit('schedule')">{{
-                            t('Schedule', 'Programar')
-                        }}</Button>
+                            {{ text.count }} / {{ text.max }}
+                            <span v-if="text.over">
+                                ·
+                                {{
+                                    t(
+                                        `${text.count - text.max} characters over the ${networkName} limit`,
+                                        `${text.count - text.max} caracteres por encima del límite de ${networkName}`,
+                                    )
+                                }}</span
+                            >
+                        </div>
+                        <template v-if="editable">
+                            <label class="grid min-w-0 gap-2 text-sm"
+                                >{{ t('Schedule for', 'Programar para')
+                                }}<input v-model="local" type="datetime-local" class="min-w-0 rounded-md border p-2"
+                            /></label>
+                            <MediaLibrary
+                                :files="media"
+                                :path="mediaBase"
+                                :csrf="csrfToken"
+                                picker
+                                :selected="mediaId"
+                                @choose="mediaId = $event"
+                            />
+                        </template>
                     </div>
-                </template>
-                <Button
-                    v-if="selected && ['scheduled', 'queued'].includes(selected.state)"
-                    variant="ghost"
-                    :disabled="busy"
-                    @click="submit('cancel')"
-                    >{{ t('Cancel delivery', 'Cancelar envío') }}</Button
-                >
-                <Button
-                    v-if="selected && ['draft', 'cancelled'].includes(selected.state)"
-                    variant="ghost"
-                    :disabled="busy"
-                    @click="submit('delete')"
-                    >{{
-                        selected?.idea ? t('Delete idea', 'Eliminar idea') : t('Delete draft', 'Eliminar borrador')
-                    }}</Button
-                >
+                    <div :class="cn('bg-muted/30 p-4 lg:border-l', composerPanel !== 'preview' && 'hidden lg:block')">
+                        <PublishingPostPreview
+                            :network="network"
+                            :body="body"
+                            :image-src="mediaId ? mediaBase + '/' + mediaId : undefined"
+                            :when="previewWhen"
+                        />
+                    </div>
+                </div>
+                <footer class="grid gap-3 border-t p-4">
+                    <p v-if="selected?.error" role="status" class="text-sm">{{ errorText(selected.error) }}</p>
+                    <p v-if="error" role="alert" class="text-sm font-medium text-destructive">{{ error }}</p>
+                    <template v-if="editable">
+                        <p v-if="!connected" class="text-sm">
+                            {{ t('Connect a profile to publish.', 'Conecta un perfil para publicar.') }}
+                        </p>
+                        <p v-else-if="nextFreeSlot" class="text-sm text-muted-foreground">
+                            {{
+                                t(
+                                    'Add to queue uses the next free slot: ',
+                                    'Añadir a la cola usa el próximo hueco libre: ',
+                                )
+                            }}{{ wallTime(nextFreeSlot, zone).replace('T', ' ') }}
+                        </p>
+                        <p v-else-if="schedule.enabled && schedule.slots.length" role="status" class="text-sm">
+                            {{
+                                t(
+                                    'No free posting slot in the next 14 days. Schedule an exact time instead.',
+                                    'No hay huecos libres en los próximos 14 días. Programa una hora exacta.',
+                                )
+                            }}
+                        </p>
+                        <p v-else role="status" class="text-sm">
+                            {{
+                                t(
+                                    'Add to queue needs posting times. Set them in Preferences.',
+                                    'Añadir a la cola necesita horarios. Configúralos en Preferencias.',
+                                )
+                            }}
+                        </p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button
+                                v-if="!selected || selected.state === 'draft'"
+                                variant="outline"
+                                :disabled="busy || unsendable"
+                                @click="submit('idea')"
+                                >{{ t('Save idea', 'Guardar idea') }}</Button
+                            >
+                            <Button variant="outline" :disabled="busy || unsendable" @click="submit('save')">{{
+                                t('Save draft', 'Guardar borrador')
+                            }}</Button>
+                            <Button
+                                v-if="connected"
+                                variant="outline"
+                                :disabled="busy || unsendable || !nextFreeSlot"
+                                @click="submit('queue')"
+                                >{{
+                                    props.deliveryTarget === 'wiremock'
+                                        ? t('Queue WireMock test', 'Encolar prueba WireMock')
+                                        : t('Add to queue', 'Añadir a la cola')
+                                }}</Button
+                            >
+                            <Button
+                                variant="outline"
+                                :disabled="busy || !connected || unsendable"
+                                @click="publishNow"
+                                >{{
+                                    props.deliveryTarget === 'wiremock'
+                                        ? t('Run WireMock test', 'Ejecutar prueba WireMock')
+                                        : t('Publish now', 'Publicar ahora')
+                                }}</Button
+                            >
+                            <Button
+                                :disabled="busy || !connected || !local || unsendable"
+                                @click="submit('schedule')"
+                                >{{ t('Schedule', 'Programar') }}</Button
+                            >
+                        </div>
+                    </template>
+                    <div class="flex flex-wrap gap-2 empty:hidden">
+                        <Button
+                            v-if="selected && ['scheduled', 'queued'].includes(selected.state)"
+                            variant="ghost"
+                            :disabled="busy"
+                            @click="submit('cancel')"
+                            >{{ t('Cancel delivery', 'Cancelar envío') }}</Button
+                        >
+                        <Button
+                            v-if="selected && ['draft', 'cancelled'].includes(selected.state)"
+                            variant="ghost"
+                            :disabled="busy"
+                            @click="submit('delete')"
+                            >{{
+                                selected?.idea
+                                    ? t('Delete idea', 'Eliminar idea')
+                                    : t('Delete draft', 'Eliminar borrador')
+                            }}</Button
+                        >
+                    </div>
+                </footer>
             </DialogContent></Dialog
         >
+        <AlertDialog v-model:open="confirmPublish">
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{{
+                        t(`Publish on ${networkName} now?`, `¿Publicar ahora en ${networkName}?`)
+                    }}</AlertDialogTitle>
+                    <AlertDialogDescription>{{
+                        t(
+                            'This creates a public post on your profile. It cannot be recalled from here once it is sent.',
+                            'Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.',
+                        )
+                    }}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{{ t('Keep editing', 'Seguir editando') }}</AlertDialogCancel>
+                    <AlertDialogAction @click="submit('publish')">{{
+                        t('Publish now', 'Publicar ahora')
+                    }}</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </WorkspaceShell>
 </template>

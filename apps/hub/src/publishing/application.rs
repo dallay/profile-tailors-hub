@@ -1,11 +1,14 @@
 use super::{
-    domain::{Changed, transition},
+    domain::{Changed, capability, transition},
     infrastructure::{self, driver},
     now,
-    schedule::{self, Input as ScheduleInput, Schedule},
+    schedule::{self, Input as ScheduleInput, QUEUE_HORIZON_DAYS, Schedule},
 };
 use crate::outbox;
-use laravel::db::{self, FromRow, Transaction};
+use laravel::{
+    db::{self, FromRow, Transaction},
+    validation::invalid,
+};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Serialize, serde::Deserialize)]
@@ -178,6 +181,26 @@ impl Author {
         .await
     }
 
+    async fn occupied_slots(
+        self,
+        tx: &mut Transaction<'_>,
+        after: i64,
+        except: Option<uuid::Uuid>,
+    ) -> laravel::Result<Vec<i64>> {
+        tx.query(
+            "SELECT d.due_at FROM posts p JOIN publications d ON d.post_id=p.id
+             WHERE p.workspace_id=$1 AND p.user_id=$2 AND p.network=$3
+             AND d.state IN ('scheduled','queued','publishing') AND d.due_at>$4 AND p.id IS DISTINCT FROM $5",
+        )
+        .bind(self.workspace)
+        .bind(self.user)
+        .bind(self.network())
+        .bind(after)
+        .bind(except)
+        .select_as::<i64>()
+        .await
+    }
+
     async fn lock_or_create(self, tx: &mut Transaction<'_>, input: &Edit) -> laravel::Result<(uuid::Uuid, String)> {
         if let Some(id) = input.id {
             let row = tx
@@ -224,7 +247,7 @@ impl Author {
 
     async fn write(self, tx: &mut Transaction<'_>, id: uuid::Uuid, input: &Edit, state: &str) -> laravel::Result<()> {
         let body = input.body.as_deref().unwrap_or("").trim();
-        if body.is_empty() || body.chars().count() > if self.threads { 500 } else { 3000 } {
+        if !capability(self.threads).accepts_text(body) {
             return Err(laravel::abort(422));
         }
         let due = match state {
@@ -297,12 +320,13 @@ impl Author {
                     return Err(laravel::abort(409));
                 }
             }
-            if input.action == "queue" {
-                let schedule = schedule::read(tx, self.workspace, self.user, self.network(), true).await?;
-                input.due = Some(schedule.next_slot(now()).ok_or_else(|| laravel::abort(409))?);
-                input.zone = Some(schedule.time_zone);
-                input.driver = Some(driver(self.threads).into());
-            }
+            // Queue requests lock the channel schedule before the post, so they serialize on it
+            // and the occupancy read below already sees every slot an earlier request took.
+            let queue = if input.action == "queue" {
+                Some(schedule::read(tx, self.workspace, self.user, self.network(), true).await?)
+            } else {
+                None
+            };
             if input.id.is_none()
                 && !matches!(
                     input.action.as_str(),
@@ -313,6 +337,21 @@ impl Author {
             }
             let (id, previous) = self.lock_or_create(tx, &input).await?;
             let state = transition(&previous, &input.action).ok_or_else(|| laravel::abort(409))?;
+            // Allocate only after the post is locked and may be queued, so a missing post, a stale
+            // revision or a repeated request key keeps its 404/409 even when the queue is full.
+            if let Some(schedule) = queue {
+                let now = now();
+                if schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS).is_empty() {
+                    return Err(laravel::abort(409));
+                }
+                let taken = self.occupied_slots(tx, now, Some(id)).await?;
+                let Some(slot) = schedule.first_free_slot(now, &taken) else {
+                    invalid!(due => "No free posting slot in the next 14 days.");
+                };
+                input.due = Some(slot);
+                input.zone = Some(schedule.time_zone);
+                input.driver = Some(driver(self.threads).into());
+            }
             match state {
                 "deleted" => {
                     tx.query("DELETE FROM posts WHERE id=$1").bind(id).statement().await?;

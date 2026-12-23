@@ -13,17 +13,24 @@ pub(crate) struct File {
     attached: bool,
 }
 
+/// Largest upload, in bytes.
+pub(crate) const MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// Largest width or height, in pixels.
+pub(crate) const MAX_PIXELS: u32 = 4096;
+/// Image types the library accepts.
+pub(crate) const TYPES: [&str; 2] = ["image/jpeg", "image/png"];
+
 fn inspect(workspace: uuid::Uuid, bytes: &[u8]) -> Option<(ContentId, &'static str)> {
-    let identity = ContentId::read(workspace, bytes, 5 * 1024 * 1024).ok()?;
+    let identity = ContentId::read(workspace, bytes, MAX_BYTES).ok()?;
     let format = image::guess_format(bytes).ok()?;
     let mime = match format {
-        ImageFormat::Jpeg => "image/jpeg",
-        ImageFormat::Png => "image/png",
+        ImageFormat::Jpeg => TYPES[0],
+        ImageFormat::Png => TYPES[1],
         _ => return None,
     };
     let mut limits = Limits::default();
-    limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(4096);
+    limits.max_image_width = Some(MAX_PIXELS);
+    limits.max_image_height = Some(MAX_PIXELS);
     limits.max_alloc = Some(64 * 1024 * 1024);
     let mut reader = ImageReader::with_format(std::io::Cursor::new(bytes), format);
     reader.limits(limits);
