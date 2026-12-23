@@ -1,0 +1,170 @@
+# Social ownership, channel accounts and authorization
+
+**Status:** Proposed. No schema or permission change may land until this record is reviewed.
+**Scope:** the Social bounded context (posts, publications, ideas, media used by posts, channel
+connections, posting schedules, and later engagement and metrics).
+
+## Context
+
+Today every Social row is private to its author inside a workspace:
+
+- `posts`, `media_files`, `social_connections` and `social_posting_schedules` are keyed by
+  `(workspace_id, user_id)` and reference `workspace_memberships(workspace_id, user_id)` with
+  `ON DELETE CASCADE`. Removing a member deletes that member's posts, media, connections and
+  schedules.
+- `Author::check` locks the workspace and the caller's membership and answers 404 when either is
+  missing or the workspace is archived. Every query then filters by the caller's `user_id`, so a
+  second member of the same workspace cannot see or touch the first member's rows (404).
+- A channel is a network enum (`linkedin`, `threads`) plus one connection row per author. The
+  OAuth credential is stored encrypted in `social_connections.credential` and is decrypted only
+  by the delivery adapter.
+- Workspaces have two roles, `owner` and `member` (`workspaces::domain::Role`). Personal
+  workspaces (`personal_user_id`) have one member and accept no invitations.
+- Archiving a workspace cancels queued and scheduled publications and deletes its connections.
+- The worker claims a due publication under `FOR UPDATE OF w, m, p, d`, saves the claim, and calls
+  the provider outside the transaction. An unclear provider answer becomes `uncertain` and is never
+  replayed (`domain::transition`).
+
+## Decision
+
+1. **New Social content and channel accounts are owned by the workspace.** Authorization uses the
+   existing workspace roles; Social introduces no role table of its own. A personal workspace stays
+   private because it has one member.
+2. **Legacy rows keep their current visibility.** Every row that exists when the change ships stays
+   visible only to its author until someone authorized moves it (see *Transfer*). Members invited
+   before or after the change never gain access to legacy private posts, media or connections by
+   migration alone.
+3. **Attribution is separate from ownership.** Rows keep `created_by` (the author) and gain
+   `updated_by`; neither grants access.
+4. **A channel account is an entity**, not a network enum: provider, provider account id, display
+   name, avatar URL, granted scopes, health, connected by, connected at. Sharing an account shares
+   the *capability to schedule or publish through it* according to role; it never exposes the
+   token and never widens the OAuth scopes the provider granted.
+5. **Members may schedule or publish through a shared account only when its owner enables
+   `members_can_publish` on that account.** The default is off.
+6. **Delivery is recorded per destination** (post intent → one delivery per account), so success,
+   failure and `uncertain` are independent per account. Multichannel work depends on accounts.
+
+## Entities
+
+| Concept | Meaning | Grants access? |
+| --- | --- | --- |
+| Shared workspace entity | `visibility = 'workspace'`; any member may read it | Yes, per the matrix |
+| Private legacy entity | `visibility = 'private'`; only `created_by` may read it | Only to its author |
+| Author / editor identity | `created_by`, `updated_by`; audit and display only | No |
+| Account destination identity | `social_accounts` row: provider + provider account id | Via role and account switch |
+| Delivery status | one row per (post, account): state, external id, attempts | No; follows the post |
+
+## Authorization matrix
+
+Deny by default. A route or job that is not listed is denied. An ID outside the caller's
+workspace, or a private row of another author, answers **404**, never 403, so IDs cannot be
+enumerated. A visible row the caller may not change answers **403**.
+
+| Action | Owner | Member | Author of private legacy row | Other workspace |
+| --- | --- | --- | --- | --- |
+| View shared drafts, ideas, queue, calendar | ✓ | ✓ | — | 404 |
+| Create or edit a shared draft or idea | ✓ | ✓ | — | 404 |
+| Delete a shared draft or idea | ✓ | own only | — | 404 |
+| View or edit a private legacy row | only if author | only if author | ✓ | 404 |
+| Schedule, queue or publish through an account | ✓ | only if `members_can_publish` | through own legacy connection only | 404 |
+| Cancel a scheduled shared post | ✓ | own, if allowed to publish | own | 404 |
+| Resolve an `uncertain` delivery (never resends) | ✓ | 403 | own legacy only | 404 |
+| Connect, reconnect or disconnect an account; change its scopes | ✓ | 403 | disconnect own legacy | 404 |
+| Toggle `members_can_publish` | ✓ | 403 | — | 404 |
+| Edit the posting schedule of a shared account | ✓ | 403 | own legacy | 404 |
+| Transfer private rows to the workspace | author who is owner; or author with owner approval | author requests, owner approves | ✓ (request) | 404 |
+| Invite, remove members, change roles | ✓ (existing workspace rules) | 403 | — | 404 |
+| Read media used by a shared post | ✓ | ✓ | own private | 404 |
+| Read analytics of a shared account | ✓ | ✓ | own legacy | 404 |
+
+The person who connected an account may always disconnect it, even after losing the owner role,
+because the credential is their identity.
+
+Every check runs on the server: HTTP handlers, the worker at claim time, media download, and
+analytics queries. Hidden buttons are a convenience, not a control.
+
+## Migration contract
+
+The change is additive and reversible in this order. Each step is its own pull request.
+
+1. **Authorization module, no schema.** One `social::authorize(actor, action, resource)` used by
+   every handler and the worker; behaviour unchanged because every row is still private.
+2. **Columns.** Add `visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private',
+   'workspace'))`, `created_by` (backfilled from `user_id`) and `updated_by` to posts, media files,
+   connections and schedules. Backfill sets `visibility = 'private'` for every existing row, so
+   nothing changes for readers. Shared rows need a workspace foreign key instead of the membership
+   cascade, so the cascade applies to private rows only. Rollback: drop the columns.
+3. **Reads.** Queries filter `visibility = 'workspace' OR created_by = actor`. New rows default to
+   `workspace` in team workspaces; personal workspaces behave the same either way. Rollback:
+   restore author-only filters; shared rows become private to their creator again.
+4. **Transfer.** `POST …/social/transfer` with `dry_run=true` returns counts per kind (posts, ideas,
+   media, connections, schedules) and blockers (for example a private media file attached to a
+   post being shared). Applying writes one audit row per moved row (`social_transfers`: who, when,
+   what, previous visibility). Rollback restores `private` for rows unchanged since the transfer and
+   reports rows edited since, instead of silently reverting them.
+5. **Accounts.** `social_accounts` keyed by `(workspace_id, provider, provider_account_id)` with
+   `connected_by`, scopes, health and `members_can_publish = false`. Each legacy connection becomes
+   a private account owned by its author. Publications gain `account_id`. The old
+   `(workspace_id, user_id, network)` key stays readable for one release.
+6. **Per-account deliveries.** Only after accounts exist.
+
+Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps
+their shared drafts, re-attributed for display only. Accounts the member connected are disconnected
+and their pending deliveries cancelled, because the credential leaves with the person.
+
+## Live delivery safety and revocation
+
+The worker re-checks authorization when it claims a delivery, inside the same transaction that locks
+workspace, membership, post, publication and account:
+
+- **Revoked before the claim:** the claim fails the check; nothing is sent; the delivery becomes
+  `failed` with a permission error.
+- **Revoked while the claim is being taken:** the revocation waits on the same row locks, so the
+  claim either completes first or sees the revocation.
+- **Revoked after the claim:** the request already in flight cannot be recalled. A clear provider
+  answer is recorded as returned. An unclear answer becomes `uncertain` and is never retried
+  automatically. Any retry, re-dispatch or second step (for example the post after an image upload)
+  goes through a fresh claim with a fresh check, so stale permissions never start another external
+  request.
+
+Required tests (all with the simulated driver):
+
+1. Revoke membership, then run the worker: no provider call, delivery `failed`.
+2. Turn off `members_can_publish`, then run the worker for a member's post: no provider call.
+3. Disconnect the account while a claim holds the lock: the disconnect waits; afterwards no
+   second request starts.
+4. Revoke after the claim with an unclear simulated answer: `uncertain`, attempts = 1, never retried.
+5. Image upload succeeds, permission revoked, post step: no second provider call.
+6. Two workers race on the same delivery during a revocation: at most one claim, at most one call.
+
+## Acceptance tests for roles
+
+With workspace W (owner O, member M) and a user X in workspace V:
+
+1. O and M both see a shared draft created by M; X gets 404 on its ID.
+2. M's legacy private draft is invisible to O (404) and to X (404).
+3. M cannot schedule through a shared account until O enables `members_can_publish` (403), then can.
+4. M cannot connect, reconnect or disconnect a shared account, or toggle the switch (403).
+5. M cannot resolve an `uncertain` delivery (403); O resolving it writes an audit row and sends
+   nothing.
+6. Transfer dry run reports correct counts and blockers; apply makes rows visible to O; rollback
+   restores privacy except for edited rows, which it reports.
+7. Removing M deletes M's private rows, keeps M's shared drafts and disconnects accounts M connected.
+8. X gets 404 on every W post, idea, media file, account, schedule, transfer and analytics ID,
+   through HTTP and through the worker with a tampered ID.
+9. A user who accepts an invitation to W after the migration sees no legacy rows.
+10. A personal workspace behaves exactly as before.
+
+## Consequences
+
+- Ideas can be built on the visibility columns (steps 2–3) without a second tenancy migration.
+- Multichannel composer and engagement features wait for accounts (step 5).
+- Queue slot occupancy, today scoped to `(workspace, author, network)`, moves to `(account)` in
+  step 5.
+
+## Open questions for review
+
+- Should members be able to delete shared drafts they did not write? Proposed: no.
+- Should transfer require owner approval when the author is a member, or is author consent enough
+  for content the author already wrote? Proposed: owner approval.
