@@ -16,6 +16,12 @@ import { test } from 'node:test';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
+test('PostgreSQL joins the host-accessible development network', () => {
+    const compose = readFileSync(join(root, 'infra/postgres/compose.yaml'), 'utf8');
+
+    assert.match(compose, /networks:\s*\n\s*- database\s*\n\s*- profiletailors/);
+});
+
 test('local Compose helpers preserve credentials and expose development logs safely', async (suite) => {
     mkdirSync(join(root, 'tmp'), { recursive: true });
     const temporaryRoot = mkdtempSync(join(root, 'tmp', 'compose-infra-test-'));
