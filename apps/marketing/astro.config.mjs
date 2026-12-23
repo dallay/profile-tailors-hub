@@ -1,12 +1,14 @@
 // @ts-check
 import { defineConfig, envField } from "astro/config";
+import sitemap from "@astrojs/sitemap";
 import vue from "@astrojs/vue";
 import tailwindcss from "@tailwindcss/vite";
 import icon from "@dallay/astro-icon";
 import { codecovVitePlugin } from "@codecov/vite-plugin";
 import { resolve, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cpSync, createReadStream, existsSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, createReadStream, existsSync, statSync, writeFileSync } from "node:fs";
+import { isSitemapUrl } from "./src/lib/sitemap-policy.ts";
 import { computeBuildInfo } from "../../scripts/compute-build-info.mjs";
 
 const SHARED_ASSETS = resolve("../../shared/assets");
@@ -122,5 +124,20 @@ export default defineConfig({
     },
   },
 
-  integrations: [icon(), vue()],
+  integrations: [
+    icon(),
+    vue(),
+    sitemap({
+      filter: isSitemapUrl,
+      i18n: { defaultLocale: "en", locales: { en: "en", es: "es" } },
+    }),
+    {
+      name: "legacy-sitemap-alias",
+      hooks: {
+        "astro:build:done": ({ dir }) => {
+          copyFileSync(new URL("sitemap-index.xml", dir), new URL("sitemap.xml", dir));
+        },
+      },
+    },
+  ],
 });
