@@ -1,4 +1,9 @@
-use super::{domain::Outcome, infrastructure, threads};
+use super::{
+    access::{self, Action},
+    application::Author,
+    domain::Outcome,
+    infrastructure, threads,
+};
 use laravel::axum::{
     Router,
     body::{Body, to_bytes},
@@ -6,12 +11,25 @@ use laravel::axum::{
     http::{Request, Response, StatusCode, header::CONTENT_TYPE},
     routing::any,
 };
+use laravel::{db, testing::prelude::*};
 use reqwest::Client;
 use std::sync::Arc;
-use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle};
+use tokio::{
+    net::TcpListener,
+    sync::{Mutex, Notify},
+    task::JoinHandle,
+};
 
 #[derive(Clone, Default)]
-struct MockState(Arc<Mutex<Vec<RecordedRequest>>>);
+struct MockState(Arc<Mutex<Vec<RecordedRequest>>>, Option<Arc<Pause>>);
+
+/// Holds the response to the first request for `path` until the test releases it, so a test
+/// can change the database while that provider call is in flight.
+struct Pause {
+    path: &'static str,
+    reached: Notify,
+    release: Notify,
+}
 
 #[derive(Clone, Debug)]
 struct RecordedRequest {
@@ -32,7 +50,20 @@ struct MockServer {
 
 impl MockServer {
     async fn start() -> Self {
-        let state = MockState::default();
+        Self::serve(MockState::default()).await
+    }
+
+    async fn paused_at(path: &'static str) -> (Self, Arc<Pause>) {
+        let pause = Arc::new(Pause {
+            path,
+            reached: Notify::new(),
+            release: Notify::new(),
+        });
+        let server = Self::serve(MockState(Arc::default(), Some(pause.clone()))).await;
+        (server, pause)
+    }
+
+    async fn serve(state: MockState) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let router = Router::new().fallback(any(respond)).with_state(state.clone());
@@ -84,8 +115,12 @@ async fn respond(State(state): State<MockState>, request: Request<Body>) -> Resp
             .get("x-restli-protocol-version")
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned),
-        body: String::from_utf8(body.to_vec()).unwrap(),
+        body: String::from_utf8_lossy(&body).into_owned(),
     });
+    if let Some(pause) = state.1.as_ref().filter(|pause| pause.path == parts.uri.path()) {
+        pause.reached.notify_one();
+        pause.release.notified().await;
+    }
 
     let upload_host = parts
         .headers
@@ -409,6 +444,7 @@ async fn threads_publish_uses_wiremock_paths_tokens_and_nonnumeric_container_ids
             threads: true,
         },
         None,
+        async || true,
     )
     .await;
 
@@ -434,4 +470,183 @@ async fn threads_publish_uses_wiremock_paths_tokens_and_nonnumeric_container_ids
     assert_eq!(requests[2].uri, "/v1.0/local-wiremock-threads-user-001/threads_publish");
     assert!(requests[2].body.contains("access_token=mock-threads-long-token"));
     assert!(requests[2].body.contains("creation_id=local-wiremock-container-123"));
+}
+
+#[tokio::test]
+async fn a_denied_fresh_check_stops_the_final_provider_call() {
+    let author = Author {
+        user: uuid::Uuid::from_u128(1),
+        workspace: uuid::Uuid::from_u128(1),
+        threads: false,
+    };
+    let mock = MockServer::start().await;
+    let outcome = infrastructure::linkedin_deliver(
+        &Client::new(),
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        "mock-linkedin-user",
+        "Never sent",
+        author,
+        None,
+        async || false,
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")));
+    assert!(mock.requests().await.is_empty());
+
+    let mock = MockServer::start().await;
+    let outcome = threads::publish_with_base(
+        &Client::new(),
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Never sent",
+        Author {
+            threads: true,
+            ..author
+        },
+        None,
+        async || false,
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")));
+    let paths: Vec<_> = mock.requests().await.into_iter().map(|request| request.uri).collect();
+    assert_eq!(paths.len(), 2, "{paths:?}");
+    assert!(!paths.iter().any(|path| path.ends_with("threads_publish")), "{paths:?}");
+}
+
+/// A workspace with one owner, the way the worker sees it after a claim.
+async fn sender(app: &Application, threads: bool) -> laravel::Result<Author> {
+    let user = crate::models::User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&user)
+        .json(json!({"name":"In-flight delivery"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(db::col("name").eq("In-flight delivery"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("workspace");
+    Ok(Author {
+        workspace,
+        user: user.id,
+        threads,
+    })
+}
+
+async fn archive(workspace: uuid::Uuid) -> laravel::Result<()> {
+    db::transaction(async move |tx| {
+        tx.query("UPDATE workspaces SET archived_at=$1 WHERE id=$2")
+            .bind(super::now())
+            .bind(workspace)
+            .statement()
+            .await
+    })
+    .await
+    .map(drop)
+}
+
+fn png() -> Vec<u8> {
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 2)
+        .write_to(&mut buffer, image::ImageFormat::Png)
+        .unwrap();
+    buffer.into_inner()
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn access_revoked_during_a_linkedin_image_upload_stops_the_post(app: Application) -> laravel::Result<()> {
+    let author = sender(&app, false).await?;
+    let image = crate::media::upload(author, "in-flight.png".into(), png()).await?;
+    let (mock, pause) = MockServer::paused_at("/dms-uploads/mock-image/uploaded-image/0").await;
+    let http = Client::new();
+    let delivery = infrastructure::linkedin_deliver(
+        &http,
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        "mock-linkedin-user",
+        "Sent after an upload",
+        author,
+        Some(image),
+        async move || access::still_allows(author, Action::Deliver).await,
+    );
+    let revoke = async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), pause.reached.notified())
+            .await
+            .expect("the paused provider call was reached");
+        archive(author.workspace).await?;
+        pause.release.notify_one();
+        Ok::<(), laravel::Error>(())
+    };
+    let (outcome, revoked) = tokio::join!(delivery, revoke);
+    revoked?;
+
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")));
+    let paths: Vec<_> = mock.requests().await.into_iter().map(|request| request.uri).collect();
+    assert_eq!(paths.len(), 2, "only the image upload ran: {paths:?}");
+    assert!(!paths.iter().any(|path| path == "/rest/posts"), "{paths:?}");
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn access_revoked_while_a_threads_container_is_prepared_stops_the_post(app: Application) -> laravel::Result<()> {
+    let author = sender(&app, true).await?;
+    let (mock, pause) = MockServer::paused_at("/v1.0/local-wiremock-container-123").await;
+    let http = Client::new();
+    let delivery = threads::publish_with_base(
+        &http,
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Sent after a container",
+        author,
+        None,
+        async move || access::still_allows(author, Action::Deliver).await,
+    );
+    let revoke = async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), pause.reached.notified())
+            .await
+            .expect("the paused provider call was reached");
+        archive(author.workspace).await?;
+        pause.release.notify_one();
+        Ok::<(), laravel::Error>(())
+    };
+    let (outcome, revoked) = tokio::join!(delivery, revoke);
+    revoked?;
+
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")));
+    let paths: Vec<_> = mock.requests().await.into_iter().map(|request| request.uri).collect();
+    assert!(!paths.iter().any(|path| path.ends_with("threads_publish")), "{paths:?}");
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application) -> laravel::Result<()> {
+    let author = sender(&app, false).await?;
+    let image = crate::media::upload(author, "allowed.png".into(), png()).await?;
+    let mock = MockServer::start().await;
+    let outcome = infrastructure::linkedin_deliver(
+        &Client::new(),
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        "mock-linkedin-user",
+        "Sent with an image",
+        author,
+        Some(image),
+        async move || access::still_allows(author, Action::Deliver).await,
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Accepted(id) if id == "mock-linkedin-post-001"));
+    let posts = mock
+        .requests()
+        .await
+        .into_iter()
+        .filter(|request| request.uri == "/rest/posts")
+        .count();
+    assert_eq!(posts, 1);
+    Ok(())
 }

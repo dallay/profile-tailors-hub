@@ -7,7 +7,7 @@
 
 use super::application::Author;
 use crate::workspaces::domain::Role;
-use laravel::db::Transaction;
+use laravel::db::{self, Transaction};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -88,6 +88,14 @@ pub(crate) async fn lookup(tx: &mut Transaction<'_>, actor: Author, action: Acti
             actor: actor.user,
             role,
         }))
+}
+
+/// A fresh [`lookup`] in its own transaction, for a delivery step that runs after the claim
+/// committed. A failed check counts as a denial: nothing has been sent at that point.
+pub(crate) async fn still_allows(actor: Author, action: Action) -> bool {
+    db::transaction(async move |tx| Ok(lookup(tx, actor, action).await?.is_some()))
+        .await
+        .unwrap_or(false)
 }
 
 /// Like [`lookup`], answering 404 when the action is not allowed.

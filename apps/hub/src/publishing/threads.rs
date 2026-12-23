@@ -183,15 +183,17 @@ pub(super) async fn publish(
     body: &str,
     author: Author,
     file: Option<uuid::Uuid>,
+    still_allowed: impl AsyncFnOnce() -> bool,
 ) -> Outcome {
     let config = laravel::config();
     let settings = config.section::<Threads>();
     let Some(base) = infrastructure::threads_api_base(settings.api_base_url.as_deref()) else {
         return Outcome::Failed("disabled");
     };
-    publish_with_base(http, &base, token, user_id, body, author, file).await
+    publish_with_base(http, &base, token, user_id, body, author, file, still_allowed).await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn publish_with_base(
     http: &Client,
     base: &str,
@@ -200,6 +202,7 @@ pub(super) async fn publish_with_base(
     body: &str,
     author: Author,
     file: Option<uuid::Uuid>,
+    still_allowed: impl AsyncFnOnce() -> bool,
 ) -> Outcome {
     let image = if let Some(file) = file {
         let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
@@ -217,6 +220,9 @@ pub(super) async fn publish_with_base(
         Ok(id) => id,
         Err(outcome) => return outcome,
     };
+    if !still_allowed().await {
+        return Outcome::Failed("access_revoked");
+    }
     let path = format!("v1.0/{user_id}/threads_publish");
     let Some(url) = api_endpoint(base, &path) else {
         return Outcome::Failed("disabled");
