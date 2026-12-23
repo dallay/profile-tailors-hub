@@ -238,3 +238,46 @@ async fn the_worker_sends_nothing_once_the_workspace_is_archived(app: Applicatio
         .await;
     Ok(())
 }
+
+/// The archive trigger cancels scheduled posts, so the claim normally finds nothing to send. Put
+/// the publication back to `scheduled` (as a concurrent writer racing the archive could) so the
+/// claim's own access check is what stops the delivery.
+#[laravel::test]
+async fn the_worker_access_check_refuses_a_due_post_in_an_archived_workspace(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Archived with a due post").await?;
+    let root = format!("/w/{workspace}/publishing");
+    app.post(format!("{root}/connect"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({
+            "request_key":"due-after-archive","action":"schedule","body":"Due after archive",
+            "due":laravel::now().timestamp().as_second() + 60,"zone":"UTC",
+            "driver":"simulated","expected_delivery_target":"simulated"
+        }))
+        .await
+        .assert_ok();
+    let post = db::table("posts")
+        .filter(col("request_key").eq("due-after-archive"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("post");
+    db::table("workspaces")
+        .filter(col("id").eq(workspace))
+        .update(values! { archived_at: laravel::now().timestamp().as_second() })
+        .await?;
+    db::table("publications")
+        .filter(col("post_id").eq(post))
+        .update(values! { state: "scheduled" })
+        .await?;
+    app.travel(2.minutes());
+    worker::process(post).await?;
+    app.assert_database_count("publication_attempts", 0).await;
+    app.assert_database_has("publications", json!({"post_id":post,"state":"scheduled","attempts":0}))
+        .await;
+    Ok(())
+}
