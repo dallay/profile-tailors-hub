@@ -170,6 +170,30 @@ fn no_catch_all_helper_common_or_utils_modules() {
     );
 }
 
+/// Convention: Social decides access in one module
+/// (docs/architecture/social-ownership-and-accounts.md, step 1)
+#[test]
+fn social_access_is_decided_in_one_module() {
+    let mut files = collect_rust_files(Path::new("src/publishing")).expect("src/publishing/ must be readable");
+    files.extend(collect_rust_files(Path::new("src/media")).expect("src/media/ must be readable"));
+    let access = Path::new("src/publishing/access.rs");
+    assert!(
+        access.exists(),
+        "src/publishing/access.rs must hold the Social authorization rules"
+    );
+
+    let violations: Vec<_> = files
+        .into_iter()
+        .filter(|file| file != access)
+        .filter(|file| strip_rust_comments(&read_file(file)).contains("workspace_memberships"))
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "Social code reads memberships outside publishing::access: {violations:?}. \
+         Call publishing::access::authorize instead."
+    );
+}
+
 /// Convention: Keep a model's factory and policy in the same file as the model (AGENTS.md)
 #[test]
 fn policies_and_factories_live_in_model_files() {
