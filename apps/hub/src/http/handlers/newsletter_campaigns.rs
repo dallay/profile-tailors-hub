@@ -1,3 +1,4 @@
+use super::workspaces::SELECTED;
 use crate::{models::User, newsletters, workspaces::laravel_adapter};
 use laravel::{
     auth::Authenticated,
@@ -5,6 +6,7 @@ use laravel::{
     inertia::{self, props},
     prelude::*,
     routing::Params,
+    session::Session,
 };
 
 use super::newsletters::{Item, NewsletterPages};
@@ -13,6 +15,7 @@ pub async fn show(
     Authenticated(user): Authenticated<User>,
     Params(item): Params<Item>,
     Query(pages): Query<NewsletterPages>,
+    session: Session,
 ) -> laravel::Result<Response> {
     let spaces = laravel_adapter::list(user.id).await?;
     let active = spaces
@@ -21,6 +24,7 @@ pub async fn show(
         .ok_or_else(|| laravel::abort(404))?;
     let (publications, publication, campaign) =
         newsletters::campaign(item.workspace, user.id, item.id, pages.publication_id).await?;
+    session.put(SELECTED, item.workspace);
     Ok(inertia::render(
         "NewsletterCampaign",
         props! {
@@ -29,6 +33,7 @@ pub async fn show(
             publications => publications,
             activePublication => publication,
             campaign => campaign,
+            csrfToken => laravel::session::csrf_token()?,
         },
     )
     .into_response())

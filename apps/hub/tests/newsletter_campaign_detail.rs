@@ -173,3 +173,38 @@ async fn a_campaign_detail_never_opens_outside_its_workspace_or_publication(app:
         .assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn opening_a_campaign_selects_its_workspace_for_the_dashboard_and_switcher(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let first = workspace_with_owner(&app, &owner, "Detail first space").await?;
+    let second = workspace_with_owner(&app, &owner, "Detail second space").await?;
+    app.post(format!("/w/{second}/newsletters/campaigns"))
+        .acting_as(&owner)
+        .header("X-Inertia", "true")
+        .form([("subject", "Second space draft"), ("body", "Body")])
+        .await
+        .assert_redirect();
+    let draft = campaign_titled(second, "Second space draft").await?;
+
+    // The dashboard opens the selected workspace, as it does after the issue lists.
+    app.get(format!("/w/{second}/newsletters/campaigns/{draft}"))
+        .acting_as(&owner)
+        .await
+        .assert_session_has("active_workspace_id", second);
+    // The workspace switcher in the sidebar posts with this page's CSRF token.
+    app.get(format!("/w/{second}/newsletters/campaigns/{draft}"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .has("csrfToken");
+    // A read that fails selects nothing.
+    app.get(format!("/w/{first}/newsletters/campaigns/{draft}"))
+        .acting_as(&owner)
+        .await
+        .assert_not_found()
+        .assert_session_missing("active_workspace_id");
+    Ok(())
+}

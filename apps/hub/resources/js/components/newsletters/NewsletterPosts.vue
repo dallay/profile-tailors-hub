@@ -154,8 +154,10 @@ function send(campaign: EditedCampaign) {
             </button>
             <Link
                 :href="`${path}/campaigns/${campaign.id}`"
-                class="shrink-0 p-4 text-sm text-primary underline-offset-4 hover:underline"
+                class="shrink-0 p-4 text-sm text-primary underline-offset-4 hover:underline aria-disabled:opacity-50"
                 :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
+                :aria-disabled="busy"
+                :on-before="() => !busy"
                 >{{ t('Details', 'Detalles') }}</Link
             >
         </div>
