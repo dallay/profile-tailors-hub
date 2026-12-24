@@ -7,7 +7,16 @@ export type QueueDay<Post extends QueuedPost> = { day: string; items: QueueItem<
 // open slot. Teammates' shared posts are listed too, but they are sent from their author's own
 // queue, so they never take the reader's slots.
 export function queueDays<Post extends QueuedPost>(posts: Post[], slots: number[], zone: string): QueueDay<Post>[] {
-    const items: QueueItem<Post>[] = posts.flatMap((post) => (post.due_at === null ? [] : [{ at: post.due_at, post }]));
+    const items: QueueItem<Post>[] = posts.flatMap((post) =>
+        post.due_at === null
+            ? []
+            : [
+                  {
+                      at: post.due_at,
+                      post,
+                  },
+              ],
+    );
     const taken = new Set(items.filter((item) => item.post?.mine).map((item) => item.at));
     for (const at of slots) if (!taken.has(at)) items.push({ at });
     items.sort((left, right) => left.at - right.at);

@@ -11,37 +11,48 @@
 
 </div>
 
-Profile Tailors Hub brings content and audience workflows together in a workspace-based application. Teams can manage social posts, newsletter campaigns, shared media, and short links from one place.
+Profile Tailors Hub brings content and audience workflows together in a workspace-based application.
+Teams can manage social posts, newsletter campaigns, shared media, and short links from one place.
 
-> This repository contains the Hub application and its supporting services. It is not a hosted service; deployment infrastructure, provider accounts, and production operations are configured by the operator.
+> This repository contains the Hub application and its supporting services. It is not a hosted
+> service; deployment infrastructure, provider accounts, and production operations are configured by
+> the operator.
 
 **Contents:** [Product](#product) · [Architecture](#architecture) · [Repository structure](#repository-structure) · [Get started](#get-started) · [Development](#development) · [Documentation](#documentation) · [Contributing](#contributing)
 
 ## Product
 
 | Area                   | Capability                                                                                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Workspaces             | Verified accounts, personal and shared workspaces, member roles, and single-use invitations.                                                                        |
 | Social publishing      | Draft and schedule posts for LinkedIn and Threads, with workspace-scoped media. Live delivery requires provider credentials, permissions, and a controlled account. |
 | Newsletters            | Manage subscribers and campaigns, with consent, confirmation, unsubscribe, and delivery workflows.                                                                  |
 | Short links            | Create workspace-owned links and review aggregate click activity. A separate redirect process serves public links.                                                  |
 | Marketing and platform | A separately built Astro marketing site, optional waitlist intake, and restricted platform administration.                                                          |
 
-Public self-service registration is closed by default. Billing, subscription entitlements, and a managed hosting service are not included. The local and test publishing simulator is for development—not live delivery.
+Public self-service registration is closed by default. Billing, subscription entitlements, and a
+managed hosting service are not included. The local and test publishing simulator is for
+development—not live delivery.
 
 ## Architecture
 
-This monorepo contains a modular Laravel application, an independent redirect binary, and a static marketing site:
+This monorepo contains a modular Laravel application, an independent redirect binary, and a static
+marketing site:
 
 - **Application:** `apps/hub` uses Rust with [Laravel for Rust](https://laravel.com/rust).
 - **Product UI:** Vue 3, TypeScript, Inertia, and Tailwind CSS.
-- **Persistence:** PostgreSQL 18+, shared by the Hub and redirect process. See the [UUIDv7 upgrade procedure](docs/architecture/business-identifiers.md) before migrating existing data.
+- **Persistence:** PostgreSQL 18+, shared by the Hub and redirect process. See
+  the [UUIDv7 upgrade procedure](docs/architecture/business-identifiers.md) before migrating
+  existing data.
 - **Background work:** Web server, queue worker, and scheduler run from the Hub application build.
 - **Marketing:** `apps/marketing` is built and shipped independently.
 - **Redirects:** `apps/links-redirect` provides the public short-link process.
-- **Shared code:** Cargo libraries live in `crates/`; reusable web code and assets live in `shared/`.
+- **Shared code:** Cargo libraries live in `crates/`; reusable web code and assets live in
+  `shared/`.
 
-The system overview documents module boundaries, data ownership, and current contracts. See the [product architecture guide](docs/architecture/profile-tailors-rust-suite.md) for provider and rollout decisions.
+The system overview documents module boundaries, data ownership, and current contracts. See
+the [product architecture guide](docs/architecture/profile-tailors-rust-suite.md) for provider and
+rollout decisions.
 
 ## Repository structure
 
@@ -62,9 +73,6 @@ their corresponding project resources.
 | `scripts/` | Local setup and repository helper scripts. |
 | `specs/` | Test plans. |
 | `.agents/` | Canonical shared agent instructions, skills, and commands. |
-
-The root Cargo workspace includes `apps/hub`, `apps/links-redirect`, and the packages in `crates/`;
-the pnpm workspace includes the app packages and `shared/web/`.
 
 ## Get started
 
@@ -94,7 +102,8 @@ The container uses the host Docker daemon for the isolated browser smoke tests, 
 checkouts. Development listeners bind to the container network for port forwarding, so other
 containers attached to that Compose network can reach them directly; keep the network limited to
 trusted containers. The forwarded app URLs match the local setup below. Install Chromium and its
-system dependencies with `pnpm exec playwright install --with-deps chromium` when running the browser
+system dependencies with `pnpm exec playwright install --with-deps chromium` when running the
+browser
 smoke tests.
 
 ### Run locally
@@ -148,14 +157,16 @@ scheduler.
 
 ### Run the browser smoke test
 
-The end-to-end command builds the application and runs against isolated local services rather than your development database:
+The end-to-end command builds the application and runs against isolated local services rather than
+your development database:
 
 ```sh
 pnpm exec playwright install --with-deps chromium
 pnpm test:e2e
 ```
 
-The smoke test creates and removes its own PostgreSQL container and loopback services. It uses synthetic accounts and sends no real email. GitHub Actions runs the same command.
+The smoke test creates and removes its own PostgreSQL container and loopback services. It uses
+synthetic accounts and sends no real email. GitHub Actions runs the same command.
 
 ## Development
 
@@ -184,23 +195,30 @@ see the full task list. Common workflows include:
 | `make test` | Run Rust workspace and frontend tests. |
 | `make test-e2e` | Run the isolated browser smoke tests. |
 
-Use a reachable, disposable PostgreSQL database for Rust tests; never point `TEST_DATABASE_URL` at development or production data. To install the repository's Git hooks, run `pnpm hooks:install` after installing dependencies. For workflow details, see [Contributing](CONTRIBUTING.md).
+Use a reachable, disposable PostgreSQL database for Rust tests; never point `TEST_DATABASE_URL` at
+development or production data. To install the repository's Git hooks, run `pnpm hooks:install`
+after installing dependencies. For workflow details, see [Contributing](CONTRIBUTING.md).
 
 ## Documentation
 
 - [Documentation index](docs/README.md) — product, architecture, testing, and operations.
 - [System overview](docs/architecture/system-overview.md) — architecture, modules, and contracts.
-- [Product architecture and rollout](docs/architecture/profile-tailors-rust-suite.md) — provider integrations and product decisions.
-- [Identity and workspaces](docs/architecture/identity-and-workspaces.md) — account, membership, and authorization boundaries.
+- [Product architecture and rollout](docs/architecture/profile-tailors-rust-suite.md) — provider
+  integrations and product decisions.
+- [Identity and workspaces](docs/architecture/identity-and-workspaces.md) — account, membership, and
+  authorization boundaries.
 - [Operator checklist](docs/architecture/pt-hub-readiness.md) — readiness checks before hosting.
 - [Local infrastructure](infra/README.md) — Compose profiles, WireMock, and local monitoring.
-- [Short-link slug namespace](docs/architecture/short-link-slug-namespace.md) — decision brief for the
+- [Short-link slug namespace](docs/architecture/short-link-slug-namespace.md) — decision brief for
+  the
   shared link name space.
 - [Accessibility](ACCESSIBILITY.md) — accessibility standards and checks.
 
 ## Contributing
 
-Issues and pull requests are welcome. Read the [contribution guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before participating. For security concerns, follow the private reporting instructions in the [Security Policy](SECURITY.md).
+Issues and pull requests are welcome. Read the [contribution guide](CONTRIBUTING.md)
+and [Code of Conduct](CODE_OF_CONDUCT.md) before participating. For security concerns, follow the
+private reporting instructions in the [Security Policy](SECURITY.md).
 
 ## License
 

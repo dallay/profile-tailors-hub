@@ -85,7 +85,7 @@ const appJsonLdString = JSON.stringify(appJsonLd);
 ---
 
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} data-theme-default={surface === "marketing-home" ? "light" : undefined}>
   <head>
     <meta charset="utf-8" />
 
@@ -116,7 +116,10 @@ const appJsonLdString = JSON.stringify(appJsonLd);
             (secure ? "; Secure" : "") +
             (shared ? "; Domain=profiletailors.com" : "");
         } catch {}
-        var mode = saved === "light" || saved === "dark" ? saved : "system";
+        var mode =
+          saved === "light" || saved === "dark" || saved === "system"
+            ? saved
+            : root.dataset.themeDefault || "system";
         var dark =
           mode === "dark" ||
           (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -128,11 +131,6 @@ const appJsonLdString = JSON.stringify(appJsonLd);
     </script>
     <noscript>
       <style>
-        html [data-hero-headline],
-        html [data-hero-sub],
-        html [data-hero-form] {
-          opacity: 1;
-        }
         html [data-animate-scroll] {
           opacity: 1;
           transform: none;
@@ -140,6 +138,7 @@ const appJsonLdString = JSON.stringify(appJsonLd);
       </style>
     </noscript>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {surface === "marketing-home" && <meta name="text-scale" content="scale" />}
     <meta name="generator" content={Astro.generator} />
     <meta name="description" content={description} />
     <meta name="robots" content={robotsContent} />
@@ -222,6 +221,7 @@ const appJsonLdString = JSON.stringify(appJsonLd);
       copy={t.footer.copy}
       legalLinks={t.footer.legalLinks}
       locale={lang}
+      marketingHome={surface === "marketing-home"}
     >
       {!hideVersionBadge && <VersionBadge locale={lang} />}
     </Footer>

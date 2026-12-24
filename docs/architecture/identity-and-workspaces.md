@@ -43,8 +43,8 @@ Production replicas must share a database/Redis backed cache and session store a
 operational queue; the development log transport is local only.
 
 Event payloads carry identifiers and state transitions only: no passwords, tokens, email
-addresses, or session data.
-**Why**: The outbox is durable and retried, so a secret inside a payload outlives the request
+addresses, or session data. **Why**: The outbox is durable and retried, so a secret inside a payload
+outlives the request
 that created it.
 Enforced by: cargo test · conventions::outbox_event_payloads_exclude_secrets
 

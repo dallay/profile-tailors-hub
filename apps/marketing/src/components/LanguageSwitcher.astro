@@ -1,0 +1,67 @@
+---
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
+
+interface Props {
+  langSwitch: string;
+  langHref: string;
+  langLabel: string;
+  locale: Locale;
+}
+
+const { langSwitch, langHref, langLabel, locale } = Astro.props;
+const t = useTranslations(locale);
+const currentLanguage = locale === "en" ? t.nav.languageEnglish : t.nav.languageSpanish;
+const otherLanguage = locale === "en" ? t.nav.languageSpanish : t.nav.languageEnglish;
+---
+
+<details class="relative" data-preference-menu data-language-menu>
+  <summary
+    aria-label={`${t.nav.language}: ${locale.toUpperCase()}`}
+    class="inline-flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-md border border-border bg-bg-primary px-2.5 font-display text-xs text-text-secondary transition-colors hover:bg-bg-secondary hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      class="size-4"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m5 8 6 6" />
+      <path d="m4 14 6-6 2-3" />
+      <path d="M2 5h12" />
+      <path d="M7 2h1" />
+      <path d="m22 22-5-10-5 10" />
+      <path d="M14 18h6" />
+    </svg>
+    <span>{locale.toUpperCase()}</span>
+  </summary>
+  <div
+    class="absolute right-0 top-full z-50 mt-2 min-w-48 rounded-lg border border-border bg-bg-primary p-1.5 shadow-lg shadow-black/10"
+    role="group"
+    aria-label={t.nav.language}
+  >
+    <span class="block px-3 py-2 font-display text-sm font-medium text-text-secondary">
+      {t.nav.language}
+    </span>
+    <span
+      class="flex min-h-11 items-center gap-3 rounded-md bg-bg-secondary px-3 font-display text-sm text-text-display"
+      aria-current="true"
+    >
+      <span class="flex-1">{currentLanguage}</span>
+      <span class="font-mono text-xs text-text-muted">{locale.toUpperCase()}</span>
+      <span class="sr-only">{t.nav.currentLanguage}</span>
+    </span>
+    <a
+      href={langHref}
+      aria-label={langLabel}
+      class="flex min-h-11 items-center gap-3 rounded-md px-3 font-display text-sm text-text-body transition-colors hover:bg-bg-secondary hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span class="flex-1">{otherLanguage}</span>
+      <span class="font-mono text-xs text-text-muted">{langSwitch}</span>
+    </a>
+  </div>
+</details>

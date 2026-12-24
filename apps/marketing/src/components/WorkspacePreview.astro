@@ -3,63 +3,75 @@ import type { Locale } from "@i18n/utils";
 import { useTranslations } from "@i18n/utils";
 
 interface Props {
-  variant: "calendar" | "editor" | "pipeline";
+  variant: "calendar" | "editor" | "pipeline" | "newsletter" | "media" | "links";
   caption: string;
   locale?: Locale;
+  interactive?: boolean;
 }
 
-const { variant, caption, locale = "en" } = Astro.props;
-const preview = useTranslations(locale).preview;
+const { variant, caption, locale = "en", interactive = false } = Astro.props;
+const t = useTranslations(locale);
+const preview = t.preview;
 ---
 
-<figure class="border border-border-visible bg-bg-surface overflow-hidden rounded-lg">
+<figure
+  id={interactive ? "hero-calendar" : undefined}
+  class="overflow-hidden rounded-xl border border-border-visible bg-bg-surface shadow-sm shadow-black/5"
+>
   {variant === "calendar" && (
-    <div class="p-3 sm:p-4" aria-hidden="true">
-      <div class="flex items-center justify-between mb-3">
-        <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary">
-          {preview.week}
-        </span>
-        <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">
-          {preview.linkedin}
-        </span>
+    <div class="p-3 sm:p-5">
+      <div class="mb-4 flex items-center justify-between gap-4">
+        <span class="font-display text-sm font-medium text-text-display">{preview.week}</span>
+        <span class="font-display text-sm text-text-secondary">{preview.channels}</span>
       </div>
-      <div class="grid grid-cols-5 border-t border-l border-border">
-        {preview.days.map((day, i) => (
-          <div
-            class:list={[
-              "border-r border-b border-border min-h-[132px] p-1.5",
-              i === 2 && "bg-bg-primary",
-            ]}
-          >
-            <div class="flex items-baseline justify-between mb-2">
-              <span class="font-mono text-[9px] uppercase tracking-widest text-text-secondary">
-                {day.name}
-              </span>
+      <div
+        class="grid grid-cols-2 border-l border-t border-border-visible lg:grid-cols-5"
+        aria-hidden={interactive ? undefined : "true"}
+      >
+        {preview.days.map((day, index) => (
+          <article class="min-w-0 border-b border-r border-border-visible p-2.5 sm:min-h-36 sm:p-3">
+            <div class="mb-2 flex items-baseline justify-between gap-2">
+              <span class="font-display text-sm text-text-secondary">{day.name}</span>
               <span
                 class:list={[
-                  "font-mono text-[11px]",
-                  i === 2
-                    ? "text-bg-primary bg-text-display size-5 rounded-full inline-flex items-center justify-center"
-                    : "text-text-display",
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-xs",
+                  index === 2 ? "bg-accent text-bg-primary" : "text-text-display",
                 ]}
               >
                 {day.date}
               </span>
             </div>
-            {"time" in day && day.time && "title" in day && day.title ? (
-              <div
-                class:list={[
-                  "border bg-bg-primary px-1.5 py-1 mb-1",
-                  i === 4 ? "border-text-display/40" : "border-border-visible",
-                ]}
+            <div class="min-h-28 rounded-md border border-border-visible bg-bg-primary p-2.5">
+              <p class="font-display text-xs leading-relaxed text-text-secondary">
+                {day.time} · {day.status}
+              </p>
+              <span class="mt-2 inline-flex rounded-full bg-bg-secondary px-2 py-1 font-display text-xs font-medium text-text-body">
+                {day.channel}
+              </span>
+              <p
+                data-idea-demo-slot={interactive && index === 3 ? "" : undefined}
+                role={interactive && index === 3 ? "status" : undefined}
+                aria-atomic={interactive && index === 3 ? "true" : undefined}
+                class="mt-2 font-display text-sm font-medium leading-snug text-text-display sm:text-base"
               >
-                <p class="font-mono text-[8px] uppercase tracking-wider text-text-muted">
-                  {day.time}
-                </p>
-                <p class="font-display text-[11px] text-text-body leading-tight">{day.title}</p>
-              </div>
-            ) : null}
-          </div>
+                {day.title}
+              </p>
+              {(day.media || day.link) && (
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  {day.media && (
+                    <span class="rounded-full bg-bg-secondary px-2 py-1 font-display text-xs text-text-body">
+                      {day.media}
+                    </span>
+                  )}
+                  {day.link && (
+                    <span class="rounded-full bg-bg-secondary px-2 py-1 font-display text-xs text-text-body">
+                      {day.link}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </article>
         ))}
       </div>
     </div>
@@ -68,10 +80,10 @@ const preview = useTranslations(locale).preview;
   {variant === "editor" && (
     <div class="p-4 sm:p-5" aria-hidden="true">
       <div class="flex items-center justify-between mb-4">
-        <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary">
+        <span class="font-display text-xs text-text-secondary">
           {preview.editor.label}
         </span>
-        <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">
+        <span class="font-display text-xs text-text-secondary">
           {preview.linkedin}
         </span>
       </div>
@@ -79,8 +91,8 @@ const preview = useTranslations(locale).preview;
         {preview.editor.body}
       </p>
       <div class="flex items-center justify-between border-t border-border pt-3">
-        <span class="font-mono text-[10px] text-text-muted">{preview.editor.count}</span>
-        <span class="font-mono text-[10px] uppercase tracking-wider text-text-secondary">
+        <span class="font-display text-xs text-text-secondary">{preview.editor.count}</span>
+        <span class="font-display text-xs text-text-secondary">
           {preview.editor.status}
         </span>
       </div>
@@ -91,7 +103,7 @@ const preview = useTranslations(locale).preview;
     <div class="grid grid-cols-3 divide-x divide-border" aria-hidden="true">
       {preview.pipeline.map((column) => (
         <div class="p-3 sm:p-4">
-          <p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3">
+          <p class="font-display text-xs text-text-secondary mb-3">
             {column.col}
           </p>
           <ul class="flex flex-col gap-2">
@@ -106,7 +118,108 @@ const preview = useTranslations(locale).preview;
     </div>
   )}
 
-  <figcaption class="border-t border-border px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-secondary">
+  {variant === "newsletter" && (
+    <div class="p-4 sm:p-5" aria-hidden="true">
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <span class="font-display text-sm font-medium text-text-display">{preview.newsletter.campaign}</span>
+        <span class="inline-flex min-h-7 items-center rounded-full bg-bg-secondary px-3 font-display text-xs text-text-secondary">
+          {preview.newsletter.status}
+        </span>
+      </div>
+      <div class="rounded-md border border-border-visible bg-bg-primary p-4 sm:p-5">
+        <p class="font-display text-sm text-text-secondary">{preview.newsletter.subjectLabel}</p>
+        <h3 class="mt-1 font-display text-lg font-medium leading-snug text-text-display sm:text-xl">
+          {preview.newsletter.subject}
+        </h3>
+        <div class="mt-3 border-t border-border pt-3">
+          <p class="font-display text-sm text-text-secondary">{preview.newsletter.preheaderLabel}</p>
+          <p class="mt-1 font-display text-sm leading-relaxed text-text-body">
+            {preview.newsletter.preheader}
+          </p>
+        </div>
+        <p class="mt-4 font-display text-sm leading-relaxed text-text-body">
+          {preview.newsletter.body}
+        </p>
+        <span class="mt-4 inline-flex min-h-9 items-center rounded-full bg-accent px-3 font-display text-sm font-medium text-bg-primary">
+          {preview.newsletter.cta}
+        </span>
+      </div>
+    </div>
+  )}
+
+  {variant === "media" && (
+    <div class="p-4 sm:p-5" aria-hidden="true">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <span class="font-display text-sm font-medium text-text-display">{preview.media.label}</span>
+        <span class="font-display text-xs text-text-secondary">{preview.media.attach}</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        {[preview.media.image, preview.media.video, preview.media.image].map((label, index) => (
+          <div class="min-w-0">
+            <div
+              class:list={[
+                "flex aspect-[1.35] items-center justify-center rounded-md",
+                index === 1 ? "bg-[#e6e9f5] text-[#555d82]" : "bg-[#e2eee0] text-[#46674b]",
+              ]}
+            >
+              {index === 1 ? (
+                <svg viewBox="0 0 24 24" class="size-6" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5.8a1 1 0 0 1 1.52-.85l9.1 5.7a1.6 1.6 0 0 1 0 2.7l-9.1 5.7A1 1 0 0 1 8 18.2z" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" class="size-6" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="9" cy="9" r="1.5" fill="currentColor" />
+                  <path d="m5 17 4.5-4 3 2 3.5-4 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              )}
+            </div>
+            <span class="mt-2 block truncate font-display text-xs text-text-secondary">{label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )}
+
+  {variant === "links" && (
+    <div class="p-4 sm:p-5" aria-hidden="true">
+      <div class="space-y-3">
+        <div class="rounded-md border border-border bg-bg-primary p-3">
+          <p class="font-display text-xs text-text-muted">{preview.links.original}</p>
+          <p class="mt-1 truncate font-mono text-xs text-text-body">{preview.links.destination}</p>
+        </div>
+        <div class="flex items-center gap-3 rounded-md border border-border bg-bg-primary p-3">
+          <span class="size-2 shrink-0 rounded-full bg-accent"></span>
+          <div class="min-w-0">
+            <p class="font-display text-xs text-text-muted">{preview.links.shortened}</p>
+            <p class="mt-1 truncate font-mono text-xs font-medium text-text-display">{preview.links.alias}</p>
+          </div>
+        </div>
+        <div class="border-t border-border pt-3">
+          <p class="font-display text-xs text-text-secondary">{preview.links.activity}</p>
+          <div class="mt-3 flex h-8 items-end gap-1" role="presentation">
+            {[
+              "h-3",
+              "h-5",
+              "h-4",
+              "h-7",
+              "h-5",
+              "h-6",
+              "h-8",
+              "h-4",
+              "h-6",
+              "h-5",
+              "h-7",
+            ].map((height) => (
+              <span class:list={["min-w-0 flex-1 rounded-t-sm bg-accent/70", height]}></span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )}
+
+  <figcaption class="border-t border-border px-4 py-2.5 font-display text-xs leading-relaxed text-text-secondary">
     {caption}
   </figcaption>
 </figure>
