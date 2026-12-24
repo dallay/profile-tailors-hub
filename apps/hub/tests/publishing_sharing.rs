@@ -501,3 +501,47 @@ async fn a_shared_post_due_when_its_author_leaves_is_never_claimed(app: Applicat
     assert_eq!(after, attempts, "no claim after the author left");
     Ok(())
 }
+
+#[laravel::test]
+async fn deleting_an_account_detaches_its_images_from_other_members_posts(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Account deleted").await?;
+    let image = upload(&app, &team.member, team.workspace, "borrowed.png").await?;
+    app.post(posts(team.workspace))
+        .acting_as(&team.owner)
+        .json(json!({"request_key":"borrows-image","action":"save","body":"Borrowed","media_id":image}))
+        .await
+        .assert_ok();
+    let (post, _) = revision_of("borrows-image").await?;
+
+    db::table("users").filter(col("id").eq(team.member.id)).delete().await?;
+
+    app.assert_database_missing("media_files", json!({"id":image})).await;
+    app.assert_database_has(
+        "posts",
+        json!({"id":post,"body":"Borrowed","media_id":null,"created_by":team.owner.id}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_private_post_never_uses_a_shared_image(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Private post, shared image").await?;
+    let shared = upload(&app, &team.member, team.workspace, "own-shared.png").await?;
+    let (post, revision) = draft(&app, &team.member, team.workspace, "own-private").await?;
+    make_private("posts", post).await?;
+    // Even its own author's shared image: otherwise the library would show it "in use" by a post
+    // other members cannot see.
+    app.post(posts(team.workspace))
+        .acting_as(&team.member)
+        .json(json!({"action":"save","id":post,"revision":revision,"body":"Private","media_id":shared}))
+        .await
+        .assert_status(422);
+    let page = app
+        .get(format!("/w/{}/publishing", team.workspace))
+        .acting_as(&team.owner)
+        .await;
+    let inertia = page.assert_inertia();
+    assert_eq!(inertia.prop("media").expect("media")[0]["attached"], false);
+    Ok(())
+}

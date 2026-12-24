@@ -352,8 +352,9 @@ impl Author {
                 .ok_or_else(|| laravel::abort(404))?;
             let image = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
             access.row(Action::ReadMedia, image)?;
-            // Everyone who can read a shared post must be able to read its image.
-            if post.visibility == Visibility::Workspace && image.visibility == Visibility::Private {
+            // A post and its image are seen by the same people: everyone who reads a shared post
+            // can read its image, and a private post never reveals that a shared image is in use.
+            if post.visibility != image.visibility {
                 return Err(laravel::abort(422));
             }
         }

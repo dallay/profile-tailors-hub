@@ -11,9 +11,11 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for sql in [
         "ALTER TABLE posts DROP CONSTRAINT posts_workspace_id_user_id_media_id_fkey",
         "ALTER TABLE media_files ADD CONSTRAINT media_files_workspace_id_id_key UNIQUE (workspace_id, id)",
-        // An image may belong to another member once both are shared; it stays in the workspace.
+        // A shared post may use another member's shared image. When that image goes with its
+        // uploader's account, the post keeps its text and loses only the image.
         "ALTER TABLE posts ADD CONSTRAINT posts_media_fkey
-            FOREIGN KEY (workspace_id, media_id) REFERENCES media_files(workspace_id, id)",
+            FOREIGN KEY (workspace_id, media_id) REFERENCES media_files(workspace_id, id)
+            ON DELETE SET NULL (media_id)",
         "ALTER TABLE posts DROP CONSTRAINT posts_workspace_id_user_id_fkey",
         "ALTER TABLE media_files DROP CONSTRAINT media_files_workspace_id_user_id_fkey",
         // Runs inside the removal's own transaction, after the workspace and membership locks the
@@ -26,10 +28,6 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             UPDATE publications SET state='cancelled', error='author_left'
              WHERE state IN ('queued','scheduled')
                AND post_id IN (SELECT id FROM posts WHERE workspace_id=OLD.workspace_id AND user_id=OLD.user_id);
-            UPDATE posts SET media_id=NULL
-             WHERE workspace_id=OLD.workspace_id AND media_id IN (
-                SELECT id FROM media_files
-                 WHERE workspace_id=OLD.workspace_id AND created_by=OLD.user_id AND visibility='private');
             DELETE FROM media_files
              WHERE workspace_id=OLD.workspace_id AND created_by=OLD.user_id AND visibility='private';
             RETURN OLD;
