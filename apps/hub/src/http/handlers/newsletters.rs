@@ -121,7 +121,8 @@ pub(super) fn feedback(
     code: &'static str,
 ) -> laravel::Result<Response> {
     if let Err(error) = result {
-        if request.header("x-inertia").is_none() {
+        // A field-specific error already says what to fix, so it is kept as it is.
+        if request.header("x-inertia").is_none() || error.is::<laravel::validation::InvalidInput>() {
             return Err(error);
         }
         let message = match error.status().as_u16() {

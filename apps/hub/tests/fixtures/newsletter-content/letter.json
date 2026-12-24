@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "blocks": [
+    { "type": "heading", "level": 2, "text": "Synthetic weekly notes" },
+    { "type": "paragraph", "text": "First line\nSecond line with <b>markup</b> & more" },
+    { "type": "list", "ordered": false, "items": ["One", "Two"] },
+    { "type": "quote", "text": "Quoted words" },
+    { "type": "divider" },
+    { "type": "code", "text": "let answer = 42;" },
+    { "type": "image", "src": "https://images.example.test/cover.png", "alt": "A synthetic cover", "caption": "Cover" },
+    { "type": "link", "label": "Read the archive", "href": "https://example.test/archive" },
+    { "type": "button", "label": "Reply", "href": "mailto:editor@example.test" }
+  ]
+}

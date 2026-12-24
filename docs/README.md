@@ -26,6 +26,9 @@ the main data, HTTP, and event contracts.
 - [Newsletter core gap matrix](evidence/newsletter-core-sdd.md) — current Newsletters capabilities
   with evidence, decisions D1–D9 approved for design direction on 2026-12-24, and the prioritized
   delivery slices.
+- [Newsletter structured content](architecture/newsletter-structured-content.md) — the versioned
+  block document for issue bodies, its storage beside the plain-text body, the server renderer and
+  the rollback.
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 
