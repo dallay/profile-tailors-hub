@@ -238,6 +238,20 @@ pub(crate) struct CampaignDetail {
     created_at: i64,
     updated_at: i64,
     deliveries: DeliveryCounts,
+    confirmation: Option<Confirmation>,
+}
+
+/// What the owner confirmed when the issue was sent; absent for drafts and for issues sent
+/// before confirmations were recorded.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Confirmation {
+    at: i64,
+    by: Option<String>,
+    revision: i64,
+    recipients: i32,
+    sender_name: Option<String>,
+    sender_email: Option<String>,
 }
 
 /// What a reader of the issue gets. Email HTML exists only for a block document; a plain-text
@@ -263,59 +277,113 @@ pub(crate) async fn campaign(
 )> {
     db::transaction(async move |tx| {
         authorize(tx, workspace, user).await?;
-        let row = tx
+        detail(tx, workspace, id, requested).await
+    })
+    .await
+}
+
+/// The review of a draft before sending; only a draft has one.
+pub(crate) async fn campaign_review(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    id: uuid::Uuid,
+    requested: Option<uuid::Uuid>,
+) -> laravel::Result<(
+    Vec<publications::Publication>,
+    publications::Publication,
+    CampaignDetail,
+    review::Review,
+)> {
+    db::transaction(async move |tx| {
+        authorize(tx, workspace, user).await?;
+        let (publications, publication, detail) = detail(tx, workspace, id, requested).await?;
+        if detail.state != "draft" {
+            return Err(laravel::abort(404));
+        }
+        let review = review::review(tx, workspace, publication.id, detail.revision, detail.preview.bytes).await?;
+        Ok((publications, publication, detail, review))
+    })
+    .await
+}
+
+async fn detail(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    id: uuid::Uuid,
+    requested: Option<uuid::Uuid>,
+) -> laravel::Result<(
+    Vec<publications::Publication>,
+    publications::Publication,
+    CampaignDetail,
+)> {
+    let row = tx
             .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
+            c.confirmed_at,u.name AS confirmed_by,c.confirmed_revision,c.recipient_count,c.sender_from_name,c.sender_from_email,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
             FROM newsletter_campaigns c JOIN newsletter_publications p ON p.id=c.publication_id AND p.workspace_id=c.workspace_id
+            LEFT JOIN users u ON u.id=c.confirmed_by
             WHERE c.id=$1 AND c.workspace_id=$2 AND c.is_automation=false")
             .bind(id)
             .bind(workspace)
             .select_one()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        let publication_id: uuid::Uuid = row.try_get("publication_id")?;
-        if requested.is_some_and(|requested| requested != publication_id) {
-            return Err(laravel::abort(404));
-        }
-        let (publications, publication) = publications::select(tx, workspace, Some(publication_id)).await?;
-        let subject: String = row.try_get("subject")?;
-        let body: String = row.try_get("body")?;
-        let stored: Option<String> = row.try_get("body_document")?;
-        let (document, html) = match stored.as_deref() {
-            Some(text) => (Some(serde_json::from_str(text)?), Some(content::stored(text)?.html(&subject))),
-            None => (None, None),
-        };
-        let preview = Preview {
-            bytes: html.as_ref().map_or(body.len(), String::len),
-            text: body.clone(),
-            html,
-        };
-        let detail = CampaignDetail {
-            id: row.try_get("id")?,
-            subject,
-            body,
-            format: row.try_get("body_format")?,
-            document,
-            preview,
-            state: row.try_get("state")?,
-            revision: row.try_get("revision")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            deliveries: DeliveryCounts {
-                sent: row.try_get("sent")?,
-                pending: row.try_get("pending")?,
-                uncertain: row.try_get("uncertain")?,
-                suppressed: row.try_get("suppressed")?,
-                failed: row.try_get("failed")?,
-            },
-        };
-        Ok((publications, publication, detail))
-    })
-    .await
+    let publication_id: uuid::Uuid = row.try_get("publication_id")?;
+    if requested.is_some_and(|requested| requested != publication_id) {
+        return Err(laravel::abort(404));
+    }
+    let (publications, publication) = publications::select(tx, workspace, Some(publication_id)).await?;
+    let subject: String = row.try_get("subject")?;
+    let body: String = row.try_get("body")?;
+    let stored: Option<String> = row.try_get("body_document")?;
+    let (document, html) = match stored.as_deref() {
+        Some(text) => (
+            Some(serde_json::from_str(text)?),
+            Some(content::stored(text)?.html(&subject)),
+        ),
+        None => (None, None),
+    };
+    let preview = Preview {
+        bytes: html.as_ref().map_or(body.len(), String::len),
+        text: body.clone(),
+        html,
+    };
+    let confirmation = match row.try_get::<Option<i64>>("confirmed_at")? {
+        Some(at) => Some(Confirmation {
+            at,
+            by: row.try_get("confirmed_by")?,
+            revision: row.try_get::<Option<i64>>("confirmed_revision")?.unwrap_or_default(),
+            recipients: row.try_get::<Option<i32>>("recipient_count")?.unwrap_or_default(),
+            sender_name: row.try_get("sender_from_name")?,
+            sender_email: row.try_get("sender_from_email")?,
+        }),
+        None => None,
+    };
+    let detail = CampaignDetail {
+        id: row.try_get("id")?,
+        subject,
+        body,
+        format: row.try_get("body_format")?,
+        document,
+        preview,
+        state: row.try_get("state")?,
+        revision: row.try_get("revision")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+        deliveries: DeliveryCounts {
+            sent: row.try_get("sent")?,
+            pending: row.try_get("pending")?,
+            uncertain: row.try_get("uncertain")?,
+            suppressed: row.try_get("suppressed")?,
+            failed: row.try_get("failed")?,
+        },
+        confirmation,
+    };
+    Ok((publications, publication, detail))
 }
 
 pub(crate) struct ListInput<'a> {
@@ -644,17 +712,45 @@ pub(crate) async fn queue_campaign(
     id: uuid::Uuid,
     input: SendCampaign,
 ) -> laravel::Result<()> {
-    db::transaction(async move |tx|{
-        authorize_owner(tx,workspace,user).await?;
+    db::transaction(async move |tx| {
+        authorize_owner(tx, workspace, user).await?;
         let publication = publications::resolve(tx, workspace, publication_id).await?;
-        let row=tx.query("UPDATE newsletter_campaigns SET state='queued',revision=revision+1 WHERE id=$1 AND workspace_id=$2 AND publication_id=$3 AND revision=$4 AND state='draft' RETURNING id")
-            .bind(id).bind(workspace).bind(publication.id).bind(input.revision).select_one().await?;
-        if row.is_none(){return Err(laravel::abort(409))}
-        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,s.id,s.publication_id FROM newsletter_subscribers s WHERE s.workspace_id=$2 AND s.publication_id=$3 AND s.status='subscribed' AND NOT EXISTS (SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email)")
-            .bind(id).bind(workspace).bind(publication.id).statement().await?;
-        crate::outbox::enqueue(tx,&Changed{workspace_id:workspace,action:"newsletter_campaign_queued"}).await?;
+        let revision = tx
+            .query("SELECT revision FROM newsletter_campaigns WHERE id=$1 AND workspace_id=$2 AND publication_id=$3 AND state='draft' FOR UPDATE")
+            .bind(id)
+            .bind(workspace)
+            .bind(publication.id)
+            .scalar::<i64>()
+            .await?;
+        if revision != Some(input.revision) {
+            return Err(laravel::abort(409));
+        }
+        // The review's blockers, checked again: a request that skipped the page gets the same answer.
+        let sender = senders::get(tx, publication.id).await?;
+        if review::sender_blocked(sender.as_ref()) {
+            return Err(review::blocked());
+        }
+        // The count recorded is the number actually inserted, not an earlier estimate.
+        let recipients = review::insert_deliveries(tx, workspace, publication.id, id).await?;
+        if recipients == 0 {
+            return Err(review::blocked());
+        }
+        tx.query("UPDATE newsletter_campaigns SET state='queued',revision=revision+1,confirmed_at=$1,confirmed_by=$2,confirmed_revision=$3,audience_rule=$4,recipient_count=$5,sender_from_name=$6,sender_from_email=$7,sender_domain_id=$8 WHERE id=$9")
+            .bind(laravel::now().timestamp().as_second())
+            .bind(user)
+            .bind(input.revision)
+            .bind(review::AUDIENCE_RULE)
+            .bind(i32::try_from(recipients).map_err(|_| laravel::abort(422))?)
+            .bind(sender.as_ref().map(|sender| sender.from_name.clone()))
+            .bind(sender.as_ref().map(|sender| sender.from_email.clone()))
+            .bind(sender.as_ref().map(|sender| sender.domain_id))
+            .bind(id)
+            .statement()
+            .await?;
+        crate::outbox::enqueue(tx, &Changed { workspace_id: workspace, action: "newsletter_campaign_queued" }).await?;
         Ok(())
-    }).await
+    })
+    .await
 }
 
 pub mod delivery;
@@ -678,6 +774,8 @@ pub(crate) mod segments;
 pub(crate) mod templates;
 
 pub(crate) mod content;
+
+pub(crate) mod review;
 
 pub(crate) mod webhook;
 

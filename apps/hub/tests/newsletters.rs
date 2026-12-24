@@ -215,16 +215,6 @@ async fn newsletter_mutations_redirect_to_the_current_list_state(app: Applicatio
     .form([("subject", "Updated"), ("body", "Draft 2"), ("revision", "1")])
     .await
     .assert_redirect_to(&expected);
-    app.post(format!(
-        "{}{list_state}",
-        urls::newsletter_campaign_send(workspace, campaign)?
-    ))
-    .acting_as(&owner)
-    .header("X-Inertia", "true")
-    .form([("revision", "2")])
-    .await
-    .assert_redirect_to(&expected);
-
     app.post(format!("{}{list_state}", urls::newsletter_subscribers(workspace)?))
         .acting_as(&owner)
         .header("X-Inertia", "true")
@@ -235,6 +225,17 @@ async fn newsletter_mutations_redirect_to_the_current_list_state(app: Applicatio
         ])
         .await
         .assert_redirect_to(&expected);
+    // Sent once a reader exists: an empty audience is a review blocker.
+    app.post(format!(
+        "{}{list_state}",
+        urls::newsletter_campaign_send(workspace, campaign)?
+    ))
+    .acting_as(&owner)
+    .header("X-Inertia", "true")
+    .form([("revision", "2")])
+    .await
+    .assert_redirect_to(&expected);
+
     let subscriber = db::table("newsletter_subscribers")
         .filter(col("workspace_id").eq(workspace))
         .value::<uuid::Uuid>("id")

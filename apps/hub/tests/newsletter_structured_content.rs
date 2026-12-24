@@ -486,7 +486,20 @@ async fn block_issues_stay_inside_their_workspace_publication_and_roles(app: App
         .assert_not_found();
     assert_eq!(stored(id).await?.2, Some(letter()), "nobody outside changed it");
 
-    // Only an owner sends it.
+    // Only an owner sends it, to a publication with a reader (an empty audience is a blocker).
+    app.post(format!(
+        "/w/{workspace}/newsletters/subscribers?publicationId={}",
+        f.main
+    ))
+    .acting_as(&f.owner)
+    .header("X-Inertia", "true")
+    .form([
+        ("email", "reader@example.test"),
+        ("consent_source", "Synthetic signup"),
+        ("confirmed", "true"),
+    ])
+    .await
+    .assert_redirect();
     app.post(format!(
         "/w/{workspace}/newsletters/campaigns/{id}/send?publicationId={}",
         f.main
