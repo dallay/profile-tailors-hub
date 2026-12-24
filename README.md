@@ -15,7 +15,7 @@ Profile Tailors Hub brings content and audience workflows together in a workspac
 
 > This repository contains the Hub application and its supporting services. It is not a hosted service; deployment infrastructure, provider accounts, and production operations are configured by the operator.
 
-**Contents:** [Product](#product) · [Architecture](#architecture) · [Get started](#get-started) · [Development](#development) · [Documentation](#documentation) · [Contributing](#contributing)
+**Contents:** [Product](#product) · [Architecture](#architecture) · [Repository structure](#repository-structure) · [Get started](#get-started) · [Development](#development) · [Documentation](#documentation) · [Contributing](#contributing)
 
 ## Product
 
@@ -42,6 +42,29 @@ This monorepo contains a modular Laravel application, an independent redirect bi
 - **Shared code:** Cargo libraries live in `crates/`; reusable web code and assets live in `shared/`.
 
 The system overview documents module boundaries, data ownership, and current contracts. See the [product architecture guide](docs/architecture/profile-tailors-rust-suite.md) for provider and rollout decisions.
+
+## Repository structure
+
+This repository combines Cargo and pnpm workspaces. Applications are kept separate from reusable
+Rust and web packages, while architecture, operations, and development guidance live alongside
+their corresponding project resources.
+
+| Path | Purpose |
+| --- | --- |
+| `apps/hub/` | Main Laravel for Rust application. Rust code is in `src/`, Vue pages are in `resources/js/`, migrations are in `database/migrations/`, and app tests are in `tests/`. |
+| `apps/links-redirect/` | Independent Rust process for serving public short links. |
+| `apps/marketing/` | Separately built Astro marketing site. |
+| `crates/` | Reusable Rust packages, including short-link domain code and media deduplication. |
+| `shared/web/` | Framework-agnostic TypeScript types, utilities, and validation, currently imported by the marketing site. |
+| `docs/` | Product and system architecture, testing guidance, and operations documentation. |
+| `infra/` | Local Compose infrastructure, including optional mail, provider mocks, and monitoring. |
+| `e2e/`, `tests/`, and app-local test directories | Browser scenarios and package or repository-level tests. |
+| `scripts/` | Local setup and repository helper scripts. |
+| `specs/` | Test plans. |
+| `.agents/` | Canonical shared agent instructions, skills, and commands. |
+
+The root Cargo workspace includes `apps/hub`, `apps/links-redirect`, and the packages in `crates/`;
+the pnpm workspace includes the app packages and `shared/web/`.
 
 ## Get started
 
@@ -149,6 +172,17 @@ pnpm check
 pnpm build
 pnpm --filter marketing build
 ```
+
+The root `Makefile` and `Justfile` provide matching shortcuts; use `make help` or `just --list` to
+see the full task list. Common workflows include:
+
+| Command | Purpose |
+| --- | --- |
+| `make setup` | Prepare local environment and dependencies, start PostgreSQL, migrate, and bootstrap the local owner. |
+| `make dev` | Start the Hub, queue worker, scheduler, Vite, redirect server, and marketing site. Start PostgreSQL first, or use `make dev-stack`. |
+| `make check` | Check Rust formatting, Clippy, compilation, frontend lint, and frontend types. |
+| `make test` | Run Rust workspace and frontend tests. |
+| `make test-e2e` | Run the isolated browser smoke tests. |
 
 Use a reachable, disposable PostgreSQL database for Rust tests; never point `TEST_DATABASE_URL` at development or production data. To install the repository's Git hooks, run `pnpm hooks:install` after installing dependencies. For workflow details, see [Contributing](CONTRIBUTING.md).
 
