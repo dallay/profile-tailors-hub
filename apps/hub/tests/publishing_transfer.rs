@@ -478,3 +478,38 @@ async fn other_workspaces_get_404_on_every_transfer_route(app: Application) -> l
         .await;
     Ok(())
 }
+
+#[laravel::test]
+async fn approval_that_something_now_blocks_says_why_and_keeps_the_request_waiting(
+    app: Application,
+) -> laravel::Result<()> {
+    let team = team(&app, "Blocked approval").await?;
+    let plain = write(&app, &team.member, team.workspace, "save", "blocked-plain", None).await?;
+    make_private("posts", plain).await?;
+    let id = {
+        let response = app
+            .post(transfers(team.workspace))
+            .acting_as(&team.member)
+            .json(ask(true, false, false, false))
+            .await;
+        response.assert_ok().assert_json_path("status", "pending");
+        serde_json::from_value::<uuid::Uuid>(response.json()["id"].clone())?
+    };
+    // After asking, the post gains a private image the request does not move.
+    let image = upload(&app, &team.member, team.workspace, "late.png").await?;
+    make_private("media_files", image).await?;
+    db::table("posts")
+        .filter(col("id").eq(plain))
+        .update(values! { media_id: image })
+        .await?;
+
+    decide(&app, &team, &team.owner, id, true)
+        .await
+        .assert_status(409)
+        .assert_json_path("preview.blockers", json!([{"code":"posts_need_images","count":1}]));
+    app.assert_database_has("social_transfer_requests", json!({"id":id,"status":"pending"}))
+        .await;
+    assert_eq!(visibility("posts", plain).await?, "private");
+    app.assert_database_count("social_transfers", 0).await;
+    Ok(())
+}

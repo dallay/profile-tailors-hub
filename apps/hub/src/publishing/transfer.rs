@@ -404,15 +404,27 @@ pub(crate) async fn ask(actor: Author, input: Ask) -> laravel::Result<Asked> {
     .await
 }
 
+/// What deciding did: the request moved on, or approval found blockers and it keeps waiting.
+pub(crate) enum Decided {
+    Done(Asked),
+    Blocked(Preview),
+}
+
 /// An owner approves or rejects a member's waiting request. Approving moves what is private
-/// now, and refuses (409) if something blocks the move; the request then keeps waiting.
-pub(crate) async fn decide(actor: Author, id: uuid::Uuid, input: Verdict) -> laravel::Result<Asked> {
+/// now; if something blocks the move, nothing moves and the fresh dry run says why.
+pub(crate) async fn decide(actor: Author, id: uuid::Uuid, input: Verdict) -> laravel::Result<Decided> {
     db::transaction(async move |tx| {
         let access = access::authorize(tx, actor, Action::View).await?;
         let request = lock_request(tx, access, actor.workspace, id).await?;
         access.row(Action::DecideTransfer, request.row())?;
         if request.status != "pending" {
             return Err(laravel::abort(409));
+        }
+        if input.approve {
+            let fresh = preview(tx, actor.workspace, request.author, request.kinds).await?;
+            if !fresh.blockers.is_empty() {
+                return Ok(Decided::Blocked(fresh));
+            }
         }
         let (status, preview) = if input.approve {
             ("applied", apply(tx, actor.workspace, id, &request, actor.user).await?)
@@ -432,11 +444,11 @@ pub(crate) async fn decide(actor: Author, id: uuid::Uuid, input: Verdict) -> lar
             .bind(now())
             .statement()
             .await?;
-        Ok(Asked {
+        Ok(Decided::Done(Asked {
             id: Some(id),
             status,
             preview,
-        })
+        }))
     })
     .await
 }
