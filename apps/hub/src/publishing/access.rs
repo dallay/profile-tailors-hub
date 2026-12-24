@@ -183,6 +183,26 @@ pub(crate) async fn recheck_delivery(actor: Author, subject: String) -> Result<(
     checked.unwrap_or(Err("access_check"))
 }
 
+/// Whether a throttled delivery may go back on the schedule: its author is still a member of a
+/// live workspace. It takes the workspace and membership locks first, as a removal does. `Err`
+/// carries the error code to store on the cancelled delivery.
+pub(crate) async fn may_retry(tx: &mut Transaction<'_>, actor: Author) -> laravel::Result<Result<(), &'static str>> {
+    if lookup(tx, actor, Action::Deliver).await?.is_some() {
+        return Ok(Ok(()));
+    }
+    let member = tx
+        .query("SELECT EXISTS(SELECT FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2)")
+        .bind(actor.workspace)
+        .bind(actor.user)
+        .scalar::<bool>()
+        .await?;
+    Ok(Err(if member == Some(true) {
+        "access_revoked"
+    } else {
+        "author_left"
+    }))
+}
+
 /// Like [`lookup`], answering 404 when the action is not allowed.
 pub(crate) async fn authorize(tx: &mut Transaction<'_>, actor: Author, action: Action) -> laravel::Result<Access> {
     lookup(tx, actor, action).await?.ok_or_else(|| laravel::abort(404))
