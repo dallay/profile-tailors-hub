@@ -91,6 +91,22 @@ separated by a blank line into a paragraph block, in the editor, and nothing cha
 until the author saves. Turning a `blocks` issue back into text would drop its structure, so the
 server rejects it with 422 and the editor does not offer it.
 
+## Temporary SonarCloud setting
+
+The golden fixture `apps/hub/tests/fixtures/newsletter-content/letter.html` must equal the
+renderer's output byte for byte. The renderer declares `lang="und"` because a publication has no
+language yet, and SonarCloud's rule `Web:S5254` does not accept that as a valid language. On
+2026-12-24 at 20:08 CET the maintainer approved, and an administrator saved, one project-level
+entry in SonarCloud under **Administration → General Settings → Analysis scope → Issues → Ignore
+Issues on Multiple Criteria**: rule key `Web:S5254` with the exact path above, without wildcards.
+
+- **Scope:** that rule on that one test fixture. Every other rule still applies to the fixture,
+  the rule still applies to every other file, and the quality gate is unchanged.
+- **Why not in the repository:** `.sonarcloud.properties` does not support issue exclusions under
+  automatic analysis. An entry added there in PR #79 had no effect and was reverted.
+- **Removal:** when publications get a language and the renderer declares a real language tag, the
+  slice that adds it regenerates the fixture and removes this entry in SonarCloud.
+
 ## Rollback
 
 `database/rollbacks/newsletter_structured_content.sql` drops the two columns and the trigger, and
