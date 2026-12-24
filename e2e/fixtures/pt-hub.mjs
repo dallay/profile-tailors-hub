@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 
@@ -75,4 +76,34 @@ export async function makeWorkspace(page, name) {
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   return new URL(page.url()).pathname;
+}
+
+/**
+ * Runs one SQL statement against the smoke database, for state the product can no longer create.
+ * It runs psql inside the smoke database container, so the host needs no PostgreSQL client.
+ */
+export function sql(statement) {
+  const database = new URL(process.env.DATABASE_URL);
+  return execFileSync(
+    process.env.PT_HUB_SMOKE_DOCKER,
+    [
+      "exec",
+      "--env",
+      `PGPASSWORD=${decodeURIComponent(database.password)}`,
+      process.env.PT_HUB_SMOKE_DB_CONTAINER,
+      "psql",
+      "--no-password",
+      "-h",
+      "127.0.0.1",
+      "-U",
+      decodeURIComponent(database.username),
+      "-d",
+      database.pathname.slice(1),
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-Atqc",
+      statement,
+    ],
+    { encoding: "utf8" },
+  ).trim();
 }

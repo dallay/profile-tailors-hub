@@ -76,6 +76,8 @@ export INERTIA_SSR=false OTEL_SDK_DISABLED=true LOG_LEVEL=info LOG_CHANNEL=stder
 export PT_HUB_SMOKE_URL="$APP_URL" SAAS_SMOKE_LOG="$scratch/web.log"
 export SAAS_QUEUE_LOG="$scratch/queue.log"
 export PT_HUB_SMOKE_BIN="$PWD/target/debug/profile-tailors-hub"
+# Browser fixtures run SQL inside the database container, so no host psql client is needed.
+export PT_HUB_SMOKE_DB_CONTAINER="$db_id" PT_HUB_SMOKE_DOCKER="$(command -v docker)"
 
 (cd apps/hub && exec ./node_modules/.bin/vp -C . build)
 (cd apps/marketing && WAITLIST_ENABLED=true WAITLIST_API_BASE="$APP_URL" exec ./node_modules/.bin/astro build)
