@@ -28,7 +28,11 @@ Thumbs.db
 /.security/
 /.agents/rpi/
 /.impeccable/
+**/.impeccable/
 /.playwright-smoke/
+/.taste-skill/
+**/.taste-skill/
+/.playwright/
 
 # Playwright
 node_modules/

@@ -96,10 +96,11 @@ radius:
 - **`apps/web/app` (Dashboard SPA):** Approved visual direction uses **shadcn-vue preset `a2YOAc`**
   (`reka-vega` style, `Inter` typography, neutral OKLCH surface hierarchy, crimson primary accent,
   `default-translucent` menus, `pointer: true`, Lucide icons).
-- **`apps/marketing` homepage:** Approved editorial direction uses a forest-green and pear
-  accent palette, locally hosted Space Grotesk and Space Mono, and a single sample workspace as its
-  product visual. The palette is scoped by `Layout`'s `marketing-home` surface so legal and
-  changelog pages keep their existing styling.
+- **`apps/marketing` homepage:** Approved direction uses a light neutral base, a substantial pear
+  hero panel with forest-green controls and typography, locally hosted Space Grotesk and Space Mono,
+  and illustrative product views for the calendar, newsletters, media library, and short links. The
+  dark theme remains available outside the intentionally light hero panel. The palette is scoped by
+  `Layout`'s `marketing-home` surface so legal and changelog pages keep their existing styling.
 - **`apps/marketing` legal/changelog pages and `apps/web/admin`:** Visual alignment remains
   `Undecided`; they retain their existing styling until explicitly migrated.
 
@@ -113,10 +114,19 @@ For design work, resolve guidance in this order:
 
 ## Marketing Homepage
 
-- Keep the promise specific: organize content, preserve the user's voice, and disclose that LinkedIn
-  publishing remains under validation.
-- Prefer editorial rows and a single realistic workspace preview over equal card grids, decorative
-  metrics, or generic background patterns.
+- Keep the promise specific: organize content and preserve the user's voice. State briefly in the
+  hero that LinkedIn and Threads publishing is under validation; keep the detailed status in one
+  editorial `Ready / Validating / Next` section.
+- Use a centered pear hero panel with the early-access action, a strip of confirmed trust details,
+  and a populated weekly calendar preview. The idea field places text in the Thursday sample only;
+  it does not send data, use AI, or publish content.
+- Follow the hero with a two-by-two showcase of the four confirmed product areas. Show the newsletter
+  as a campaign draft, not a compliance checklist. Use subdued tints behind realistic, clearly
+  illustrative workspace views; do not add metrics, customer logos, or testimonials.
+- Keep the flow, readiness, FAQ, and waitlist in concise editorial sections. Avoid repeating the
+  publishing limitation in feature descriptions and FAQ. The local disabled-waitlist state links to
+  the public list; production retains the real form. Use the forest footer as the visual close and
+  preserve a legible responsive reflow.
 - Keep the homepage palette and tokens in `src/styles/global.css`, scoped to the `marketing-home`
   surface. Do not change the dashboard's shadcn-vue tokens here.
 

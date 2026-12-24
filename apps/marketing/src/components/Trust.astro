@@ -10,15 +10,15 @@ const { locale } = Astro.props;
 const t = useTranslations(locale);
 ---
 
-<section class="px-6 py-24 max-w-6xl mx-auto">
-  <div class="grid gap-10 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] md:gap-16">
+<section class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
+  <div class="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] md:gap-16">
     <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] max-w-sm">
       {t.trust.title}
     </h2>
     <div>
       <ul class="flex flex-col">
         {t.trust.items.map((item) => (
-          <li class="grid gap-2 sm:grid-cols-[minmax(9rem,0.55fr)_minmax(0,1fr)] sm:gap-8 border-t border-border py-5">
+          <li class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(9rem,0.55fr)_minmax(0,1fr)] sm:gap-8 border-t border-border py-5">
             <h3 class="font-display text-base font-medium text-text-display">{item.title}</h3>
             <p class="font-display text-base text-text-secondary leading-relaxed">{item.body}</p>
           </li>

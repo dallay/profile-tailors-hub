@@ -23,7 +23,8 @@ the intended `.env`. No database ownership, runtime topology, or public routes c
 
 The Hub is a clean rebuild. No production data import, legacy credentials, DNS changes or
 changes to Margindrop are required. The former Kotlin project provides product examples.
-The Hub uses a Cargo workspace and a pnpm workspace. The package in `apps/hub` serves the Vue/Inertia
+The Hub uses a Cargo workspace and a pnpm workspace. The package in `apps/hub` serves the
+Vue/Inertia
 console. A web process, a queue worker and a scheduler run the same Rust build.
 
 The Hub is a modular monolith: identity, workspaces, Publishing, Links and platform operations
@@ -41,7 +42,7 @@ atomically claim ledger rows and record outcomes and outbox effects. Queue state
 source of truth; ambiguous provider responses become `uncertain` and are not automatically resent.
 
 | Existing capability                          | Decision                                                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+|----------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Identity and Keycloak BFF                    | Use verified Hub accounts and private invitations. Revisit SSO when another console needs it.                                                          |
 | Workspace navigation                         | Keep server-authorized membership, roles and the shared sidebar.                                                                                       |
 | Social scheduler                             | Keep the intended production rollout LinkedIn-first; current code also exposes Threads publishing.                                                     |
@@ -60,7 +61,8 @@ connections. A request already handed off to a provider may complete after disco
 The browser renders /w/{workspace}/publishing. It submits JSON with the session CSRF token to
 the posts, connect and disconnect subpaths. New posts require a stable request_key per composer.
 Updates require the post ID and current revision. A stale write returns 409. Save, schedule,
-publish, cancel and delete use the same domain transition rules. UTC epoch seconds are authoritative.
+publish, cancel and delete use the same domain transition rules. UTC epoch seconds are
+authoritative.
 The composer checks the chosen time zone and rejects ambiguous or nonexistent local times.
 
 ## Delivery
@@ -89,7 +91,8 @@ and LINKEDIN_REDIRECT_URI. Register the exact HTTPS callback at /oauth/linkedin/
 Enable [OpenID Connect](https://learn.microsoft.com/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2)
 and [Share on LinkedIn](https://learn.microsoft.com/linkedin/consumer/integrations/self-serve/share-on-linkedin).
 Keep APP_KEY stable. The OAuth flow binds a ten-minute state to the session, account and workspace.
-The token is encrypted and requires reconnection on expiry. Keep callback query strings out of proxy logs.
+The token is encrypted and requires reconnection on expiry. Keep callback query strings out of proxy
+logs.
 Live posts use PUBLIC visibility. Validate with an authorized account before opening access.
 
 A publication row is the durable work record. Immediate actions dispatch after commit.
@@ -189,7 +192,8 @@ subscribers as unsubscribed, suppresses their pending deliveries and blocks late
 delivery and public confirmation in every workspace. Manual subscriber records use the same
 response for suppressed and unsuppressed addresses; a transaction-scoped PostgreSQL advisory lock
 serializes signup and webhook writes for the normalized address. Campaign queueing omits globally
-suppressed addresses, and workers recheck suppression before delivery. This record has no automatic expiry
+suppressed addresses, and workers recheck suppression before delivery. This record has no automatic
+expiry
 and survives deletion of the source workspace. Campaign and confirmation sends retain an encrypted
 recipient correlation keyed by their random `newsletter_delivery` reference outside workspace-owned
 rows. A signed event can create suppression only when its reference and normalized recipient match

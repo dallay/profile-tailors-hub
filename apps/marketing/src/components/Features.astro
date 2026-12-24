@@ -1,4 +1,8 @@
 ---
+import type { Locale } from "@i18n/utils";
+import { useTranslations } from "@i18n/utils";
+import WorkspacePreview from "./WorkspacePreview.astro";
+
 interface FeatureItem {
   tag: string;
   title: string;
@@ -6,28 +10,39 @@ interface FeatureItem {
 }
 
 interface Props {
+  locale: Locale;
   id?: string;
   title: string;
   items: readonly FeatureItem[];
 }
 
-const { id, title, items } = Astro.props;
+const { locale, id, title, items } = Astro.props;
+const t = useTranslations(locale);
+const previews = ["editor", "newsletter", "media", "links"] as const;
+const tones = ["pear", "lilac", "sky", "apricot"] as const;
 ---
 
-<section id={id} class="px-6 py-24 max-w-6xl mx-auto">
-  <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-12 max-w-2xl">
+<section id={id} class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
+  <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-10 max-w-2xl">
     {title}
   </h2>
 
-  <div class="flex flex-col border-t border-border">
-    {items.map((feature) => (
-      <article class="grid grid-cols-1 sm:grid-cols-[minmax(9rem,0.45fr)_minmax(0,1fr)] gap-3 sm:gap-10 py-7 border-b border-border">
-        <p class="font-mono text-xs text-status-success pt-1">{feature.tag}</p>
-        <div>
-          <h3 class="font-display text-xl sm:text-2xl font-medium text-text-display mb-2.5 tracking-[-0.02em]">
+  <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
+    {items.map((feature, index) => (
+      <article class="overflow-hidden rounded-xl border border-border bg-bg-surface shadow-sm shadow-black/5">
+        <div class:list={["marketing-feature-art p-3 sm:p-5", `marketing-feature-art--${tones[index % tones.length]}`]}>
+          <WorkspacePreview
+            variant={previews[index] ?? "editor"}
+            caption={t.hero.previewCaption}
+            locale={locale}
+          />
+        </div>
+        <div class="p-5 sm:p-7">
+          <p class="mb-2 font-display text-sm font-medium text-text-secondary">{feature.tag}</p>
+          <h3 class="mb-2.5 font-display text-xl font-medium tracking-[-0.02em] text-text-display sm:text-2xl">
             {feature.title}
           </h3>
-          <p class="font-display text-base text-text-secondary leading-relaxed max-w-2xl">
+          <p class="max-w-2xl font-display text-base leading-relaxed text-text-secondary">
             {feature.desc}
           </p>
         </div>

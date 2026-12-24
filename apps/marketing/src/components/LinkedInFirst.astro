@@ -10,14 +10,21 @@ const { locale } = Astro.props;
 const t = useTranslations(locale);
 ---
 
-<section class="px-6 py-24 max-w-5xl mx-auto">
-  <div data-animate-scroll class="max-w-2xl">
-    <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-6">
-      {t.linkedin.title}
-    </h2>
-    <p class="font-display text-lg text-text-secondary leading-relaxed">{t.linkedin.body}</p>
-    <p class="font-mono text-xs uppercase tracking-wider text-text-secondary leading-relaxed mt-6">
-      {t.hero.roadmap}
-    </p>
+<section id="channels" class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
+  <div class="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-16">
+    <div class="max-w-xl">
+      <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-tight mb-5">
+        {t.linkedin.title}
+      </h2>
+      <p class="font-display text-lg text-text-secondary leading-relaxed">{t.linkedin.body}</p>
+    </div>
+    <dl class="flex flex-col border-t border-border">
+      {t.linkedin.channels.map((channel) => (
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(9rem,0.55fr)_minmax(0,1fr)] sm:gap-8 border-b border-border py-5">
+          <dt class="font-display text-lg font-medium text-text-display">{channel.name}</dt>
+          <dd class="font-display text-base text-text-secondary leading-relaxed">{channel.detail}</dd>
+        </div>
+      ))}
+    </dl>
   </div>
 </section>

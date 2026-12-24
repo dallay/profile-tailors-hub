@@ -11,10 +11,10 @@
   `AGENTS.md`.
 
 - Skills: `.agents/skills/` is the canonical skills directory.
-  - `.claude/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
-  - `.codex/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
-  - `.gemini/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
-  - `.opencode/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+    - `.claude/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+    - `.codex/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+    - `.gemini/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
+    - `.opencode/skills` reflects `.agents/skills/` directly because this target uses `symlink`.
 
 - Commands: `.agents/commands/` is the canonical commands directory, `agentsync apply` populates
   command entries into `.claude/commands`, `.gemini/commands`, `.opencode/command`,
@@ -68,15 +68,15 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
 - Check sibling files before adding new code and match the application's existing patterns. Be
   disciplined about creating new folders—organize cleanly by domain, keep a model's factory and
   policy in the same file as the model, and group small sets of events or listeners together rather
-  than splitting every type into its own file.
-  **Why**: Each domain keeps its code in one place, so the structure stays checkable instead of
+  than splitting every type into its own file. **Why**: Each domain keeps its code in one place, so
+  the structure stays checkable instead of
   depending on reviewer memory.
   Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
   Enforced by: cargo test · conventions::no_catch_all_helper_common_or_utils_modules
 - Keep handlers lean and resource-oriented, using standard CRUD actions. When an operation doesn't
   fit those verbs, create a focused sub-resource handler module rather than adding custom verb
-  functions to an existing resource.
-  **Why**: One verb per operation keeps a resource module short and makes its routes obvious.
+  functions to an existing resource. **Why**: One verb per operation keeps a resource module short
+  and makes its routes obvious.
   Enforced by: cargo test · conventions::handler_modules_expose_only_crud_verbs
 - Keep `shared/web/` framework-agnostic: no Vue, Inertia, or `@/` imports, and validate with Zod.
   **Why**: The package is consumed by the app and by other surfaces, so it cannot depend on the app
