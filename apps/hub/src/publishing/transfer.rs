@@ -134,7 +134,7 @@ async fn preview(
                   AND idea AND $4) AS ideas,
                (SELECT count(*) FROM media_files WHERE workspace_id=$1 AND created_by=$2 AND visibility='private'
                   AND $5) AS media,
-               (SELECT count(*) FROM social_connections WHERE workspace_id=$1 AND user_id=$2) AS connections,
+               (SELECT count(*) FROM social_accounts WHERE workspace_id=$1 AND connected_by=$2 AND visibility='private') AS connections,
                (SELECT count(*) FROM social_posting_schedules WHERE workspace_id=$1 AND user_id=$2) AS schedules",
         )
         .bind(workspace)

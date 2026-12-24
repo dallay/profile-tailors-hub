@@ -2,6 +2,7 @@ use super::workspaces::SELECTED;
 use crate::{
     models::User,
     publishing::{
+        accounts::Profile,
         application::{Author, Edit},
         infrastructure::{self, driver},
         now,
@@ -109,7 +110,11 @@ pub(crate) async fn connect(
     match driver(author.threads) {
         "simulated" => {
             author
-                .connect(Some((format!("demo-{}", user.id), "demo".into(), now() + 86400)))
+                .connect(Some(Profile::bare(
+                    format!("demo-{}", user.id),
+                    "demo".into(),
+                    now() + 86400,
+                )))
                 .await?
         }
         "linkedin" | "threads" => {
