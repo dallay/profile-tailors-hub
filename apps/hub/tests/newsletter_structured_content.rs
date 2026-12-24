@@ -379,6 +379,17 @@ async fn invalid_or_unsupported_documents_are_rejected_before_saving(app: Applic
         .assert_invalid(&["newsletter"]);
     assert_eq!(campaign_titled(workspace, "Bad").await?, None);
 
+    // A valid document that renders over the limit says so on its own field, so the editor can
+    // explain the size instead of a generic message.
+    let long = "y".repeat(100_001);
+    app.post(&url)
+        .acting_as(&f.owner)
+        .header("X-Inertia", "true")
+        .json(json!({ "subject": "Bad", "format": "blocks", "document": with_block(json!({ "type": "paragraph", "text": long })) }))
+        .await
+        .assert_invalid(&["document"]);
+    assert_eq!(campaign_titled(workspace, "Bad").await?, None);
+
     // A block issue never turns back into text, which would drop its structure.
     app.post(&url)
         .acting_as(&f.owner)

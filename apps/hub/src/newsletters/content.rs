@@ -62,19 +62,27 @@ pub(crate) struct Rendered {
     pub text: String,
 }
 
+/// Why a document was not accepted. A valid document that is too large is told apart, so the
+/// author can be told to shorten it rather than to check the fields.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Refusal {
+    Invalid,
+    TooLarge,
+}
+
 /// Reads a document sent by the editor. Anything outside version 1 is refused, so nothing the
 /// renderers do not know (a script, an embed, an unknown field) can be saved.
-pub(crate) fn accept(value: serde_json::Value, subject: &str) -> Option<Rendered> {
-    let document: Document = serde_json::from_value(value).ok()?;
+pub(crate) fn accept(value: serde_json::Value, subject: &str) -> Result<Rendered, Refusal> {
+    let document: Document = serde_json::from_value(value).map_err(|_| Refusal::Invalid)?;
     if !document.is_valid() {
-        return None;
+        return Err(Refusal::Invalid);
     }
     let text = document.text();
     if text.len() > MAX_BYTES || document.html(subject).len() > MAX_BYTES {
-        return None;
+        return Err(Refusal::TooLarge);
     }
-    Some(Rendered {
-        document: serde_json::to_string(&document).ok()?,
+    Ok(Rendered {
+        document: serde_json::to_string(&document).map_err(|_| Refusal::Invalid)?,
         text,
     })
 }
@@ -358,7 +366,7 @@ mod tests {
     #[test]
     fn a_divider_takes_no_fields() {
         let value = serde_json::json!({"version":1,"blocks":[{"type":"divider","text":"x"}]});
-        assert!(accept(value, "Subject").is_none());
+        assert!(accept(value, "Subject").is_err());
     }
 
     #[test]
@@ -373,13 +381,20 @@ mod tests {
             serde_json::json!({"version":1,"blocks":[{"type":"link","label":"Go","href":"https://example.test/#a\u{0}b"}]}),
             serde_json::json!({"version":1,"blocks":[{"type":"image","src":"https://example.test/a\u{7}b.png","alt":"Cover"}]}),
         ] {
-            assert!(accept(document.clone(), "Subject").is_none(), "{document}");
+            assert!(accept(document.clone(), "Subject").is_err(), "{document}");
         }
+    }
+
+    #[test]
+    fn a_valid_document_over_the_limit_is_too_large_not_invalid() {
+        let long = "y".repeat(MAX_BYTES + 1);
+        let value = serde_json::json!({"version":1,"blocks":[{"type":"paragraph","text":long}]});
+        assert_eq!(accept(value, "Subject").err(), Some(Refusal::TooLarge));
     }
 
     #[test]
     fn a_list_item_is_one_line() {
         let value = serde_json::json!({"version":1,"blocks":[{"type":"list","ordered":false,"items":["One\nTwo"]}]});
-        assert!(accept(value, "Subject").is_none());
+        assert!(accept(value, "Subject").is_err());
     }
 }

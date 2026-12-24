@@ -1533,6 +1533,14 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
   await expect(page.getByRole("button", { name: /Synthetic block letter/ })).toHaveCount(1);
 
+  // The server judges the rendered size and says so; the draft and its revision stay as they were.
+  await page.getByRole("button", { name: /Synthetic block letter/ }).click();
+  await blocks.nth(2).getByLabel("Text", { exact: true }).fill("y".repeat(100_001));
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "over 100,000 bytes" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "over 100,000 bytes" })).toHaveCount(0);
+
   // The detail page shows the server's email preview and the plain text that is sent.
   await page.getByRole("link", { name: "Details: Synthetic block letter", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Synthetic block letter" })).toBeVisible();

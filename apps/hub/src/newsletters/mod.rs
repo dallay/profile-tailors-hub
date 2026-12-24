@@ -593,9 +593,17 @@ pub(crate) async fn save(
             }
             Body::Text(body.to_owned())
         }
-        ("blocks", Some(document)) => {
-            Body::Blocks(content::accept(document, &subject).ok_or_else(|| laravel::abort(422))?)
-        }
+        ("blocks", Some(document)) => Body::Blocks(content::accept(document, &subject).map_err(|refusal| {
+            match refusal {
+                content::Refusal::TooLarge => laravel::validation::InvalidInput::new()
+                    .with(
+                        "document",
+                        "The issue is over 100,000 bytes as plain text or email HTML. Shorten it and save again.",
+                    )
+                    .into(),
+                content::Refusal::Invalid => laravel::abort(422),
+            }
+        })?),
         _ => return Err(laravel::abort(422)),
     };
     let (format, text, document) = match body {

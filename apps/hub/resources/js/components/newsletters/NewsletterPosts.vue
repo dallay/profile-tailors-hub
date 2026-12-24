@@ -16,6 +16,15 @@ const composerId = useId();
 const showBlockProblems = ref(false);
 /** A problem with the whole document rather than one block, such as too many paragraphs. */
 const documentError = ref('');
+/** The server renders the document and is the only judge of its size; it reports it on `document`. */
+const sizeError = computed(() =>
+    (campaignForm.errors as { document?: string }).document
+        ? t(
+              'This issue is over 100,000 bytes as plain text or email HTML. Shorten it and save again.',
+              'Esta edición supera los 100.000 bytes como texto plano o HTML de correo. Acórtala y vuelve a guardar.',
+          )
+        : '',
+);
 const blockLimitMessage = () =>
     t(
         `A block issue holds up to ${maxBlocks} blocks. Join or shorten paragraphs first; nothing was changed.`,
@@ -172,7 +181,9 @@ function send(campaign: EditedCampaign) {
                 :show-problems="showBlockProblems"
             />
         </div>
-        <p v-if="documentError" role="alert" class="text-sm text-destructive">{{ documentError }}</p>
+        <p v-if="documentError || sizeError" role="alert" class="text-sm text-destructive">
+            {{ documentError || sizeError }}
+        </p>
         <div class="flex gap-2">
             <Button type="submit" :disabled="busy || editing?.state === 'queued'">{{
                 t('Save draft', 'Guardar borrador')
