@@ -2,10 +2,9 @@
 import Layout from "@layouts/Layout.astro";
 import Nav from "@components/Nav.astro";
 import Hero from "@components/Hero.astro";
-import DemoWorkspace from "@components/DemoWorkspace.astro";
+import CreatorWorkflow from "@components/CreatorWorkflow.astro";
 import Scope from "@components/Scope.astro";
 import Features from "@components/Features.astro";
-import Trust from "@components/Trust.astro";
 import Faq from "@components/Faq.astro";
 import FinalCta from "@components/FinalCta.astro";
 import { useTranslations } from "@i18n/utils";
@@ -35,27 +34,13 @@ const langLabel = t.nav.langSwitchLabel;
 
     <Hero locale={locale} />
 
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
+    <Features locale={locale} id="product" title={t.features.title} items={t.features.items} />
 
-    <DemoWorkspace locale={locale} />
-
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
+    <CreatorWorkflow locale={locale} />
 
     <Scope locale={locale} />
 
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
-
-    <Features id="product" title={t.features.title} items={t.features.items} />
-
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
-
-    <Trust locale={locale} />
-
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
-
     <Faq locale={locale} />
-
-    <div class="border-t border-border max-w-5xl mx-auto"></div>
 
     <FinalCta locale={locale} />
   </main>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { t } from '@/lib/locale';
 
@@ -19,8 +19,8 @@ const visible = computed(() => (folded.value ? Array.from(text.value).slice(0, f
 
 <template>
     <section
-        class="grid content-start gap-3"
         :aria-label="t(`Preview on ${networkName}`, `Vista previa en ${networkName}`)"
+        class="grid content-start gap-3"
     >
         <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             {{ t(`Preview on ${networkName}`, `Vista previa en ${networkName}`) }}

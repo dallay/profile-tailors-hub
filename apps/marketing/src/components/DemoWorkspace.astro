@@ -14,22 +14,21 @@ const featuredPost = demo.posts[0];
 const nextPosts = demo.posts.slice(1);
 ---
 
-<section id="demo" class="px-6 py-24 max-w-6xl mx-auto">
-  <div class="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 items-start">
-    <div class="max-w-md">
-      <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-5">
+<section id="demo" class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
+  <div class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 items-start">
+    <div class="min-w-0 max-w-md">
+      <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-5 text-balance">
         {demo.title}
       </h2>
       <p class="font-display text-lg text-text-secondary leading-relaxed mb-4">{demo.intro}</p>
       <p class="font-display text-sm text-text-muted leading-relaxed">{demo.sampleNote}</p>
     </div>
 
-    <div class="grid gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(15rem,0.85fr)] items-start">
-      <article class="rounded-xl border border-border-visible bg-bg-surface p-5 sm:p-7">
-        <div class="flex items-center justify-between gap-4 mb-6">
-          <span class="font-mono text-xs text-text-secondary">LinkedIn</span>
-          <span class="inline-flex items-center gap-2 font-mono text-xs text-text-secondary">
-            <span class="size-2 rounded-full bg-status-success" aria-hidden="true"></span>
+    <div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(15rem,0.85fr)] items-start">
+      <article class="min-w-0 rounded-xl border border-border-visible bg-bg-surface p-5 sm:p-7">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-6">
+          <span class="font-display text-sm text-text-secondary">LinkedIn</span>
+          <span class="inline-flex min-h-8 items-center rounded-full border border-border-visible px-3 font-display text-sm text-text-secondary">
             {statuses[0]}
           </span>
         </div>
@@ -40,7 +39,7 @@ const nextPosts = demo.posts.slice(1);
           {featuredPost.hook}
         </p>
         <details class="group mt-6 border-t border-border pt-4">
-          <summary class="w-fit cursor-pointer font-display text-sm font-medium text-text-display underline underline-offset-4 decoration-border-visible hover:decoration-text-display">
+          <summary class="inline-flex min-h-[44px] w-fit cursor-pointer items-center py-2 font-display text-sm font-medium text-text-display underline underline-offset-4 decoration-border-visible hover:decoration-text-display">
             <span class="group-open:hidden">{demo.viewDraft}</span>
             <span class="hidden group-open:inline">{demo.hideDraft}</span>
           </summary>
@@ -55,7 +54,7 @@ const nextPosts = demo.posts.slice(1);
       <ul class="flex flex-col">
         {nextPosts.map((post, index) => (
           <li class="border-t border-border py-5 first:pt-0">
-            <p class="font-mono text-xs text-text-secondary mb-2">{statuses[index + 1]}</p>
+            <p class="font-display text-sm text-text-secondary mb-2">{statuses[index + 1]}</p>
             <h3 class="font-display text-lg font-medium text-text-display leading-snug mb-2">
               {post.title}
             </h3>

@@ -7,6 +7,9 @@ services:
         extends:
             service: postgres
             file: ../../postgres/compose.yaml
+        networks:
+            database: {}
+            postgres-host-access: {}
 
     mailpit:
         extends:
@@ -23,3 +26,7 @@ services:
 volumes:
     postgres_data:
         driver: local
+
+networks:
+    postgres-host-access:
+        driver: bridge

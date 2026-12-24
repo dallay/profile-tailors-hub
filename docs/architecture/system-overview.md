@@ -112,7 +112,7 @@ business mutation.
 In this section, paths starting with `src/` or `database/` are relative to `apps/hub/`.
 
 | Context           | Owns                                                                      | Implementation boundary                                                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|-------------------|---------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Identity          | Accounts, enrollment, verification, and password recovery                 | `src/identity/domain.rs` and `application.rs` hold policy/use cases; `laravel_adapter.rs` implements `EnrollmentStore` with Laravel hashing and PostgreSQL. HTTP entry points are in `src/http/handlers/auth.rs`.                   |
 | Workspaces        | Membership, roles, invitations, workspace selection, archive and recovery | `src/workspaces/domain.rs` holds framework-independent policy; `application.rs` defines reader/transaction traits; `laravel_adapter.rs` implements database access and emits events.                                                |
 | Publishing        | Posts, state transitions, connections, scheduling, and delivery attempts  | `src/publishing/application.rs` owns transactions and author checks; `infrastructure.rs` selects OAuth/provider delivery; `worker.rs` claims due work and records results.                                                          |
@@ -131,7 +131,7 @@ is in `src/publishing/infrastructure.rs`.
 Migrations are the schema contract. The principal ownership and lifecycle relationships are:
 
 | Data                                           | Ownership and constraints                                                                                                                         | Schema source                                                                                                     |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+|------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | Accounts, workspaces, memberships, invitations | A workspace membership ties a user to a role; invitations are email-bound and single-use. Workspace deletion cascades dependent records.          | `database/migrations/0001_01_01_000000_create_users_table.rs`, `2026_12_16_181000_create_workspaces.rs`           |
 | Publishing                                     | Posts and connections belong to a user/workspace membership; `publications` is the durable state ledger and attempts are recorded separately.     | `database/migrations/2026_12_17_000000_create_publishing.rs`, `2026_12_17_010000_media_and_channels.rs`           |
 | Media                                          | Original image bytes are deduplicated by workspace/content digest; each user's file reference is independent and references govern blob lifetime. | `database/migrations/2026_12_17_010000_media_and_channels.rs`                                                     |
@@ -145,11 +145,12 @@ membership against the requested workspace.
 
 ## HTTP and event contracts
 
-The complete route registration is in `src/routes/web.rs` and `src/routes/api.rs`. Most authenticated
+The complete route registration is in `src/routes/web.rs` and `src/routes/api.rs`. Most
+authenticated
 product routes return Inertia pages or session-authenticated JSON and require a verified account.
 
 | Contract                                                                                                      | Behavior                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|---------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `GET /w/{workspace}/publishing` and `POST /w/{workspace}/publishing/posts?network=linkedin\|threads`          | Reads workspace-scoped posts; mutations use `request_key` for new posts and a revision for updates. Invalid transitions are rejected and stale writes return `409`.                                              |
 | `POST /w/{workspace}/publishing/connect` and `/disconnect`                                                    | Starts a provider connection or removes it. Live OAuth callbacks are `GET /oauth/{provider}/callback` and are bound to the session, account, workspace, provider, state, and expiry.                             |
 | `POST /w/{workspace}/media`, `GET /w/{workspace}/media/{file}`, and `POST /w/{workspace}/media/{file}/delete` | Uploads, reads, and removes workspace/author-scoped images; uploads accept JPEG/PNG and enforce size and dimension limits. `GET /delivery/images/{grant}` uses a short-lived bearer grant for provider delivery. |
@@ -164,7 +165,7 @@ database; consumers must be idempotent and must not perform remote I/O inside th
 transaction.
 
 | Event kind                       | Payload and stream                                               | Current handling                                                                                                                                                                                                         |
-| -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+|----------------------------------|------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `identity.account_registered.v1` | `account_id`, `personal_workspace_id`; stream is the account ID. | `workspace_activity::apply` records `account_registered` activity for the personal workspace.                                                                                                                            |
 | `workspaces.changed.v1`          | `workspace_id`, `action`; stream is `workspace:{id}`.            | `workspace_activity::apply` projects the action when the workspace still exists.                                                                                                                                         |
 | `publishing.changed.v1`          | `workspace_id`, `post_id`, `action`; stream is `post:{id}`.      | Emitted on post changes and delivery outcomes, but **not handled** by the current `workspace_activity::apply` consumer. It is retried and eventually marked failed; no publishing activity projection should be assumed. |
@@ -179,11 +180,13 @@ See [Identity and workspaces](identity-and-workspaces.md) for transaction and ev
 - Follow the [local setup](../../README.md#get-started) to bootstrap an operator without enabling
   public signup.
 - Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and backend tests with a
-  disposable PostgreSQL database. Run `pnpm test`, `pnpm types:check`, `pnpm check`, and `pnpm build`
+  disposable PostgreSQL database. Run `pnpm test`, `pnpm types:check`, `pnpm check`, and
+  `pnpm build`
   for frontend changes; `pnpm test:e2e` covers the production-built browser flow.
 - CI workflows under `.github/workflows/` run Rust, frontend, browser, mutation, stress, and Compose
   checks as configured. See the [mutation guide](../testing/domain-mutations.md) and
   [stress guide](../testing/stress.md) for their exact scope and safety limits.
-- Before hosting, follow the [operator checklist](pt-hub-readiness.md#operator-checklist-before-production).
+- Before hosting, follow
+  the [operator checklist](pt-hub-readiness.md#operator-checklist-before-production).
   Production provider credentials, deployment topology, backup retention, and recovery procedures
   are the adopter's responsibility to supply and verify.
