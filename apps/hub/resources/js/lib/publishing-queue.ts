@@ -1,8 +1,11 @@
-type QueuedPost = { id: string; due_at: number | null };
+/** `mine`: written by the reader, so it sits in the reader's own queue. */
+type QueuedPost = { id: string; due_at: number | null; mine: boolean };
 export type QueueItem<Post extends QueuedPost> = { at: number; post?: Post };
 export type QueueDay<Post extends QueuedPost> = { day: string; items: QueueItem<Post>[] };
 
-// A posting slot that already holds a post is shown as that post, never as an open slot.
+// A posting slot that already holds one of the reader's posts is shown as that post, never as an
+// open slot. Teammates' shared posts are listed too, but they are sent from their author's own
+// queue, so they never take the reader's slots.
 export function queueDays<Post extends QueuedPost>(posts: Post[], slots: number[], zone: string): QueueDay<Post>[] {
     const items: QueueItem<Post>[] = posts.flatMap((post) =>
         post.due_at === null
@@ -14,7 +17,7 @@ export function queueDays<Post extends QueuedPost>(posts: Post[], slots: number[
                   },
               ],
     );
-    const taken = new Set(items.map((item) => item.at));
+    const taken = new Set(items.filter((item) => item.post?.mine).map((item) => item.at));
     for (const at of slots) if (!taken.has(at)) items.push({ at });
     items.sort((left, right) => left.at - right.at);
 

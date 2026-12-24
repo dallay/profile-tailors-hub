@@ -1,5 +1,5 @@
-//! Social access rules that hold until the workspace-shared phases land: every Social row is
-//! private to its author, owners included, and every path answers 404 outside that boundary.
+//! Social access rules for private rows: a legacy private row stays with its author, owners
+//! included, and every path answers 404 outside that boundary.
 
 mod support;
 
@@ -55,6 +55,19 @@ async fn draft_with_image(
     Ok((id, revision, image))
 }
 
+/// Turns a post and an image back into private rows, as every row written before step 3 is.
+async fn make_private(post: uuid::Uuid, image: uuid::Uuid) -> laravel::Result<()> {
+    db::table("posts")
+        .filter(col("id").eq(post))
+        .update(values! { visibility: "private" })
+        .await?;
+    db::table("media_files")
+        .filter(col("id").eq(image))
+        .update(values! { visibility: "private" })
+        .await?;
+    Ok(())
+}
+
 #[laravel::test]
 async fn private_social_rows_stay_with_their_author_even_for_owners(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
@@ -62,7 +75,9 @@ async fn private_social_rows_stay_with_their_author_even_for_owners(app: Applica
     let workspace = create_workspace(&app, &owner, "Private social rows").await?;
     add_member(workspace, &member).await?;
     let (post, revision, image) = draft_with_image(&app, &member, workspace, "member-draft").await?;
-    let (_, _, owner_image) = draft_with_image(&app, &owner, workspace, "owner-draft").await?;
+    let (owner_post, _, owner_image) = draft_with_image(&app, &owner, workspace, "owner-draft").await?;
+    make_private(post, image).await?;
+    make_private(owner_post, owner_image).await?;
     let root = format!("/w/{workspace}");
 
     // Each author sees only their own post and image.

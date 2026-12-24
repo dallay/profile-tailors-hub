@@ -8,6 +8,7 @@ pub(crate) mod link_preferences;
 pub(crate) mod links;
 pub(crate) mod media;
 pub(crate) mod newsletter_archive;
+pub(crate) mod newsletter_campaigns;
 pub(crate) mod newsletter_domain_verifications;
 pub(crate) mod newsletter_domains;
 pub(crate) mod newsletter_publication_appearance;
@@ -21,6 +22,8 @@ pub(crate) mod newsletter_sequences;
 pub(crate) mod newsletter_templates;
 pub(crate) mod publishing;
 pub(crate) mod publishing_schedule;
+pub(crate) mod publishing_transfer_undos;
+pub(crate) mod publishing_transfers;
 
 pub mod workspaces;
 

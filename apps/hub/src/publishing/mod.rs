@@ -5,6 +5,7 @@ pub(crate) use domain::capability;
 pub(crate) mod infrastructure;
 pub(crate) mod oauth;
 pub(crate) mod schedule;
+pub(crate) mod transfer;
 
 pub(crate) fn now() -> i64 {
     laravel::now().timestamp().as_second()

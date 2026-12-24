@@ -74,9 +74,6 @@ their corresponding project resources.
 | `specs/` | Test plans. |
 | `.agents/` | Canonical shared agent instructions, skills, and commands. |
 
-The root Cargo workspace includes `apps/hub`, `apps/links-redirect`, and the packages in `crates/`;
-the pnpm workspace includes the app packages and `shared/web/`.
-
 ## Get started
 
 ### Requirements

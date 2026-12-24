@@ -1,5 +1,6 @@
-//! Step 2 of `docs/architecture/social-ownership-and-accounts.md`: Social rows carry a visibility
-//! and their author, every row stays private, and nothing a reader sees changes.
+//! Steps 2 and 3 of `docs/architecture/social-ownership-and-accounts.md`: Social rows carry a
+//! visibility and their author. New posts and images are shared with the workspace; connections
+//! and posting schedules stay private, and so does every row written the old way.
 
 mod support;
 
@@ -11,18 +12,18 @@ use laravel::{
 };
 use support::create_workspace;
 
-/// Per Social table: its name, its row count, and the rows that are private and attributed to
-/// their author (`created_by`, `updated_by`).
+/// Per Social table: its name, its row count, and the rows written today that carry the expected
+/// visibility and are attributed to their author (`created_by`, `updated_by`).
 const SOCIAL_TABLES: [(&str, &str, &str); 4] = [
     (
         "posts",
         "SELECT count(*) FROM posts",
-        "SELECT count(*) FROM posts WHERE visibility='private' AND created_by=user_id AND updated_by=user_id",
+        "SELECT count(*) FROM posts WHERE visibility='workspace' AND created_by=user_id AND updated_by=user_id",
     ),
     (
         "media_files",
         "SELECT count(*) FROM media_files",
-        "SELECT count(*) FROM media_files WHERE visibility='private' AND created_by=user_id AND updated_by=user_id",
+        "SELECT count(*) FROM media_files WHERE visibility='workspace' AND created_by=user_id AND updated_by=user_id",
     ),
     (
         "social_connections",
@@ -41,11 +42,26 @@ const SOCIAL_TABLES: [(&str, &str, &str); 4] = [
 const ROLLBACK: &str = include_str!("../database/rollbacks/social_visibility.sql");
 const LEDGER_SIZE: &str = "SELECT count(*) FROM migrations";
 const RECORDED: &str = "SELECT count(*) FROM migrations WHERE migration='2026_12_23_000000_social_visibility'";
+/// The step-2 rollback is meant only for before step 3. Inside the abandoned transaction, forget
+/// step 3 and every later step, and make every row private again, so the step-2 rollback can still be exercised.
+const BEFORE_STEP_THREE: [&str; 3] = [
+    "DELETE FROM migrations WHERE migration>'2026_12_23_000000_social_visibility'",
+    "UPDATE posts SET visibility='private'",
+    "UPDATE media_files SET visibility='private'",
+];
+
+async fn forget_step_three(tx: &mut db::Transaction<'_>) -> laravel::Result<()> {
+    for sql in BEFORE_STEP_THREE {
+        tx.query(sql).statement().await?;
+    }
+    Ok(())
+}
 
 /// Runs `change` and then the rollback in one transaction that is abandoned either way, and
 /// returns the rollback's error.
 async fn refused_rollback(change: &'static str) -> String {
     let outcome = db::transaction(async move |tx| {
+        forget_step_three(tx).await?;
         tx.query(change).statement().await?;
         tx.query(ROLLBACK).statement().await?;
         Err::<(), _>(laravel::Error::msg("the rollback ran"))
@@ -110,7 +126,7 @@ async fn count(sql: &'static str) -> laravel::Result<i64> {
 }
 
 #[laravel::test]
-async fn every_new_social_row_is_private_and_attributed_to_its_author(app: Application) -> laravel::Result<()> {
+async fn new_posts_and_images_are_shared_and_every_row_is_attributed(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let member = User::factory().create().await?;
     let neighbour = User::factory().create().await?;
@@ -128,24 +144,24 @@ async fn every_new_social_row_is_private_and_attributed_to_its_author(app: Appli
         assert_eq!(
             count(attributed).await?,
             3,
-            "{table}: private and attributed to its author"
+            "{table}: expected visibility and attributed to its author"
         );
     }
 
-    // Visibility changes nothing a reader sees: each author, owner included, sees only their own.
-    for user in [&owner, &member] {
-        app.get(format!("/w/{team}/publishing"))
+    // Both members of the team see both shared posts and images; the neighbour sees only theirs.
+    for (user, workspace, seen) in [(&owner, team, 2), (&member, team, 2), (&neighbour, other, 1)] {
+        app.get(format!("/w/{workspace}/publishing"))
             .acting_as(user)
             .await
             .assert_inertia()
-            .has_count("posts", 1)
-            .has_count("media", 1);
+            .has_count("posts", seen)
+            .has_count("media", seen);
     }
     Ok(())
 }
 
 #[laravel::test]
-async fn rows_written_the_old_way_are_still_private_and_attributed(app: Application) -> laravel::Result<()> {
+async fn rows_written_the_old_way_are_private_and_keep_their_author(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Written before the columns").await?;
     let user = owner.id;
@@ -176,10 +192,13 @@ async fn rows_written_the_old_way_are_still_private_and_attributed(app: Applicat
         Ok(())
     })
     .await?;
+    // Old code never sets updated_by, so those rows have no editor until the next edit.
     for sql in [
-        "SELECT count(*) FROM posts WHERE visibility='private' AND created_by=user_id",
-        "SELECT count(*) FROM social_connections WHERE visibility='private' AND created_by=user_id",
-        "SELECT count(*) FROM social_posting_schedules WHERE visibility='private' AND created_by=user_id",
+        "SELECT count(*) FROM posts WHERE visibility='private' AND created_by=user_id AND updated_by IS NULL",
+        "SELECT count(*) FROM social_connections
+         WHERE visibility='private' AND created_by=user_id AND updated_by IS NULL",
+        "SELECT count(*) FROM social_posting_schedules
+         WHERE visibility='private' AND created_by=user_id AND updated_by IS NULL",
     ] {
         assert_eq!(count(sql).await?, 1, "{sql}");
     }
@@ -201,7 +220,7 @@ async fn visibility_accepts_only_private_or_workspace(app: Application) -> larav
     })
     .await;
     assert!(rejected.is_err(), "an unknown visibility is refused by the database");
-    app.assert_database_has("posts", json!({"request_key":"checked","visibility":"private"}))
+    app.assert_database_has("posts", json!({"request_key":"checked","visibility":"workspace"}))
         .await;
     Ok(())
 }
@@ -216,6 +235,7 @@ async fn the_rollback_drops_the_columns_and_keeps_every_row(app: Application) ->
     // Run the rollback inside a transaction that is then abandoned, so the database other tests
     // use keeps the columns.
     let outcome = db::transaction(async move |tx| {
+        forget_step_three(tx).await?;
         let ledger = tx.query(LEDGER_SIZE).scalar::<i64>().await?.unwrap_or(0);
         tx.query(ROLLBACK).statement().await?;
         let after = tx.query(LEDGER_SIZE).scalar::<i64>().await?.unwrap_or(0);
@@ -247,7 +267,7 @@ async fn the_rollback_drops_the_columns_and_keeps_every_row(app: Application) ->
     .await;
     let error = outcome.expect_err("the rollback transaction is abandoned").to_string();
     assert!(error.contains("abandon the rollback"), "{error}");
-    app.assert_database_has("posts", json!({"request_key":"kept-row","visibility":"private"}))
+    app.assert_database_has("posts", json!({"request_key":"kept-row","visibility":"workspace"}))
         .await;
     Ok(())
 }
@@ -259,6 +279,21 @@ async fn the_rollback_refuses_once_a_row_is_shared(app: Application) -> laravel:
     write_everything(&app, &owner, workspace, "shared-row").await?;
     let error = refused_rollback("UPDATE posts SET visibility='workspace'").await;
     assert!(error.contains("rows are shared"), "{error}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_rollback_refuses_once_step_three_ran(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Rolled forward").await?;
+    write_everything(&app, &owner, workspace, "rolled-forward").await?;
+    let outcome = db::transaction(async |tx| {
+        tx.query(ROLLBACK).statement().await?;
+        Err::<(), _>(laravel::Error::msg("the rollback ran"))
+    })
+    .await;
+    let error = outcome.expect_err("refused").to_string();
+    assert!(error.contains("later migration"), "{error}");
     Ok(())
 }
 

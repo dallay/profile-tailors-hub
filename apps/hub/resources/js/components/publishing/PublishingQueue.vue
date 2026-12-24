@@ -14,6 +14,7 @@ type QueueEntry = {
     state: string;
     due_at: number | null;
     error: string | null;
+    mine: boolean;
 };
 const props = defineProps<{
     entries: QueueEntry[];

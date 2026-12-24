@@ -270,12 +270,16 @@ export function contextNavigation(
 
             return [
                 group(
+                    'home',
+                    ['Home', 'Inicio'],
+                    [item('overview', ['Overview', 'Resumen'], 'dashboard', { defaultQuery: { tab: 'overview' } })],
+                ),
+                group(
                     'publish',
                     ['Publish', 'Publicar'],
                     [
                         item('issues', ['Issues', 'Ediciones'], 'mail', {
                             matchQuery: { tab: ['issues', 'campaigns'] },
-                            defaultQuery: { tab: 'issues' },
                         }),
                         item('drafts', ['Drafts', 'Borradores'], 'file'),
                         item('templates', ['Templates', 'Plantillas'], 'file'),
@@ -468,6 +472,7 @@ export function publishingViewFromUrl(url: string): PublishingView {
 }
 
 export type NewsletterTab =
+    | 'overview'
     | 'issues'
     | 'drafts'
     | 'templates'
@@ -488,7 +493,8 @@ export type NewsletterTab =
 export function newsletterTabFromUrl(url: string): NewsletterTab {
     const tab = queryValue(url, 'tab');
     if (tab === 'campaigns') return 'issues';
-    return tab === 'drafts' ||
+    return tab === 'issues' ||
+        tab === 'drafts' ||
         tab === 'templates' ||
         tab === 'subscribers' ||
         tab === 'segments' ||
@@ -504,5 +510,5 @@ export function newsletterTabFromUrl(url: string): NewsletterTab {
         tab === 'analytics' ||
         tab === 'deliverability'
         ? tab
-        : 'issues';
+        : 'overview';
 }
