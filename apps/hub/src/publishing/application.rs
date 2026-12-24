@@ -1,5 +1,6 @@
 use super::{
     access::{self, Access, Action, Row, Visibility},
+    accounts::{self, Profile},
     domain::{Changed, capability, transition},
     infrastructure::{self, driver},
     now,
@@ -121,7 +122,7 @@ impl Author {
             let access = access::authorize(tx, self, Action::View).await?;
             let target = infrastructure::delivery_target(self.threads);
             let connected = match target {
-                Some(target) => self.subject(tx, target).await?.is_some(),
+                Some(target) => accounts::usable(tx, self, target).await?.is_some(),
                 None => false,
             };
             let schedule = schedule::read(tx, self.workspace, self.user, self.network(), false).await?;
@@ -155,62 +156,20 @@ impl Author {
         .await
     }
 
-    async fn subject(self, tx: &mut Transaction<'_>, target: &str) -> laravel::Result<Option<String>> {
-        let subject = tx
-            .query(
-                "SELECT subject FROM social_connections
-             WHERE workspace_id=$1 AND user_id=$2 AND driver=$3 AND expires_at>$4 AND network=$5 AND delivery_target=$6",
-            )
-            .bind(self.workspace)
-            .bind(self.user)
-            .bind(driver(self.threads))
-            .bind(now())
-            .bind(self.network())
-            .bind(target)
-            .scalar()
-            .await?;
-        Ok(subject)
-    }
-
-    pub async fn connect(self, profile: Option<(String, String, i64)>) -> laravel::Result<()> {
+    pub async fn connect(self, profile: Option<Profile>) -> laravel::Result<()> {
         db::transaction(async move |tx| {
-            let action = if profile.is_some() { Action::Connect } else { Action::Disconnect };
-            access::authorize(tx, self, action).await?;
-            if let Some((subject, token, expires)) = profile {
-                let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(503))?;
-                let encrypted = laravel::crypt::encrypt_string(&token)?;
-                tx.query(
-                    "INSERT INTO social_connections(workspace_id,user_id,driver,subject,credential,expires_at,network,delivery_target,created_by,updated_by)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$2,$2) ON CONFLICT(workspace_id,user_id,network) DO UPDATE SET
-                     driver=excluded.driver,subject=excluded.subject,credential=excluded.credential,
-                     expires_at=excluded.expires_at,delivery_target=excluded.delivery_target,updated_by=excluded.updated_by",
-                )
-                .bind(self.workspace)
-                .bind(self.user)
-                .bind(driver(self.threads))
-                .bind(subject)
-                .bind(encrypted)
-                .bind(expires)
-                .bind(self.network())
-                .bind(target)
-                .statement()
-                .await?;
+            let action = if profile.is_some() {
+                Action::Connect
             } else {
-                tx.query("DELETE FROM social_connections WHERE workspace_id=$1 AND user_id=$2 AND network=$3")
-                    .bind(self.workspace)
-                    .bind(self.user)
-                    .bind(self.network())
-                    .statement()
-                    .await?;
-                tx.query(
-                    "UPDATE publications SET state='cancelled' WHERE state IN ('queued','scheduled')
-                     AND post_id IN (SELECT id FROM posts WHERE workspace_id=$1 AND user_id=$2 AND network=$3)",
-                )
-                .bind(self.workspace)
-                .bind(self.user)
-                .bind(self.network())
-                .statement()
-                .await?;
+                Action::Disconnect
+            };
+            access::authorize(tx, self, action).await?;
+            match profile {
+                Some(profile) => {
+                    let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(503))?;
+                    accounts::connect(tx, self, profile, target).await?;
+                }
+                None => accounts::disconnect(tx, self).await?,
             }
             Ok(())
         })
@@ -328,11 +287,16 @@ impl Author {
         } else {
             None
         };
-        let subject = if let Some(target) = target {
-            Some(self.subject(tx, target).await?.ok_or_else(|| laravel::abort(409))?)
+        let account = if let Some(target) = target {
+            Some(
+                accounts::usable(tx, self, target)
+                    .await?
+                    .ok_or_else(|| laravel::abort(409))?,
+            )
         } else {
             None
         };
+        let (account, subject) = account.unzip();
         let zone = input.zone.as_deref().unwrap_or("UTC");
         let valid = tx
             .query("SELECT name FROM pg_timezone_names WHERE name=$1")
@@ -366,7 +330,7 @@ impl Author {
             .bind(self.user)
             .statement()
             .await?;
-        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target) WHERE post_id=$7")
+        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target),account_id=$8 WHERE post_id=$7")
             .bind(state)
             .bind(due)
             .bind(zone)
@@ -374,6 +338,7 @@ impl Author {
             .bind(driver(self.threads))
             .bind(target)
             .bind(id)
+            .bind(account)
             .statement()
             .await?;
         Ok(())
@@ -496,13 +461,7 @@ pub(crate) async fn overview(
         .bind(user)
         .select_as::<OverviewAttention>()
         .await?;
-    let expired_connections = tx
-        .query("SELECT network FROM social_connections WHERE workspace_id=$1 AND user_id=$2 AND expires_at<=$3 ORDER BY network")
-        .bind(workspace)
-        .bind(user)
-        .bind(now)
-        .select_as::<String>()
-        .await?;
+    let expired_connections = accounts::expired(tx, workspace, user, now).await?;
     attention.extend(expired_connections.into_iter().map(|network| OverviewAttention {
         state: "disconnected".into(),
         network: Some(network),

@@ -1,5 +1,6 @@
 use super::{
     access::{self, Action},
+    accounts,
     application::Author,
     domain::{Changed, Outcome, accepted_state},
     infrastructure::{deliver, delivery_target, driver},
@@ -78,10 +79,11 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         }
         let Some(row) = tx
             .query(
-                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential
+                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential,c.id AS account_id
             FROM publications d JOIN posts p ON p.id=d.post_id
-            LEFT JOIN social_connections c ON c.user_id=p.user_id AND c.workspace_id=p.workspace_id
-                AND c.network=p.network AND c.driver=d.driver AND c.subject=d.subject AND c.expires_at>$2
+            LEFT JOIN social_accounts c ON c.connected_by=p.user_id AND c.workspace_id=p.workspace_id
+                AND c.visibility='private' AND c.provider=p.network AND c.driver=d.driver
+                AND c.provider_account_id=d.subject AND c.expires_at>$2
             WHERE p.id=$1 AND d.state IN ('queued','scheduled') AND d.due_at<=$2
             FOR UPDATE OF p,d",
             )
@@ -127,7 +129,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     } else {
         match row.try_get::<Option<String>>("credential")? {
             Some(credential) if row.try_get::<String>("driver")? == driver(author.threads) => {
-                deliver(
+                let outcome = deliver(
                     id,
                     &row.try_get::<String>("subject")?,
                     &row.try_get::<String>("body")?,
@@ -135,7 +137,11 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
                     author,
                     row.try_get("media_id")?,
                 )
-                .await
+                .await;
+                if matches!(outcome, Outcome::Failed("reconnect")) {
+                    accounts::needs_reconnect(row.try_get("account_id")?, credential).await?;
+                }
+                outcome
             }
             _ => Outcome::Failed("reconnect"),
         }

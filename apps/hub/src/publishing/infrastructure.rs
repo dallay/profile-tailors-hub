@@ -1,4 +1,4 @@
-use super::{domain::Outcome, now};
+use super::{accounts::Profile, domain::Outcome, now};
 use crate::config::services::Publishing;
 use laravel::config::app::Environment;
 use reqwest::{Client, redirect::Policy};
@@ -211,10 +211,14 @@ pub(crate) fn authorize(state: &str, threads: bool) -> laravel::Result<String> {
 struct Token {
     access_token: String,
     expires_in: i64,
+    /// The scopes LinkedIn granted, when it says.
+    scope: Option<String>,
 }
 #[derive(Deserialize)]
-struct Profile {
+struct UserInfo {
     sub: String,
+    name: Option<String>,
+    picture: Option<String>,
 }
 
 pub(super) fn linkedin_authorization_url(base: &str, client_id: &str, redirect: &str, state: &str) -> Option<String> {
@@ -233,6 +237,7 @@ pub(super) fn linkedin_authorization_url(base: &str, client_id: &str, redirect: 
     .map(|url| url.to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn linkedin_exchange(
     http: &Client,
     code: &str,
@@ -241,7 +246,8 @@ pub(super) async fn linkedin_exchange(
     client_id: &str,
     secret: &str,
     redirect: &str,
-) -> Option<(String, String, i64)> {
+    at: i64,
+) -> Option<Profile> {
     let token_url = provider_endpoint(token_base, "oauth/v2/accessToken", &["www.linkedin.com"])?;
     let profile_url = provider_endpoint(api_base, "v2/userinfo", &["api.linkedin.com"])?;
     let token = http
@@ -269,13 +275,20 @@ pub(super) async fn linkedin_exchange(
         .ok()?
         .error_for_status()
         .ok()?
-        .json::<Profile>()
+        .json::<UserInfo>()
         .await
         .ok()?;
-    Some((profile.sub, token.access_token, token.expires_in))
+    Some(Profile {
+        subject: profile.sub,
+        expires_at: at.checked_add(token.expires_in)?,
+        token: token.access_token,
+        display_name: profile.name.filter(|name| !name.is_empty()),
+        avatar_url: profile.picture.filter(|picture| picture.starts_with("https://")),
+        scopes: token.scope.filter(|scope| !scope.is_empty()),
+    })
 }
 
-pub(crate) async fn exchange(code: &str, threads: bool) -> Option<(String, String, i64)> {
+pub(crate) async fn exchange(code: &str, threads: bool) -> Option<Profile> {
     let target = delivery_target(threads)?;
     let (client_id, secret, redirect) = oauth_credentials(threads, target)?;
     let config = laravel::config();
@@ -286,9 +299,17 @@ pub(crate) async fn exchange(code: &str, threads: bool) -> Option<(String, Strin
     let settings = config.section::<Publishing>();
     let token_base = linkedin_token_base(settings.token_base_url.as_deref())?;
     let api_base = linkedin_api_base(settings.api_base_url.as_deref())?;
-    let (subject, token, expires_in) =
-        linkedin_exchange(&http, code, &token_base, &api_base, &client_id, &secret, &redirect).await?;
-    Some((subject, token, now().checked_add(expires_in)?))
+    linkedin_exchange(
+        &http,
+        code,
+        &token_base,
+        &api_base,
+        &client_id,
+        &secret,
+        &redirect,
+        now(),
+    )
+    .await
 }
 
 pub(super) async fn deliver(

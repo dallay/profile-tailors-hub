@@ -66,25 +66,28 @@ Deny by default. A route or job that is not listed is denied. An ID outside the 
 workspace, or a private row of another author, answers **404**, never 403, so IDs cannot be
 enumerated. A visible row the caller may not change answers **403**.
 
-| Action                                                         | Owner                                  | Member                                 | Author of private legacy row       | Other workspace |
-| -------------------------------------------------------------- | -------------------------------------- | -------------------------------------- | ---------------------------------- | --------------- |
-| View shared drafts, ideas, queue, calendar                     | ✓                                      | ✓                                      | —                                  | 404             |
-| Create or edit a shared draft or idea                          | ✓                                      | ✓                                      | —                                  | 404             |
-| Delete a shared draft or idea                                  | ✓ any                                  | own only (403 otherwise)               | —                                  | 404             |
-| View or edit a private legacy row                              | only if author                         | only if author                         | ✓                                  | 404             |
-| Schedule, queue or publish through an account                  | ✓                                      | only if `members_can_publish`          | through own legacy connection only | 404             |
-| Cancel a scheduled shared post                                 | ✓                                      | own, if allowed to publish             | own                                | 404             |
-| Resolve an `uncertain` delivery (never resends)                | ✓                                      | 403                                    | own legacy only                    | 404             |
-| Connect, reconnect or disconnect an account; change its scopes | ✓                                      | 403                                    | disconnect own legacy              | 404             |
-| Toggle `members_can_publish`                                   | ✓                                      | 403                                    | —                                  | 404             |
-| Edit the posting schedule of a shared account                  | ✓                                      | 403                                    | own legacy                         | 404             |
-| Transfer private rows to the workspace                         | author consents; no approval needed    | author consents, then owner approves   | only the author can consent        | 404             |
-| Invite, remove members, change roles                           | ✓ (existing workspace rules)           | 403                                    | —                                  | 404             |
-| Read media used by a shared post                               | ✓                                      | ✓                                      | own private                        | 404             |
-| Read analytics of a shared account                             | ✓                                      | ✓                                      | own legacy                         | 404             |
+| Action                                                                  | Owner                               | Member                                     | Author of private legacy row       | Other workspace |
+| ----------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------ | ---------------------------------- | --------------- |
+| View shared drafts, ideas, queue, calendar                              | ✓                                   | ✓                                          | —                                  | 404             |
+| Create or edit a shared draft or idea                                   | ✓                                   | ✓                                          | —                                  | 404             |
+| Delete a shared draft or idea                                           | ✓ any                               | own only (403 otherwise)                   | —                                  | 404             |
+| View or edit a private legacy row                                       | only if author                      | only if author                             | ✓                                  | 404             |
+| Schedule, queue or publish through an account                           | ✓                                   | only if `members_can_publish`              | through own legacy connection only | 404             |
+| Cancel a scheduled shared post                                          | ✓                                   | own, if allowed to publish                 | own                                | 404             |
+| Resolve an `uncertain` delivery (never resends)                         | ✓                                   | 403                                        | own legacy only                    | 404             |
+| Connect, reconnect or disconnect a workspace account; change its scopes | ✓                                   | 403                                        | —                                  | 404             |
+| Connect, reconnect or disconnect one's own private account              | ✓                                   | ✓                                          | ✓                                  | 404             |
+| Share one's own private account with the workspace                      | connector consents                  | connector consents, then an owner approves | only the connector                 | 404             |
+| Toggle `members_can_publish`                                            | ✓                                   | 403                                        | —                                  | 404             |
+| Edit the posting schedule of a shared account                           | ✓                                   | 403                                        | own legacy                         | 404             |
+| Transfer private rows to the workspace                                  | author consents; no approval needed | author consents, then an owner approves    | only the author can consent        | 404             |
+| Invite, remove members, change roles                                    | ✓ (existing workspace rules)        | 403                                        | —                                  | 404             |
+| Read media used by a shared post                                        | ✓                                   | ✓                                          | own private                        | 404             |
+| Read analytics of a shared account                                      | ✓                                   | ✓                                          | own legacy                         | 404             |
 
 The person who connected an account may always disconnect it, even after losing the owner role,
-because the credential is their identity.
+because the credential is their identity. A member's own account stays private to them until they
+share it, the same consent-and-approval rule as moving private content (amended 2026-12-24).
 
 Every check runs on the server: HTTP handlers, the worker at claim time, media download, and
 analytics queries. Hidden buttons are a convenience, not a control.
@@ -159,6 +162,26 @@ The change is additive and reversible in this order. Each step is its own pull r
    `connected_by`, scopes, health and `members_can_publish = false`. Each legacy connection becomes
    a private account owned by its author. Publications gain `account_id`. The old
    `(workspace_id, user_id, network)` key stays readable for one release.
+
+   As built in step 5a (2026-12-24), with no change in what anyone can see or do:
+   - `social_accounts` holds the provider identity, `driver` and `delivery_target`, the encrypted
+     credential and its expiry, `health`, `visibility`, `members_can_publish` (false),
+     `connected_by`, `connected_at` and who last changed it. `display_name`, `avatar_url` and
+     `scopes` are what the provider reported, and NULL when it reported nothing: LinkedIn reports
+     them in the exchange it already makes; Threads reports none there. Migrated rows have no
+     `connected_at`, because the legacy table never recorded one.
+   - Two unique keys: `(workspace_id, provider, provider_account_id)` for shared accounts, and
+     `(workspace_id, connected_by, provider)` for private ones, because two members may each hold a
+     private connection to the same provider identity.
+   - `health` is `connected` or `needs_reconnect`. A delivery that finds its credential refused marks
+     the account, but only while it still holds that credential; a reconnect clears it. Expiry is
+     read from `expires_at`, never stored as a health value.
+   - For one release, triggers mirror private accounts and `social_connections` both ways, writing
+     only what differs, so code from before step 5a stays consistent with the same database and a
+     disconnect in either table leaves no usable credential in the other. The release after 5b
+     drops `social_connections` and both triggers.
+   - Accounts reference the membership of their connector, so removing a member deletes their
+     accounts; archiving a workspace deletes them too.
 6. **Per-account deliveries.** Only after accounts exist.
 
 Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps

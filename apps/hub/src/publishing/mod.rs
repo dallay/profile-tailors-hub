@@ -1,4 +1,5 @@
 pub(crate) mod access;
+pub(crate) mod accounts;
 pub mod application;
 mod domain;
 pub(crate) use domain::capability;

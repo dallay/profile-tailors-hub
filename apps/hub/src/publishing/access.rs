@@ -175,19 +175,7 @@ pub(crate) async fn recheck_delivery(actor: Author, subject: String) -> Result<(
         if lookup(tx, actor, Action::Deliver).await?.is_none() {
             return Ok(Err("access_revoked"));
         }
-        let connected = tx
-            .query(
-                "SELECT EXISTS(SELECT FROM social_connections WHERE workspace_id=$1 AND user_id=$2
-                 AND network=$3 AND subject=$4 AND expires_at>$5)",
-            )
-            .bind(actor.workspace)
-            .bind(actor.user)
-            .bind(actor.network())
-            .bind(subject)
-            .bind(super::now())
-            .scalar::<bool>()
-            .await?;
-        Ok(if connected == Some(true) {
+        Ok(if super::accounts::still_connected(tx, actor, subject).await? {
             Ok(())
         } else {
             Err("reconnect")
