@@ -125,7 +125,7 @@ test("two accounts share an invited workspace without leaking the owner’s priv
 
     await member.setViewportSize({ width: 1280, height: 900 });
     await member.getByRole("link", { name: "Social", exact: true }).click();
-    await expect(member.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
     await expect(member.getByRole("heading", { name: "No posts yet" })).toBeVisible();
     await expect(member.getByText("Save a draft before connecting your profile.")).toBeVisible();
     const lightA11y = await new AxeBuilder({ page: member }).analyze();
@@ -245,6 +245,36 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await expect(
       member.getByRole("button", { name: /Publicación editada para LinkedIn/ }),
     ).toBeVisible();
+
+    // A draft is shared with the workspace: the owner reads it, attributed to its author, and may
+    // delete it, but only its author sends it through their own connection.
+    await member.getByRole("button", { name: "Nueva publicación" }).click();
+    await member.getByLabel("Texto", { exact: true }).fill("Borrador compartido");
+    await member.getByRole("button", { name: "Guardar borrador" }).click();
+    await expect(member.getByRole("button", { name: /Borrador compartido/ })).toBeVisible();
+    const sharedWorkspace = /\/workspaces\/([0-9a-f-]{36})/.exec(sharedPath)?.[1];
+    expect(sharedWorkspace).toBeDefined();
+    await owner.goto(`/w/${sharedWorkspace}/publishing?view=drafts&network=linkedin`);
+    await expect(owner.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
+    const sharedDraft = owner.getByRole("button", { name: /Borrador compartido/ });
+    await expect(sharedDraft).toContainText("By Invited Member");
+    await expect(owner.getByText("Private", { exact: true })).toHaveCount(0);
+    await sharedDraft.click();
+    const composer = owner.getByRole("dialog");
+    await expect(
+      composer.getByText("Only Invited Member can send this post, through their own connection."),
+    ).toBeVisible();
+    await expect(composer.getByRole("button", { name: "Schedule", exact: true })).toHaveCount(0);
+    await expect(composer.getByLabel("Schedule for")).toHaveCount(0);
+    await expect(composer.getByRole("button", { name: "Publish now" })).toHaveCount(0);
+    await expect(composer.getByRole("button", { name: "Save draft" })).toBeVisible();
+    await expect(composer.getByRole("button", { name: "Delete draft" })).toBeVisible();
+    if (process.env.SAAS_SCREENSHOT_DIR)
+      await owner.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-shared-draft-owner.png`,
+        animations: "disabled",
+      });
+    await owner.keyboard.press("Escape");
 
     await member.getByRole("button", { name: "Idioma: ES", exact: true }).click();
     await member.getByRole("menuitemradio", { name: "English EN", exact: true }).click();
@@ -1344,7 +1374,7 @@ test("product rail and contextual navigation switch products without changing wo
     "page",
   );
   await expect(
-    page.getByRole("heading", { name: "My posts on LinkedIn", exact: true }),
+    page.getByRole("heading", { name: "Posts on LinkedIn", exact: true }),
   ).toBeVisible();
   const contextualNavigation = page.getByRole("navigation", { name: "Product navigation" });
   await expect(
@@ -1366,7 +1396,7 @@ test("product rail and contextual navigation switch products without changing wo
   ).toHaveAttribute("aria-current", "page");
   await contextualNavigation.getByRole("link", { name: "Threads", exact: true }).click();
   await expect(page).toHaveURL(/\/publishing\?network=threads$/);
-  await expect(page.getByRole("heading", { name: "My posts on Threads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.SAAS_SCREENSHOT_DIR)
@@ -1386,7 +1416,7 @@ test("product rail and contextual navigation switch products without changing wo
   await contextualNavigation.getByRole("link", { name: "Posts", exact: true }).click();
   // Section links keep the channel that is open, so Posts stays on Threads.
   await expect(page).toHaveURL(/\/publishing\?view=list&network=threads$/);
-  await expect(page.getByRole("heading", { name: "My posts on Threads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await page.getByRole("button", { name: "Switch workspace" }).click();
@@ -1662,7 +1692,7 @@ test("product rail and contextual navigation switch products without changing wo
   await personalSocialLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new URL(personalPublishingPath, base).href);
-  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Social", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -1671,11 +1701,11 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base.origin + "/");
   await page.goto(personalPublishingPath);
-  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base.origin + "/");
 

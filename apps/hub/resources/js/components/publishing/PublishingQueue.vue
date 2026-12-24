@@ -8,7 +8,14 @@ import { queueDays } from '@/lib/publishing-queue';
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 
-type QueueEntry = { id: string; body: string; state: string; due_at: number | null; error: string | null };
+type QueueEntry = {
+    id: string;
+    body: string;
+    state: string;
+    due_at: number | null;
+    error: string | null;
+    mine: boolean;
+};
 const props = defineProps<{
     entries: QueueEntry[];
     slots: number[];

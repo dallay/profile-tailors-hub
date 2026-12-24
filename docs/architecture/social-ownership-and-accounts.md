@@ -111,6 +111,26 @@ The change is additive and reversible in this order. Each step is its own pull r
 3. **Reads.** Queries filter `visibility = 'workspace' OR created_by = actor`. New rows default to
    `workspace` in team workspaces; personal workspaces behave the same either way. Rollback:
    restore author-only filters; shared rows become private to their creator again.
+   *As built (2026-12-24):*
+   - New posts, ideas and images are inserted as `workspace`. The column default stays `private`,
+     so redeploying older code still writes private rows.
+   - Until accounts exist (step 5), a post is sent only by its author, through the author's own
+     legacy connection. Any other member who tries to schedule, queue or publish it gets 403.
+   - Saving over a scheduled post takes it off the queue, so it also needs the right to cancel it.
+   - A post may attach only an image with the same visibility (422 otherwise). Everyone who reads
+     a shared post can read its image, and a private post never shows a shared image as in use.
+   - Connections and posting schedules stay private until step 5.
+   - Posts and images no longer cascade with the membership. The `social_member_removed` trigger
+     on `workspace_memberships` deletes the leaving member's private posts and images and cancels
+     their pending deliveries (`author_left`). It does this in the removal's own transaction.
+   - A delivery already being sent finishes. If the provider throttles it, the worker re-checks the
+     author's membership, under the same locks, before putting it back on the schedule.
+     Otherwise it cancels it (`author_left`, or `access_revoked` in an archived workspace).
+   - Deleting a *user account* still deletes every row they created (`created_by … ON DELETE
+     CASCADE`). Their images are detached from other members' posts, which keep their text.
+     Keeping shared rows past account deletion is a separate decision.
+   - Deploy the worker with the web code. An older worker cannot read another member's shared
+     image, so it would fail a post that uses one.
 4. **Transfer.** `POST …/social/transfer` with `dry_run=true` returns counts per kind (posts, ideas,
    media, connections, schedules) and blockers (for example a private media file attached to a
    post being shared). Applying writes one audit row per moved row (`social_transfers`: who, when,
