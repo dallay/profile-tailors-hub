@@ -78,9 +78,12 @@ export async function makeWorkspace(page, name) {
   return new URL(page.url()).pathname;
 }
 
-/** Runs one SQL statement against the smoke database, for state the product can no longer create. */
+/**
+ * Runs one SQL statement against the smoke database, for state the product can no longer create.
+ * The client is named by absolute path, not looked up on PATH; PT_HUB_PSQL overrides it locally.
+ */
 export function sql(statement) {
-  return execFileSync("psql", [process.env.DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-Atqc", statement], {
+  return execFileSync(process.env.PT_HUB_PSQL ?? "/usr/bin/psql", [process.env.DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-Atqc", statement], {
     encoding: "utf8",
   }).trim();
 }

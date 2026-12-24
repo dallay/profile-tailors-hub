@@ -60,14 +60,19 @@ export function movedSummary(counts: Pick<TransferCounts, 'posts' | 'ideas' | 'm
     return [parts.map((part) => part[0]).join(' · '), parts.map((part) => part[1]).join(' · ')];
 }
 
+/** "1 post uses" or "3 posts use": the singular phrase, or the count before the plural one. */
+function plural(n: number, one: string, many: string): string {
+    return n === 1 ? one : `${n} ${many}`;
+}
+
 const blockers: Record<string, (n: number) => Words> = {
     posts_need_images: (n) => [
-        `${n === 1 ? '1 post uses' : `${n} posts use`} a private image you did not select. Select images too.`,
-        `${n === 1 ? '1 publicación usa' : `${n} publicaciones usan`} una imagen privada que no seleccionaste. Selecciona también las imágenes.`,
+        `${plural(n, '1 post uses', 'posts use')} a private image you did not select. Select images too.`,
+        `${plural(n, '1 publicación usa', 'publicaciones usan')} una imagen privada que no seleccionaste. Selecciona también las imágenes.`,
     ],
     images_used_elsewhere: (n) => [
-        `${n === 1 ? '1 image is' : `${n} images are`} used by private posts or ideas you did not select. Select those too.`,
-        `${n === 1 ? '1 imagen se usa' : `${n} imágenes se usan`} en publicaciones o ideas privadas que no seleccionaste. Selecciónalas también.`,
+        `${plural(n, '1 image is', 'images are')} used by private posts or ideas you did not select. Select those too.`,
+        `${plural(n, '1 imagen se usa', 'imágenes se usan')} en publicaciones o ideas privadas que no seleccionaste. Selecciónalas también.`,
     ],
     nothing_to_share: () => [
         'Select at least one kind that has private items.',
@@ -103,14 +108,14 @@ export function keptSummary(undo: UndoPreview): Words | undefined {
     const english: string[] = [];
     const spanish: string[] = [];
     if (kept) {
-        english.push(`${kept === 1 ? '1 item was' : `${kept} items were`} changed since and stays shared.`);
+        english.push(`${plural(kept, '1 item was', 'items were')} changed since and stays shared.`);
         spanish.push(
-            `${kept === 1 ? '1 elemento cambió' : `${kept} elementos cambiaron`} desde entonces y ${kept === 1 ? 'sigue compartido' : 'siguen compartidos'}.`,
+            `${plural(kept, '1 elemento cambió', 'elementos cambiaron')} desde entonces y ${kept === 1 ? 'sigue compartido' : 'siguen compartidos'}.`,
         );
     }
     if (undo.missing) {
-        english.push(`${undo.missing === 1 ? '1 item no longer exists' : `${undo.missing} items no longer exist`}.`);
-        spanish.push(`${undo.missing === 1 ? '1 elemento ya no existe' : `${undo.missing} elementos ya no existen`}.`);
+        english.push(`${plural(undo.missing, '1 item no longer exists', 'items no longer exist')}.`);
+        spanish.push(`${plural(undo.missing, '1 elemento ya no existe', 'elementos ya no existen')}.`);
     }
     return [english.join(' '), spanish.join(' ')];
 }

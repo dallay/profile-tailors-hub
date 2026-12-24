@@ -172,7 +172,7 @@ const undo = () =>
                     )
                 }}
             </p>
-            <p v-else-if="waiting" role="status" class="text-sm">
+            <output v-else-if="waiting" class="block text-sm">
                 <Badge variant="secondary">{{ words(statusText('pending')) }}</Badge>
                 {{
                     t(
@@ -180,7 +180,7 @@ const undo = () =>
                         `Pediste compartir ${words(movedSummary(waiting.preview))}.`,
                     )
                 }}
-            </p>
+            </output>
             <div v-else class="grid gap-4">
                 <FieldSet>
                     <FieldLegend variant="label">{{ t('What to share', 'Qué compartir') }}</FieldLegend>
