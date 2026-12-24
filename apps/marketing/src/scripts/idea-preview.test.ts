@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bindIdeaPreview } from "./idea-preview";
 
+function submitIdea(value: string): void {
+  const form = document.querySelector<HTMLFormElement>("[data-idea-demo-form]");
+  const input = document.querySelector<HTMLInputElement>("[data-idea-demo-input]");
+  if (!form || !input) throw new Error("Idea demo form is incomplete");
+
+  bindIdeaPreview(document);
+  input.value = value;
+  form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+}
+
 describe("bindIdeaPreview", () => {
   beforeEach(() => {
     document.body.innerHTML = `
@@ -47,28 +57,20 @@ describe("bindIdeaPreview", () => {
   });
 
   it("renders entered markup as plain text", () => {
-    const form = document.querySelector<HTMLFormElement>("[data-idea-demo-form]");
-    const input = document.querySelector<HTMLInputElement>("[data-idea-demo-input]");
     const slot = document.querySelector<HTMLElement>("[data-idea-demo-slot]");
-    if (!form || !input || !slot) throw new Error("Idea demo fixture is incomplete");
+    if (!slot) throw new Error("Idea demo slot is missing");
 
-    bindIdeaPreview(document);
-    input.value = "<img src=x onerror=alert(1)>";
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    submitIdea("<img src=x onerror=alert(1)>");
 
     expect(slot.textContent).toBe("<img src=x onerror=alert(1)>");
     expect(slot.querySelector("img")).toBeNull();
   });
 
   it("does not replace the calendar slot with a blank idea", () => {
-    const form = document.querySelector<HTMLFormElement>("[data-idea-demo-form]");
-    const input = document.querySelector<HTMLInputElement>("[data-idea-demo-input]");
     const slot = document.querySelector<HTMLElement>("[data-idea-demo-slot]");
-    if (!form || !input || !slot) throw new Error("Idea demo fixture is incomplete");
+    if (!slot) throw new Error("Idea demo slot is missing");
 
-    bindIdeaPreview(document);
-    input.value = "   ";
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    submitIdea("   ");
 
     expect(slot.textContent).toBe("Your idea will appear here.");
   });
