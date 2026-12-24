@@ -79,7 +79,20 @@ function date(seconds: number) {
     return new Date(seconds * 1000).toLocaleDateString(language.value, { dateStyle: 'medium' });
 }
 
+/** The blockers an approval found, which the server sends with its 409. */
+function approvalBlockers(error: unknown): TransferBlocker[] {
+    if (!(error instanceof RequestError) || error.status !== 409) return [];
+    const preview = (error.body as { preview?: TransferCounts } | undefined)?.preview;
+    return preview?.blockers ?? [];
+}
+
 function failure(error: unknown, onRequest: boolean) {
+    const blocked = approvalBlockers(error);
+    if (blocked.length)
+        return (
+            t('This request cannot be approved yet. ', 'Esta solicitud aún no se puede aprobar. ') +
+            blocked.map(blocker).join(' ')
+        );
     if (error instanceof RequestError && error.status === 409 && onRequest)
         return t(
             'This request changed in the meantime. The list now shows where it stands.',

@@ -1,11 +1,11 @@
 use super::publishing::Scope;
 use crate::{
     models::User,
-    publishing::transfer::{self, Ask, Verdict},
+    publishing::transfer::{self, Ask, Decided, Verdict},
 };
 use laravel::{
     auth::Authenticated,
-    http::{IntoResponse, Json, Response},
+    http::{IntoResponse, Json, Response, StatusCode},
     routing::Params,
 };
 use serde::Deserialize;
@@ -48,5 +48,13 @@ pub(crate) async fn update(
     Json(input): Json<Verdict>,
 ) -> laravel::Result<Response> {
     let (scope, id) = request.split();
-    Ok(Json(transfer::decide(scope.author(&user), id, input).await?).into_response())
+    Ok(match transfer::decide(scope.author(&user), id, input).await? {
+        Decided::Done(asked) => Json(asked).into_response(),
+        // The request keeps waiting; the body says what blocks it.
+        Decided::Blocked(preview) => {
+            let mut response = Json(serde_json::json!({ "preview": preview })).into_response();
+            *response.status_mut() = StatusCode::CONFLICT;
+            response
+        }
+    })
 }
