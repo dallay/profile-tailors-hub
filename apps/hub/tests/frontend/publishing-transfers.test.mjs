@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { blockerText, keptSummary, movedSummary, statusText } =
+const { blockerText, itemCount, keptSummary, movedSummary, statusText } =
     await import('../../resources/js/lib/publishing-transfers.ts');
 
 test('every blocker the server reports reads as words in English and Spanish', () => {
@@ -35,4 +35,9 @@ test('undo names what stays shared and what is gone, and nothing when all goes b
         '1 item was changed since and stays shared. 2 items no longer exist.',
         '1 elemento cambió desde entonces y sigue compartido. 2 elementos ya no existen.',
     ]);
+});
+
+test('a count that mixes posts, ideas and images names items', () => {
+    assert.deepEqual(itemCount(1), ['1 item', '1 elemento']);
+    assert.deepEqual(itemCount(3), ['3 items', '3 elementos']);
 });

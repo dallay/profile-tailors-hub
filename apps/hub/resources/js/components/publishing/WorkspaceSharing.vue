@@ -20,6 +20,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { language, t } from '@/lib/locale';
 import {
     blockerText,
+    itemCount,
     keptSummary,
     movedSummary,
     statusText,
@@ -42,14 +43,9 @@ const undoing = ref<{ request: TransferRequest; preview: UndoPreview }>();
 const confirmed = ref<TransferRequest>();
 
 const own = computed(() => props.transfers.private);
+// The server counts ideas with posts here, so name items rather than kinds.
 const restored = computed(() =>
-    words(
-        movedSummary({
-            posts: undoing.value?.preview.restore_posts ?? 0,
-            ideas: 0,
-            media: undoing.value?.preview.restore_media ?? 0,
-        }),
-    ),
+    words(itemCount((undoing.value?.preview.restore_posts ?? 0) + (undoing.value?.preview.restore_media ?? 0))),
 );
 const hasPrivate = computed(() => own.value.posts + own.value.ideas + own.value.media > 0);
 const waiting = computed(() =>
@@ -83,7 +79,12 @@ function date(seconds: number) {
     return new Date(seconds * 1000).toLocaleDateString(language.value, { dateStyle: 'medium' });
 }
 
-function failure(error: unknown) {
+function failure(error: unknown, onRequest: boolean) {
+    if (error instanceof RequestError && error.status === 409 && onRequest)
+        return t(
+            'This request changed in the meantime. The list now shows where it stands.',
+            'Esta solicitud cambió mientras tanto. La lista ya muestra su estado actual.',
+        );
     if (error instanceof RequestError && error.status === 409)
         return t(
             'Something changed since the preview. Preview again before sharing.',
@@ -94,14 +95,16 @@ function failure(error: unknown) {
     return t('The request could not be completed.', 'No se pudo completar la solicitud.');
 }
 
-async function run(action: () => Promise<void>) {
+/** `onRequest` marks actions on a listed request, which another tab may already have decided. */
+async function run(action: () => Promise<void>, onRequest = false) {
     if (busy.value) return;
     busy.value = true;
     message.value = '';
     try {
         await action();
     } catch (error) {
-        message.value = failure(error);
+        message.value = failure(error, onRequest);
+        if (onRequest) router.reload({ only: ['transfers', 'posts', 'media'] });
     } finally {
         busy.value = false;
     }
@@ -121,6 +124,8 @@ const askPreview = () =>
 
 const share = () =>
     run(async () => {
+        // A failed share must be previewed again before it can be retried.
+        preview.value = undefined;
         await post(base.value, { ...kinds, dry_run: false }, props.csrf);
         refresh();
     });
@@ -129,14 +134,14 @@ const decide = (request: TransferRequest, approve: boolean) =>
     run(async () => {
         await post(`${base.value}/${request.id}`, { approve }, props.csrf);
         refresh();
-    });
+    }, true);
 
 const previewUndo = (request: TransferRequest) =>
     run(async () => {
         const answer = await post<UndoPreview>(`${base.value}/${request.id}/undo`, { dry_run: true }, props.csrf);
         undoing.value = { request, preview: answer };
         confirmed.value = request;
-    });
+    }, true);
 
 const undo = () =>
     run(async () => {
@@ -147,7 +152,7 @@ const undo = () =>
         if (!request) return;
         await post(`${base.value}/${request.id}/undo`, { dry_run: false }, props.csrf);
         refresh();
-    });
+    }, true);
 </script>
 
 <template>

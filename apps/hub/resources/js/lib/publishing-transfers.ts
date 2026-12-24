@@ -65,6 +65,11 @@ function plural(n: number, one: string, many: string): string {
     return n === 1 ? one : `${n} ${many}`;
 }
 
+/** "3 items", for counts that mix kinds. */
+export function itemCount(n: number): Words {
+    return [plural(n, '1 item', 'items'), plural(n, '1 elemento', 'elementos')];
+}
+
 const blockers: Record<string, (n: number) => Words> = {
     posts_need_images: (n) => [
         `${plural(n, '1 post uses', 'posts use')} a private image you did not select. Select images too.`,
