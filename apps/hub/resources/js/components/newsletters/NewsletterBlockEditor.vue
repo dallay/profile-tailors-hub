@@ -92,8 +92,11 @@ function move(index: number, offset: -1 | 1) {
     const blocks = document.value.blocks;
     [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
     status.value = t(`Block moved to position ${target + 1}.`, `Bloque movido a la posición ${target + 1}.`);
-    const stillPossible = offset === -1 ? target > 0 : target < blocks.length - 1;
-    void focus(field(target, stillPossible ? (offset === -1 ? 'up' : 'down') : offset === -1 ? 'down' : 'up'));
+    // Keep focus on the same button unless the block reached the end it moved towards.
+    const forward = offset === -1 ? 'up' : 'down';
+    const backward = offset === -1 ? 'down' : 'up';
+    const atEdge = offset === -1 ? target === 0 : target === blocks.length - 1;
+    void focus(field(target, atEdge ? backward : forward));
 }
 
 function remove(index: number) {

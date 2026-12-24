@@ -126,7 +126,7 @@ impl Document {
     pub(crate) fn html(&self, subject: &str) -> String {
         let rows: String = self.blocks.iter().map(Block::html).collect();
         format!(
-            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title></head>\
+            "<!DOCTYPE html><html lang=\"und\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title></head>\
 <body style=\"margin:0;padding:0;background-color:#f4f4f5;\">\
 <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f4f4f5;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\
 <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;\">{rows}</table>\
@@ -243,7 +243,7 @@ impl Block {
             Block::Code { text } => row(
                 "",
                 &format!(
-                    "<pre style=\"margin:0;padding:12px;background-color:#f4f4f5;border-radius:4px;font-family:Menlo,Consolas,monospace;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word;\">{}</pre>",
+                    "<pre style=\"margin:0;padding:12px;background-color:#f4f4f5;border-radius:4px;font-family:Menlo,Consolas,monospace;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;\">{}</pre>",
                     escape(text)
                 ),
             ),
@@ -310,6 +310,16 @@ mod tests {
             letter().html("Synthetic <weekly> notes"),
             LETTER_HTML.trim_end_matches('\n')
         );
+    }
+
+    #[test]
+    fn the_email_html_declares_a_language_and_avoids_deprecated_css() {
+        let html = letter().html("Subject");
+        assert!(
+            html.starts_with("<!DOCTYPE html><html lang=\"und\">"),
+            "screen readers need a language"
+        );
+        assert!(!html.contains("word-break:break-word"));
     }
 
     #[test]

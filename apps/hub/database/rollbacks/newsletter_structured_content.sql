@@ -11,13 +11,15 @@
 -- reads and writes while it runs. Besides the schema it deletes exactly one ledger row, this
 -- migration's, so a later deploy applies the migration again. Plain-text bodies are not touched.
 DO $rollback$
+DECLARE
+    this_migration CONSTANT TEXT := '2026_12_26_000000_newsletter_structured_content';
 BEGIN
     LOCK TABLE migrations IN SHARE ROW EXCLUSIVE MODE;
     LOCK TABLE newsletter_campaigns IN ACCESS EXCLUSIVE MODE;
-    IF NOT EXISTS (SELECT FROM migrations WHERE migration = '2026_12_26_000000_newsletter_structured_content') THEN
+    IF NOT EXISTS (SELECT FROM migrations WHERE migration = this_migration) THEN
         RAISE EXCEPTION 'newsletter_structured_content rollback refused: the migration is not recorded as applied';
     END IF;
-    IF EXISTS (SELECT FROM migrations WHERE migration > '2026_12_26_000000_newsletter_structured_content') THEN
+    IF EXISTS (SELECT FROM migrations WHERE migration > this_migration) THEN
         RAISE EXCEPTION 'newsletter_structured_content rollback refused: a later migration is recorded, roll forward instead';
     END IF;
     IF EXISTS (SELECT FROM newsletter_campaigns WHERE body_format <> 'text') THEN
@@ -29,6 +31,6 @@ BEGIN
     ALTER TABLE newsletter_campaigns DROP CONSTRAINT newsletter_campaigns_body_document_format,
         DROP COLUMN body_document, DROP COLUMN body_format;
 
-    DELETE FROM migrations WHERE migration = '2026_12_26_000000_newsletter_structured_content';
+    DELETE FROM migrations WHERE migration = this_migration;
 END
 $rollback$;

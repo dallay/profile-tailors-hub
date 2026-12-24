@@ -56,11 +56,17 @@ export function emptyBlock(type: BlockType): Block {
  * explicit choice calls this, and nothing is saved until they save.
  */
 export function textToDocument(text: string): NewsletterDocument {
-    const paragraphs = text
-        .replace(/\r\n?/g, '\n')
-        .split(/\n(?:[ \t]*\n)+/)
-        .map((paragraph) => paragraph.replace(/^\n+|\n+$/g, ''))
-        .filter((paragraph) => paragraph.trim() !== '');
+    const paragraphs: string[] = [];
+    let lines: string[] = [];
+    for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+        if (line.trim() !== '') {
+            lines.push(line);
+        } else if (lines.length) {
+            paragraphs.push(lines.join('\n'));
+            lines = [];
+        }
+    }
+    if (lines.length) paragraphs.push(lines.join('\n'));
     return {
         version: 1,
         blocks: (paragraphs.length ? paragraphs : ['']).map((text) => ({ type: 'paragraph', text })),
@@ -97,31 +103,31 @@ function isUrl(value: string, mail: boolean) {
     }
 }
 
+function problemsWhen(...checks: [boolean, BlockProblem][]): BlockProblem[] {
+    return checks.filter(([valid]) => !valid).map(([, problem]) => problem);
+}
+
+function isListValid(items: string[]) {
+    return items.length >= 1 && items.length <= maxListItems && items.every(isLine);
+}
+
 export function blockProblems(block: Block): BlockProblem[] {
     switch (block.type) {
         case 'paragraph':
         case 'quote':
         case 'code':
-            return isText(block.text) ? [] : ['text'];
+            return problemsWhen([isText(block.text), 'text']);
         case 'heading':
-            return isLine(block.text) ? [] : ['text'];
+            return problemsWhen([isLine(block.text), 'text']);
         case 'list':
-            return block.items.length >= 1 && block.items.length <= maxListItems && block.items.every(isLine)
-                ? []
-                : ['items'];
+            return problemsWhen([isListValid(block.items), 'items']);
         case 'divider':
             return [];
         case 'image':
-            return [
-                ...(isUrl(block.src, false) ? [] : (['image-url'] as const)),
-                ...(isLine(block.alt) ? [] : (['alt'] as const)),
-            ];
+            return problemsWhen([isUrl(block.src, false), 'image-url'], [isLine(block.alt), 'alt']);
         case 'link':
         case 'button':
-            return [
-                ...(isLine(block.label) ? [] : (['label'] as const)),
-                ...(isUrl(block.href, true) ? [] : (['link-url'] as const)),
-            ];
+            return problemsWhen([isLine(block.label), 'label'], [isUrl(block.href, true), 'link-url']);
     }
 }
 
@@ -139,5 +145,6 @@ export function sameDocument(left: NewsletterDocument | undefined, right: Newsle
 }
 
 export function cloneDocument(document: NewsletterDocument): NewsletterDocument {
+    // Not structuredClone: a document from page props can be a reactive proxy, which it rejects.
     return JSON.parse(JSON.stringify(document)) as NewsletterDocument;
 }
