@@ -212,6 +212,82 @@ pub(crate) async fn overview(
         uncertain_deliveries: counts.try_get("uncertain_deliveries")?,
     })
 }
+#[derive(Serialize)]
+pub(crate) struct DeliveryCounts {
+    sent: i64,
+    pending: i64,
+    uncertain: i64,
+    suppressed: i64,
+    failed: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CampaignDetail {
+    id: uuid::Uuid,
+    subject: String,
+    body: String,
+    state: String,
+    revision: i64,
+    created_at: i64,
+    updated_at: i64,
+    deliveries: DeliveryCounts,
+}
+
+/// One issue of the workspace, read under its own publication. Any member may read it, as the
+/// issue lists already show it to members; a `requested` publication that is not its own is a 404.
+pub(crate) async fn campaign(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    id: uuid::Uuid,
+    requested: Option<uuid::Uuid>,
+) -> laravel::Result<(
+    Vec<publications::Publication>,
+    publications::Publication,
+    CampaignDetail,
+)> {
+    db::transaction(async move |tx| {
+        authorize(tx, workspace, user).await?;
+        let row = tx
+            .query("SELECT c.id,c.subject,c.body,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
+            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
+            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
+            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
+            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
+            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
+            FROM newsletter_campaigns c JOIN newsletter_publications p ON p.id=c.publication_id AND p.workspace_id=c.workspace_id
+            WHERE c.id=$1 AND c.workspace_id=$2 AND c.is_automation=false")
+            .bind(id)
+            .bind(workspace)
+            .select_one()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let publication_id: uuid::Uuid = row.try_get("publication_id")?;
+        if requested.is_some_and(|requested| requested != publication_id) {
+            return Err(laravel::abort(404));
+        }
+        let (publications, publication) = publications::select(tx, workspace, Some(publication_id)).await?;
+        let detail = CampaignDetail {
+            id: row.try_get("id")?,
+            subject: row.try_get("subject")?,
+            body: row.try_get("body")?,
+            state: row.try_get("state")?,
+            revision: row.try_get("revision")?,
+            created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
+            deliveries: DeliveryCounts {
+                sent: row.try_get("sent")?,
+                pending: row.try_get("pending")?,
+                uncertain: row.try_get("uncertain")?,
+                suppressed: row.try_get("suppressed")?,
+                failed: row.try_get("failed")?,
+            },
+        };
+        Ok((publications, publication, detail))
+    })
+    .await
+}
+
 pub(crate) struct ListInput<'a> {
     pub workspace: uuid::Uuid,
     pub user: uuid::Uuid,

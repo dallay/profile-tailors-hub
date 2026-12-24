@@ -23,8 +23,9 @@ the main data, HTTP, and event contracts.
   checklist before hosting.
 - [Social ownership and accounts](architecture/social-ownership-and-accounts.md) — proposed
   decision on workspace-owned Social content, channel accounts, authorization and live delivery.
-- [Newsletter core gap matrix](evidence/newsletter-core-sdd.md) — proposed: current Newsletters
-  capabilities with evidence, decisions pending, and the prioritized delivery slices.
+- [Newsletter core gap matrix](evidence/newsletter-core-sdd.md) — current Newsletters capabilities
+  with evidence, decisions D1–D9 approved for design direction on 2026-12-24, and the prioritized
+  delivery slices.
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 

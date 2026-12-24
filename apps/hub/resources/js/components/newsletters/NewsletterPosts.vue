@@ -137,26 +137,30 @@ function send(campaign: EditedCampaign) {
         <p v-if="!campaigns.data.length" class="p-4 text-sm text-muted-foreground">
             {{ campaignEmptyState }}
         </p>
-        <button
-            v-for="campaign in campaigns.data"
-            :key="campaign.id"
-            class="block w-full p-4 text-left hover:bg-muted"
-            :disabled="busy"
-            @click="edit(campaign)"
-        >
-            <span class="font-medium">{{ campaign.subject }}</span
-            ><span class="block text-sm text-muted-foreground"
-                >{{ campaign.state === 'queued' ? t('Queued', 'En cola') : t('Draft', 'Borrador')
-                }}<template v-if="campaign.state === 'queued'">
-                    · {{ campaign.sent }} {{ t('accepted by mailer', 'aceptados por el transporte') }} ·
-                    {{ campaign.pending }} {{ t('pending', 'pendientes') }} · {{ campaign.uncertain }}
-                    {{ t('uncertain', 'inciertos') }} · {{ campaign.failed }} {{ t('failed', 'fallidos') }} ·
-                    {{ campaign.suppressed }}
-                    {{ t('suppressed', 'excluidos') }}</template
+        <div v-for="campaign in campaigns.data" :key="campaign.id" class="flex items-start gap-2 hover:bg-muted">
+            <button class="block min-w-0 flex-1 p-4 text-left" :disabled="busy" @click="edit(campaign)">
+                <span class="font-medium">{{ campaign.subject }}</span
+                ><span class="block text-sm text-muted-foreground"
+                    >{{ campaign.state === 'queued' ? t('Queued', 'En cola') : t('Draft', 'Borrador')
+                    }}<template v-if="campaign.state === 'queued'">
+                        · {{ campaign.sent }} {{ t('accepted by mailer', 'aceptados por el transporte') }} ·
+                        {{ campaign.pending }} {{ t('pending', 'pendientes') }} · {{ campaign.uncertain }}
+                        {{ t('uncertain', 'inciertos') }} · {{ campaign.failed }} {{ t('failed', 'fallidos') }} ·
+                        {{ campaign.suppressed }}
+                        {{ t('suppressed', 'excluidos') }}</template
+                    >
+                    · {{ new Date(campaign.updated_at * 1000).toLocaleString() }}</span
                 >
-                · {{ new Date(campaign.updated_at * 1000).toLocaleString() }}</span
+            </button>
+            <Link
+                :href="`${path}/campaigns/${campaign.id}`"
+                class="shrink-0 p-4 text-sm text-primary underline-offset-4 hover:underline aria-disabled:opacity-50"
+                :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
+                :aria-disabled="busy"
+                :on-before="() => !busy"
+                >{{ t('Details', 'Detalles') }}</Link
             >
-        </button>
+        </div>
     </section>
     <nav
         v-if="campaigns.previous_page_url || campaigns.next_page_url"
