@@ -351,6 +351,8 @@ async fn invalid_or_unsupported_documents_are_rejected_before_saving(app: Applic
         json!({ "subject": "Bad", "format": "blocks", "document": with_block(json!({ "type": "image", "src": "http://example.test/a.png", "alt": "Cover" })) }),
         json!({ "subject": "Bad", "format": "blocks", "document": with_block(json!({ "type": "link", "label": "Go", "href": "javascript:alert(1)" })) }),
         json!({ "subject": "Bad", "format": "blocks", "document": with_block(json!({ "type": "button", "label": "Go", "href": "data:text/html,hi" })) }),
+        json!({ "subject": "Bad", "format": "blocks", "document": with_block(json!({ "type": "link", "label": "Go", "href": "https://example.test/#a\u{0}b" })) }),
+        json!({ "subject": "Bad", "format": "blocks", "document": with_block(json!({ "type": "image", "src": "https://example.test/a\u{7}b.png", "alt": "Cover" })) }),
         json!({ "subject": "Bad", "format": "blocks", "document": { "version": 1, "blocks": [
             { "type": "paragraph", "text": huge }, { "type": "paragraph", "text": huge }
         ] } }),

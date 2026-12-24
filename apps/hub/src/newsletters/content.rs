@@ -103,7 +103,10 @@ fn is_line(text: &str, max: usize) -> bool {
 }
 
 fn is_url(href: &str, mail: bool) -> bool {
+    // The parser drops some characters (a NUL in a fragment, for one), but the original string is
+    // what gets stored, so it must be clean too.
     href.len() <= MAX_URL
+        && !href.chars().any(|c| c.is_control() || c.is_whitespace())
         && url::Url::parse(href).is_ok_and(|url| match url.scheme() {
             "https" => url.host_str().is_some_and(|host| !host.is_empty()),
             "mailto" => mail && !url.path().is_empty(),
@@ -362,6 +365,16 @@ mod tests {
     fn an_ordered_list_is_numbered_in_plain_text() {
         let value = serde_json::json!({"version":1,"blocks":[{"type":"list","ordered":true,"items":["One","Two"]}]});
         assert_eq!(accept(value, "Subject").expect("valid").text, "1. One\n2. Two");
+    }
+
+    #[test]
+    fn an_address_with_a_control_character_is_refused() {
+        for document in [
+            serde_json::json!({"version":1,"blocks":[{"type":"link","label":"Go","href":"https://example.test/#a\u{0}b"}]}),
+            serde_json::json!({"version":1,"blocks":[{"type":"image","src":"https://example.test/a\u{7}b.png","alt":"Cover"}]}),
+        ] {
+            assert!(accept(document.clone(), "Subject").is_none(), "{document}");
+        }
     }
 
     #[test]

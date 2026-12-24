@@ -56,6 +56,19 @@ export function emptyBlock(type: BlockType): Block {
  * explicit choice calls this, and nothing is saved until they save.
  */
 export function textToDocument(text: string): NewsletterDocument {
+    const paragraphs = paragraphsOf(text);
+    return {
+        version: 1,
+        blocks: (paragraphs.length ? paragraphs : ['']).map((text) => ({ type: 'paragraph', text })),
+    };
+}
+
+/** Whether the text converts into no more blocks than a document holds; nothing is ever cut. */
+export function fitsInBlocks(text: string) {
+    return paragraphsOf(text).length <= maxBlocks;
+}
+
+function paragraphsOf(text: string): string[] {
     const paragraphs: string[] = [];
     let lines: string[] = [];
     for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
@@ -67,14 +80,14 @@ export function textToDocument(text: string): NewsletterDocument {
         }
     }
     if (lines.length) paragraphs.push(lines.join('\n'));
-    return {
-        version: 1,
-        blocks: (paragraphs.length ? paragraphs : ['']).map((text) => ({ type: 'paragraph', text })),
-    };
+    return paragraphs;
 }
 
 /** Why the server would refuse a block, if it would. */
-export type BlockProblem = 'text' | 'alt' | 'image-url' | 'link-url' | 'label' | 'items';
+export type BlockProblem = 'text' | 'alt' | 'caption' | 'image-url' | 'link-url' | 'url-length' | 'label' | 'items';
+
+const maxLabel = 200;
+const maxUrlBytes = 2048;
 
 /** A control character other than a line break or a tab, as the server counts them. */
 function hasControlCharacter(text: string) {
@@ -93,7 +106,20 @@ function isLine(text: string) {
     return isText(text) && !text.includes('\n');
 }
 
+/** Unicode code points, which is what the server counts (Rust `chars`), not UTF-16 units. */
+function codePoints(text: string) {
+    let count = 0;
+    for (const _ of text) count += 1;
+    return count;
+}
+
+/** A one-line label of up to 200 characters, as the server counts them. */
+function isLabel(text: string) {
+    return isLine(text) && codePoints(text) <= maxLabel;
+}
+
 function isUrl(value: string, mail: boolean) {
+    if (/\s/.test(value) || hasControlCharacter(value)) return false;
     try {
         const url = new URL(value);
         if (url.protocol === 'https:') return url.hostname !== '';
@@ -101,6 +127,12 @@ function isUrl(value: string, mail: boolean) {
     } catch {
         return false;
     }
+}
+
+/** The server limits an address to 2,048 UTF-8 bytes, which a field's character limit can miss. */
+function urlProblems(value: string, mail: boolean, invalid: BlockProblem): BlockProblem[] {
+    if (new TextEncoder().encode(value).byteLength > maxUrlBytes) return ['url-length'];
+    return isUrl(value, mail) ? [] : [invalid];
 }
 
 function problemsWhen(...checks: [boolean, BlockProblem][]): BlockProblem[] {
@@ -118,16 +150,22 @@ export function blockProblems(block: Block): BlockProblem[] {
         case 'code':
             return problemsWhen([isText(block.text), 'text']);
         case 'heading':
-            return problemsWhen([isLine(block.text), 'text']);
+            return problemsWhen([isLabel(block.text), 'text']);
         case 'list':
             return problemsWhen([isListValid(block.items), 'items']);
         case 'divider':
             return [];
         case 'image':
-            return problemsWhen([isUrl(block.src, false), 'image-url'], [isLine(block.alt), 'alt']);
+            return [
+                ...urlProblems(block.src, false, 'image-url'),
+                ...problemsWhen(
+                    [isLabel(block.alt), 'alt'],
+                    [block.caption === undefined || isLabel(block.caption), 'caption'],
+                ),
+            ];
         case 'link':
         case 'button':
-            return problemsWhen([isLine(block.label), 'label'], [isUrl(block.href, true), 'link-url']);
+            return [...problemsWhen([isLabel(block.label), 'label']), ...urlProblems(block.href, true, 'link-url')];
     }
 }
 

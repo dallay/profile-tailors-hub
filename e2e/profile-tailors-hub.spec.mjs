@@ -1346,6 +1346,14 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await expect(blocks).toHaveCount(0);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
+  // Text with more paragraphs than a document holds stays text, and nothing is cut.
+  const tooMany = Array.from({ length: 201 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n");
+  await page.getByLabel("Content", { exact: true }).fill(tooMany);
+  await page.getByRole("button", { name: "Use blocks", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "holds up to 200 blocks" })).toBeVisible();
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue(tooMany);
+  await expect(blocks).toHaveCount(0);
+
   // Blocks only when the author asks; each paragraph becomes a block.
   await page.getByLabel("Subject", { exact: true }).fill("Synthetic block letter");
   await page.getByLabel("Content", { exact: true }).fill("First synthetic paragraph.\n\nSecond synthetic paragraph.");
@@ -1354,6 +1362,20 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await expect(blocks).toHaveCount(2);
   await expect(page.getByLabel("Content", { exact: true })).toHaveCount(0);
   await expect(blocks.nth(0).getByLabel("Text", { exact: true })).toHaveValue("First synthetic paragraph.");
+  await expect(page.getByRole("alert").filter({ hasText: "holds up to 200 blocks" })).toHaveCount(0);
+
+  // Removing the block after a divider puts focus on the divider, which has no field of its own.
+  await page.getByLabel("New block", { exact: true }).selectOption("divider");
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await expect(blocks.nth(2)).toBeFocused();
+  await page.getByLabel("New block", { exact: true }).selectOption("paragraph");
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await page.getByRole("button", { name: "Remove block 4", exact: true }).click();
+  await expect(blocks).toHaveCount(3);
+  await expect(blocks.nth(2)).toBeFocused();
+  await page.getByRole("button", { name: "Remove block 3", exact: true }).click();
+  await expect(blocks).toHaveCount(2);
+  await expect(blocks.nth(1)).toBeFocused();
 
   // Add a heading, which takes focus, and move it to the top with the keyboard-reachable buttons.
   await page.getByLabel("New block", { exact: true }).selectOption("heading");

@@ -55,6 +55,14 @@ const problemLabels: Record<BlockProblem, [string, string]> = {
         'Describe the image in one line for people who cannot see it.',
         'Describe la imagen en una línea para quien no pueda verla.',
     ],
+    caption: [
+        'Write the caption in one line of up to 200 characters, or leave it empty.',
+        'Escribe el pie de foto en una línea de hasta 200 caracteres, o déjalo vacío.',
+    ],
+    'url-length': [
+        'This address is too long. Use one of up to 2,048 bytes.',
+        'Esta dirección es demasiado larga. Usa una de hasta 2.048 bytes.',
+    ],
     'image-url': [
         'Use an image address that starts with https://.',
         'Usa una dirección de imagen que empiece por https://.',
@@ -83,7 +91,7 @@ function add() {
         `${typeLabel(nextType.value)} block added.`,
         `Bloque de ${typeLabel(nextType.value).toLowerCase()} añadido.`,
     );
-    void focus(nextType.value === 'divider' ? field(index, 'remove') : field(index, 'first'));
+    void focus(nextType.value === 'divider' ? field(index, 'block') : field(index, 'first'));
 }
 
 function move(index: number, offset: -1 | 1) {
@@ -103,7 +111,8 @@ function remove(index: number) {
     if (props.disabled || document.value.blocks.length <= 1) return;
     document.value.blocks.splice(index, 1);
     status.value = t('Block removed.', 'Bloque eliminado.');
-    void focus(field(Math.min(index, document.value.blocks.length - 1), 'first'));
+    // The block itself takes focus: a divider has no field, and its buttons can all be disabled.
+    void focus(field(Math.min(index, document.value.blocks.length - 1), 'block'));
 }
 
 function setItems(block: Extract<Block, { type: 'list' }>, value: string | number) {
@@ -135,8 +144,10 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
         <ol class="grid gap-3">
             <li
                 v-for="(block, index) in document.blocks"
+                :id="field(index, 'block')"
                 :key="index"
-                class="grid gap-3 rounded-md border bg-background p-3"
+                tabindex="-1"
+                class="grid gap-3 rounded-md border bg-background p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 :aria-labelledby="field(index, 'title')"
                 data-testid="newsletter-block"
             >
@@ -259,7 +270,13 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                 </p>
 
                 <div v-else-if="block.type === 'image'" class="grid gap-3">
-                    <Field :data-invalid="problemsOf(block).includes('image-url') ? 'true' : undefined">
+                    <Field
+                        :data-invalid="
+                            problemsOf(block).some((problem) => problem === 'image-url' || problem === 'url-length')
+                                ? 'true'
+                                : undefined
+                        "
+                    >
                         <FieldLabel
                             :for="field(index, 'first')"
                             :text="t('Image address (https)', 'Dirección de la imagen (https)')"
@@ -271,7 +288,9 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             inputmode="url"
                             maxlength="2048"
                             :disabled="disabled"
-                            :aria-invalid="problemsOf(block).includes('image-url')"
+                            :aria-invalid="
+                                problemsOf(block).some((problem) => problem === 'image-url' || problem === 'url-length')
+                            "
                         />
                     </Field>
                     <Field :data-invalid="problemsOf(block).includes('alt') ? 'true' : undefined">
@@ -287,7 +306,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             :aria-invalid="problemsOf(block).includes('alt')"
                         />
                     </Field>
-                    <Field>
+                    <Field :data-invalid="problemsOf(block).includes('caption') ? 'true' : undefined">
                         <FieldLabel
                             :for="field(index, 'caption')"
                             :text="t('Caption (optional)', 'Pie de foto (opcional)')"
@@ -297,6 +316,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             :model-value="block.caption ?? ''"
                             maxlength="200"
                             :disabled="disabled"
+                            :aria-invalid="problemsOf(block).includes('caption')"
                             @update:model-value="setCaption(block, $event)"
                         />
                     </Field>
@@ -320,7 +340,13 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             :aria-invalid="problemsOf(block).includes('label')"
                         />
                     </Field>
-                    <Field :data-invalid="problemsOf(block).includes('link-url') ? 'true' : undefined">
+                    <Field
+                        :data-invalid="
+                            problemsOf(block).some((problem) => problem === 'link-url' || problem === 'url-length')
+                                ? 'true'
+                                : undefined
+                        "
+                    >
                         <FieldLabel :for="field(index, 'href')" :text="t('Address', 'Dirección')" />
                         <Input
                             :id="field(index, 'href')"
@@ -329,7 +355,9 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             inputmode="url"
                             maxlength="2048"
                             :disabled="disabled"
-                            :aria-invalid="problemsOf(block).includes('link-url')"
+                            :aria-invalid="
+                                problemsOf(block).some((problem) => problem === 'link-url' || problem === 'url-length')
+                            "
                         />
                     </Field>
                 </div>

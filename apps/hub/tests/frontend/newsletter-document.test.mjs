@@ -67,3 +67,29 @@ test('unsaved changes compare a block draft with its saved document', () => {
     assert.equal(memory.hasUnsavedChanges({ ...draft, editing: text, document: blocks.textToDocument('Saved') }), true);
     assert.equal(memory.hasUnsavedChanges({ ...memory.emptyDraft(), format: 'blocks', document: document }), true);
 });
+
+test('an optional caption is checked like the server checks it', () => {
+    const image = { type: 'image', src: 'https://images.example.test/a.png', alt: 'Cover' };
+    assert.deepEqual(blocks.blockProblems(image), []);
+    assert.deepEqual(blocks.blockProblems({ ...image, caption: 'Fine caption' }), []);
+    assert.deepEqual(blocks.blockProblems({ ...image, caption: 'Bell\u0007' }), ['caption']);
+    assert.deepEqual(blocks.blockProblems({ ...image, caption: 'Two\nlines' }), ['caption']);
+    assert.deepEqual(blocks.blockProblems({ ...image, caption: 'x'.repeat(201) }), ['caption']);
+});
+
+test('an address over 2,048 UTF-8 bytes is pointed out, a shorter one is kept', () => {
+    const long = `https://example.test/${'é'.repeat(1100)}`;
+    assert.ok(long.length <= 2048, 'fits the field limit in characters');
+    assert.deepEqual(blocks.blockProblems({ type: 'link', label: 'Go', href: long }), ['url-length']);
+    assert.deepEqual(blocks.blockProblems({ type: 'image', src: long, alt: 'Cover' }), ['url-length']);
+    assert.deepEqual(
+        blocks.blockProblems({ type: 'button', label: 'Go', href: `https://example.test/${'é'.repeat(900)}` }),
+        [],
+    );
+});
+
+test('text with more paragraphs than a document allows is not converted', () => {
+    const paragraphs = (count) => Array.from({ length: count }, (_, index) => `Paragraph ${index + 1}`).join('\n\n');
+    assert.equal(blocks.fitsInBlocks(paragraphs(200)), true);
+    assert.equal(blocks.fitsInBlocks(paragraphs(201)), false);
+});

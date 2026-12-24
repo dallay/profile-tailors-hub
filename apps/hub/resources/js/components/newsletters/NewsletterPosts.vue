@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
-import { blockProblems, isDocumentReady } from '@/lib/newsletter-document';
+import { blockProblems, fitsInBlocks, isDocumentReady, maxBlocks } from '@/lib/newsletter-document';
 import type { EditedCampaign } from '@/lib/newsletter-draft-memory';
 import NewsletterBlockEditor from './NewsletterBlockEditor.vue';
 import { useNewsletterWorkspace } from './workspace';
@@ -14,6 +14,13 @@ const { campaignForm, sendForm, busy, isOwner, tab, path, mutationUrl, requestOp
 const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
 const composerId = useId();
 const showBlockProblems = ref(false);
+/** A problem with the whole document rather than one block, such as too many paragraphs. */
+const documentError = ref('');
+const blockLimitMessage = () =>
+    t(
+        `A block issue holds up to ${maxBlocks} blocks. Join or shorten paragraphs first; nothing was changed.`,
+        `Una edición en bloques admite hasta ${maxBlocks} bloques. Une o acorta párrafos primero; no se cambió nada.`,
+    );
 const { campaigns } = toRefs(workspace.props);
 const campaignHeading = computed(() =>
     editing.value
@@ -36,11 +43,18 @@ const campaignBodyError = computed(() =>
 function edit(campaign?: EditedCampaign) {
     if (busy.value) return;
     showBlockProblems.value = false;
+    documentError.value = '';
     editCampaign(campaign);
 }
 
 async function chooseBlocks() {
     if (busy.value) return;
+    // Converting never cuts text: if it would not fit, the text editor stays as it is.
+    if (!fitsInBlocks(campaignForm.body)) {
+        documentError.value = blockLimitMessage();
+        return;
+    }
+    documentError.value = '';
     useBlocks();
     await nextTick();
     document.getElementById(`${composerId}-blocks`)?.focus();
@@ -48,6 +62,11 @@ async function chooseBlocks() {
 
 async function saveCampaign() {
     if (campaignForm.format === 'blocks') {
+        const blocks = campaignForm.document?.blocks ?? [];
+        if (blocks.length < 1 || blocks.length > maxBlocks) {
+            documentError.value = blockLimitMessage();
+            return;
+        }
         if (!campaignForm.document || !isDocumentReady(campaignForm.document)) {
             showBlockProblems.value = true;
             const first = campaignForm.document?.blocks.findIndex((block) => blockProblems(block).length > 0) ?? -1;
@@ -68,6 +87,7 @@ async function saveCampaign() {
             ...requestOptions(),
             onSuccess: () => {
                 showBlockProblems.value = false;
+                documentError.value = '';
                 editCampaign();
                 clearErrors();
             },
@@ -152,6 +172,7 @@ function send(campaign: EditedCampaign) {
                 :show-problems="showBlockProblems"
             />
         </div>
+        <p v-if="documentError" role="alert" class="text-sm text-destructive">{{ documentError }}</p>
         <div class="flex gap-2">
             <Button type="submit" :disabled="busy || editing?.state === 'queued'">{{
                 t('Save draft', 'Guardar borrador')
