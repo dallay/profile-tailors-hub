@@ -28,6 +28,12 @@ pub(crate) enum Action {
     DeleteMedia,
     /// The worker claiming a due publication to send it on its author's behalf.
     Deliver,
+    /// Move the caller's own private posts, ideas and images to the workspace, or ask to.
+    RequestTransfer,
+    /// Approve or reject a member's request to move their rows.
+    DecideTransfer,
+    /// Make the rows of an applied transfer private again, where nobody changed them since.
+    UndoTransfer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,24 +82,24 @@ pub(crate) enum Decision {
 /// action is a workspace-level one, such as listing or creating.
 pub(crate) fn decide(actor: uuid::Uuid, role: Option<Role>, action: Action, row: Option<Row>) -> Decision {
     let Some(role) = role else { return Decision::Hidden };
-    let Some(row) = row else { return Decision::Allow };
-    if row.author == actor {
-        return Decision::Allow;
-    }
-    if row.visibility == Visibility::Private {
+    let own = row.is_none_or(|row| row.author == actor);
+    if !own && row.is_some_and(|row| row.visibility == Visibility::Private) {
         return Decision::Hidden;
     }
     let owner = role == Role::Owner;
     let allowed = match action {
         Action::View | Action::EditPost | Action::ReadMedia => true,
-        Action::DeletePost | Action::CancelPost | Action::DeleteMedia => owner,
+        Action::DeletePost | Action::CancelPost | Action::DeleteMedia => own || owner,
         // A post is delivered through its author's own connection until channel accounts land.
         Action::PublishPost
         | Action::Deliver
         | Action::EditSchedule
         | Action::Connect
         | Action::Disconnect
-        | Action::UploadMedia => false,
+        | Action::UploadMedia => own,
+        // Only the author consents to moving their rows; an owner approves, and may undo it.
+        Action::RequestTransfer => own,
+        Action::DecideTransfer | Action::UndoTransfer => owner,
     };
     if allowed { Decision::Allow } else { Decision::Forbidden }
 }
@@ -113,6 +119,15 @@ impl Access {
 
     pub(crate) fn allows(self, action: Action, row: Row) -> bool {
         self.decide(action, row) == Decision::Allow
+    }
+
+    pub(crate) fn is_owner(self) -> bool {
+        self.role == Role::Owner
+    }
+
+    /// A transfer request is seen by its author and by owners; anyone else gets 404.
+    pub(crate) fn sees_request(self, author: uuid::Uuid) -> bool {
+        self.is_owner() || author == self.actor
     }
 
     /// Allows `action` on `row`, answering 404 or 403 otherwise.
@@ -190,17 +205,27 @@ pub(crate) async fn may_retry(tx: &mut Transaction<'_>, actor: Author) -> larave
     if lookup(tx, actor, Action::Deliver).await?.is_some() {
         return Ok(Ok(()));
     }
-    let member = tx
-        .query("SELECT EXISTS(SELECT FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2)")
-        .bind(actor.workspace)
-        .bind(actor.user)
-        .scalar::<bool>()
-        .await?;
-    Ok(Err(if member == Some(true) {
+    Ok(Err(if is_member(tx, actor.workspace, actor.user).await? {
         "access_revoked"
     } else {
         "author_left"
     }))
+}
+
+/// Whether `user` is still a member of `workspace`. Call it after [`lookup`] or [`authorize`],
+/// so it reads under the workspace lock a removal also takes.
+pub(crate) async fn is_member(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+) -> laravel::Result<bool> {
+    let member = tx
+        .query("SELECT EXISTS(SELECT FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2)")
+        .bind(workspace)
+        .bind(user)
+        .scalar::<bool>()
+        .await?;
+    Ok(member == Some(true))
 }
 
 /// Like [`lookup`], answering 404 when the action is not allowed.
@@ -212,7 +237,7 @@ pub(crate) async fn authorize(tx: &mut Transaction<'_>, actor: Author, action: A
 mod tests {
     use super::*;
 
-    const ACTIONS: [Action; 12] = [
+    const ACTIONS: [Action; 15] = [
         Action::View,
         Action::EditPost,
         Action::DeletePost,
@@ -225,7 +250,12 @@ mod tests {
         Action::ReadMedia,
         Action::DeleteMedia,
         Action::Deliver,
+        Action::RequestTransfer,
+        Action::DecideTransfer,
+        Action::UndoTransfer,
     ];
+    /// What only an owner may do, even on the member's own rows.
+    const OWNER_ONLY: [Action; 2] = [Action::DecideTransfer, Action::UndoTransfer];
     const ACTOR: uuid::Uuid = uuid::Uuid::from_u128(1);
     const OTHER: uuid::Uuid = uuid::Uuid::from_u128(2);
 
@@ -237,15 +267,16 @@ mod tests {
     fn members_act_on_their_own_rows_and_non_members_act_on_none() {
         for action in ACTIONS {
             for role in [Role::Owner, Role::Member] {
-                assert_eq!(
-                    decide(ACTOR, Some(role), action, None),
-                    Decision::Allow,
-                    "{role:?} {action:?}"
-                );
+                let expected = if role == Role::Member && OWNER_ONLY.contains(&action) {
+                    Decision::Forbidden
+                } else {
+                    Decision::Allow
+                };
+                assert_eq!(decide(ACTOR, Some(role), action, None), expected, "{role:?} {action:?}");
                 for visibility in [Visibility::Private, Visibility::Workspace] {
                     assert_eq!(
                         decide(ACTOR, Some(role), action, row(ACTOR, visibility)),
-                        Decision::Allow,
+                        expected,
                         "{role:?} {action:?} own {visibility:?} row"
                     );
                 }
@@ -291,8 +322,13 @@ mod tests {
         use Decision::{Allow, Forbidden};
         let expected = |action: Action| match action {
             Action::View | Action::EditPost | Action::ReadMedia => (Allow, Allow),
-            Action::DeletePost | Action::CancelPost | Action::DeleteMedia => (Allow, Forbidden),
-            Action::PublishPost
+            Action::DeletePost
+            | Action::CancelPost
+            | Action::DeleteMedia
+            | Action::DecideTransfer
+            | Action::UndoTransfer => (Allow, Forbidden),
+            Action::RequestTransfer
+            | Action::PublishPost
             | Action::Deliver
             | Action::EditSchedule
             | Action::Connect

@@ -16,9 +16,9 @@ use tokio_postgres::{Client, NoTls};
 
 const ROLLBACK: &str = include_str!("../database/rollbacks/social_visibility.sql");
 /// The rollback is meant only for before step 3, which every test database has applied. The
-/// rollback's own transaction forgets step 3, so these tests still exercise the step-2 rollback.
-const BEFORE_STEP_THREE: &str =
-    "BEGIN; DELETE FROM migrations WHERE migration = '2026_12_24_000000_social_shared_rows'";
+/// rollback's own transaction forgets step 3 and every later step, so these tests still exercise
+/// the step-2 rollback.
+const BEFORE_STEP_THREE: &str = "BEGIN; DELETE FROM migrations WHERE migration > '2026_12_23_000000_social_visibility'";
 const LEDGER: &str = "SELECT string_agg(migration || ':' || batch, ',' ORDER BY migration) FROM migrations";
 const SOCIAL_LOCKS: &str = "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
      WHERE l.pid = $1

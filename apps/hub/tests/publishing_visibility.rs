@@ -43,9 +43,9 @@ const ROLLBACK: &str = include_str!("../database/rollbacks/social_visibility.sql
 const LEDGER_SIZE: &str = "SELECT count(*) FROM migrations";
 const RECORDED: &str = "SELECT count(*) FROM migrations WHERE migration='2026_12_23_000000_social_visibility'";
 /// The step-2 rollback is meant only for before step 3. Inside the abandoned transaction, forget
-/// step 3 and make every row private again, so the step-2 rollback can still be exercised.
+/// step 3 and every later step, and make every row private again, so the step-2 rollback can still be exercised.
 const BEFORE_STEP_THREE: [&str; 3] = [
-    "DELETE FROM migrations WHERE migration='2026_12_24_000000_social_shared_rows'",
+    "DELETE FROM migrations WHERE migration>'2026_12_23_000000_social_visibility'",
     "UPDATE posts SET visibility='private'",
     "UPDATE media_files SET visibility='private'",
 ];

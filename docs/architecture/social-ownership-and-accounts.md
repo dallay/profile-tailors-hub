@@ -136,6 +136,25 @@ The change is additive and reversible in this order. Each step is its own pull r
    post being shared). Applying writes one audit row per moved row (`social_transfers`: who, when,
    what, previous visibility). Rollback restores `private` for rows unchanged since the transfer and
    reports rows edited since, instead of silently reverting them.
+   *As built (2026-12-25):*
+   - Routes: `GET`/`POST /w/{workspace}/publishing/transfers`, `POST …/transfers/{id}` (approve
+     or reject) and `POST …/transfers/{id}/undo`. Each `POST` that changes something has a
+     `dry_run` form or is an owner's decision.
+   - The author picks posts, ideas and images. Connections and schedules are counted but move
+     with channel accounts in step 5, because until then a post is sent only through its
+     author's own connection.
+   - Blockers: a post moving without its private image (`posts_need_images`), an image moving
+     while a private post still uses it (`images_used_elsewhere`), and `nothing_to_share`.
+     Either of the first two would pair a shared row with a private one.
+   - A member's request waits (`pending`) with its dry run frozen, one per author. Owners see
+     its counts, never the rows. Approving re-runs the dry run and refuses (409) if something
+     now blocks it. An owner's own request applies at once. Removing a member cancels their
+     waiting request.
+   - Undo is an owner action. A post goes back to private when its revision and visibility are
+     what the transfer left, and its image goes back too. An image goes back when only such
+     posts use it. Everything else stays shared and is recorded as `changed` or `missing`, per
+     audit row. Undo is refused (`author_left`) once the author has left, because restored rows
+     would be private to nobody.
 5. **Accounts.** `social_accounts` keyed by `(workspace_id, provider, provider_account_id)` with
    `connected_by`, scopes, health and `members_can_publish = false`. Each legacy connection becomes
    a private account owned by its author. Publications gain `account_id`. The old

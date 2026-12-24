@@ -22,6 +22,8 @@ pub(crate) mod newsletter_sequences;
 pub(crate) mod newsletter_templates;
 pub(crate) mod publishing;
 pub(crate) mod publishing_schedule;
+pub(crate) mod publishing_transfer_undos;
+pub(crate) mod publishing_transfers;
 
 pub mod workspaces;
 
