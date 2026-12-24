@@ -80,10 +80,30 @@ export async function makeWorkspace(page, name) {
 
 /**
  * Runs one SQL statement against the smoke database, for state the product can no longer create.
- * The client is named by absolute path, not looked up on PATH; PT_HUB_PSQL overrides it locally.
+ * It runs psql inside the smoke database container, so the host needs no PostgreSQL client.
  */
 export function sql(statement) {
-  return execFileSync(process.env.PT_HUB_PSQL ?? "/usr/bin/psql", [process.env.DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-Atqc", statement], {
-    encoding: "utf8",
-  }).trim();
+  const database = new URL(process.env.DATABASE_URL);
+  return execFileSync(
+    process.env.PT_HUB_SMOKE_DOCKER,
+    [
+      "exec",
+      "--env",
+      `PGPASSWORD=${decodeURIComponent(database.password)}`,
+      process.env.PT_HUB_SMOKE_DB_CONTAINER,
+      "psql",
+      "--no-password",
+      "-h",
+      "127.0.0.1",
+      "-U",
+      decodeURIComponent(database.username),
+      "-d",
+      database.pathname.slice(1),
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-Atqc",
+      statement,
+    ],
+    { encoding: "utf8" },
+  ).trim();
 }

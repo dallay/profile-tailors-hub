@@ -374,7 +374,7 @@ test("Social shares an author's private posts once an owner approves, and undo k
     await owner.goto(preferences);
     await owner.getByRole("listitem").filter({ hasText: "Transfer Member" }).getByRole("button", { name: "Undo" }).click();
     const confirm = owner.getByRole("alertdialog");
-    await expect(confirm).toContainText("Private again for Transfer Member: 1 post.");
+    await expect(confirm).toContainText("Private again for Transfer Member: 1 item.");
     await expect(confirm).toContainText("1 item was changed since and stays shared.");
     if (process.env.SAAS_SCREENSHOT_DIR)
       await owner.screenshot({
