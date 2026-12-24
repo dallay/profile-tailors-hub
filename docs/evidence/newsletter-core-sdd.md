@@ -236,7 +236,7 @@ the approved wording applies.
 | D6 | Complaints suppress an address globally; a permanent bounce from a workspace-owned (BYOK) account is scoped to that workspace |
 | D7 | No tracking pixels or link tracking in the MVP |
 | D8 | New publications are private by default; existing publications are unchanged |
-| D9 | Owner-only CSV import with a dry-run preview and an explicit consent statement; an existing unsubscribe is never reactivated |
+| D9 | Owner-only CSV import with a dry-run preview and an explicit consent statement. An import never reactivates an address that opted out (unsubscribed) or is suppressed, for the publication or globally, as the proposed default already said |
 
 Constraints that come with D9:
 
