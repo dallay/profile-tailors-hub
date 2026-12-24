@@ -1255,7 +1255,10 @@ test("Newsletters never carry unsaved edits, consent or errors into another publ
     if (await consent.count()) await expect(consent).not.toHaveValue(/Synthetic consent/);
   }
   await selector.selectOption(mainPublication);
+  // The sidebar links follow the active publication, so wait for the switch before using them.
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}`));
   await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}.*tab=drafts`));
   await expect(page.getByRole("button", { name: /Main publication draft/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Second publication draft|Unsaved main edit/ })).toHaveCount(0);
 });
