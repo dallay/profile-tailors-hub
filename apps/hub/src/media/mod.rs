@@ -1,6 +1,7 @@
-//! An author owns a logical file. Only the exact bytes are shared inside a workspace.
+//! A logical file has an author and is shared with the workspace or private to that author.
+//! The exact bytes are stored once per workspace.
 use crate::publishing::{
-    access::{self, Action},
+    access::{self, Access, Action, Row},
     application::Author,
 };
 use image::{ImageFormat, ImageReader, Limits};
@@ -9,11 +10,49 @@ use media_dedup::ContentId;
 use serde::Serialize;
 
 #[derive(Serialize, FromRow)]
-pub(crate) struct File {
+pub(crate) struct Listed {
     id: uuid::Uuid,
     name: String,
     size: i64,
     attached: bool,
+    visibility: String,
+    /// The uploader's display name; attribution only.
+    author: String,
+    #[serde(skip)]
+    created_by: uuid::Uuid,
+}
+
+/// An image in the library, with what the reader may do to it.
+#[derive(Serialize)]
+pub(crate) struct File {
+    #[serde(flatten)]
+    file: Listed,
+    mine: bool,
+    can_delete: bool,
+}
+
+impl File {
+    fn new(access: Access, actor: uuid::Uuid, file: Listed) -> Self {
+        let row = Row::stored(file.created_by, &file.visibility);
+        Self {
+            mine: file.created_by == actor,
+            can_delete: access.allows(Action::DeleteMedia, row),
+            file,
+        }
+    }
+}
+
+/// Reads the author and visibility of an image in `workspace`, answering 404 when there is none.
+async fn row(tx: &mut db::Transaction<'_>, workspace: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<(Row, String)> {
+    let found = tx
+        .query("SELECT created_by,visibility,digest FROM media_files WHERE workspace_id=$1 AND id=$2")
+        .bind(workspace)
+        .bind(id)
+        .select_one()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let row = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
+    Ok((row, found.try_get("digest")?))
 }
 
 /// Largest upload, in bytes.
@@ -77,32 +116,39 @@ pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> lara
             }
         }
         tx.query(
-            "INSERT INTO media_files(workspace_id,user_id,digest,name,created_by,updated_by) VALUES($1,$2,$3,$4,$2,$2) RETURNING id",
+            "INSERT INTO media_files(workspace_id,user_id,digest,name,created_by,updated_by,visibility)
+             VALUES($1,$2,$3,$4,$2,$2,'workspace') RETURNING id",
         )
-            .bind(author.workspace)
-            .bind(author.user)
-            .bind(identity.digest())
-            .bind(name)
-            .scalar()
-            .await?
-            .ok_or_else(|| laravel::abort(500))
+        .bind(author.workspace)
+        .bind(author.user)
+        .bind(identity.digest())
+        .bind(name)
+        .scalar()
+        .await?
+        .ok_or_else(|| laravel::abort(500))
     })
     .await
 }
 
 pub(crate) async fn list(author: Author) -> laravel::Result<Vec<File>> {
     db::transaction(async move |tx| {
-        access::authorize(tx, author, Action::View).await?;
-        tx.query(
-            "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
-            EXISTS(SELECT FROM posts p WHERE p.media_id=f.id) AS attached
-            FROM media_files f JOIN media_blobs b USING(workspace_id,digest)
-            WHERE f.workspace_id=$1 AND f.user_id=$2 ORDER BY f.id DESC",
-        )
-        .bind(author.workspace)
-        .bind(author.user)
-        .select_as()
-        .await
+        let access = access::authorize(tx, author, Action::View).await?;
+        let files = tx
+            .query(
+                "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
+            EXISTS(SELECT FROM posts p WHERE p.media_id=f.id) AS attached,
+            f.visibility,f.created_by,u.name AS author
+            FROM media_files f JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
+            WHERE f.workspace_id=$1 AND (f.visibility='workspace' OR f.created_by=$2) ORDER BY f.id DESC",
+            )
+            .bind(author.workspace)
+            .bind(author.user)
+            .select_as::<Listed>()
+            .await?;
+        Ok(files
+            .into_iter()
+            .map(|file| File::new(access, author.user, file))
+            .collect())
     })
     .await
 }
@@ -110,19 +156,14 @@ pub(crate) async fn list(author: Author) -> laravel::Result<Vec<File>> {
 pub(crate) async fn remove(author: Author, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         let access = access::authorize(tx, author, Action::DeleteMedia).await?;
-        let row = tx
-            .query(
-                "SELECT user_id,EXISTS(SELECT FROM posts WHERE media_id=$1) AS linked FROM media_files
-             WHERE id=$1 AND workspace_id=$2",
-            )
+        let (file, _) = row(tx, author.workspace, id).await?;
+        access.row(Action::DeleteMedia, file)?;
+        let linked = tx
+            .query("SELECT EXISTS(SELECT FROM posts WHERE media_id=$1)")
             .bind(id)
-            .bind(author.workspace)
-            .select_one()
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        access.row(Action::DeleteMedia, row.try_get("user_id")?)?;
-        let linked: bool = row.try_get("linked")?;
-        if linked {
+            .scalar::<bool>()
+            .await?;
+        if linked == Some(true) {
             return Err(laravel::abort(409));
         }
         tx.query("DELETE FROM media_files WHERE id=$1")
@@ -138,18 +179,12 @@ pub(crate) async fn content(author: Author, id: uuid::Uuid) -> laravel::Result<(
     db::transaction(async move |tx| {
         let access = access::authorize(tx, author, Action::ReadMedia).await?;
         // Decide on the file row first, so a denied request never reads the image bytes.
-        let file = tx
-            .query("SELECT user_id,digest FROM media_files WHERE workspace_id=$1 AND id=$2")
-            .bind(author.workspace)
-            .bind(id)
-            .select_one()
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        access.row(Action::ReadMedia, file.try_get("user_id")?)?;
+        let (file, digest) = row(tx, author.workspace, id).await?;
+        access.row(Action::ReadMedia, file)?;
         let blob = tx
             .query("SELECT content,mime FROM media_blobs WHERE workspace_id=$1 AND digest=$2")
             .bind(author.workspace)
-            .bind(file.try_get::<String>("digest")?)
+            .bind(digest)
             .select_one()
             .await?
             .ok_or_else(|| laravel::abort(404))?;

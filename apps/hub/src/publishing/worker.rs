@@ -140,14 +140,36 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
             _ => Outcome::Failed("reconnect"),
         }
     };
+    record(id, author, attempt, &target, outcome).await
+}
+
+/// Stores what the provider answered for the claimed `attempt`. A throttled request goes back on
+/// the schedule only while its author may still deliver; otherwise it is cancelled, so a removal
+/// that committed during the request is not undone by the retry.
+pub(super) async fn record(
+    id: uuid::Uuid,
+    author: Author,
+    attempt: i32,
+    target: &str,
+    outcome: Outcome,
+) -> laravel::Result<()> {
+    let workspace_id = author.workspace;
     let (state, external, error) = match outcome {
-        Outcome::Accepted(reference) => (accepted_state(&target), Some(reference), None),
+        Outcome::Accepted(reference) => (accepted_state(target), Some(reference), None),
         Outcome::Failed(code) => ("failed", None, Some(code)),
         Outcome::Throttled if attempt < 3 => ("scheduled", None, Some("rate_limit")),
         Outcome::Throttled => ("failed", None, Some("rate_limit")),
         Outcome::Uncertain => ("uncertain", None, Some("check_provider")),
     };
     db::transaction(async move |tx| {
+        let (state, error) = if state == "scheduled" {
+            match access::may_retry(tx, author).await? {
+                Ok(()) => (state, error),
+                Err(code) => ("cancelled", Some(code)),
+            }
+        } else {
+            (state, error)
+        };
         let updated = tx
             .query(
                 "UPDATE publications SET state=$1,external_id=$2,error=$3,
