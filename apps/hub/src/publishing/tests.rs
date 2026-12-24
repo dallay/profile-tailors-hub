@@ -684,3 +684,71 @@ async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application)
     assert_eq!(posts, 1);
     Ok(())
 }
+
+#[laravel::test(app = crate::testing::create)]
+async fn completing_shared_deliveries_after_membership_removal_cancels_only_the_retry(
+    app: Application,
+) -> laravel::Result<()> {
+    let (user, author, _) = sender(&app, false).await?;
+    let cases = [
+        ("throttled", Outcome::Throttled, "cancelled", Some("author_left"), None),
+        (
+            "accepted",
+            Outcome::Accepted("provider-id".into()),
+            "published",
+            None,
+            Some("provider-id"),
+        ),
+        (
+            "uncertain",
+            Outcome::Uncertain,
+            "uncertain",
+            Some("check_provider"),
+            None,
+        ),
+    ];
+    let due = super::now() + 60;
+    let mut deliveries = Vec::new();
+    for (key, outcome, state, error, external) in cases {
+        app.post(format!("/w/{}/publishing/posts", author.workspace))
+            .acting_as(&user)
+            .json(json!({"action":"schedule","request_key":key,"body":key,
+                "due":due,"zone":"UTC","driver":"simulated","expected_delivery_target":"simulated"}))
+            .await
+            .assert_ok();
+        let post = db::table("posts")
+            .filter(db::col("request_key").eq(key))
+            .value::<uuid::Uuid>("id")
+            .await?
+            .expect("post");
+        // Represent a committed claim while the provider response is still pending.
+        db::table("publications")
+            .filter(db::col("post_id").eq(post))
+            .update(db::values! { state: "publishing", attempts: 1_i32, claimed_at: super::now() })
+            .await?;
+        db::table("publication_attempts")
+            .insert(db::values! { post_id: post, number: 1_i32, started_at: super::now(), outcome: "publishing" })
+            .await?;
+        deliveries.push((post, outcome, state, error, external));
+    }
+    db::table("workspace_memberships")
+        .filter(db::col("workspace_id").eq(author.workspace))
+        .filter(db::col("user_id").eq(author.user))
+        .delete()
+        .await?;
+
+    for (post, outcome, state, error, external) in deliveries {
+        super::worker::complete(post, author, "simulated", 1, outcome).await?;
+        app.assert_database_has(
+            "publications",
+            json!({"post_id":post,"state":state,"error":error,"external_id":external,"due_at":due}),
+        )
+        .await;
+        app.assert_database_has(
+            "publication_attempts",
+            json!({"post_id":post,"number":1,"outcome":error.unwrap_or(state)}),
+        )
+        .await;
+    }
+    Ok(())
+}

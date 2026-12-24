@@ -112,9 +112,8 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     })
     .await?;
     let Some((row, attempt)) = claim else { return Ok(()) };
-    let workspace_id = row.try_get("workspace_id")?;
     let author = Author {
-        workspace: workspace_id,
+        workspace: row.try_get("workspace_id")?,
         user: row.try_get("user_id")?,
         threads: row.try_get::<String>("network")? == "threads",
     };
@@ -140,14 +139,42 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
             _ => Outcome::Failed("reconnect"),
         }
     };
+    complete(id, author, &target, attempt, outcome).await
+}
+
+pub(super) async fn complete(
+    id: uuid::Uuid,
+    author: Author,
+    target: &str,
+    attempt: i32,
+    outcome: Outcome,
+) -> laravel::Result<()> {
     let (state, external, error) = match outcome {
-        Outcome::Accepted(reference) => (accepted_state(&target), Some(reference), None),
+        Outcome::Accepted(reference) => (accepted_state(target), Some(reference), None),
         Outcome::Failed(code) => ("failed", None, Some(code)),
         Outcome::Throttled if attempt < 3 => ("scheduled", None, Some("rate_limit")),
         Outcome::Throttled => ("failed", None, Some("rate_limit")),
         Outcome::Uncertain => ("uncertain", None, Some("check_provider")),
     };
     db::transaction(async move |tx| {
+        // Removal skips in-flight deliveries. Lock workspace and membership before the
+        // publication so removal either prevents this retry or cancels it after it commits.
+        let (state, error) = if state == "scheduled"
+            && tx
+                .query(
+                    "SELECT m.user_id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
+                     WHERE w.id=$1 AND m.user_id=$2 FOR UPDATE OF w,m",
+                )
+                .bind(author.workspace)
+                .bind(author.user)
+                .scalar::<uuid::Uuid>()
+                .await?
+                .is_none()
+        {
+            ("cancelled", Some("author_left"))
+        } else {
+            (state, error)
+        };
         let updated = tx
             .query(
                 "UPDATE publications SET state=$1,external_id=$2,error=$3,
@@ -172,7 +199,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
             outbox::enqueue(
                 tx,
                 &Changed {
-                    workspace_id,
+                    workspace_id: author.workspace,
                     post_id: id,
                     action: format!("post_{state}"),
                 },

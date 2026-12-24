@@ -1,11 +1,11 @@
-type QueuedPost = { id: string; due_at: number | null };
+type QueuedPost = { id: string; due_at: number | null; mine: boolean };
 export type QueueItem<Post extends QueuedPost> = { at: number; post?: Post };
 export type QueueDay<Post extends QueuedPost> = { day: string; items: QueueItem<Post>[] };
 
-// A posting slot that already holds a post is shown as that post, never as an open slot.
+// Shared posts are shown alongside the author's slots; only their own posts occupy those slots.
 export function queueDays<Post extends QueuedPost>(posts: Post[], slots: number[], zone: string): QueueDay<Post>[] {
     const items: QueueItem<Post>[] = posts.flatMap((post) => (post.due_at === null ? [] : [{ at: post.due_at, post }]));
-    const taken = new Set(items.map((item) => item.at));
+    const taken = new Set(items.filter((item) => item.post?.mine).map((item) => item.at));
     for (const at of slots) if (!taken.has(at)) items.push({ at });
     items.sort((left, right) => left.at - right.at);
 

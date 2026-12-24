@@ -7,9 +7,10 @@ const at = (value) => Date.parse(value) / 1000;
 
 test('queue groups posts and open posting slots by local day in time order', () => {
     const posts = [
-        { id: 'late', due_at: at('2026-12-23T18:00:00Z') },
-        { id: 'slot-taken', due_at: at('2026-12-22T09:00:00Z') },
-        { id: 'unscheduled', due_at: null },
+        { id: 'late', due_at: at('2026-12-23T18:00:00Z'), mine: true },
+        { id: 'slot-taken', due_at: at('2026-12-22T09:00:00Z'), mine: true },
+        { id: 'shared', due_at: at('2026-12-23T09:00:00Z'), mine: false },
+        { id: 'unscheduled', due_at: null, mine: true },
     ];
     const slots = [at('2026-12-22T09:00:00Z'), at('2026-12-22T23:30:00Z'), at('2026-12-23T09:00:00Z')];
 
@@ -19,7 +20,10 @@ test('queue groups posts and open posting slots by local day in time order', () 
         days.map(({ day, items }) => [day, items.map((item) => (item.post ? item.post.id : `open ${item.at}`))]),
         [
             ['2026-12-22', ['slot-taken']],
-            ['2026-12-23', [`open ${at('2026-12-22T23:30:00Z')}`, `open ${at('2026-12-23T09:00:00Z')}`, 'late']],
+            [
+                '2026-12-23',
+                [`open ${at('2026-12-22T23:30:00Z')}`, 'shared', `open ${at('2026-12-23T09:00:00Z')}`, 'late'],
+            ],
         ],
     );
 });
