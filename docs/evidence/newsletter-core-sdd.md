@@ -83,7 +83,7 @@ overlap), `workflow:recover` and `outbox:dispatch`, each every minute.
 | 3 | Public web archive | Partial | `publications.rs:154` `archive`: up to 50 issues with at least one `sent` delivery; plain text (`resources/js/pages/NewsletterArchive.vue:38`). No per-issue page, slug, SEO, OG, feed or sitemap | same test | Pages |
 | 4 | Campaign states | Partial | DB CHECK `state IN ('draft','queued')` (`database/migrations/2026_12_18_040000_newsletter_deliveries.rs:4`). Progress is derived from delivery counts (`mod.rs:311-320`) | `campaigns_send_once_and_skip_unsubscribed_recipients` | Issues and Drafts lists |
 | 5 | Draft editing with revision conflict | Existing | `mod.rs:462-489` `save`: subject ≤200, body ≤100,000 UTF-8 bytes, optimistic `revision` (409 on mismatch or non-draft) | `newsletters.rs`, `workspace_members_keep_newsletter_read_and_draft_access` | Posts editor |
-| 6 | Rich content, preheader, personalization, UTM | Missing | Body is plain text, sent as `text` only (`src/newsletters/delivery.rs:90`, `infrastructure/resend_api.rs:130`). No `preheader`, `{{`, `utm_` anywhere | — | — |
+| 6 | Rich content, preheader, personalization, UTM | Partial (P0-3) | Issues can be a versioned block document (`src/newsletters/content.rs`, [ADR](../architecture/newsletter-structured-content.md)) rendered to plain text and previewed as email HTML; delivery still sends the text part only (`src/newsletters/delivery.rs:90`). No `preheader`, `{{`, `utm_` anywhere | `newsletter_structured_content.rs` | Drafts composer, issue detail |
 | 7 | Scheduling, cancel, reschedule | Missing | No `scheduled_at`/timezone column; `queue_campaign` (`mod.rs:504`) queues immediately | — | — |
 | 8 | Send with recipient snapshot | Existing | `queue_campaign`: owner only, `draft→queued`, inserts one delivery per subscribed, non-suppressed subscriber of the publication | `only_workspace_owners_can_queue_campaigns_and_suppress_subscribers` | Send issue (owner) |
 | 9 | Audience targeting (include/exclude segments) | Missing | Segments filter the subscriber list only (`mod.rs:272-296`); sends always target every subscribed address | — | — |
@@ -267,7 +267,7 @@ production data.
   preview, state, delivery counts, timestamps; list rows link to it; overview links to it.
   *Fail cases:* another workspace's or publication's id → 404; a member sees the same record.
   *Tests:* feature tests for scoping, e2e for deep link.
-- **P0-3 — Content model and renderer (ADR first).** Add `body_format` and `body_document` with
+- **P0-3 — Content model and renderer (ADR first; [ADR](../architecture/newsletter-structured-content.md)).** Add `body_format` and `body_document` with
   `text` as the default for every existing row; renderer to table-based HTML with inline CSS,
   plain-text part and an email byte-size estimate; sanitized clipboard; no script, iframe, audio
   or video. *Fail cases:* unknown block → rejected; body over limit → 422 before save; legacy
