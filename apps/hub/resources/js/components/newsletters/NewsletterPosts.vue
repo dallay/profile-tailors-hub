@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, toRefs } from 'vue';
+import { computed, nextTick, ref, toRefs, useId } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
+import { blockProblems, isDocumentReady } from '@/lib/newsletter-document';
 import type { EditedCampaign } from '@/lib/newsletter-draft-memory';
+import NewsletterBlockEditor from './NewsletterBlockEditor.vue';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { campaignForm, sendForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
-const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign } = workspace;
+const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
+const composerId = useId();
+const showBlockProblems = ref(false);
 const { campaigns } = toRefs(workspace.props);
 const campaignHeading = computed(() =>
     editing.value
@@ -31,11 +35,30 @@ const campaignBodyError = computed(() =>
 
 function edit(campaign?: EditedCampaign) {
     if (busy.value) return;
+    showBlockProblems.value = false;
     editCampaign(campaign);
 }
 
-function saveCampaign() {
-    if (!isCampaignBodyWithinByteLimit(campaignForm.body)) return;
+async function chooseBlocks() {
+    if (busy.value) return;
+    useBlocks();
+    await nextTick();
+    document.getElementById(`${composerId}-blocks`)?.focus();
+}
+
+async function saveCampaign() {
+    if (campaignForm.format === 'blocks') {
+        if (!campaignForm.document || !isDocumentReady(campaignForm.document)) {
+            showBlockProblems.value = true;
+            const first = campaignForm.document?.blocks.findIndex((block) => blockProblems(block).length > 0) ?? -1;
+            await nextTick();
+            document
+                .querySelectorAll<HTMLElement>('[data-testid="newsletter-block"]')
+                [first]?.querySelector<HTMLElement>('input, textarea')
+                ?.focus();
+            return;
+        }
+    } else if (!isCampaignBodyWithinByteLimit(campaignForm.body)) return;
     campaignForm.post(
         mutationUrl(
             path + '/campaigns' + (editing.value ? '/' + editing.value.id : ''),
@@ -44,6 +67,7 @@ function saveCampaign() {
         {
             ...requestOptions(),
             onSuccess: () => {
+                showBlockProblems.value = false;
                 editCampaign();
                 clearErrors();
             },
@@ -89,19 +113,45 @@ function send(campaign: EditedCampaign) {
         <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-destructive">
             {{ campaignForm.errors.subject }}
         </p>
-        <label class="grid gap-1 text-sm"
-            >{{ t('Content', 'Contenido')
-            }}<textarea
-                v-model="campaignForm.body"
-                required
-                rows="7"
-                :disabled="busy"
-                class="rounded-md border bg-background p-2"
+        <template v-if="campaignForm.format === 'text'">
+            <label class="grid gap-1 text-sm"
+                >{{ t('Content', 'Contenido')
+                }}<textarea
+                    v-model="campaignForm.body"
+                    required
+                    rows="7"
+                    :disabled="busy"
+                    class="rounded-md border bg-background p-2"
+                />
+            </label>
+            <p v-if="campaignBodyError || campaignForm.errors.body" role="alert" class="text-sm text-destructive">
+                {{ campaignBodyError || campaignForm.errors.body }}
+            </p>
+            <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :disabled="busy || editing?.state === 'queued'"
+                    :aria-describedby="`${composerId}-blocks-help`"
+                    @click="chooseBlocks"
+                    >{{ t('Use blocks', 'Usar bloques') }}</Button
+                >
+                <span :id="`${composerId}-blocks-help`">{{
+                    t(
+                        'Turns each paragraph into a block. Nothing changes until you save, and a block issue stays in blocks.',
+                        'Convierte cada párrafo en un bloque. No cambia nada hasta que guardes, y una edición en bloques se queda en bloques.',
+                    )
+                }}</span>
+            </div>
+        </template>
+        <div v-else-if="campaignForm.document" :id="`${composerId}-blocks`" tabindex="-1" class="outline-none">
+            <NewsletterBlockEditor
+                v-model="campaignForm.document"
+                :disabled="busy || editing?.state === 'queued'"
+                :show-problems="showBlockProblems"
             />
-        </label>
-        <p v-if="campaignBodyError || campaignForm.errors.body" role="alert" class="text-sm text-destructive">
-            {{ campaignBodyError || campaignForm.errors.body }}
-        </p>
+        </div>
         <div class="flex gap-2">
             <Button type="submit" :disabled="busy || editing?.state === 'queued'">{{
                 t('Save draft', 'Guardar borrador')
@@ -110,7 +160,7 @@ function send(campaign: EditedCampaign) {
                 v-if="isOwner && editing && editing.state === 'draft'"
                 type="button"
                 variant="outline"
-                :disabled="busy || campaignForm.subject !== editing.subject || campaignForm.body !== editing.body"
+                :disabled="busy || campaignHasUnsavedChanges"
                 @click="send(editing)"
                 >{{ t('Send issue', 'Enviar edición') }}</Button
             ><Button
@@ -123,11 +173,7 @@ function send(campaign: EditedCampaign) {
             >
         </div>
         <p
-            v-if="
-                editing &&
-                editing.state === 'draft' &&
-                (campaignForm.subject !== editing.subject || campaignForm.body !== editing.body)
-            "
+            v-if="editing && editing.state === 'draft' && campaignHasUnsavedChanges"
             class="text-sm text-muted-foreground"
         >
             {{ t('Save your changes before sending.', 'Guarda los cambios antes de enviar.') }}

@@ -1,19 +1,50 @@
-/** The campaign a draft edit belongs to, as the list showed it when the edit began. */
-export type EditedCampaign = { id: string; state: string; subject: string; body: string; revision: number };
+import type { BodyFormat, NewsletterDocument } from './newsletter-document';
 
-/** What the composer holds: the edited campaign, if any, and the text being typed. */
+/** The campaign a draft edit belongs to, as the list showed it when the edit began. */
+export type EditedCampaign = {
+    id: string;
+    state: string;
+    subject: string;
+    body: string;
+    body_format?: BodyFormat;
+    body_document?: NewsletterDocument | null;
+    revision: number;
+};
+
+/**
+ * What the composer holds: the edited campaign, if any, and what is being written, either as
+ * plain text or as a block document.
+ */
 export type DraftEdit = {
     editing: EditedCampaign | undefined;
     subject: string;
     body: string;
+    format: BodyFormat;
+    document: NewsletterDocument | undefined;
     revision: number | undefined;
 };
 
-export const emptyDraft = (): DraftEdit => ({ editing: undefined, subject: '', body: '', revision: undefined });
+export const emptyDraft = (): DraftEdit => ({
+    editing: undefined,
+    subject: '',
+    body: '',
+    format: 'text',
+    document: undefined,
+    revision: undefined,
+});
 
-/** True when leaving the composer would lose text the server has not saved. */
+const serialized = (document: NewsletterDocument | null | undefined) => JSON.stringify(document ?? null);
+
+/** True when leaving the composer would lose writing the server has not saved. */
 export function hasUnsavedChanges(draft: DraftEdit): boolean {
-    if (draft.editing) return draft.subject !== draft.editing.subject || draft.body !== draft.editing.body;
+    if (draft.editing) {
+        const savedFormat = draft.editing.body_format ?? 'text';
+        if (draft.subject !== draft.editing.subject || draft.format !== savedFormat) return true;
+        return draft.format === 'blocks'
+            ? serialized(draft.document) !== serialized(draft.editing.body_document)
+            : draft.body !== draft.editing.body;
+    }
+    if (draft.format === 'blocks') return draft.subject.trim() !== '' || draft.document !== undefined;
     return draft.subject.trim() !== '' || draft.body.trim() !== '';
 }
 
@@ -34,7 +65,8 @@ export function createDraftMemory() {
             return { ...(drafts.get(key) ?? emptyDraft()) };
         },
         remember(key: string, draft: DraftEdit) {
-            if (draft.editing || draft.subject !== '' || draft.body !== '') drafts.set(key, { ...draft });
+            if (draft.editing || draft.subject !== '' || draft.body !== '' || draft.document !== undefined)
+                drafts.set(key, { ...draft });
             else drafts.delete(key);
         },
     };

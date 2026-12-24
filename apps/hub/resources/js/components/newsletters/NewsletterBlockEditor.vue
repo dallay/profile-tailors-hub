@@ -1,0 +1,358 @@
+<script setup lang="ts">
+import { nextTick, ref, useId } from 'vue';
+import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { t } from '@/lib/locale';
+import {
+    blockProblems,
+    blockTypes,
+    emptyBlock,
+    maxBlocks,
+    type Block,
+    type BlockProblem,
+    type BlockType,
+    type NewsletterDocument,
+} from '@/lib/newsletter-document';
+
+/**
+ * Edits a block document with plain form fields: one group per block, in order. Text fields only
+ * take plain text, so pasted content arrives without markup; the server checks everything again.
+ */
+const document = defineModel<NewsletterDocument>({ required: true });
+const props = defineProps<{ disabled: boolean; showProblems: boolean }>();
+
+const id = useId();
+const nextType = ref<BlockType>('paragraph');
+const status = ref('');
+
+const typeLabels: Record<BlockType, [string, string]> = {
+    paragraph: ['Paragraph', 'Párrafo'],
+    heading: ['Heading', 'Encabezado'],
+    list: ['List', 'Lista'],
+    quote: ['Quote', 'Cita'],
+    code: ['Code', 'Código'],
+    divider: ['Divider', 'Separador'],
+    image: ['Image', 'Imagen'],
+    link: ['Link', 'Enlace'],
+    button: ['Button', 'Botón'],
+};
+const problemLabels: Record<BlockProblem, [string, string]> = {
+    text: [
+        'Write some text. Control characters are not allowed.',
+        'Escribe un texto. No se permiten caracteres de control.',
+    ],
+    items: [
+        'Write each list item on its own line, with no empty lines (up to 50).',
+        'Escribe cada elemento en su propia línea, sin líneas vacías (hasta 50).',
+    ],
+    alt: [
+        'Describe the image in one line for people who cannot see it.',
+        'Describe la imagen en una línea para quien no pueda verla.',
+    ],
+    'image-url': [
+        'Use an image address that starts with https://.',
+        'Usa una dirección de imagen que empiece por https://.',
+    ],
+    label: ['Write the link text in one line.', 'Escribe el texto del enlace en una línea.'],
+    'link-url': [
+        'Use an address that starts with https:// or mailto:.',
+        'Usa una dirección que empiece por https:// o mailto:.',
+    ],
+};
+
+const typeLabel = (type: BlockType) => t(...typeLabels[type]);
+const field = (index: number, name: string) => `${id}-block-${index}-${name}`;
+const problemsOf = (block: Block) => (props.showProblems ? blockProblems(block) : []);
+
+async function focus(target: string) {
+    await nextTick();
+    window.document.getElementById(target)?.focus();
+}
+
+function add() {
+    if (props.disabled || document.value.blocks.length >= maxBlocks) return;
+    document.value.blocks.push(emptyBlock(nextType.value));
+    const index = document.value.blocks.length - 1;
+    status.value = t(
+        `${typeLabel(nextType.value)} block added.`,
+        `Bloque de ${typeLabel(nextType.value).toLowerCase()} añadido.`,
+    );
+    void focus(nextType.value === 'divider' ? field(index, 'remove') : field(index, 'first'));
+}
+
+function move(index: number, offset: -1 | 1) {
+    const target = index + offset;
+    if (props.disabled || target < 0 || target >= document.value.blocks.length) return;
+    const blocks = document.value.blocks;
+    [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
+    status.value = t(`Block moved to position ${target + 1}.`, `Bloque movido a la posición ${target + 1}.`);
+    const stillPossible = offset === -1 ? target > 0 : target < blocks.length - 1;
+    void focus(field(target, stillPossible ? (offset === -1 ? 'up' : 'down') : offset === -1 ? 'down' : 'up'));
+}
+
+function remove(index: number) {
+    if (props.disabled || document.value.blocks.length <= 1) return;
+    document.value.blocks.splice(index, 1);
+    status.value = t('Block removed.', 'Bloque eliminado.');
+    void focus(field(Math.min(index, document.value.blocks.length - 1), 'first'));
+}
+
+function setItems(block: Extract<Block, { type: 'list' }>, value: string | number) {
+    block.items = String(value).replace(/\r\n?/g, '\n').split('\n');
+}
+
+function setLevel(block: Extract<Block, { type: 'heading' }>, value: unknown) {
+    block.level = String(value) === '3' ? 3 : 2;
+}
+
+function setCaption(block: Extract<Block, { type: 'image' }>, value: string | number) {
+    const caption = String(value);
+    if (caption.trim() === '') delete block.caption;
+    else block.caption = caption;
+}
+</script>
+
+<template>
+    <fieldset class="grid gap-3" :aria-describedby="`${id}-help`">
+        <legend class="text-sm font-medium">{{ t('Content blocks', 'Bloques de contenido') }}</legend>
+        <p :id="`${id}-help`" class="text-sm text-muted-foreground">
+            {{
+                t(
+                    'Each block is plain text. Pasted formatting is dropped; links and images get their own blocks.',
+                    'Cada bloque es texto sin formato. El formato pegado se descarta; los enlaces y las imágenes tienen sus propios bloques.',
+                )
+            }}
+        </p>
+        <ol class="grid gap-3">
+            <li
+                v-for="(block, index) in document.blocks"
+                :key="index"
+                class="grid gap-3 rounded-md border bg-background p-3"
+                :aria-labelledby="field(index, 'title')"
+                data-testid="newsletter-block"
+            >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 :id="field(index, 'title')" class="text-sm font-medium">
+                        {{ index + 1 }}. {{ typeLabel(block.type) }}
+                    </h3>
+                    <div class="flex gap-1">
+                        <Button
+                            :id="field(index, 'up')"
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            :disabled="disabled || index === 0"
+                            :aria-label="t(`Move block ${index + 1} up`, `Subir el bloque ${index + 1}`)"
+                            @click="move(index, -1)"
+                            ><ArrowUp aria-hidden="true"
+                        /></Button>
+                        <Button
+                            :id="field(index, 'down')"
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            :disabled="disabled || index === document.blocks.length - 1"
+                            :aria-label="t(`Move block ${index + 1} down`, `Bajar el bloque ${index + 1}`)"
+                            @click="move(index, 1)"
+                            ><ArrowDown aria-hidden="true"
+                        /></Button>
+                        <Button
+                            :id="field(index, 'remove')"
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            :disabled="disabled || document.blocks.length <= 1"
+                            :aria-label="t(`Remove block ${index + 1}`, `Eliminar el bloque ${index + 1}`)"
+                            @click="remove(index)"
+                            ><Trash2 aria-hidden="true"
+                        /></Button>
+                    </div>
+                </div>
+
+                <template v-if="block.type === 'heading'">
+                    <div class="grid gap-3 sm:grid-cols-[10rem_1fr]">
+                        <Field>
+                            <FieldLabel :for="field(index, 'level')" :text="t('Size', 'Tamaño')" />
+                            <NativeSelect
+                                :id="field(index, 'level')"
+                                :model-value="String(block.level)"
+                                :disabled="disabled"
+                                @update:model-value="setLevel(block, $event)"
+                            >
+                                <option value="2">{{ t('Heading', 'Encabezado') }}</option>
+                                <option value="3">{{ t('Subheading', 'Subencabezado') }}</option>
+                            </NativeSelect>
+                        </Field>
+                        <Field :data-invalid="problemsOf(block).length ? 'true' : undefined">
+                            <FieldLabel
+                                :for="field(index, 'first')"
+                                :text="t('Heading text', 'Texto del encabezado')"
+                            />
+                            <Input
+                                :id="field(index, 'first')"
+                                v-model="block.text"
+                                maxlength="200"
+                                :disabled="disabled"
+                                :aria-invalid="problemsOf(block).length > 0"
+                            />
+                        </Field>
+                    </div>
+                </template>
+
+                <Field
+                    v-else-if="block.type === 'paragraph' || block.type === 'quote' || block.type === 'code'"
+                    :data-invalid="problemsOf(block).length ? 'true' : undefined"
+                >
+                    <FieldLabel
+                        :for="field(index, 'first')"
+                        :text="
+                            block.type === 'code'
+                                ? t('Code', 'Código')
+                                : block.type === 'quote'
+                                  ? t('Quoted text', 'Texto citado')
+                                  : t('Text', 'Texto')
+                        "
+                    />
+                    <Textarea
+                        :id="field(index, 'first')"
+                        v-model="block.text"
+                        :rows="block.type === 'paragraph' ? 4 : 3"
+                        :class="cn(block.type === 'code' && 'font-mono')"
+                        :disabled="disabled"
+                        :aria-invalid="problemsOf(block).length > 0"
+                    />
+                </Field>
+
+                <template v-else-if="block.type === 'list'">
+                    <Field :data-invalid="problemsOf(block).length ? 'true' : undefined">
+                        <FieldLabel :for="field(index, 'first')" :text="t('Items', 'Elementos')" />
+                        <Textarea
+                            :id="field(index, 'first')"
+                            :model-value="block.items.join('\n')"
+                            rows="4"
+                            :disabled="disabled"
+                            :aria-invalid="problemsOf(block).length > 0"
+                            :aria-describedby="field(index, 'items-help')"
+                            @update:model-value="setItems(block, $event)"
+                        />
+                        <FieldDescription :id="field(index, 'items-help')">{{
+                            t('One item per line.', 'Un elemento por línea.')
+                        }}</FieldDescription>
+                    </Field>
+                    <div class="flex items-center gap-2 text-sm">
+                        <Checkbox :id="field(index, 'ordered')" v-model="block.ordered" :disabled="disabled" />
+                        <label :for="field(index, 'ordered')">{{ t('Numbered list', 'Lista numerada') }}</label>
+                    </div>
+                </template>
+
+                <p v-else-if="block.type === 'divider'" class="text-sm text-muted-foreground">
+                    {{ t('A horizontal line between sections.', 'Una línea horizontal entre secciones.') }}
+                </p>
+
+                <div v-else-if="block.type === 'image'" class="grid gap-3">
+                    <Field :data-invalid="problemsOf(block).includes('image-url') ? 'true' : undefined">
+                        <FieldLabel
+                            :for="field(index, 'first')"
+                            :text="t('Image address (https)', 'Dirección de la imagen (https)')"
+                        />
+                        <Input
+                            :id="field(index, 'first')"
+                            v-model="block.src"
+                            type="url"
+                            inputmode="url"
+                            maxlength="2048"
+                            :disabled="disabled"
+                            :aria-invalid="problemsOf(block).includes('image-url')"
+                        />
+                    </Field>
+                    <Field :data-invalid="problemsOf(block).includes('alt') ? 'true' : undefined">
+                        <FieldLabel
+                            :for="field(index, 'alt')"
+                            :text="t('Image description (alt text)', 'Descripción de la imagen (texto alternativo)')"
+                        />
+                        <Input
+                            :id="field(index, 'alt')"
+                            v-model="block.alt"
+                            maxlength="200"
+                            :disabled="disabled"
+                            :aria-invalid="problemsOf(block).includes('alt')"
+                        />
+                    </Field>
+                    <Field>
+                        <FieldLabel
+                            :for="field(index, 'caption')"
+                            :text="t('Caption (optional)', 'Pie de foto (opcional)')"
+                        />
+                        <Input
+                            :id="field(index, 'caption')"
+                            :model-value="block.caption ?? ''"
+                            maxlength="200"
+                            :disabled="disabled"
+                            @update:model-value="setCaption(block, $event)"
+                        />
+                    </Field>
+                </div>
+
+                <div v-else class="grid gap-3 sm:grid-cols-2">
+                    <Field :data-invalid="problemsOf(block).includes('label') ? 'true' : undefined">
+                        <FieldLabel
+                            :for="field(index, 'first')"
+                            :text="
+                                block.type === 'button'
+                                    ? t('Button text', 'Texto del botón')
+                                    : t('Link text', 'Texto del enlace')
+                            "
+                        />
+                        <Input
+                            :id="field(index, 'first')"
+                            v-model="block.label"
+                            maxlength="200"
+                            :disabled="disabled"
+                            :aria-invalid="problemsOf(block).includes('label')"
+                        />
+                    </Field>
+                    <Field :data-invalid="problemsOf(block).includes('link-url') ? 'true' : undefined">
+                        <FieldLabel :for="field(index, 'href')" :text="t('Address', 'Dirección')" />
+                        <Input
+                            :id="field(index, 'href')"
+                            v-model="block.href"
+                            type="url"
+                            inputmode="url"
+                            maxlength="2048"
+                            :disabled="disabled"
+                            :aria-invalid="problemsOf(block).includes('link-url')"
+                        />
+                    </Field>
+                </div>
+
+                <FieldError
+                    v-if="problemsOf(block).length"
+                    :errors="problemsOf(block).map((problem) => t(...problemLabels[problem]))"
+                />
+            </li>
+        </ol>
+        <div class="flex flex-wrap items-end gap-2">
+            <Field class="w-48">
+                <FieldLabel :for="`${id}-next-type`" :text="t('New block', 'Nuevo bloque')" />
+                <NativeSelect :id="`${id}-next-type`" v-model="nextType" :disabled="disabled">
+                    <option v-for="type in blockTypes" :key="type" :value="type">{{ typeLabel(type) }}</option>
+                </NativeSelect>
+            </Field>
+            <Button
+                type="button"
+                variant="outline"
+                :disabled="disabled || document.blocks.length >= maxBlocks"
+                @click="add"
+            >
+                {{ t('Add block', 'Añadir bloque') }}
+            </Button>
+        </div>
+        <output class="sr-only" aria-live="polite">{{ status }}</output>
+    </fieldset>
+</template>
