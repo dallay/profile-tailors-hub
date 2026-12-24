@@ -36,6 +36,38 @@ async fn direct_postgres_connection(url: &str) -> laravel::Result<tokio_postgres
     Ok(client)
 }
 
+/// The test database on the connection's source server, for sessions opened outside the harness.
+/// The harness numbers its copies on the source, never on a separate write endpoint such as
+/// `DB_WRITE_URL`.
+fn session_url(urls: &app::config::services::TestDatabaseUrls, database: &str) -> laravel::Result<url::Url> {
+    let base = urls
+        .database_url
+        .as_ref()
+        .ok_or_else(|| laravel::Error::msg("test database URL is missing"))?;
+    let mut url = url::Url::parse(base).map_err(|error| laravel::Error::msg(error.to_string()))?;
+    url.set_path(&format!("/{database}"));
+    Ok(url)
+}
+
+#[test]
+fn sessions_connect_to_the_source_server_not_the_write_endpoint() {
+    let urls = app::config::services::TestDatabaseUrls {
+        database_url: Some("postgres://source@source.invalid:5432/hub_test".to_owned()),
+        write_url: Some("postgres://writer@write.invalid:6543/hub_test".to_owned()),
+    };
+    let url = session_url(&urls, "hub_test_3").expect("a source URL");
+    assert_eq!(url.host_str(), Some("source.invalid"));
+    assert_eq!(url.port(), Some(5432));
+    assert_eq!(url.path(), "/hub_test_3");
+
+    let write_only = app::config::services::TestDatabaseUrls {
+        database_url: None,
+        write_url: urls.write_url.clone(),
+    };
+    let missing = session_url(&write_only, "hub_test_3").expect_err("no source URL");
+    assert_eq!(missing.to_string(), "test database URL is missing");
+}
+
 async fn main_publication(tx: &mut laravel::db::Transaction<'_>, workspace: uuid::Uuid) -> laravel::Result<uuid::Uuid> {
     let now = laravel::now().timestamp().as_second();
     tx.query(
@@ -442,15 +474,10 @@ async fn confirmation_expiry_is_checked_after_waiting_for_the_address_lock(app: 
         .scalar::<String>()
         .await?
         .unwrap();
-    let database_urls = app.config().section::<app::config::services::TestDatabaseUrls>();
-    let base_url = database_urls
-        .write_url
-        .as_ref()
-        .or(database_urls.database_url.as_ref())
-        .cloned()
-        .ok_or_else(|| laravel::Error::msg("test database URL is missing"))?;
-    let mut test_url = url::Url::parse(&base_url).map_err(|error| laravel::Error::msg(error.to_string()))?;
-    test_url.set_path(&format!("/{current_database}"));
+    let test_url = session_url(
+        app.config().section::<app::config::services::TestDatabaseUrls>(),
+        &current_database,
+    )?;
     let locker = direct_postgres_connection(test_url.as_str()).await?;
     let observer = direct_postgres_connection(test_url.as_str()).await?;
     let lock_database = observer
