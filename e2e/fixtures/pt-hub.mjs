@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 
@@ -75,4 +76,11 @@ export async function makeWorkspace(page, name) {
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   return new URL(page.url()).pathname;
+}
+
+/** Runs one SQL statement against the smoke database, for state the product can no longer create. */
+export function sql(statement) {
+  return execFileSync("psql", [process.env.DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-Atqc", statement], {
+    encoding: "utf8",
+  }).trim();
 }
