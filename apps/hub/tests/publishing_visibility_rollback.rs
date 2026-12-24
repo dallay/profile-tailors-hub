@@ -54,18 +54,43 @@ async fn session(app: &Application) -> laravel::Result<Client> {
         .await?
         .expect("current database");
     let urls = app.config().section::<app::config::services::TestDatabaseUrls>();
-    let base = urls
-        .write_url
-        .as_ref()
-        .or(urls.database_url.as_ref())
-        .ok_or_else(|| laravel::Error::msg("test database URL is missing"))?;
-    let mut url = url::Url::parse(base).map_err(failure)?;
-    url.set_path(&format!("/{database}"));
+    let url = session_url(urls, &database)?;
     let (client, connection) = tokio_postgres::connect(url.as_str(), NoTls).await.map_err(failure)?;
     tokio::spawn(async move {
         let _ = connection.await;
     });
     Ok(client)
+}
+
+/// The test database on the connection's source server. The harness numbers its copies on the
+/// source, never on a separate write endpoint such as `DB_WRITE_URL`.
+fn session_url(urls: &app::config::services::TestDatabaseUrls, database: &str) -> laravel::Result<url::Url> {
+    let source = urls
+        .database_url
+        .as_ref()
+        .ok_or_else(|| laravel::Error::msg("test database URL is missing"))?;
+    let mut url = url::Url::parse(source).map_err(failure)?;
+    url.set_path(&format!("/{database}"));
+    Ok(url)
+}
+
+#[test]
+fn sessions_connect_to_the_source_server_not_the_write_endpoint() {
+    let urls = app::config::services::TestDatabaseUrls {
+        database_url: Some("postgres://source@source.invalid:5432/hub_test".to_owned()),
+        write_url: Some("postgres://writer@write.invalid:6543/hub_test".to_owned()),
+    };
+    let url = session_url(&urls, "hub_test_3").expect("a source URL");
+    assert_eq!(url.host_str(), Some("source.invalid"));
+    assert_eq!(url.port(), Some(5432));
+    assert_eq!(url.path(), "/hub_test_3");
+
+    let write_only = app::config::services::TestDatabaseUrls {
+        database_url: None,
+        write_url: urls.write_url.clone(),
+    };
+    let missing = session_url(&write_only, "hub_test_3").expect_err("no source URL");
+    assert_eq!(missing.to_string(), "test database URL is missing");
 }
 
 async fn run(client: &Client, sql: &str) -> laravel::Result<()> {
@@ -138,25 +163,40 @@ impl Rollback {
     }
 
     /// Waits until the rollback is between two attempts at its Social locks, holding none of them.
+    /// An attempt can start between two samples and hold some tables for a moment, so a count
+    /// only counts when the rollback was asleep both before and after it; a count above zero
+    /// means keep polling, and only the deadline ends the wait with a failure.
     async fn retrying(&self, observer: &Client) -> laravel::Result<()> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let mut last = None;
         loop {
-            let waiting: Option<String> = observer
-                .query_one("SELECT wait_event FROM pg_stat_activity WHERE pid = $1", &[&self.pid])
-                .await
-                .map_err(failure)?
-                .get(0);
-            if waiting.as_deref() == Some("PgSleep") {
+            let before = self.wait_event(observer).await?;
+            if before.as_deref() == Some("PgSleep") {
                 let held = self.locks(observer).await?;
-                return ensure(held == 0, format!("the retrying rollback holds {held} Social tables"));
+                let after = self.wait_event(observer).await?;
+                if after.as_deref() == Some("PgSleep") {
+                    if held == 0 {
+                        return Ok(());
+                    }
+                    last = Some(held);
+                }
             }
             if tokio::time::Instant::now() >= deadline {
-                return Err(laravel::Error::msg(format!(
-                    "the rollback never retried its Social locks (wait event {waiting:?})"
-                )));
+                return Err(laravel::Error::msg(match last {
+                    Some(held) => format!("the retrying rollback holds {held} Social tables"),
+                    None => format!("the rollback never retried its Social locks (wait event {before:?})"),
+                }));
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+    }
+
+    async fn wait_event(&self, observer: &Client) -> laravel::Result<Option<String>> {
+        Ok(observer
+            .query_one("SELECT wait_event FROM pg_stat_activity WHERE pid = $1", &[&self.pid])
+            .await
+            .map_err(failure)?
+            .get(0))
     }
 
     /// Ends the rollback's session, whatever state it is in.
