@@ -4,14 +4,14 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    newsletter_archive, newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance,
-    newsletter_publications, newsletter_recommendations, newsletter_resend_accounts, newsletter_segments,
-    newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_templates, newsletters,
-    platform, publishing, publishing_schedule, welcome, workspaces,
+    newsletter_archive, newsletter_campaigns, newsletter_domain_verifications, newsletter_domains,
+    newsletter_publication_appearance, newsletter_publications, newsletter_recommendations, newsletter_resend_accounts,
+    newsletter_segments, newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_templates,
+    newsletters, platform, publishing, publishing_schedule, welcome, workspaces,
 };
 
 pub mod urls {
-    use crate::http::handlers::{newsletters, platform, workspaces};
+    use crate::http::handlers::{newsletter_campaigns, newsletters, platform, workspaces};
     use laravel::prelude::*;
 
     pub fn create_workspace() -> laravel::Result<String> {
@@ -28,6 +28,10 @@ pub mod urls {
 
     pub fn newsletter_subscribers(workspace: uuid::Uuid) -> laravel::Result<String> {
         route!(newsletters::subscribe, workspace)
+    }
+
+    pub fn newsletter_campaign(workspace: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<String> {
+        route!(newsletter_campaigns::show, workspace, id)
     }
 
     pub fn newsletter_campaign_update(workspace: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<String> {
@@ -205,6 +209,7 @@ pub fn routes(route: &mut Router) {
                 newsletters::suppress,
             );
             route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
+            route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
             route.post("/w/{workspace}/newsletters/campaigns/{id}", newsletters::update);
             route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
             route.get("/w/{workspace}/publishing", publishing::index);
