@@ -687,18 +687,23 @@ async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application)
 
 /// Schedules a post as `author` and marks it claimed, as the worker leaves it while the provider
 /// request is in flight. Returns the post.
-async fn claimed_post(app: &Application, user: &crate::models::User, author: Author) -> laravel::Result<uuid::Uuid> {
+async fn claimed_post(
+    app: &Application,
+    user: &crate::models::User,
+    author: Author,
+    key: &str,
+) -> laravel::Result<uuid::Uuid> {
     app.post(format!("/w/{}/publishing/posts", author.workspace))
         .acting_as(user)
         .json(json!({
-            "request_key":"in-flight","action":"schedule","body":"In flight",
+            "request_key":key,"action":"schedule","body":"In flight",
             "due":super::now() + 60,"zone":"UTC",
             "driver":"simulated","expected_delivery_target":"simulated"
         }))
         .await
         .assert_ok();
     let post = db::table("posts")
-        .filter(db::col("request_key").eq("in-flight"))
+        .filter(db::col("request_key").eq(key))
         .value::<uuid::Uuid>("id")
         .await?
         .expect("post");
@@ -721,7 +726,7 @@ async fn claimed_post(app: &Application, user: &crate::models::User, author: Aut
 #[laravel::test(app = crate::testing::create)]
 async fn a_throttled_attempt_is_retried_while_its_author_is_a_member(app: Application) -> laravel::Result<()> {
     let (user, author, _) = sender(&app, false).await?;
-    let post = claimed_post(&app, &user, author).await?;
+    let post = claimed_post(&app, &user, author, "in-flight").await?;
     super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
     app.assert_database_has(
         "publications",
@@ -775,7 +780,7 @@ async fn member_sender(app: &Application) -> laravel::Result<(crate::models::Use
 #[laravel::test(app = crate::testing::create)]
 async fn a_throttled_attempt_whose_author_left_is_cancelled_not_rescheduled(app: Application) -> laravel::Result<()> {
     let (owner, member, author) = member_sender(&app).await?;
-    let post = claimed_post(&app, &member, author).await?;
+    let post = claimed_post(&app, &member, author, "in-flight").await?;
     // The author is removed while the request is in flight; removal skips a delivery being sent.
     app.post(format!("/workspaces/{}/actions", author.workspace))
         .acting_as(&owner)
@@ -802,12 +807,47 @@ async fn a_throttled_attempt_whose_author_left_is_cancelled_not_rescheduled(app:
 #[laravel::test(app = crate::testing::create)]
 async fn a_throttled_attempt_in_an_archived_workspace_is_cancelled(app: Application) -> laravel::Result<()> {
     let (user, author, _) = sender(&app, false).await?;
-    let post = claimed_post(&app, &user, author).await?;
+    let post = claimed_post(&app, &user, author, "in-flight").await?;
     archive(author.workspace).await?;
     super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
     app.assert_database_has(
         "publications",
         json!({"post_id":post,"state":"cancelled","error":"access_revoked"}),
+    )
+    .await;
+    Ok(())
+}
+
+/// From the CodeRabbit review: a removal never rewrites what the provider clearly answered or
+/// left unclear for a request that was already in flight.
+#[laravel::test(app = crate::testing::create)]
+async fn answers_for_in_flight_requests_are_kept_after_the_author_leaves(app: Application) -> laravel::Result<()> {
+    let (owner, member, author) = member_sender(&app).await?;
+    let accepted = claimed_post(&app, &member, author, "accepted").await?;
+    let uncertain = claimed_post(&app, &member, author, "uncertain").await?;
+    app.post(format!("/workspaces/{}/actions", author.workspace))
+        .acting_as(&owner)
+        .json(json!({"action":"remove","member_id":member.id}))
+        .await
+        .assert_ok();
+
+    super::worker::record(
+        accepted,
+        author,
+        1,
+        "simulated",
+        Outcome::Accepted("provider-id".into()),
+    )
+    .await?;
+    super::worker::record(uncertain, author, 1, "simulated", Outcome::Uncertain).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":accepted,"state":"published","external_id":"provider-id"}),
+    )
+    .await;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":uncertain,"state":"uncertain","error":"check_provider"}),
     )
     .await;
     Ok(())
