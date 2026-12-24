@@ -45,6 +45,9 @@ pub(crate) struct Campaign {
     id: uuid::Uuid,
     subject: String,
     body: String,
+    body_format: String,
+    #[serde(serialize_with = "content::serialize_stored")]
+    body_document: Option<String>,
     revision: i64,
     state: String,
     sent: i64,
@@ -227,11 +230,23 @@ pub(crate) struct CampaignDetail {
     id: uuid::Uuid,
     subject: String,
     body: String,
+    format: String,
+    document: Option<serde_json::Value>,
+    preview: Preview,
     state: String,
     revision: i64,
     created_at: i64,
     updated_at: i64,
     deliveries: DeliveryCounts,
+}
+
+/// What a reader of the issue gets. Email HTML exists only for a block document; a plain-text
+/// issue is sent and shown as its text. `bytes` is the size of the larger of the two.
+#[derive(Serialize)]
+pub(crate) struct Preview {
+    text: String,
+    html: Option<String>,
+    bytes: usize,
 }
 
 /// One issue of the workspace, read under its own publication. Any member may read it, as the
@@ -249,7 +264,7 @@ pub(crate) async fn campaign(
     db::transaction(async move |tx| {
         authorize(tx, workspace, user).await?;
         let row = tx
-            .query("SELECT c.id,c.subject,c.body,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
+            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
@@ -267,10 +282,25 @@ pub(crate) async fn campaign(
             return Err(laravel::abort(404));
         }
         let (publications, publication) = publications::select(tx, workspace, Some(publication_id)).await?;
+        let subject: String = row.try_get("subject")?;
+        let body: String = row.try_get("body")?;
+        let stored: Option<String> = row.try_get("body_document")?;
+        let (document, html) = match stored.as_deref() {
+            Some(text) => (Some(serde_json::from_str(text)?), Some(content::stored(text)?.html(&subject))),
+            None => (None, None),
+        };
+        let preview = Preview {
+            bytes: html.as_ref().map_or(body.len(), String::len),
+            text: body.clone(),
+            html,
+        };
         let detail = CampaignDetail {
             id: row.try_get("id")?,
-            subject: row.try_get("subject")?,
-            body: row.try_get("body")?,
+            subject,
+            body,
+            format: row.try_get("body_format")?,
+            document,
+            preview,
             state: row.try_get("state")?,
             revision: row.try_get("revision")?,
             created_at: row.try_get("created_at")?,
@@ -385,7 +415,7 @@ pub(crate) async fn list(
             None
         };
         let campaign_rows = tx
-            .query("SELECT c.id,c.subject,c.body,c.revision,c.state,c.updated_at,
+            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state,c.updated_at,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
             (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
@@ -532,8 +562,17 @@ pub(crate) async fn suppress(
 #[validate(authenticated)]
 pub(crate) struct Draft {
     subject: String,
-    body: String,
+    body: Option<String>,
+    /// `text` (the default, for every editor that predates block documents) or `blocks`.
+    format: Option<String>,
+    document: Option<serde_json::Value>,
     revision: Option<i64>,
+}
+
+/// A body ready to store: plain text as typed, or a block document with its rendered text.
+enum Body {
+    Text(String),
+    Blocks(content::Rendered),
 }
 pub(crate) async fn save(
     workspace: uuid::Uuid,
@@ -542,26 +581,39 @@ pub(crate) async fn save(
     id: Option<uuid::Uuid>,
     input: Draft,
 ) -> laravel::Result<()> {
-    let subject = input.subject.trim();
-    let body = input.body.trim();
-    if subject.is_empty()
-        || subject.chars().count() > 200
-        || subject.chars().any(char::is_control)
-        || body.is_empty()
-        || body.len() > 100_000
-    {
+    let subject = input.subject.trim().to_owned();
+    if subject.is_empty() || subject.chars().count() > 200 || subject.chars().any(char::is_control) {
         return Err(laravel::abort(422));
     }
+    let body = match (input.format.as_deref().unwrap_or("text"), input.document) {
+        ("text", None) => {
+            let body = input.body.as_deref().unwrap_or_default().trim();
+            if body.is_empty() || body.len() > content::MAX_BYTES {
+                return Err(laravel::abort(422));
+            }
+            Body::Text(body.to_owned())
+        }
+        ("blocks", Some(document)) => {
+            Body::Blocks(content::accept(document, &subject).ok_or_else(|| laravel::abort(422))?)
+        }
+        _ => return Err(laravel::abort(422)),
+    };
+    let (format, text, document) = match body {
+        Body::Text(text) => ("text", text, None),
+        Body::Blocks(rendered) => ("blocks", rendered.text, Some(rendered.document)),
+    };
     db::transaction(async move |tx| {
         authorize(tx,workspace,user).await?;
         let publication = publications::resolve(tx, workspace, publication_id).await?;
         let now=laravel::now().timestamp().as_second();
         if let Some(id)=id {
-            let row=tx.query("SELECT revision,state FROM newsletter_campaigns WHERE id=$1 AND workspace_id=$2 AND publication_id=$3 FOR UPDATE").bind(id).bind(workspace).bind(publication.id).select_one().await?.ok_or_else(||laravel::abort(404))?;
+            let row=tx.query("SELECT revision,state,body_format FROM newsletter_campaigns WHERE id=$1 AND workspace_id=$2 AND publication_id=$3 FOR UPDATE").bind(id).bind(workspace).bind(publication.id).select_one().await?.ok_or_else(||laravel::abort(404))?;
             if input.revision!=Some(row.try_get("revision")?) || row.try_get::<String>("state")?!="draft" {return Err(laravel::abort(409))}
-            tx.query("UPDATE newsletter_campaigns SET subject=$1,body=$2,revision=revision+1,updated_at=$3 WHERE id=$4 AND publication_id=$5").bind(subject).bind(body).bind(now).bind(id).bind(publication.id).statement().await?;
+            // Saving a block issue as text would drop its structure, so it is never done.
+            if row.try_get::<String>("body_format")?=="blocks" && format=="text" {return Err(laravel::abort(422))}
+            tx.query("UPDATE newsletter_campaigns SET subject=$1,body=$2,body_format=$3,body_document=CAST($4 AS jsonb),revision=revision+1,updated_at=$5 WHERE id=$6 AND publication_id=$7").bind(&subject).bind(&text).bind(format).bind(&document).bind(now).bind(id).bind(publication.id).statement().await?;
         }else{
-            tx.query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$5)").bind(workspace).bind(publication.id).bind(subject).bind(body).bind(now).statement().await?;
+            tx.query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,body_format,body_document,created_at,updated_at) VALUES($1,$2,$3,$4,$5,CAST($6 AS jsonb),$7,$7)").bind(workspace).bind(publication.id).bind(&subject).bind(&text).bind(format).bind(&document).bind(now).statement().await?;
         }
         crate::outbox::enqueue(tx,&Changed{workspace_id:workspace,action:"newsletter_draft_saved"}).await?;
         Ok(())
@@ -616,6 +668,8 @@ pub(crate) mod sequences;
 pub(crate) mod segments;
 
 pub(crate) mod templates;
+
+pub(crate) mod content;
 
 pub(crate) mod webhook;
 
