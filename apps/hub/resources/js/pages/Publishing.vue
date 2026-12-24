@@ -93,12 +93,14 @@ const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
-// Mirrors the server: Queue takes the earliest listed slot that no other pending post holds.
+// Mirrors the server: Queue takes the earliest listed slot that no other pending post of the
+// reader holds. Teammates' shared posts go out from their own author's queue.
 const nextFreeSlot = computed(() =>
     props.upcomingSlots.find(
         (at) =>
             !props.posts.some(
                 (post) =>
+                    post.mine &&
                     post.id !== selected.value?.id &&
                     post.due_at === at &&
                     ['scheduled', 'queued', 'publishing'].includes(post.state),

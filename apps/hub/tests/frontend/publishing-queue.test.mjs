@@ -7,9 +7,9 @@ const at = (value) => Date.parse(value) / 1000;
 
 test('queue groups posts and open posting slots by local day in time order', () => {
     const posts = [
-        { id: 'late', due_at: at('2026-12-23T18:00:00Z') },
-        { id: 'slot-taken', due_at: at('2026-12-22T09:00:00Z') },
-        { id: 'unscheduled', due_at: null },
+        { id: 'late', due_at: at('2026-12-23T18:00:00Z'), mine: true },
+        { id: 'slot-taken', due_at: at('2026-12-22T09:00:00Z'), mine: true },
+        { id: 'unscheduled', due_at: null, mine: true },
     ];
     const slots = [at('2026-12-22T09:00:00Z'), at('2026-12-22T23:30:00Z'), at('2026-12-23T09:00:00Z')];
 
@@ -21,6 +21,16 @@ test('queue groups posts and open posting slots by local day in time order', () 
             ['2026-12-22', ['slot-taken']],
             ['2026-12-23', [`open ${at('2026-12-22T23:30:00Z')}`, `open ${at('2026-12-23T09:00:00Z')}`, 'late']],
         ],
+    );
+});
+
+test("a teammate's shared post is listed but leaves the reader's slot open", () => {
+    const slot = at('2026-12-22T09:00:00Z');
+    const days = queueDays([{ id: 'teammate', due_at: slot, mine: false }], [slot], 'UTC');
+
+    assert.deepEqual(
+        days.map(({ items }) => items.map((item) => (item.post ? item.post.id : 'open'))),
+        [['teammate', 'open']],
     );
 });
 
