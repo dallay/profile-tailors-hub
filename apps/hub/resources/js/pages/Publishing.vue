@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { post } from '@/lib/workspace-requests';
+import { post, RequestError } from '@/lib/workspace-requests';
 import { dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
@@ -48,6 +48,12 @@ type Entry = {
     error: string | null;
     external_id: string | null;
     driver: string;
+    visibility: 'private' | 'workspace';
+    author: string;
+    mine: boolean;
+    can_delete: boolean;
+    can_publish: boolean;
+    can_cancel: boolean;
 };
 type CalendarMode = Extract<PublishingView, 'list' | 'week' | 'month'>;
 const props = defineProps<{
@@ -76,6 +82,8 @@ const busy = ref(false),
     local = ref('');
 const text = computed(() => postText(body.value, props.capabilities));
 const unsendable = computed(() => text.value.empty || text.value.over);
+/** A post is sent through its author's own connection, so only the author sends it. */
+const canSend = computed(() => !selected.value || selected.value.can_publish);
 const composerPanel = ref<'edit' | 'preview'>('edit');
 const confirmPublish = ref(false);
 const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
@@ -201,7 +209,7 @@ const pageTitle = computed(() => {
         case 'month':
             return t('Calendar', 'Calendario');
         default:
-            return t('My posts on ', 'Mis publicaciones en ') + networkName.value;
+            return t('Posts on ', 'Publicaciones en ') + networkName.value;
     }
 });
 const emptyState = computed(() => {
@@ -250,7 +258,11 @@ const emptyState = computed(() => {
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
 const cursor = shallowRef(calendarDate(today()));
 const editable = computed(
-    () => !selected.value || ['draft', 'failed', 'cancelled', 'scheduled', 'mocked'].includes(selected.value.state),
+    () =>
+        !selected.value ||
+        (['draft', 'failed', 'cancelled', 'scheduled', 'mocked'].includes(selected.value.state) &&
+            // Saving a waiting post takes it off the queue, which only who may cancel it can do.
+            (selected.value.state !== 'scheduled' || selected.value.can_cancel)),
 );
 const dates = computed(() => plannerDates(cursor.value, view.value === 'month' ? 'month' : 'week'));
 const weekdays = computed(() =>
@@ -433,11 +445,17 @@ async function submit(action: string) {
         else if (action === 'publish') setView('queue');
         else if (action === 'schedule') setView('week');
         else refresh();
-    } catch {
-        error.value = t(
-            'Could not confirm the change. Refresh before retrying.',
-            'No se pudo confirmar el cambio. Actualiza antes de reintentar.',
-        );
+    } catch (reason) {
+        error.value =
+            reason instanceof RequestError && reason.status === 403
+                ? t(
+                      'Only its author can send this post, and only its author or an owner can cancel or delete it.',
+                      'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
+                  )
+                : t(
+                      'Could not confirm the change. Refresh before retrying.',
+                      'No se pudo confirmar el cambio. Actualiza antes de reintentar.',
+                  );
     } finally {
         busy.value = false;
     }
@@ -867,9 +885,11 @@ async function submit(action: string) {
                         >{{ entry.due_at ? wallTime(entry.due_at, zone).replace('T', ' ') : '—' }}
                         {{ entry.driver === 'simulated' ? t('· Simulation', '· Simulación') : '' }}
                         {{ entry.error ? `· ${errorText(entry.error)}` : '' }}
+                        {{ entry.mine ? '' : t(`· By ${entry.author}`, `· De ${entry.author}`) }}
                         {{ entry.external_id }}</span
                     ></span
                 >
+                <Badge v-if="entry.visibility === 'private'" variant="outline">{{ t('Private', 'Privada') }}</Badge>
                 <Badge :variant="entry.state === 'failed' ? 'destructive' : 'secondary'">{{
                     entry.idea ? t('Idea', 'Idea') : label(entry.state)
                 }}</Badge>
@@ -965,7 +985,7 @@ async function submit(action: string) {
                             >
                         </div>
                         <template v-if="editable">
-                            <label class="grid min-w-0 gap-2 text-sm"
+                            <label v-if="canSend" class="grid min-w-0 gap-2 text-sm"
                                 >{{ t('Schedule for', 'Programar para')
                                 }}<input v-model="local" type="datetime-local" class="min-w-0 rounded-md border p-2"
                             /></label>
@@ -992,7 +1012,15 @@ async function submit(action: string) {
                     <p v-if="selected?.error" role="status" class="text-sm">{{ errorText(selected.error) }}</p>
                     <p v-if="error" role="alert" class="text-sm font-medium text-destructive">{{ error }}</p>
                     <template v-if="editable">
-                        <p v-if="!connected" class="text-sm">
+                        <p v-if="!canSend" class="text-sm text-muted-foreground">
+                            {{
+                                t(
+                                    `Only ${selected?.author} can send this post, through their own connection.`,
+                                    `Solo ${selected?.author} puede enviar esta publicación, con su propia conexión.`,
+                                )
+                            }}
+                        </p>
+                        <p v-else-if="!connected" class="text-sm">
                             {{ t('Connect a profile to publish.', 'Conecta un perfil para publicar.') }}
                         </p>
                         <p v-else-if="nextFreeSlot" class="text-sm text-muted-foreground">
@@ -1031,7 +1059,7 @@ async function submit(action: string) {
                                 t('Save draft', 'Guardar borrador')
                             }}</Button>
                             <Button
-                                v-if="connected"
+                                v-if="connected && canSend"
                                 variant="outline"
                                 :disabled="busy || unsendable || !nextFreeSlot"
                                 @click="submit('queue')"
@@ -1042,6 +1070,7 @@ async function submit(action: string) {
                                 }}</Button
                             >
                             <Button
+                                v-if="canSend"
                                 variant="outline"
                                 :disabled="busy || !connected || unsendable"
                                 @click="publishNow"
@@ -1052,6 +1081,7 @@ async function submit(action: string) {
                                 }}</Button
                             >
                             <Button
+                                v-if="canSend"
                                 :disabled="busy || !connected || !local || unsendable"
                                 @click="submit('schedule')"
                                 >{{ t('Schedule', 'Programar') }}</Button
@@ -1060,14 +1090,14 @@ async function submit(action: string) {
                     </template>
                     <div class="flex flex-wrap gap-2 empty:hidden">
                         <Button
-                            v-if="selected && ['scheduled', 'queued'].includes(selected.state)"
+                            v-if="selected?.can_cancel && ['scheduled', 'queued'].includes(selected.state)"
                             variant="ghost"
                             :disabled="busy"
                             @click="submit('cancel')"
                             >{{ t('Cancel delivery', 'Cancelar envío') }}</Button
                         >
                         <Button
-                            v-if="selected && ['draft', 'cancelled'].includes(selected.state)"
+                            v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
                             variant="ghost"
                             :disabled="busy"
                             @click="submit('delete')"
