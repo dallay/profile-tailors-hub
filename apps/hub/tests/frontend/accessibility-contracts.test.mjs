@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from '@vue/compiler-sfc';
 
 function source(path) {
     const file = readFileSync(new URL(path, import.meta.url), 'utf8');
-    assert.deepEqual(parse(file).errors, []);
+    if (String(path).endsWith('.vue')) assert.deepEqual(parse(file).errors, []);
     return file;
+}
+
+/** The Newsletters page with its screens and shared state, read as one source. */
+function newsletterSources() {
+    const screens = new URL('../../resources/js/components/newsletters/', import.meta.url);
+    const files = readdirSync(screens)
+        .filter((name) => name.endsWith('.vue') || name.endsWith('.ts'))
+        .sort()
+        .map((name) => source(new URL(name, screens)));
+    return [source('../../resources/js/pages/Newsletters.vue'), ...files].join('\n');
 }
 
 test('input group addon supports keyboard activation', () => {
@@ -62,7 +72,7 @@ test('newsletter archive defines a document title element', () => {
 });
 
 test('newsletter controls expose explicit accessible names', () => {
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const newsletters = newsletterSources();
     const controls = [
         'newsletter-publication',
         'publication-name',
@@ -112,7 +122,7 @@ test('posting schedule add buttons use unique IDs and focus the visible button o
 });
 
 test('newsletter and platform status messages use native output elements', () => {
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const newsletters = newsletterSources();
     const platformAdmin = source('../../resources/js/pages/PlatformAdmin.vue');
 
     assert.match(newsletters, /<output v-if="feedback"/);
@@ -122,19 +132,19 @@ test('newsletter and platform status messages use native output elements', () =>
 });
 
 test('newsletter pagination restores the active list tab from its URL', async () => {
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const newsletters = newsletterSources();
     const backend = readFileSync(new URL('../../src/newsletters/mod.rs', import.meta.url), 'utf8');
     const { newsletterTabFromUrl } = await import('../../resources/js/lib/application-navigation.ts');
 
     assert.match(newsletters, /newsletterTabFromUrl\(page\.url\)/);
     assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=subscribers'), 'subscribers');
-    assert.equal(newsletterTabFromUrl('/w/42/newsletters'), 'issues');
+    assert.equal(newsletterTabFromUrl('/w/42/newsletters'), 'overview');
     assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=campaigns'), 'issues');
     assert.match(backend, /&tab=\{tab\}/);
 });
 
 test('newsletter pagination preserves component state', () => {
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const newsletters = newsletterSources();
     const links = [...newsletters.matchAll(/<Link\b([^>]*)>/g)]
         .map(([, attributes]) => attributes)
         .filter((attributes) => /(?:previous|next)_page_url/.test(attributes));
@@ -144,7 +154,7 @@ test('newsletter pagination preserves component state', () => {
 });
 
 test('newsletter draft editor uses UTF-8 bytes and shows a body-specific limit error', () => {
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
+    const newsletters = newsletterSources();
     const validation = readFileSync(
         new URL('../../resources/js/lib/newsletter-validation.ts', import.meta.url),
         'utf8',
@@ -157,8 +167,8 @@ test('newsletter draft editor uses UTF-8 bytes and shows a body-specific limit e
 });
 
 test('newsletter actions clear errors from every form after success', () => {
-    const newsletters = source('../../resources/js/pages/Newsletters.vue');
-    const clearErrors = newsletters.match(/function clearAllNewsletterErrors\(\) \{([^}]*)\}/);
+    const newsletters = newsletterSources();
+    const clearErrors = newsletters.match(/function clearErrors\(\) \{([^}]*)\}/);
 
     assert.ok(clearErrors);
     for (const form of ['campaignForm', 'subscriberForm', 'sendForm', 'actionForm']) {
@@ -174,7 +184,7 @@ test('newsletter actions clear errors from every form after success', () => {
     }
 
     for (const name of ['saveCampaign', 'saveSubscriber', 'send']) {
-        assert.match(action(name), /onSuccess:[\s\S]*?clearAllNewsletterErrors\(\)/);
+        assert.match(action(name), /onSuccess:[\s\S]*?clearErrors\(\)/);
     }
 });
 

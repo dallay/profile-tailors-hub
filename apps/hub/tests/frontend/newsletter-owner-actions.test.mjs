@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from '@vue/compiler-sfc';
 
-const source = readFileSync(new URL('../../resources/js/pages/Newsletters.vue', import.meta.url), 'utf8');
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const posts = read('../../resources/js/components/newsletters/NewsletterPosts.vue');
+const subscribers = read('../../resources/js/components/newsletters/NewsletterSubscribers.vue');
+const workspace = read('../../resources/js/components/newsletters/workspace.ts');
+const source = posts + subscribers;
 
 function buttonContaining(needle) {
     return [...source.matchAll(/<Button\b[\s\S]*?<\/Button\s*>/g)]
@@ -12,7 +16,8 @@ function buttonContaining(needle) {
 }
 
 test('newsletter page hides owner-only actions from members', () => {
-    assert.deepEqual(parse(source).errors, []);
+    assert.deepEqual(parse(posts).errors, []);
+    assert.deepEqual(parse(subscribers).errors, []);
 
     const send = buttonContaining('send(editing)');
     assert.ok(send, 'expected a send campaign button');
@@ -24,8 +29,8 @@ test('newsletter page hides owner-only actions from members', () => {
 });
 
 test('newsletter page reads the owner role from the active workspace', () => {
-    assert.match(source, /const isOwner = computed\(\(\) => props\.activeWorkspace\.role === 'owner'\);/);
-    assert.match(source, /activeWorkspace: \{ id: string; name: string; role: string \};/);
+    assert.match(workspace, /const isOwner = computed\(\(\) => props\.activeWorkspace\.role === 'owner'\);/);
+    assert.match(workspace, /activeWorkspace: \{ id: string; name: string; role: string \};/);
 });
 
 test('newsletter page keeps the subscriber list owner-only', () => {

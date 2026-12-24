@@ -145,7 +145,7 @@ async fn every_new_social_row_is_private_and_attributed_to_its_author(app: Appli
 }
 
 #[laravel::test]
-async fn rows_written_the_old_way_are_still_private_and_attributed(app: Application) -> laravel::Result<()> {
+async fn rows_written_the_old_way_are_private_and_keep_their_author(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Written before the columns").await?;
     let user = owner.id;
@@ -176,10 +176,13 @@ async fn rows_written_the_old_way_are_still_private_and_attributed(app: Applicat
         Ok(())
     })
     .await?;
+    // Old code never sets updated_by, so those rows have no editor until the next edit.
     for sql in [
-        "SELECT count(*) FROM posts WHERE visibility='private' AND created_by=user_id",
-        "SELECT count(*) FROM social_connections WHERE visibility='private' AND created_by=user_id",
-        "SELECT count(*) FROM social_posting_schedules WHERE visibility='private' AND created_by=user_id",
+        "SELECT count(*) FROM posts WHERE visibility='private' AND created_by=user_id AND updated_by IS NULL",
+        "SELECT count(*) FROM social_connections
+         WHERE visibility='private' AND created_by=user_id AND updated_by IS NULL",
+        "SELECT count(*) FROM social_posting_schedules
+         WHERE visibility='private' AND created_by=user_id AND updated_by IS NULL",
     ] {
         assert_eq!(count(sql).await?, 1, "{sql}");
     }

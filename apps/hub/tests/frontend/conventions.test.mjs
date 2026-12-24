@@ -13,10 +13,11 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
  */
 const FORM_BASELINE = {
     'apps/hub/resources/js/components/dashboard/CreateWorkspaceDialog.vue': 1,
+    'apps/hub/resources/js/components/newsletters/NewsletterPosts.vue': 1,
+    'apps/hub/resources/js/components/newsletters/NewsletterSubscribers.vue': 1,
     'apps/hub/resources/js/pages/Links.vue': 1,
     'apps/hub/resources/js/pages/NewsletterPublic.vue': 1,
     'apps/hub/resources/js/pages/NewsletterUnsubscribe.vue': 1,
-    'apps/hub/resources/js/pages/Newsletters.vue': 2,
     'apps/hub/resources/js/pages/Workspaces/Index.vue': 1,
     'apps/hub/resources/js/pages/Workspaces/Settings.vue': 2,
 };
