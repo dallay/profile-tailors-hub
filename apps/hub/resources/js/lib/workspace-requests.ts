@@ -2,6 +2,8 @@ export class RequestError extends Error {
     constructor(
         public status: number,
         message: string,
+        /** The JSON the server sent with the error, when it sent any. */
+        public body?: unknown,
     ) {
         super(message);
     }
@@ -29,7 +31,12 @@ export async function post<T = { next?: string; path?: string }>(
             422: 'Check the information you entered and try again.',
             429: 'Too many attempts. Please wait before trying again.',
         };
-        throw new RequestError(response.status, messages[response.status] || 'The request could not be completed.');
+        const body: unknown = await response.json().catch(() => undefined);
+        throw new RequestError(
+            response.status,
+            messages[response.status] || 'The request could not be completed.',
+            body,
+        );
     }
     return response.json() as Promise<T>;
 }

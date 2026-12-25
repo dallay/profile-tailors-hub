@@ -98,7 +98,7 @@ async fn dashboard_overview_summarizes_workspace_product_data_without_cross_work
                 "id":format!("newsletter-{campaign}"),
                 "product":"newsletters",
                 "title":"Newsletter draft",
-                "href":format!("{root}/newsletters?tab=campaigns")
+                "href":format!("{root}/newsletters/campaigns/{campaign}")
             }),
         )
         .contains(

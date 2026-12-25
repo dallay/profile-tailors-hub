@@ -1,6 +1,7 @@
 # Newsletter core: gap matrix and delivery plan
 
-**Status:** Proposed on 2026-12-23. Nothing in this document is accepted until Yuniel reviews it.
+**Status:** Proposed on 2026-12-23. Decisions D1–D9 approved by the maintainer on 2026-12-24
+(design only; see [Approved decisions](#approved-decisions)).
 Each slice in the [backlog](#prioritized-backlog) lands in its own pull request, after the
 previous one it depends on is reviewed and merged.
 **Scope:** the Newsletters bounded context of the Hub (`apps/hub/src/newsletters`, its handlers,
@@ -82,7 +83,7 @@ overlap), `workflow:recover` and `outbox:dispatch`, each every minute.
 | 3 | Public web archive | Partial | `publications.rs:154` `archive`: up to 50 issues with at least one `sent` delivery; plain text (`resources/js/pages/NewsletterArchive.vue:38`). No per-issue page, slug, SEO, OG, feed or sitemap | same test | Pages |
 | 4 | Campaign states | Partial | DB CHECK `state IN ('draft','queued')` (`database/migrations/2026_12_18_040000_newsletter_deliveries.rs:4`). Progress is derived from delivery counts (`mod.rs:311-320`) | `campaigns_send_once_and_skip_unsubscribed_recipients` | Issues and Drafts lists |
 | 5 | Draft editing with revision conflict | Existing | `mod.rs:462-489` `save`: subject ≤200, body ≤100,000 UTF-8 bytes, optimistic `revision` (409 on mismatch or non-draft) | `newsletters.rs`, `workspace_members_keep_newsletter_read_and_draft_access` | Posts editor |
-| 6 | Rich content, preheader, personalization, UTM | Missing | Body is plain text, sent as `text` only (`src/newsletters/delivery.rs:90`, `infrastructure/resend_api.rs:130`). No `preheader`, `{{`, `utm_` anywhere | — | — |
+| 6 | Rich content, preheader, personalization, UTM | Partial (P0-3) | Issues can be a versioned block document (`src/newsletters/content.rs`, [ADR](../architecture/newsletter-structured-content.md)) rendered to plain text and previewed as email HTML; delivery still sends the text part only (`src/newsletters/delivery.rs:90`). No `preheader`, `{{`, `utm_` anywhere | `newsletter_structured_content.rs` | Drafts composer, issue detail |
 | 7 | Scheduling, cancel, reschedule | Missing | No `scheduled_at`/timezone column; `queue_campaign` (`mod.rs:504`) queues immediately | — | — |
 | 8 | Send with recipient snapshot | Existing | `queue_campaign`: owner only, `draft→queued`, inserts one delivery per subscribed, non-suppressed subscriber of the publication | `only_workspace_owners_can_queue_campaigns_and_suppress_subscribers` | Send issue (owner) |
 | 9 | Audience targeting (include/exclude segments) | Missing | Segments filter the subscriber list only (`mod.rs:272-296`); sends always target every subscribed address | — | — |
@@ -200,7 +201,8 @@ flowchart LR
 
 ## Decisions for Yuniel
 
-Each decision has a recommended default. Nothing security-sensitive is implemented on an
+These were the open questions and the defaults proposed on 2026-12-23; the
+[approved decisions](#approved-decisions) follow. Each decision has a recommended default. Nothing security-sensitive is implemented on an
 assumption.
 
 | # | Question | Recommended default | Blocks |
@@ -214,6 +216,35 @@ assumption.
 | D7 | Open and click tracking | Do not add pixels or link rewriting in the core. Show delivery health only; revisit with counsel | P2 |
 | D8 | Public archive default `public_enabled = true` | Keep it for existing publications; default new ones to off | P1-1 |
 | D9 | CSV import | Owners only, dry run first, consent statement per batch, never re-subscribes an unsubscribed or suppressed address | P1-8 |
+
+### Approved decisions
+
+Yuniel Acosta, the maintainer, approved all nine decisions on 2026-12-24 at 10:52 CET. The
+approval covers **design direction only**. It is not an independent review of any code, and it
+does not approve a production deployment, a migration of production data, live provider calls,
+real sends or imports, credential changes or wider access. Each slice still needs its own reviewed
+and merged pull request. Where the approved wording differs from the recommended default above,
+the approved wording applies.
+
+| # | Approved |
+| --- | --- |
+| D1 | Overview is the default screen; existing routes and `?tab=` links keep working |
+| D2 | A structured, versioned JSON block document; existing legacy text bodies are preserved. An ADR comes before adopting any new dependency |
+| D3 | Members may prepare drafts; only a workspace owner may send or schedule |
+| D4 | RFC 8058 one-click unsubscribe through a token-authenticated POST. GET renders a confirmation page and never changes anything, so link scanners cannot unsubscribe anyone |
+| D5 | An authenticated webhook signing secret per workspace Resend account, and delivery reconciliation per account. The uncertain-delivery ledger stays, with no blind resend. Sends through the global mailer are not described as carrying a Hub idempotency key |
+| D6 | Complaints suppress an address globally; a permanent bounce from a workspace-owned (BYOK) account is scoped to that workspace |
+| D7 | No tracking pixels or link tracking in the MVP |
+| D8 | New publications are private by default; existing publications are unchanged |
+| D9 | Owner-only CSV import with a dry-run preview and an explicit consent statement. An import never reactivates an address that opted out (unsubscribed) or is suppressed, for the publication or globally, as the proposed default already said |
+
+Constraints that come with D9:
+
+- Tests use synthetic CSV fixtures (email, status, tier) only.
+- An imported "active" status is not proof of consent. Paused, pending, needs-approval, inactive
+  and unknown statuses are not sendable.
+- A test covers an opt-out that happens between the preview and the commit.
+- Replaying an import creates zero sends and no invented historical growth events.
 
 ## Prioritized backlog
 
@@ -236,7 +267,7 @@ production data.
   preview, state, delivery counts, timestamps; list rows link to it; overview links to it.
   *Fail cases:* another workspace's or publication's id → 404; a member sees the same record.
   *Tests:* feature tests for scoping, e2e for deep link.
-- **P0-3 — Content model and renderer (ADR first).** Add `body_format` and `body_document` with
+- **P0-3 — Content model and renderer (ADR first; [ADR](../architecture/newsletter-structured-content.md)).** Add `body_format` and `body_document` with
   `text` as the default for every existing row; renderer to table-based HTML with inline CSS,
   plain-text part and an email byte-size estimate; sanitized clipboard; no script, iframe, audio
   or video. *Fail cases:* unknown block → rejected; body over limit → 422 before save; legacy

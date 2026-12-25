@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { verifyWorkspaceTour } from "./fixtures/guided-tour.mjs";
-import { enroll, logOffsets, logSince, makeWorkspace, password } from "./fixtures/pt-hub.mjs";
+import { enroll, logOffsets, logSince, makeWorkspace, password, sql } from "./fixtures/pt-hub.mjs";
 
 const base = new URL(process.env.PT_HUB_SMOKE_URL);
 
@@ -125,7 +125,7 @@ test("two accounts share an invited workspace without leaking the owner’s priv
 
     await member.setViewportSize({ width: 1280, height: 900 });
     await member.getByRole("link", { name: "Social", exact: true }).click();
-    await expect(member.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
     await expect(member.getByRole("heading", { name: "No posts yet" })).toBeVisible();
     await expect(member.getByText("Save a draft before connecting your profile.")).toBeVisible();
     const lightA11y = await new AxeBuilder({ page: member }).analyze();
@@ -246,6 +246,36 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       member.getByRole("button", { name: /Publicación editada para LinkedIn/ }),
     ).toBeVisible();
 
+    // A draft is shared with the workspace: the owner reads it, attributed to its author, and may
+    // delete it, but only its author sends it through their own connection.
+    await member.getByRole("button", { name: "Nueva publicación" }).click();
+    await member.getByLabel("Texto", { exact: true }).fill("Borrador compartido");
+    await member.getByRole("button", { name: "Guardar borrador" }).click();
+    await expect(member.getByRole("button", { name: /Borrador compartido/ })).toBeVisible();
+    const sharedWorkspace = /\/workspaces\/([0-9a-f-]{36})/.exec(sharedPath)?.[1];
+    expect(sharedWorkspace).toBeDefined();
+    await owner.goto(`/w/${sharedWorkspace}/publishing?view=drafts&network=linkedin`);
+    await expect(owner.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
+    const sharedDraft = owner.getByRole("button", { name: /Borrador compartido/ });
+    await expect(sharedDraft).toContainText("By Invited Member");
+    await expect(owner.getByText("Private", { exact: true })).toHaveCount(0);
+    await sharedDraft.click();
+    const composer = owner.getByRole("dialog");
+    await expect(
+      composer.getByText("Only Invited Member can send this post, through their own connection."),
+    ).toBeVisible();
+    await expect(composer.getByRole("button", { name: "Schedule", exact: true })).toHaveCount(0);
+    await expect(composer.getByLabel("Schedule for")).toHaveCount(0);
+    await expect(composer.getByRole("button", { name: "Publish now" })).toHaveCount(0);
+    await expect(composer.getByRole("button", { name: "Save draft" })).toBeVisible();
+    await expect(composer.getByRole("button", { name: "Delete draft" })).toBeVisible();
+    if (process.env.SAAS_SCREENSHOT_DIR)
+      await owner.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-shared-draft-owner.png`,
+        animations: "disabled",
+      });
+    await owner.keyboard.press("Escape");
+
     await member.getByRole("button", { name: "Idioma: ES", exact: true }).click();
     await member.getByRole("menuitemradio", { name: "English EN", exact: true }).click();
     await member.getByRole("button", { name: "Change theme" }).click();
@@ -273,6 +303,109 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await expect(member.getByText("Shared Space", { exact: false })).toHaveCount(0);
     await member.goto(sharedPath);
     await expect(member).toHaveURL(/\/login$/);
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+test("Social shares an author's private posts once an owner approves, and undo keeps edited ones shared", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const ownerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  try {
+    const owner = await ownerContext.newPage();
+    const member = await memberContext.newPage();
+    await enroll(owner, { name: "Transfer Owner", email: "transfer-owner@example.test" });
+    const workspace = /\/workspaces\/([0-9a-f-]{36})/.exec(await makeWorkspace(owner, "Transfer Space"))?.[1];
+    expect(workspace).toBeDefined();
+    await enroll(member, { name: "Transfer Member", email: "transfer-member@example.test" });
+    sql(`INSERT INTO workspace_memberships(workspace_id, user_id, role)
+         SELECT '${workspace}', id, 'member' FROM users WHERE email = 'transfer-member@example.test'`);
+
+    // Two drafts written before sharing existed: private to their author, owners included.
+    const drafts = `/w/${workspace}/publishing?view=drafts&network=linkedin`;
+    const preferences = `/w/${workspace}/publishing?view=preferences&network=linkedin`;
+    await member.goto(drafts);
+    for (const body of ["Legacy draft one", "Legacy draft two"]) {
+      await member.getByRole("button", { name: "New post" }).click();
+      await member.getByLabel("Post text", { exact: true }).fill(body);
+      await member.getByRole("button", { name: "Save draft" }).click();
+      await expect(member.getByRole("button", { name: new RegExp(body) })).toBeVisible();
+    }
+    sql(`UPDATE posts SET visibility = 'private' WHERE workspace_id = '${workspace}' AND body LIKE 'Legacy draft%'`);
+    await owner.goto(drafts);
+    await expect(owner.getByRole("button", { name: /Legacy draft/ })).toHaveCount(0);
+
+    // The author asks; nothing moves before an owner approves.
+    await member.goto(preferences);
+    const sharing = member.getByRole("heading", { name: "Workspace sharing", exact: true });
+    await expect(sharing).toBeVisible();
+    await member.getByRole("checkbox", { name: "Posts (2)" }).click();
+    await member.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(member.getByText("Moves: 2 posts", { exact: true })).toBeVisible();
+    await expect(member.getByText("A workspace owner approves before anything moves.")).toBeVisible();
+    await member.getByRole("button", { name: "Ask to share", exact: true }).click();
+    await expect(member.getByText("You asked to share 2 posts.")).toBeVisible();
+    await owner.goto(drafts);
+    await expect(owner.getByRole("button", { name: /Legacy draft/ })).toHaveCount(0);
+
+    await owner.goto(preferences);
+    const request = owner.getByRole("listitem").filter({ hasText: "Transfer Member" });
+    await expect(request).toContainText("2 posts");
+    await expect(request).toContainText("Waiting for an owner");
+    await captureVariant(owner, "social-transfer-owner-pending-desktop-light-en");
+    const sharingA11y = await new AxeBuilder({ page: owner }).include('[aria-labelledby="workspace-sharing-title"]').analyze();
+    expect(sharingA11y.violations).toEqual([]);
+    await request.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(request).toContainText("Shared");
+    await owner.goto(drafts);
+    await expect(owner.getByRole("button", { name: /Legacy draft/ })).toHaveCount(2);
+
+    // The author edits one after the move, so undo keeps that one shared and says so.
+    await member.goto(drafts);
+    await member.getByRole("button", { name: /Legacy draft two/ }).click();
+    await member.getByLabel("Post text", { exact: true }).fill("Legacy draft two, edited");
+    await member.getByRole("button", { name: "Save draft" }).click();
+    await expect(member.getByRole("button", { name: /Legacy draft two, edited/ })).toBeVisible();
+
+    await owner.goto(preferences);
+    await owner.getByRole("listitem").filter({ hasText: "Transfer Member" }).getByRole("button", { name: "Undo" }).click();
+    const confirm = owner.getByRole("alertdialog");
+    await expect(confirm).toContainText("Private again for Transfer Member: 1 item.");
+    await expect(confirm).toContainText("1 item was changed since and stays shared.");
+    if (process.env.SAAS_SCREENSHOT_DIR)
+      await owner.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-transfer-owner-undo-desktop-light-en.png`,
+        animations: "disabled",
+      });
+    await confirm.getByRole("button", { name: "Make private", exact: true }).click();
+    await expect(owner.getByRole("listitem").filter({ hasText: "Transfer Member" })).toContainText("Undone");
+    await owner.goto(drafts);
+    await expect(owner.getByRole("button", { name: /Legacy draft two, edited/ })).toBeVisible();
+    await expect(owner.getByRole("button", { name: /Legacy draft one/ })).toHaveCount(0);
+
+    // The card reads in both languages, themes and widths.
+    for (const [page, variant] of [
+      [member, { name: "member-desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" }],
+      [owner, { name: "owner-mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" }],
+      [member, { name: "member-mobile-light-es", width: 390, height: 844, theme: "light", language: "es" }],
+    ]) {
+      const english = await showVariant(page, variant, preferences);
+      await expect(page.locator("html")).toHaveAttribute("data-theme-mode", variant.theme);
+      await expect(
+        page.getByRole("heading", {
+          name: english ? "Workspace sharing" : "Compartir con el espacio de trabajo",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: english ? "Transfer Member" : "Tú" })).toContainText(
+        english ? "Undone" : "Deshecha",
+      );
+      await captureVariant(page, `social-transfer-${variant.name}`);
+    }
   } finally {
     await memberContext.close();
     await ownerContext.close();
@@ -1225,9 +1358,217 @@ test("Newsletters never carry unsaved edits, consent or errors into another publ
     if (await consent.count()) await expect(consent).not.toHaveValue(/Synthetic consent/);
   }
   await selector.selectOption(mainPublication);
+  // The sidebar links follow the active publication, so wait for the switch before using them.
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}`));
   await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}.*tab=drafts`));
   await expect(page.getByRole("button", { name: /Main publication draft/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Second publication draft|Unsaved main edit/ })).toHaveCount(0);
+});
+
+test("Newsletters open one issue's detail page from its list, the dashboard and a direct link", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter Detail User",
+    email: "newsletter-detail@example.test",
+  });
+  await page.goto(`/w/${workspace}/newsletters?tab=drafts`);
+  await page.getByLabel("Subject", { exact: true }).fill("Synthetic detail draft");
+  await page.getByLabel("Content", { exact: true }).fill("First synthetic line.\nSecond synthetic line.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Synthetic detail draft/ })).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Details: Synthetic detail draft", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/newsletters/campaigns/[0-9a-f-]{36}$`));
+  const detailUrl = page.url();
+  await expect(page.getByRole("heading", { level: 1, name: "Synthetic detail draft" })).toBeVisible();
+  await expect(page.getByText("First synthetic line.\nSecond synthetic line.")).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Not sent\./)).toBeVisible();
+  const audit = await new AxeBuilder({ page }).analyze();
+  expect(audit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-issue-detail-desktop-light-en");
+
+  // The breadcrumb returns to the list the issue belongs to.
+  await page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await expect(page.getByRole("button", { name: /Synthetic detail draft/ })).toHaveCount(1);
+
+  // Details waits while a save is in flight, so the save's result is never dropped.
+  await page.getByLabel("Subject", { exact: true }).fill("Synthetic second draft");
+  await page.getByLabel("Content", { exact: true }).fill("Saved while Details is clicked.");
+  let releaseSave;
+  const saveHeld = new Promise((resolve) => (releaseSave = resolve));
+  await page.route(/\/newsletters\/campaigns(\?|$)/, async (route) => {
+    if (route.request().method() === "POST") await saveHeld;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  const details = page.getByRole("link", { name: "Details: Synthetic detail draft", exact: true });
+  await expect(details).toHaveAttribute("aria-disabled", "true");
+  // A mouse user can still click it; the click must not start a visit.
+  await details.click({ force: true });
+  releaseSave();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await expect(page.getByRole("button", { name: /Synthetic second draft/ })).toHaveCount(1);
+  await page.unroute(/\/newsletters\/campaigns(\?|$)/);
+
+  // The workspace dashboard links each newsletter draft to the same record.
+  await page.goto("/");
+  await page.getByRole("link", { name: /Synthetic detail draft/ }).click();
+  await expect(page).toHaveURL(detailUrl);
+
+  for (const variant of [socialVariants[1], socialVariants[2]]) {
+    const english = await showVariant(page, variant, new URL(detailUrl).pathname);
+    await expect(page.getByRole("heading", { level: 1, name: "Synthetic detail draft" })).toBeVisible();
+    await expect(page.getByText(english ? "Draft" : "Borrador", { exact: true })).toBeVisible();
+    await captureVariant(page, `newsletters-issue-detail-${variant.name}`);
+  }
+});
+
+test("Newsletters write an issue as blocks, keep it across a reload, edit it in place and preview it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter Blocks User",
+    email: "newsletter-blocks@example.test",
+  });
+  await page.goto(`/w/${workspace}/newsletters?tab=drafts`);
+  const blocks = page.getByTestId("newsletter-block");
+
+  // A plain-text draft stays text: it saves and reopens with the text editor.
+  await page.getByLabel("Subject", { exact: true }).fill("Synthetic text letter");
+  await page.getByLabel("Content", { exact: true }).fill("Plain synthetic text.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Synthetic text letter/ })).toHaveCount(1);
+  await page.getByRole("button", { name: /Synthetic text letter/ }).click();
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue("Plain synthetic text.");
+  await expect(blocks).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // Text with more paragraphs than a document holds stays text, and nothing is cut.
+  const tooMany = Array.from({ length: 201 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n");
+  await page.getByLabel("Content", { exact: true }).fill(tooMany);
+  await page.getByRole("button", { name: "Use blocks", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "holds up to 200 blocks" })).toBeVisible();
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue(tooMany);
+  await expect(blocks).toHaveCount(0);
+
+  // Blocks only when the author asks; each paragraph becomes a block.
+  await page.getByLabel("Subject", { exact: true }).fill("Synthetic block letter");
+  await page.getByLabel("Content", { exact: true }).fill("First synthetic paragraph.\n\nSecond synthetic paragraph.");
+  await captureVariant(page, "newsletters-composer-text-desktop-light-en");
+  await page.getByRole("button", { name: "Use blocks", exact: true }).click();
+  await expect(blocks).toHaveCount(2);
+  await expect(page.getByLabel("Content", { exact: true })).toHaveCount(0);
+  await expect(blocks.nth(0).getByLabel("Text", { exact: true })).toHaveValue("First synthetic paragraph.");
+  await expect(page.getByRole("alert").filter({ hasText: "holds up to 200 blocks" })).toHaveCount(0);
+
+  // Removing the block after a divider puts focus on the divider, which has no field of its own.
+  await page.getByLabel("New block", { exact: true }).selectOption("divider");
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await expect(blocks.nth(2)).toBeFocused();
+  await page.getByLabel("New block", { exact: true }).selectOption("paragraph");
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await page.getByRole("button", { name: "Remove block 4", exact: true }).click();
+  await expect(blocks).toHaveCount(3);
+  await expect(blocks.nth(2)).toBeFocused();
+  await page.getByRole("button", { name: "Remove block 3", exact: true }).click();
+  await expect(blocks).toHaveCount(2);
+  await expect(blocks.nth(1)).toBeFocused();
+
+  // Add a heading, which takes focus, and move it to the top with the keyboard-reachable buttons.
+  await page.getByLabel("New block", { exact: true }).selectOption("heading");
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await expect(blocks).toHaveCount(3);
+  await expect(blocks.nth(2).getByLabel("Heading text", { exact: true })).toBeFocused();
+  await page.keyboard.type("Synthetic heading");
+  await page.getByRole("button", { name: "Move block 3 up", exact: true }).click();
+  await page.getByRole("button", { name: "Move block 2 up", exact: true }).click();
+  await expect(blocks.nth(0).getByLabel("Heading text", { exact: true })).toHaveValue("Synthetic heading");
+
+  // An image without a safe address or a description is pointed out before anything is sent.
+  await page.getByLabel("New block", { exact: true }).selectOption("image");
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await blocks.nth(3).getByLabel("Image address (https)", { exact: true }).fill("http://images.example.test/cover.png");
+  let posted = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/newsletters\/campaigns/.test(request.url())) posted += 1;
+  });
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(blocks.nth(3).getByText("Use an image address that starts with https://.")).toBeVisible();
+  await expect(blocks.nth(3).getByText(/Describe the image in one line/)).toBeVisible();
+  await expect(blocks.nth(3).getByLabel("Image address (https)", { exact: true })).toBeFocused();
+  expect(posted).toBe(0);
+  await blocks.nth(3).getByLabel("Image address (https)", { exact: true }).fill("https://images.example.test/cover.png");
+  await blocks.nth(3).getByLabel("Image description (alt text)", { exact: true }).fill("A synthetic cover");
+  const composerAudit = await new AxeBuilder({ page }).include("form").analyze();
+  expect(composerAudit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-composer-blocks-desktop-light-en");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  // The earlier save's notice may still show, so wait for the saved row itself.
+  await expect(page.getByRole("button", { name: /Synthetic block letter/ })).toHaveCount(1);
+  expect(posted).toBe(1);
+
+  // After a reload the saved blocks come back from the server, in order.
+  await page.reload();
+  await page.getByRole("button", { name: /Synthetic block letter/ }).click();
+  await expect(blocks).toHaveCount(4);
+  await expect(blocks.nth(0).getByLabel("Heading text", { exact: true })).toHaveValue("Synthetic heading");
+  await expect(blocks.nth(2).getByLabel("Text", { exact: true })).toHaveValue("Second synthetic paragraph.");
+  await expect(blocks.nth(3).getByLabel("Image description (alt text)", { exact: true })).toHaveValue(
+    "A synthetic cover",
+  );
+  await expect(page.getByRole("button", { name: "Send issue", exact: true })).toBeEnabled();
+
+  // Editing saves the same draft at its next revision.
+  await blocks.nth(2).getByLabel("Text", { exact: true }).fill("Edited synthetic paragraph with <b>markup</b>.");
+  await expect(page.getByText("Save your changes before sending.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send issue", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  // Saving resets the composer, so the edit has landed once the composer is empty again.
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("button", { name: /Synthetic block letter/ })).toHaveCount(1);
+
+  // The server judges the rendered size and says so; the draft and its revision stay as they were.
+  await page.getByRole("button", { name: /Synthetic block letter/ }).click();
+  await blocks.nth(2).getByLabel("Text", { exact: true }).fill("y".repeat(100_001));
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "over 100,000 bytes" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "over 100,000 bytes" })).toHaveCount(0);
+
+  // The detail page shows the server's email preview and the plain text that is sent.
+  await page.getByRole("link", { name: "Details: Synthetic block letter", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Synthetic block letter" })).toBeVisible();
+  await expect(page.getByText(/Revision 2$/)).toBeVisible();
+  const preview = page.frameLocator('iframe[title="Email preview: Synthetic block letter"]');
+  await expect(preview.getByRole("heading", { level: 2, name: "Synthetic heading" })).toBeVisible();
+  await expect(preview.getByText("Edited synthetic paragraph with <b>markup</b>.")).toBeVisible();
+  await expect(preview.locator("b")).toHaveCount(0);
+  await expect(preview.getByRole("img", { name: "A synthetic cover" })).toHaveCount(1);
+  await expect(page.getByTestId("newsletter-email-size")).toContainText(/Email size: [\d.]+ KB of 100 KB/);
+  await expect(page.getByText(/Synthetic heading\n\nFirst synthetic paragraph\./)).toBeVisible();
+  const detailAudit = await new AxeBuilder({ page }).analyze();
+  expect(detailAudit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-issue-blocks-desktop-light-en");
+  const detailPath = new URL(page.url()).pathname;
+
+  for (const variant of socialVariants.slice(1)) {
+    const english = await showVariant(page, variant, detailPath);
+    await expect(page.getByRole("heading", { level: 1, name: "Synthetic block letter" })).toBeVisible();
+    await expect(page.getByText(english ? "Email preview" : "Vista previa del correo", { exact: true })).toBeVisible();
+    await captureVariant(page, `newsletters-issue-blocks-${variant.name}`);
+  }
+  for (const variant of [socialVariants[1], socialVariants[2]]) {
+    const english = await showVariant(page, variant, `/w/${workspace}/newsletters?tab=drafts`);
+    await page.getByRole("button", { name: /Synthetic block letter/ }).click();
+    await expect(page.getByText(english ? "Content blocks" : "Bloques de contenido", { exact: true })).toBeVisible();
+    await captureVariant(page, `newsletters-composer-blocks-${variant.name}`);
+  }
 });
 
 test("Newsletters screens render their own content on desktop and mobile in both themes and languages", async ({
@@ -1341,7 +1682,7 @@ test("product rail and contextual navigation switch products without changing wo
     "page",
   );
   await expect(
-    page.getByRole("heading", { name: "My posts on LinkedIn", exact: true }),
+    page.getByRole("heading", { name: "Posts on LinkedIn", exact: true }),
   ).toBeVisible();
   const contextualNavigation = page.getByRole("navigation", { name: "Product navigation" });
   await expect(
@@ -1363,7 +1704,7 @@ test("product rail and contextual navigation switch products without changing wo
   ).toHaveAttribute("aria-current", "page");
   await contextualNavigation.getByRole("link", { name: "Threads", exact: true }).click();
   await expect(page).toHaveURL(/\/publishing\?network=threads$/);
-  await expect(page.getByRole("heading", { name: "My posts on Threads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.SAAS_SCREENSHOT_DIR)
@@ -1383,7 +1724,7 @@ test("product rail and contextual navigation switch products without changing wo
   await contextualNavigation.getByRole("link", { name: "Posts", exact: true }).click();
   // Section links keep the channel that is open, so Posts stays on Threads.
   await expect(page).toHaveURL(/\/publishing\?view=list&network=threads$/);
-  await expect(page.getByRole("heading", { name: "My posts on Threads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await page.getByRole("button", { name: "Switch workspace" }).click();
@@ -1659,7 +2000,7 @@ test("product rail and contextual navigation switch products without changing wo
   await personalSocialLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new URL(personalPublishingPath, base).href);
-  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Social", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -1668,11 +2009,11 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base.origin + "/");
   await page.goto(personalPublishingPath);
-  await expect(page.getByRole("heading", { name: "My posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base.origin + "/");
 

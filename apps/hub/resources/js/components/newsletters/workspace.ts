@@ -10,6 +10,7 @@ import {
     type DraftEdit,
     type EditedCampaign,
 } from '@/lib/newsletter-draft-memory';
+import { cloneDocument, textToDocument, type BodyFormat, type NewsletterDocument } from '@/lib/newsletter-document';
 
 export type Subscriber = {
     id: string;
@@ -24,6 +25,8 @@ export type Campaign = {
     id: string;
     subject: string;
     body: string;
+    body_format: BodyFormat;
+    body_document: NewsletterDocument | null;
     revision: number;
     state: string;
     sent: number;
@@ -170,7 +173,13 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
     const isOwner = computed(() => props.activeWorkspace.role === 'owner');
     const requestOptions = () => ({ headers: { 'X-CSRF-TOKEN': props.csrfToken }, preserveScroll: true });
 
-    const campaignForm = useForm({ subject: '', body: '', revision: undefined as number | undefined });
+    const campaignForm = useForm({
+        subject: '',
+        body: '',
+        format: 'text' as BodyFormat,
+        document: null as NewsletterDocument | null,
+        revision: undefined as number | undefined,
+    });
     const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
     const sendForm = useForm({ revision: 0 });
     const actionForm = useForm({});
@@ -184,6 +193,8 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         editing: editingCampaign.value,
         subject: campaignForm.subject,
         body: campaignForm.body,
+        format: campaignForm.format,
+        document: campaignForm.document ?? undefined,
         revision: campaignForm.revision,
     });
     const campaignHasUnsavedChanges = computed(() => hasUnsavedChanges(currentDraft()));
@@ -193,6 +204,8 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         editingCampaign.value = draft.editing;
         campaignForm.subject = draft.subject;
         campaignForm.body = draft.body;
+        campaignForm.format = draft.format;
+        campaignForm.document = draft.document ?? null;
         campaignForm.revision = draft.revision;
         campaignForm.clearErrors();
     }
@@ -202,14 +215,35 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
             editing: campaign,
             subject: campaign?.subject ?? '',
             body: campaign?.body ?? '',
+            format: campaign?.body_format ?? 'text',
+            // A copy, so editing blocks never changes the saved document the list shows.
+            document: campaign?.body_document ? cloneDocument(campaign.body_document) : undefined,
             revision: campaign?.revision,
         });
     }
 
+    /**
+     * Turns the text being written into paragraph blocks, at the author's request. Nothing is
+     * saved until they save, and a block issue is never turned back into text.
+     */
+    function useBlocks() {
+        if (campaignForm.format === 'blocks') return;
+        campaignForm.document = textToDocument(campaignForm.body);
+        campaignForm.format = 'blocks';
+    }
+
     openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
     watch(
-        () => [editingCampaign.value, campaignForm.subject, campaignForm.body, campaignForm.revision],
+        () => [
+            editingCampaign.value,
+            campaignForm.subject,
+            campaignForm.body,
+            campaignForm.format,
+            campaignForm.document,
+            campaignForm.revision,
+        ],
         () => draftMemory?.remember(currentDraftKey(), currentDraft()),
+        { deep: true },
     );
 
     // Switching publication keeps the page, so nothing typed for one publication may stay on screen
@@ -294,6 +328,7 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         editingCampaign,
         campaignHasUnsavedChanges,
         editCampaign,
+        useBlocks,
         requestOptions,
         mutationUrl,
         tabUrl,

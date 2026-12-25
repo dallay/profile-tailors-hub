@@ -8,7 +8,16 @@ import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
-export type MediaFile = { id: string; name: string; size: number; attached: boolean };
+export type MediaFile = {
+    id: string;
+    name: string;
+    size: number;
+    attached: boolean;
+    visibility: 'private' | 'workspace';
+    author: string;
+    mine: boolean;
+    can_delete: boolean;
+};
 const props = defineProps<{
     files: MediaFile[];
     path: string;
@@ -103,7 +112,7 @@ async function remove(file: MediaFile) {
             <EmptyHeader>
                 <EmptyTitle>{{ t('No images yet', 'Todavía no hay imágenes') }}</EmptyTitle>
                 <EmptyDescription>
-                    {{ t('Your private images for this workspace', 'Tus imágenes privadas de este espacio') }}
+                    {{ t('Images shared with this workspace', 'Imágenes compartidas en este espacio') }}
                     · JPEG / PNG · 5 MiB
                 </EmptyDescription>
             </EmptyHeader>
@@ -130,8 +139,17 @@ async function remove(file: MediaFile) {
                         loading="lazy"
                         class="aspect-video w-full bg-muted object-contain"
                     />
-                    <span class="block truncate px-2 py-1 text-sm">{{ file.name }}</span>
+                    <span class="block truncate px-2 pt-1 text-sm">{{ file.name }}</span>
                 </button>
+                <p class="truncate px-2 pb-1 text-xs text-muted-foreground">
+                    {{
+                        file.visibility === 'private'
+                            ? t('Private', 'Privada')
+                            : file.mine
+                              ? t('Shared', 'Compartida')
+                              : t(`By ${file.author}`, `De ${file.author}`)
+                    }}
+                </p>
                 <div
                     v-if="!picker"
                     class="flex items-center justify-between gap-1 px-2 pb-1 text-xs text-muted-foreground"
@@ -139,7 +157,7 @@ async function remove(file: MediaFile) {
                     {{ Math.ceil(file.size / 1024) }} KiB
                     <span v-if="file.attached">{{ t('In use', 'En uso') }}</span>
                     <Button
-                        v-else
+                        v-else-if="file.can_delete"
                         size="icon"
                         variant="ghost"
                         :aria-label="t('Remove ', 'Eliminar ') + file.name"

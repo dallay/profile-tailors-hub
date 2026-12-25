@@ -1,5 +1,6 @@
 use super::{
     access::{self, Action},
+    accounts,
     application::Author,
     domain::{Changed, Outcome, accepted_state},
     infrastructure::{deliver, delivery_target, driver},
@@ -78,10 +79,11 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         }
         let Some(row) = tx
             .query(
-                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential
+                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential,c.id AS account_id
             FROM publications d JOIN posts p ON p.id=d.post_id
-            LEFT JOIN social_connections c ON c.user_id=p.user_id AND c.workspace_id=p.workspace_id
-                AND c.network=p.network AND c.driver=d.driver AND c.subject=d.subject AND c.expires_at>$2
+            LEFT JOIN social_accounts c ON c.connected_by=p.user_id AND c.workspace_id=p.workspace_id
+                AND c.visibility='private' AND c.provider=p.network AND c.driver=d.driver
+                AND c.provider_account_id=d.subject AND c.expires_at>$2
             WHERE p.id=$1 AND d.state IN ('queued','scheduled') AND d.due_at<=$2
             FOR UPDATE OF p,d",
             )
@@ -127,7 +129,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     } else {
         match row.try_get::<Option<String>>("credential")? {
             Some(credential) if row.try_get::<String>("driver")? == driver(author.threads) => {
-                deliver(
+                let outcome = deliver(
                     id,
                     &row.try_get::<String>("subject")?,
                     &row.try_get::<String>("body")?,
@@ -135,19 +137,45 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
                     author,
                     row.try_get("media_id")?,
                 )
-                .await
+                .await;
+                if matches!(outcome, Outcome::Failed("reconnect")) {
+                    accounts::needs_reconnect(row.try_get("account_id")?, credential).await?;
+                }
+                outcome
             }
             _ => Outcome::Failed("reconnect"),
         }
     };
+    record(id, author, attempt, &target, outcome).await
+}
+
+/// Stores what the provider answered for the claimed `attempt`. A throttled request goes back on
+/// the schedule only while its author may still deliver; otherwise it is cancelled, so a removal
+/// that committed during the request is not undone by the retry.
+pub(super) async fn record(
+    id: uuid::Uuid,
+    author: Author,
+    attempt: i32,
+    target: &str,
+    outcome: Outcome,
+) -> laravel::Result<()> {
+    let workspace_id = author.workspace;
     let (state, external, error) = match outcome {
-        Outcome::Accepted(reference) => (accepted_state(&target), Some(reference), None),
+        Outcome::Accepted(reference) => (accepted_state(target), Some(reference), None),
         Outcome::Failed(code) => ("failed", None, Some(code)),
         Outcome::Throttled if attempt < 3 => ("scheduled", None, Some("rate_limit")),
         Outcome::Throttled => ("failed", None, Some("rate_limit")),
         Outcome::Uncertain => ("uncertain", None, Some("check_provider")),
     };
     db::transaction(async move |tx| {
+        let (state, error) = if state == "scheduled" {
+            match access::may_retry(tx, author).await? {
+                Ok(()) => (state, error),
+                Err(code) => ("cancelled", Some(code)),
+            }
+        } else {
+            (state, error)
+        };
         let updated = tx
             .query(
                 "UPDATE publications SET state=$1,external_id=$2,error=$3,

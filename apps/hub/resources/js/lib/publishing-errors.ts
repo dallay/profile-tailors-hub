@@ -8,6 +8,10 @@ const errors: Record<string, readonly [string, string]> = {
         'Access to this workspace ended before the post was sent. Nothing was published.',
         'El acceso a este espacio terminó antes del envío. No se publicó nada.',
     ],
+    author_left: [
+        'Its author left the workspace before it was sent. Nothing was published.',
+        'Su autor dejó el espacio de trabajo antes del envío. No se publicó nada.',
+    ],
     check_provider: [
         'The result is unknown. Check the network before sending it again.',
         'El resultado es desconocido. Revisa la red antes de volver a enviarla.',

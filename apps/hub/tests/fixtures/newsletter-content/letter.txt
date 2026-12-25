@@ -1,0 +1,20 @@
+Synthetic weekly notes
+
+First line
+Second line with <b>markup</b> & more
+
+- One
+- Two
+
+> Quoted words
+
+---
+
+let answer = 42;
+
+[A synthetic cover] https://images.example.test/cover.png
+Cover
+
+Read the archive: https://example.test/archive
+
+Reply: mailto:editor@example.test

@@ -1,4 +1,4 @@
-use super::{application::Author, domain::Outcome, infrastructure, now};
+use super::{accounts::Profile, application::Author, domain::Outcome, infrastructure, now};
 use crate::config::services::Threads;
 use reqwest::Client;
 use serde_json::Value;
@@ -35,12 +35,13 @@ pub(super) async fn exchange(
     client_id: &str,
     secret: &str,
     redirect: &str,
-) -> Option<(String, String, i64)> {
+) -> Option<Profile> {
     let config = laravel::config();
     let settings = config.section::<Threads>();
     let base = infrastructure::threads_api_base(settings.api_base_url.as_deref())?;
     let (subject, token, expires_in) = exchange_with_base(&http, code, &base, client_id, secret, redirect).await?;
-    Some((subject, token, now().checked_add(expires_in)?))
+    // Threads reports no profile or scopes in this exchange.
+    Some(Profile::bare(subject, token, now().checked_add(expires_in)?))
 }
 
 pub(super) async fn exchange_with_base(

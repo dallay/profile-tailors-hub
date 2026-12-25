@@ -226,7 +226,7 @@ async fn suite_overview(
             id: format!("newsletter-{}", draft.id),
             product: "newsletters",
             title: draft.subject,
-            href: format!("/w/{workspace}/newsletters?tab=campaigns"),
+            href: format!("/w/{workspace}/newsletters/campaigns/{}", draft.id),
         });
     }
     if newsletters.failed_deliveries > 0 {

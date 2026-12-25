@@ -42,17 +42,22 @@ test("landing preferences reach auth even when local storage is on a different o
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
-    const selector = page.getByLabel("Theme", { exact: true });
-    await selector.selectOption("light");
+    const themeMenu = page.locator("[data-theme-menu]");
+    await themeMenu.locator("summary").click();
+    await themeMenu.getByRole("radio", { name: /System/ }).check();
+    await themeMenu.getByRole("radio", { name: "Light", exact: true }).check();
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
     expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull();
 
     await page.goto(process.env.MARKETING_SMOKE_URL);
-    await page.getByRole("link", { name: /ES/ }).filter({ hasText: /^ES$/ }).click();
+    const languageMenu = page.locator("[data-language-menu]");
+    await languageMenu.locator("summary").click();
+    await languageMenu.getByRole("link", { name: "ES — Switch to Spanish" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
-    await page.getByLabel("Tema", { exact: true }).selectOption("system");
+    await themeMenu.locator("summary").click();
+    await themeMenu.getByRole("radio", { name: /Sistema/ }).check();
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.emulateMedia({ colorScheme: "dark" });

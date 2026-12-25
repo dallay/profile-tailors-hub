@@ -7,6 +7,7 @@ const { deliveryError } = await import('../../resources/js/lib/publishing-errors
 const stored = [
     'access_check',
     'access_revoked',
+    'author_left',
     'check_provider',
     'container',
     'disabled',

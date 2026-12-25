@@ -1,4 +1,4 @@
-use super::{access, application::Author, domain::Outcome, infrastructure, threads};
+use super::{access, accounts, application::Author, domain::Outcome, infrastructure, threads};
 use laravel::axum::{
     Router,
     body::{Body, to_bytes},
@@ -122,12 +122,20 @@ async fn respond(State(state): State<MockState>, request: Request<Body>) -> Resp
         .get("host")
         .and_then(|value| value.to_str().ok())
         .unwrap_or("localhost:8089");
+    let revoked =
+        parts.headers.get("authorization").and_then(|value| value.to_str().ok()) == Some("Bearer revoked-token");
     let (status, body) = match (parts.method.as_str(), parts.uri.path()) {
+        ("POST", "/rest/posts") if revoked => (StatusCode::UNAUTHORIZED, Some("{}")),
         ("POST", "/oauth/v2/accessToken") => (
             StatusCode::OK,
-            Some(r#"{"access_token":"mock-linkedin-token","expires_in":5184000}"#),
+            Some(
+                r#"{"access_token":"mock-linkedin-token","expires_in":5184000,"scope":"openid,profile,w_member_social"}"#,
+            ),
         ),
-        ("GET", "/v2/userinfo") => (StatusCode::OK, Some(r#"{"sub":"mock-linkedin-user"}"#)),
+        ("GET", "/v2/userinfo") => (
+            StatusCode::OK,
+            Some(r#"{"sub":"mock-linkedin-user","name":"Mock Member","picture":"https://media.example/mock.jpg"}"#),
+        ),
         ("POST", "/oauth/access_token") => (
             StatusCode::OK,
             Some(r#"{"access_token":"mock-threads-short-token","user_id":"mock-threads-user-001"}"#),
@@ -177,17 +185,17 @@ async fn linkedin_oauth_exchange_uses_the_configured_mock_base_url() {
         "client-id",
         "client-secret",
         "http://localhost:9890/oauth/linkedin/callback",
+        1_000,
     )
     .await;
 
-    assert_eq!(
-        result,
-        Some((
-            "mock-linkedin-user".to_owned(),
-            "mock-linkedin-token".to_owned(),
-            5_184_000,
-        ))
-    );
+    let profile = result.expect("the exchange succeeds");
+    assert_eq!(profile.subject, "mock-linkedin-user");
+    assert_eq!(profile.token, "mock-linkedin-token");
+    assert_eq!(profile.expires_at, 1_000 + 5_184_000);
+    assert_eq!(profile.display_name.as_deref(), Some("Mock Member"));
+    assert_eq!(profile.avatar_url.as_deref(), Some("https://media.example/mock.jpg"));
+    assert_eq!(profile.scopes.as_deref(), Some("openid,profile,w_member_social"));
     let requests = mock.requests().await;
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].method, "POST");
@@ -514,14 +522,23 @@ async fn a_denied_fresh_check_stops_the_final_provider_call() {
 /// A workspace with one owner and a connected simulated account, the way the worker sees it
 /// after a claim. Returns the owner, the sender and the connected account's subject.
 async fn sender(app: &Application, threads: bool) -> laravel::Result<(crate::models::User, Author, String)> {
+    sender_in(app, threads, "In-flight delivery").await
+}
+
+/// Like `sender`, in a workspace with its own `name`.
+async fn sender_in(
+    app: &Application,
+    threads: bool,
+    name: &str,
+) -> laravel::Result<(crate::models::User, Author, String)> {
     let user = crate::models::User::factory().create().await?;
     app.post("/workspaces")
         .acting_as(&user)
-        .json(json!({"name":"In-flight delivery"}))
+        .json(json!({"name":name}))
         .await
         .assert_ok();
     let workspace = db::table("workspaces")
-        .filter(db::col("name").eq("In-flight delivery"))
+        .filter(db::col("name").eq(name))
         .value::<uuid::Uuid>("id")
         .await?
         .expect("workspace");
@@ -531,10 +548,10 @@ async fn sender(app: &Application, threads: bool) -> laravel::Result<(crate::mod
         .json(json!({}))
         .await
         .assert_ok();
-    let subject = db::table("social_connections")
+    let subject = db::table("social_accounts")
         .filter(db::col("workspace_id").eq(workspace))
-        .filter(db::col("network").eq(network))
-        .value::<String>("subject")
+        .filter(db::col("provider").eq(network))
+        .value::<String>("provider_account_id")
         .await?
         .expect("connection");
     let author = Author {
@@ -682,5 +699,247 @@ async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application)
         .filter(|request| request.uri == "/rest/posts")
         .count();
     assert_eq!(posts, 1);
+    Ok(())
+}
+
+/// Schedules a post as `author` and marks it claimed, as the worker leaves it while the provider
+/// request is in flight. Returns the post.
+async fn claimed_post(
+    app: &Application,
+    user: &crate::models::User,
+    author: Author,
+    key: &str,
+) -> laravel::Result<uuid::Uuid> {
+    app.post(format!("/w/{}/publishing/posts", author.workspace))
+        .acting_as(user)
+        .json(json!({
+            "request_key":key,"action":"schedule","body":"In flight",
+            "due":super::now() + 60,"zone":"UTC",
+            "driver":"simulated","expected_delivery_target":"simulated"
+        }))
+        .await
+        .assert_ok();
+    let post = db::table("posts")
+        .filter(db::col("request_key").eq(key))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("post");
+    db::transaction(async move |tx| {
+        tx.query("UPDATE publications SET state='publishing',attempts=1,claimed_at=$2 WHERE post_id=$1")
+            .bind(post)
+            .bind(super::now())
+            .statement()
+            .await?;
+        tx.query("INSERT INTO publication_attempts(post_id,number,started_at,outcome) VALUES($1,1,$2,'publishing')")
+            .bind(post)
+            .bind(super::now())
+            .statement()
+            .await
+    })
+    .await?;
+    Ok(post)
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn a_throttled_attempt_is_retried_while_its_author_is_a_member(app: Application) -> laravel::Result<()> {
+    let (user, author, _) = sender(&app, false).await?;
+    let post = claimed_post(&app, &user, author, "in-flight").await?;
+    super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":post,"state":"scheduled","error":"rate_limit"}),
+    )
+    .await;
+    Ok(())
+}
+
+/// A team workspace whose member, invited and accepted over HTTP, has a connected simulated
+/// account. Returns the owner, the member and the member as a sender.
+async fn member_sender(app: &Application) -> laravel::Result<(crate::models::User, crate::models::User, Author)> {
+    let owner = crate::models::User::factory().create().await?;
+    let member = crate::models::User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"In-flight team"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(db::col("name").eq("In-flight team"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("workspace");
+    let issued = app
+        .post(format!("/workspaces/{workspace}/invitations"))
+        .acting_as(&owner)
+        .json(json!({"email": member.email}))
+        .await;
+    issued.assert_ok();
+    let link = issued.json()["path"].as_str().expect("link").to_owned();
+    let token = link.split_once("#invite=").expect("fragment").1;
+    app.post("/workspaces/invitations/accept")
+        .acting_as(&member)
+        .json(json!({"token":token}))
+        .await
+        .assert_ok();
+    app.post(format!("/w/{workspace}/publishing/connect"))
+        .acting_as(&member)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let author = Author {
+        workspace,
+        user: member.id,
+        threads: false,
+    };
+    Ok((owner, member, author))
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn a_throttled_attempt_whose_author_left_is_cancelled_not_rescheduled(app: Application) -> laravel::Result<()> {
+    let (owner, member, author) = member_sender(&app).await?;
+    let post = claimed_post(&app, &member, author, "in-flight").await?;
+    // The author is removed while the request is in flight; removal skips a delivery being sent.
+    app.post(format!("/workspaces/{}/actions", author.workspace))
+        .acting_as(&owner)
+        .json(json!({"action":"remove","member_id":member.id}))
+        .await
+        .assert_ok();
+    app.assert_database_has("publications", json!({"post_id":post,"state":"publishing"}))
+        .await;
+
+    super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":post,"state":"cancelled","error":"author_left"}),
+    )
+    .await;
+    app.assert_database_has(
+        "publication_attempts",
+        json!({"post_id":post,"number":1,"outcome":"author_left"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn a_throttled_attempt_in_an_archived_workspace_is_cancelled(app: Application) -> laravel::Result<()> {
+    let (user, author, _) = sender(&app, false).await?;
+    let post = claimed_post(&app, &user, author, "in-flight").await?;
+    archive(author.workspace).await?;
+    super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":post,"state":"cancelled","error":"access_revoked"}),
+    )
+    .await;
+    Ok(())
+}
+
+/// From the CodeRabbit review: a removal never rewrites what the provider clearly answered or
+/// left unclear for a request that was already in flight.
+#[laravel::test(app = crate::testing::create)]
+async fn answers_for_in_flight_requests_are_kept_after_the_author_leaves(app: Application) -> laravel::Result<()> {
+    let (owner, member, author) = member_sender(&app).await?;
+    let accepted = claimed_post(&app, &member, author, "accepted").await?;
+    let uncertain = claimed_post(&app, &member, author, "uncertain").await?;
+    app.post(format!("/workspaces/{}/actions", author.workspace))
+        .acting_as(&owner)
+        .json(json!({"action":"remove","member_id":member.id}))
+        .await
+        .assert_ok();
+
+    super::worker::record(
+        accepted,
+        author,
+        1,
+        "simulated",
+        Outcome::Accepted("provider-id".into()),
+    )
+    .await?;
+    super::worker::record(uncertain, author, 1, "simulated", Outcome::Uncertain).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":accepted,"state":"published","external_id":"provider-id"}),
+    )
+    .await;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":uncertain,"state":"uncertain","error":"check_provider"}),
+    )
+    .await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn linkedin_answers_a_revoked_token_with_reconnect() {
+    let mock = MockServer::start().await;
+    let outcome = infrastructure::linkedin_deliver(
+        &Client::new(),
+        &mock.base_url,
+        "202611",
+        "revoked-token",
+        "mock-linkedin-user",
+        "Refused",
+        Author {
+            user: uuid::Uuid::from_u128(1),
+            workspace: uuid::Uuid::from_u128(1),
+            threads: false,
+        },
+        None,
+        async || Ok(()),
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Failed("reconnect")), "{outcome:?}");
+}
+
+async fn health(author: Author) -> laravel::Result<String> {
+    Ok(db::table("social_accounts")
+        .filter(db::col("workspace_id").eq(author.workspace))
+        .value::<String>("health")
+        .await?
+        .expect("account"))
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn a_rejected_credential_marks_its_account_until_a_reconnect(app: Application) -> laravel::Result<()> {
+    let (user, author, _) = sender(&app, false).await?;
+    let account = db::table("social_accounts").filter(db::col("workspace_id").eq(author.workspace));
+    let id = account.clone().value::<uuid::Uuid>("id").await?.expect("account");
+    let credential = account.value::<String>("credential").await?.expect("credential");
+
+    // A credential the account no longer holds says nothing about it.
+    accounts::needs_reconnect(id, "an-older-credential".into()).await?;
+    assert_eq!(health(author).await?, "connected");
+
+    accounts::needs_reconnect(id, credential).await?;
+    assert_eq!(health(author).await?, "needs_reconnect");
+
+    app.post(format!("/w/{}/publishing/connect?network=linkedin", author.workspace))
+        .acting_as(&user)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    assert_eq!(health(author).await?, "connected");
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn the_fresh_check_never_matches_an_account_in_another_workspace(app: Application) -> laravel::Result<()> {
+    let (user, author, subject) = sender(&app, false).await?;
+    assert_eq!(access::recheck_delivery(author, subject.clone()).await, Ok(()));
+
+    // Someone else holds the same identity in their own workspace.
+    let (_, elsewhere, _) = sender_in(&app, false, "Somewhere else").await?;
+    db::table("social_accounts")
+        .filter(db::col("workspace_id").eq(elsewhere.workspace))
+        .update(db::values! { provider_account_id: subject.clone() })
+        .await?;
+
+    app.post(format!("/w/{}/publishing/disconnect", author.workspace))
+        .acting_as(&user)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    assert_eq!(access::recheck_delivery(author, subject).await, Err("reconnect"));
     Ok(())
 }

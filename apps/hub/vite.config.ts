@@ -14,7 +14,8 @@ export default defineConfig({
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', '**/*.toml', 'resources/views/**'],
+        // Golden files are compared byte for byte with the renderer's output.
+        ignorePatterns: ['**/*.md', '**/*.toml', 'resources/views/**', 'tests/fixtures/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
