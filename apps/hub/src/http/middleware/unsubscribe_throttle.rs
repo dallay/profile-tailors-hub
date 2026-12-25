@@ -13,7 +13,7 @@ use crate::newsletters::unsubscribe;
 #[middleware]
 pub async fn throttle_unsubscribe(request: Request, next: Next) -> laravel::Result<Response> {
     let throttle = Throttle::per_minute(20).bucket("newsletter-unsubscribe");
-    let token = decoded(request.path().rsplit('/').next().unwrap_or_default());
+    let token = request.route("token").ok_or_else(|| laravel::abort(404))?.to_owned();
     let Some(sealed) = unsubscribe::sealed_ids(&token) else {
         return throttle.handle(request, next).await;
     };
@@ -26,14 +26,4 @@ pub async fn throttle_unsubscribe(request: Request, next: Next) -> laravel::Resu
         Some(owner) => throttle.by(format!("link:{owner}")).handle(request, next).await,
         None => throttle.handle(request, next).await,
     }
-}
-
-/// The path segment as the route hands it to the handler, with percent escapes decoded, so an
-/// encoded link is counted the same way as a plain one. Sealed tokens are URL-safe base64, which
-/// has no `+`, `&` or `=` for form decoding to treat specially.
-fn decoded(segment: &str) -> String {
-    url::form_urlencoded::parse(segment.as_bytes())
-        .next()
-        .map(|(token, _)| token.into_owned())
-        .unwrap_or_default()
 }

@@ -40,7 +40,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
                 "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.publication_id,c.subject,c.body,
                         CASE WHEN c.confirmed_at IS NULL THEN ps.from_name ELSE c.sender_from_name END AS from_name,
                         CASE WHEN c.confirmed_at IS NULL THEN ps.from_email ELSE c.sender_from_email END AS from_email,
-                        dom.status AS sender_domain_status,s.email,s.status,w.archived_at
+                        dom.status AS sender_domain_status,s.email,s.status,s.consent_generation,w.archived_at
             FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id
             JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id
             -- A confirmed issue goes out from the sender recorded at confirmation; others read the live one.
@@ -77,7 +77,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
         getrandom::fill(&mut bytes).map_err(|_|laravel::abort(500))?;
         let reference=bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
         let message = if allowed {
-            let token = super::unsubscribe::link_token(workspace, subscriber)?;
+            let token = super::unsubscribe::link_token(workspace, subscriber, row.try_get("consent_generation")?)?;
             let base = laravel::config().app.url.trim_end_matches('/').to_owned();
             let link = format!("{base}/newsletters/unsubscribe/{token}");
             let content: String = row.try_get("body")?;
