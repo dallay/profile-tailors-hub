@@ -15,6 +15,8 @@ use laravel::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod newsletter_support;
+
 struct FakeProvider {
     count: usize,
     matching: Vec<usize>,
@@ -156,9 +158,12 @@ async fn setup(app: &Application) -> laravel::Result<uuid::Uuid> {
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(app::routes::web::urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     db::transaction(async move |tx| {

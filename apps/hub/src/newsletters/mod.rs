@@ -295,12 +295,20 @@ pub(crate) async fn campaign_review(
     review::Review,
 )> {
     db::transaction(async move |tx| {
-        authorize(tx, workspace, user).await?;
+        let role = authorize(tx, workspace, user).await?;
         let (publications, publication, detail) = detail(tx, workspace, id, requested).await?;
         if detail.state != "draft" {
             return Err(laravel::abort(404));
         }
-        let review = review::review(tx, workspace, publication.id, detail.revision, detail.preview.bytes).await?;
+        let subject = review::Subject {
+            reviewer: user,
+            owner: role == Role::Owner,
+            workspace,
+            publication: publication.id,
+            campaign: id,
+            revision: detail.revision,
+        };
+        let review = review::review(tx, &subject, detail.preview.bytes).await?;
         Ok((publications, publication, detail, review))
     })
     .await
@@ -704,6 +712,10 @@ pub(crate) mod public;
 #[validate(authenticated)]
 pub(crate) struct SendCampaign {
     revision: i64,
+    /// The sealed review the owner was shown; see `review::verify`.
+    review: Option<String>,
+    /// The owner's explicit acknowledgement of that review.
+    acknowledged: Option<bool>,
 }
 pub(crate) async fn queue_campaign(
     workspace: uuid::Uuid,
@@ -725,15 +737,35 @@ pub(crate) async fn queue_campaign(
         if revision != Some(input.revision) {
             return Err(laravel::abort(409));
         }
-        // The review's blockers, checked again: a request that skipped the page gets the same answer.
+        // The confirmation must carry the review this owner acknowledged, and it must still
+        // describe the send. Sender changes can't slip in between: changing the sender takes the
+        // same workspace lock that `authorize_owner` holds here.
+        if input.acknowledged != Some(true) {
+            return Err(review::Stale::Missing.into());
+        }
         let sender = senders::get(tx, publication.id).await?;
+        let subject = review::Subject {
+            reviewer: user,
+            owner: true,
+            workspace,
+            publication: publication.id,
+            campaign: id,
+            revision: input.revision,
+        };
+        let reviewed = review::verify(input.review.as_deref(), &subject, sender.as_ref())?;
+        // The review's blockers, checked again.
         if review::sender_blocked(sender.as_ref()) {
             return Err(review::blocked());
         }
-        // The count recorded is the number actually inserted, not an earlier estimate.
+        // The count recorded is the number actually inserted. Fewer than reviewed is safe (people
+        // left or were suppressed); more means the owner never saw this audience, so nothing is
+        // queued and the review must be opened again.
         let recipients = review::insert_deliveries(tx, workspace, publication.id, id).await?;
         if recipients == 0 {
             return Err(review::blocked());
+        }
+        if i64::try_from(recipients).map_or(true, |count| count > reviewed) {
+            return Err(review::Stale::Outdated.into());
         }
         tx.query("UPDATE newsletter_campaigns SET state='queued',revision=revision+1,confirmed_at=$1,confirmed_by=$2,confirmed_revision=$3,audience_rule=$4,recipient_count=$5,sender_from_name=$6,sender_from_email=$7,sender_domain_id=$8 WHERE id=$9")
             .bind(laravel::now().timestamp().as_second())

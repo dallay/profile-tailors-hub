@@ -12,6 +12,8 @@ use laravel::{
 };
 use sha2::{Digest, Sha256};
 
+mod newsletter_support;
+
 fn invalid_encryption_key_app() -> Application {
     app::testing::configure().with_env("APP_KEY", "invalid-key").create()
 }
@@ -226,13 +228,16 @@ async fn newsletter_mutations_redirect_to_the_current_list_state(app: Applicatio
         .await
         .assert_redirect_to(&expected);
     // Sent once a reader exists: an empty audience is a review blocker.
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(format!(
         "{}{list_state}",
         urls::newsletter_campaign_send(workspace, campaign)?
     ))
     .acting_as(&owner)
     .header("X-Inertia", "true")
-    .form([("revision", "2")])
+    .form([("revision", "2"), ("review", review.as_str()), ("acknowledged", "true")])
     .await
     .assert_redirect_to(&expected);
 
@@ -903,14 +908,17 @@ async fn campaigns_send_once_and_skip_unsubscribed_recipients(app: Application) 
         .await?
         .unwrap();
     let send = format!("{root}/campaigns/{campaign}/send");
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(&send)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     app.post(&send)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_status(409);
     app.post(format!("{root}/subscribers/{second}/unsubscribe"))
@@ -1221,9 +1229,12 @@ async fn interrupted_deliveries_are_not_resent(app: Application) -> laravel::Res
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     db::transaction(async move |tx| {
@@ -1426,9 +1437,12 @@ async fn successful_receipt_resolves_its_expired_uncertain_claim(app: Applicatio
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
 
@@ -1536,9 +1550,12 @@ async fn queue_test_campaign(app: &Application) -> laravel::Result<uuid::Uuid> {
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
 

@@ -1,14 +1,15 @@
 //! Slice P0-4 (`docs/architecture/newsletter-send-confirmation.md`): the server reviews a draft
 //! before it is sent, and sending reruns those checks and records what was confirmed.
 
-use app::{
-    models::User,
-    newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage},
-};
+use app::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 use laravel::{
     db::{self, col, values},
     testing::prelude::*,
+    time::ToSpan,
 };
+
+mod newsletter_support;
+use newsletter_support::{Fixture, confirmation, fixture, refused_rollback, review_token};
 
 #[path = "../database/migrations/2026_12_27_000000_newsletter_send_confirmation.rs"]
 mod send_confirmation_migration;
@@ -17,57 +18,6 @@ const ROLLBACK: &str = include_str!("../database/rollbacks/newsletter_send_confi
 const MIGRATION: &str = "2026_12_27_000000_newsletter_send_confirmation";
 /// The rollback is for this migration only; inside the abandoned transaction, forget later ones.
 const FORGET_LATER: &str = "DELETE FROM migrations WHERE migration > '2026_12_27_000000_newsletter_send_confirmation'";
-
-struct Fixture {
-    owner: User,
-    member: User,
-    workspace: uuid::Uuid,
-    main: uuid::Uuid,
-    second: uuid::Uuid,
-}
-
-async fn fixture(app: &Application, name: &str) -> laravel::Result<Fixture> {
-    let owner = User::factory().create().await?;
-    app.post("/workspaces")
-        .acting_as(&owner)
-        .json(json!({ "name": name }))
-        .await
-        .assert_ok();
-    let workspace = db::table("workspaces")
-        .filter(col("name").eq(name))
-        .value::<uuid::Uuid>("id")
-        .await?
-        .expect("workspace");
-    let member = User::factory().create().await?;
-    db::table("workspace_memberships")
-        .insert(values! { workspace_id: workspace, user_id: member.id, role: "member" })
-        .await?;
-    for publication in ["Main letter", "Second letter"] {
-        app.post(format!("/w/{workspace}/newsletters/publications"))
-            .acting_as(&owner)
-            .header("X-Inertia", "true")
-            .form([("name", publication)])
-            .await
-            .assert_redirect();
-    }
-    let publication = async |name: &str| -> laravel::Result<uuid::Uuid> {
-        Ok(db::table("newsletter_publications")
-            .filter(col("workspace_id").eq(workspace))
-            .filter(col("name").eq(name))
-            .value::<uuid::Uuid>("id")
-            .await?
-            .expect("publication"))
-    };
-    let main = publication("Main letter").await?;
-    let second = publication("Second letter").await?;
-    Ok(Fixture {
-        owner,
-        member,
-        workspace,
-        main,
-        second,
-    })
-}
 
 async fn draft(app: &Application, f: &Fixture, publication: uuid::Uuid, subject: &str, body: &str) -> uuid::Uuid {
     app.post(format!(
@@ -88,19 +38,14 @@ async fn draft(app: &Application, f: &Fixture, publication: uuid::Uuid, subject:
 }
 
 async fn subscribe(app: &Application, f: &Fixture, publication: uuid::Uuid, email: &str) {
-    app.post(format!(
-        "/w/{}/newsletters/subscribers?publicationId={publication}",
-        f.workspace
-    ))
-    .acting_as(&f.owner)
-    .header("X-Inertia", "true")
-    .form([
-        ("email", email),
-        ("consent_source", "Synthetic signup"),
-        ("confirmed", "true"),
-    ])
-    .await
-    .assert_redirect();
+    newsletter_support::subscribe(app, &f.owner, f.workspace, publication, email).await;
+}
+
+/// Reviews the draft as the owner and returns the review token the page would post.
+async fn token(app: &Application, f: &Fixture, id: uuid::Uuid) -> String {
+    review_token(app, &f.owner, f.workspace, id)
+        .await
+        .expect("an owner gets a review token")
 }
 
 /// A sending domain and the publication's sender, written directly: no provider is called.
@@ -166,7 +111,7 @@ struct Confirmation {
     confirmed: bool,
 }
 
-async fn confirmation(id: uuid::Uuid) -> laravel::Result<Confirmation> {
+async fn recorded(id: uuid::Uuid) -> laravel::Result<Confirmation> {
     let row = db::transaction(async move |tx| {
         tx.query("SELECT state,revision,confirmed_by,confirmed_revision,audience_rule,recipient_count,sender_from_email,sender_domain_id,confirmed_at IS NOT NULL AS confirmed FROM newsletter_campaigns WHERE id=$1")
             .bind(id)
@@ -277,9 +222,10 @@ async fn the_review_stays_inside_its_workspace_and_publication(app: Application)
 
     // Only a draft is reviewed; a queued issue has nothing left to confirm.
     subscribe(&app, &f, f.main, "reader@example.test").await;
+    let reviewed = token(&app, &f, id).await;
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &reviewed))
         .await
         .assert_redirect();
     app.get(review_url(&f, id)).acting_as(&f.owner).await.assert_not_found();
@@ -302,54 +248,239 @@ async fn sending_reruns_the_blockers_and_changes_nothing_when_refused(app: Appli
         confirmed: false,
     };
 
-    // Zero recipients is a blocker, even for a request that never opened the review.
+    // Zero recipients is a blocker, rechecked when the owner confirms.
+    let empty = token(&app, &f, id).await;
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &empty))
         .await
         .assert_invalid(&["review"]);
-    assert_eq!(confirmation(id).await?, untouched);
+    assert_eq!(recorded(id).await?, untouched);
     assert_eq!(deliveries(id).await?, 0);
 
     // An unverified publication sender is a blocker too.
     subscribe(&app, &f, f.main, "reader@example.test").await;
     sender(f.workspace, f.main, "pending.example.test", "pending").await?;
+    let unverified = token(&app, &f, id).await;
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &unverified))
         .await
         .assert_invalid(&["review"]);
-    assert_eq!(confirmation(id).await?, untouched);
+    assert_eq!(recorded(id).await?, untouched);
 
-    // Members prepare drafts but never send (D3); a stale revision is a conflict.
+    // Members prepare drafts but never send (D3), and get no review token to send with.
     sender(f.workspace, f.main, "news.example.test", "verified").await?;
+    let reviewed = token(&app, &f, id).await;
+    assert_eq!(review_token(&app, &f.member, f.workspace, id).await, None);
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.member)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &reviewed))
         .await
         .assert_forbidden();
+    // A stale revision, or the wrong publication, is a conflict.
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 7 }))
+        .json(confirmation(7, &reviewed))
         .await
         .assert_status(409);
     app.post(send_url(&f, id, f.second))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &reviewed))
         .await
         .assert_status(409);
-    assert_eq!(confirmation(id).await?, untouched);
+    assert_eq!(recorded(id).await?, untouched);
     assert_eq!(deliveries(id).await?, 0);
 
-    // The Inertia form gets the field error back on the page instead of the generic message.
+    // The Inertia form the review page posts queues it.
     let response = app
         .post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
         .header("X-Inertia", "true")
-        .form([("revision", "1")])
+        .form([
+            ("revision", "1"),
+            ("review", reviewed.as_str()),
+            ("acknowledged", "true"),
+        ])
         .await;
     response.assert_redirect();
-    assert_eq!(confirmation(id).await?.state, "queued");
+    assert_eq!(recorded(id).await?.state, "queued");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_send_without_a_genuine_acknowledged_review_is_refused(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "Send evidence").await?;
+    let other = fixture(&app, "Send evidence elsewhere").await?;
+    let id = draft(&app, &f, f.main, "Evidence issue", "Hello").await;
+    let elsewhere = draft(&app, &f, f.main, "Other issue", "Hello").await;
+    subscribe(&app, &f, f.main, "reader@example.test").await;
+    let second_owner = app::models::User::factory().create().await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: f.workspace, user_id: second_owner.id, role: "owner" })
+        .await?;
+    let reviewed = token(&app, &f, id).await;
+    let refused = async |user: &app::models::User, body: serde_json::Value| {
+        app.post(send_url(&f, id, f.main))
+            .acting_as(user)
+            .json(body)
+            .await
+            .assert_invalid(&["review"]);
+    };
+
+    // No review at all, a forged one, or one for another issue or workspace.
+    refused(&f.owner, json!({ "revision": 1, "acknowledged": true })).await;
+    refused(&f.owner, confirmation(1, "not-a-review")).await;
+    refused(&f.owner, confirmation(1, &token(&app, &f, elsewhere).await)).await;
+    let foreign_draft = draft(&app, &other, other.main, "Foreign issue", "Hello").await;
+    let foreign = review_token(&app, &other.owner, other.workspace, foreign_draft)
+        .await
+        .expect("token");
+    refused(&f.owner, confirmation(1, &foreign)).await;
+    // A review shown to one owner doesn't let another owner confirm it.
+    refused(&second_owner, confirmation(1, &reviewed)).await;
+    // The owner must acknowledge what the review showed.
+    refused(&f.owner, json!({ "revision": 1, "review": reviewed })).await;
+    refused(
+        &f.owner,
+        json!({ "revision": 1, "review": reviewed, "acknowledged": false }),
+    )
+    .await;
+    assert!(!recorded(id).await?.confirmed);
+    assert_eq!(deliveries(id).await?, 0);
+
+    // A review expires; an hour later it must be opened again.
+    app.freeze_time();
+    let expiring = token(&app, &f, id).await;
+    app.travel(61.minutes());
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &expiring))
+        .await
+        .assert_status(409);
+    assert!(!recorded(id).await?.confirmed);
+
+    // The genuine review works once; replaying it is a conflict and sends nothing more.
+    let fresh = token(&app, &f, id).await;
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &fresh))
+        .await
+        .assert_redirect();
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &fresh))
+        .await
+        .assert_status(409);
+    assert_eq!(deliveries(id).await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_review_goes_stale_when_the_sender_changes_after_it(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "Stale sender").await?;
+    subscribe(&app, &f, f.main, "reader@example.test").await;
+    let second_owner = app::models::User::factory().create().await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: f.workspace, user_id: second_owner.id, role: "owner" })
+        .await?;
+
+    // Platform sender reviewed, then another owner sets a verified custom sender: the draft's
+    // revision doesn't move, but the old review no longer describes the send.
+    let id = draft(&app, &f, f.main, "Platform to custom", "Hello").await;
+    let reviewed = token(&app, &f, id).await;
+    let custom = sender(f.workspace, f.main, "custom.example.test", "verified").await?;
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &reviewed))
+        .await
+        .assert_status(409);
+    assert!(!recorded(id).await?.confirmed);
+    assert_eq!(deliveries(id).await?, 0);
+    // A fresh review shows the new sender and confirming it records that sender.
+    let fresh = token(&app, &f, id).await;
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &fresh))
+        .await
+        .assert_redirect();
+    assert_eq!(recorded(id).await?.sender_domain_id, Some(custom));
+
+    // Custom sender A reviewed, then switched to verified custom sender B.
+    let id = draft(&app, &f, f.main, "Custom to custom", "Hello").await;
+    let reviewed = token(&app, &f, id).await;
+    sender(f.workspace, f.main, "other.example.test", "verified").await?;
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &reviewed))
+        .await
+        .assert_status(409);
+    assert!(!recorded(id).await?.confirmed);
+
+    // Custom sender reviewed, then the publication goes back to the platform sender.
+    let id = draft(&app, &f, f.main, "Custom to platform", "Hello").await;
+    let reviewed = token(&app, &f, id).await;
+    app.post(format!(
+        "/w/{}/newsletters/publications/{}/sender?publicationId={}",
+        f.workspace, f.main, f.main
+    ))
+    .acting_as(&second_owner)
+    .header("X-Inertia", "true")
+    .form([("use_global", "true")])
+    .await
+    .assert_redirect();
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &reviewed))
+        .await
+        .assert_status(409);
+    assert!(!recorded(id).await?.confirmed);
+    assert_eq!(deliveries(id).await?, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_review_goes_stale_when_the_audience_grows_but_not_when_it_shrinks(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "Stale audience").await?;
+    subscribe(&app, &f, f.main, "one@example.test").await;
+    subscribe(&app, &f, f.main, "two@example.test").await;
+
+    // Someone subscribes after the review: the owner never saw that count, so nothing queues.
+    let id = draft(&app, &f, f.main, "Grown audience", "Hello").await;
+    let reviewed = token(&app, &f, id).await;
+    subscribe(&app, &f, f.main, "three@example.test").await;
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &reviewed))
+        .await
+        .assert_status(409);
+    assert!(!recorded(id).await?.confirmed);
+    assert_eq!(deliveries(id).await?, 0);
+
+    // Someone unsubscribes after the review: fewer people than reviewed is safe, and the
+    // record says how many were actually queued.
+    let reviewed = token(&app, &f, id).await;
+    let leaving = db::table("newsletter_subscribers")
+        .filter(col("email").eq("one@example.test"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("subscriber");
+    app.post(format!(
+        "/w/{}/newsletters/subscribers/{leaving}/unsubscribe?publicationId={}",
+        f.workspace, f.main
+    ))
+    .acting_as(&f.owner)
+    .header("X-Inertia", "true")
+    .form([("confirm", "true")])
+    .await
+    .assert_redirect();
+    app.post(send_url(&f, id, f.main))
+        .acting_as(&f.owner)
+        .json(confirmation(1, &reviewed))
+        .await
+        .assert_redirect();
+    assert_eq!(recorded(id).await?.recipient_count, Some(2));
+    assert_eq!(deliveries(id).await?, 2);
     Ok(())
 }
 
@@ -377,13 +508,14 @@ async fn confirming_records_the_snapshot_and_delivery_sends_from_it(app: Applica
     }
     let domain = sender(workspace, f.main, "news.example.test", "verified").await?;
 
+    let reviewed = token(&app, &f, id).await;
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &reviewed))
         .await
         .assert_redirect();
     assert_eq!(
-        confirmation(id).await?,
+        recorded(id).await?,
         Confirmation {
             state: "queued".to_owned(),
             revision: 2,
@@ -445,14 +577,15 @@ async fn the_platform_sender_and_unconfirmed_issues_keep_todays_behavior(app: Ap
 
     // With no publication sender the platform sender is recorded as such: no sender fields.
     let id = draft(&app, &f, main, "Platform issue", "Hello").await;
+    let reviewed = token(&app, &f, id).await;
     app.post(send_url(&f, id, main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &reviewed))
         .await
         .assert_redirect();
-    let recorded = confirmation(id).await?;
-    assert!(recorded.confirmed);
-    assert_eq!((recorded.sender_from_email, recorded.sender_domain_id), (None, None));
+    let platform = recorded(id).await?;
+    assert!(platform.confirmed);
+    assert_eq!((platform.sender_from_email, platform.sender_domain_id), (None, None));
     let mailer = RecordingMailer::default();
     assert!(app::newsletters::delivery::deliver_one_with(&mailer).await?);
 
@@ -474,7 +607,7 @@ async fn the_platform_sender_and_unconfirmed_issues_keep_todays_behavior(app: Ap
         Ok::<_, laravel::Error>(id)
     })
     .await?;
-    assert!(!confirmation(legacy).await?.confirmed);
+    assert!(!recorded(legacy).await?.confirmed);
     assert!(app::newsletters::delivery::deliver_one_with(&mailer).await?);
     assert_eq!(
         *mailer.senders.lock().unwrap(),
@@ -483,18 +616,8 @@ async fn the_platform_sender_and_unconfirmed_issues_keep_todays_behavior(app: Ap
     Ok(())
 }
 
-async fn refused_rollback(prepare: &'static str) -> String {
-    let outcome = db::transaction(async move |tx| {
-        tx.query(FORGET_LATER).statement().await?;
-        if !prepare.is_empty() {
-            tx.query(prepare).statement().await?;
-        }
-        tx.query(ROLLBACK).statement().await?;
-        Err::<(), _>(laravel::Error::msg("the rollback ran"))
-    })
-    .await;
-    let error = outcome.expect_err("abandoned").to_string();
-    error.split(" (Connection:").next().unwrap_or_default().to_owned()
+async fn refused(prepare: &'static str) -> String {
+    refused_rollback(FORGET_LATER, ROLLBACK, prepare).await
 }
 
 #[laravel::test]
@@ -536,7 +659,7 @@ async fn the_rollback_drops_the_columns_while_nothing_is_confirmed_and_reapplies
     .await;
     let error = outcome.expect_err("abandoned").to_string();
     assert!(error.contains("abandon the rollback"), "{error}");
-    assert!(!confirmation(id).await?.confirmed);
+    assert!(!recorded(id).await?.confirmed);
     Ok(())
 }
 
@@ -545,25 +668,24 @@ async fn the_rollback_refuses_once_an_issue_is_confirmed(app: Application) -> la
     let f = fixture(&app, "Rollback confirmed").await?;
     let id = draft(&app, &f, f.main, "Sent", "Hello").await;
     subscribe(&app, &f, f.main, "reader@example.test").await;
+    let reviewed = token(&app, &f, id).await;
     app.post(send_url(&f, id, f.main))
         .acting_as(&f.owner)
-        .json(json!({ "revision": 1 }))
+        .json(confirmation(1, &reviewed))
         .await
         .assert_redirect();
-    let message = refused_rollback("").await;
+    let message = refused("").await;
     assert!(message.contains("some issues record a send confirmation"), "{message}");
-    assert!(confirmation(id).await?.confirmed, "nothing was dropped");
+    assert!(recorded(id).await?.confirmed, "nothing was dropped");
     Ok(())
 }
 
 #[laravel::test]
 async fn the_rollback_refuses_after_a_later_migration_or_when_not_recorded(_app: Application) -> laravel::Result<()> {
-    let message =
-        refused_rollback("INSERT INTO migrations(migration,batch) VALUES('2099_01_01_000000_later_step',999)").await;
+    let message = refused("INSERT INTO migrations(migration,batch) VALUES('2099_01_01_000000_later_step',999)").await;
     assert!(message.contains("a later migration is recorded"), "{message}");
     let message =
-        refused_rollback("DELETE FROM migrations WHERE migration='2026_12_27_000000_newsletter_send_confirmation'")
-            .await;
+        refused("DELETE FROM migrations WHERE migration='2026_12_27_000000_newsletter_send_confirmation'").await;
     assert!(message.contains("not recorded as applied"), "{message}");
     Ok(())
 }
