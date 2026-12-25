@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { message, post, RequestError } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
+import { normalizeLinkSlug } from '@/lib/link-slug';
 
 type ShortLink = {
     id: string;
@@ -82,15 +83,7 @@ watch(
         defaultDomainChoice.value = String(id ?? '');
     },
 );
-const shortName = computed(() =>
-    slug.value
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, ''),
-);
+const shortName = computed(() => normalizeLinkSlug(slug.value));
 const path = '/w/' + props.activeWorkspace.id + '/links';
 function edit(link?: ShortLink) {
     selected.value = link;
