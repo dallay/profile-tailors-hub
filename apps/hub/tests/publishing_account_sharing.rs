@@ -616,3 +616,71 @@ async fn disconnecting_without_an_account_cancels_nothing_elsewhere(app: Applica
         .await;
     Ok(())
 }
+
+/// Unbinds a publication, as code from before accounts left it.
+async fn unbind(post: uuid::Uuid) -> laravel::Result<()> {
+    db::table("publications")
+        .filter(col("post_id").eq(post))
+        .update(values! { account_id: None::<uuid::Uuid> })
+        .await
+        .map(drop)
+}
+
+/// From the CodeRabbit review of step 5b: a post queued by older code follows the account when its
+/// connector shares it, and holds its slot in the private queue until then.
+#[laravel::test]
+async fn a_legacy_queued_post_holds_its_slot_and_follows_a_shared_account(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Legacy queue").await?;
+    assert_eq!(
+        save_schedule(&app, &team.owner, team.workspace, daily_slots(None)).await,
+        StatusCode::FOUND
+    );
+    let (legacy, _) = draft(&app, &team.owner, team.workspace, "legacy").await?;
+    assert_eq!(
+        send(&app, &team.owner, team.workspace, legacy, "queue", None).await?,
+        StatusCode::OK
+    );
+    unbind(legacy).await?;
+    let (next, _) = draft(&app, &team.owner, team.workspace, "next").await?;
+    assert_eq!(
+        send(&app, &team.owner, team.workspace, next, "queue", None).await?,
+        StatusCode::OK
+    );
+    assert_ne!(
+        due_at(legacy).await?,
+        due_at(next).await?,
+        "the legacy post keeps its slot"
+    );
+
+    let account = shared_account(&app, &team, false).await?;
+    app.assert_database_has("publications", json!({"post_id":legacy,"account_id":account}))
+        .await;
+    // Due now, while the demo credential is still valid.
+    db::table("publications")
+        .filter(col("post_id").eq(legacy))
+        .update(values! { due_at: laravel::now().timestamp().as_second() - 1 })
+        .await?;
+    worker::process(legacy).await?;
+    app.assert_database_has("publications", json!({"post_id":legacy,"state":"published"}))
+        .await;
+    Ok(())
+}
+
+/// From the CodeRabbit review of step 5b: once a member's account is shared, their schedule for
+/// that network is the shared account's, so a save that does not name it is refused.
+#[laravel::test]
+async fn a_schedule_saved_without_its_shared_account_is_refused(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Orphan schedule").await?;
+    let account = shared_account(&app, &team, false).await?;
+    assert_eq!(
+        save_schedule(&app, &team.owner, team.workspace, daily_slots(None)).await,
+        StatusCode::CONFLICT
+    );
+    app.assert_database_missing("social_posting_schedules", json!({"user_id":team.owner.id}))
+        .await;
+    assert_eq!(
+        save_schedule(&app, &team.owner, team.workspace, daily_slots(Some(account))).await,
+        StatusCode::FOUND
+    );
+    Ok(())
+}
