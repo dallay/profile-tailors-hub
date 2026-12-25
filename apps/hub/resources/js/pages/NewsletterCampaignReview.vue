@@ -27,6 +27,8 @@ type Review = {
     sender: { fromName: string; fromEmail: string; domainName: string; domainStatus: string } | null;
     blockers: Check[];
     recommendations: Check[];
+    /** The server's sealed record of this review; only owners get one, and sending needs it. */
+    token: string | null;
 };
 
 const props = defineProps<{
@@ -109,11 +111,13 @@ const domainStatus = computed(() => {
 });
 
 const understood = ref(false);
-const form = useForm({ revision: props.review.revision });
+const form = useForm({ revision: props.review.revision, review: props.review.token ?? '', acknowledged: false });
 const sendUrl = computed(
     () => `${base.value}/campaigns/${props.campaign.id}/send?publicationId=${props.activePublication.id}&tab=issues`,
 );
-const canSend = computed(() => isOwner.value && !hasBlockers.value && understood.value && !form.processing);
+const canSend = computed(
+    () => isOwner.value && props.review.token !== null && !hasBlockers.value && understood.value && !form.processing,
+);
 /** The server is the judge: a blocker found at confirmation or a changed draft comes back as an error. */
 const sendError = computed(() => {
     const errors = form.errors as { review?: string; newsletter?: string };
@@ -124,14 +128,18 @@ const sendError = computed(() => {
         );
     if (errors.newsletter)
         return t(
-            'This draft changed since you opened the review, or was already sent. Nothing was sent; reload the review.',
-            'Este borrador cambió desde que abriste la revisión, o ya se envió. No se envió nada; vuelve a cargar la revisión.',
+            'That review was out of date: the draft, its sender or its audience changed, it expired, or the issue was already sent. Nothing was sent. The review above is now current; check it and confirm again.',
+            'Esa revisión estaba desactualizada: cambió el borrador, su remitente o su audiencia, caducó, o la edición ya se envió. No se envió nada. La revisión de arriba ya está al día; revísala y confirma de nuevo.',
         );
     return '';
 });
 
 function send() {
     if (!canSend.value) return;
+    // Always the review now on screen: after a refusal the page reloads with a fresh one.
+    form.revision = props.review.revision;
+    form.review = props.review.token ?? '';
+    form.acknowledged = understood.value;
     form.post(sendUrl.value, {
         preserveScroll: true,
         onError: () => {
@@ -235,13 +243,15 @@ function send() {
                 <CardContent>
                     <dl class="grid gap-3 text-sm sm:grid-cols-2" data-testid="newsletter-review-summary">
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Recipients now', 'Destinatarios ahora') }}</dt>
+                            <dt class="text-muted-foreground">
+                                {{ t('Recipients now (estimate)', 'Destinatarios ahora (estimación)') }}
+                            </dt>
                             <dd class="text-xl font-semibold tabular-nums">{{ formatNumber(review.recipients) }}</dd>
                             <dd class="text-xs text-muted-foreground">
                                 {{
                                     t(
-                                        'Subscribed readers of this publication, without suppressed addresses. Each one is checked again just before sending.',
-                                        'Lectores suscritos de esta publicación, sin direcciones excluidas. Cada uno se vuelve a comprobar justo antes del envío.',
+                                        'Subscribed readers of this publication, without suppressed addresses. If more people subscribe before you send, you are asked to review again; anyone who leaves or is suppressed is not sent to. Each address is checked again just before its email goes out.',
+                                        'Lectores suscritos de esta publicación, sin direcciones excluidas. Si se suscribe más gente antes de enviar, se te pide revisar de nuevo; a quien se dé de baja o quede excluido no se le envía. Cada dirección se vuelve a comprobar justo antes de enviar su correo.',
                                     )
                                 }}
                             </dd>
@@ -308,8 +318,8 @@ function send() {
                         <Label for="newsletter-review-understood" class="leading-snug font-normal">
                             {{
                                 t(
-                                    `Send “${campaign.subject}” to ${formatNumber(review.recipients)} recipients now.`,
-                                    `Enviar «${campaign.subject}» a ${formatNumber(review.recipients)} destinatarios ahora.`,
+                                    `Send “${campaign.subject}” from ${senderLabel} to up to ${formatNumber(review.recipients)} recipients now.`,
+                                    `Enviar «${campaign.subject}» desde ${senderLabel} a un máximo de ${formatNumber(review.recipients)} destinatarios ahora.`,
                                 )
                             }}
                         </Label>
