@@ -123,7 +123,7 @@ function review(campaign: EditedCampaign) {
                 :disabled="busy"
                 class="rounded-md border bg-background p-2"
         /></label>
-        <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-destructive">
+        <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-brand-destructive-text">
             {{ campaignForm.errors.subject }}
         </p>
         <template v-if="campaignForm.format === 'text'">
@@ -137,7 +137,11 @@ function review(campaign: EditedCampaign) {
                     class="rounded-md border bg-background p-2"
                 />
             </label>
-            <p v-if="campaignBodyError || campaignForm.errors.body" role="alert" class="text-sm text-destructive">
+            <p
+                v-if="campaignBodyError || campaignForm.errors.body"
+                role="alert"
+                class="text-sm text-brand-destructive-text"
+            >
                 {{ campaignBodyError || campaignForm.errors.body }}
             </p>
             <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -165,7 +169,7 @@ function review(campaign: EditedCampaign) {
                 :show-problems="showBlockProblems"
             />
         </div>
-        <p v-if="documentError || sizeError" role="alert" class="text-sm text-destructive">
+        <p v-if="documentError || sizeError" role="alert" class="text-sm text-brand-destructive-text">
             {{ documentError || sizeError }}
         </p>
         <div class="flex gap-2">
@@ -216,7 +220,7 @@ function review(campaign: EditedCampaign) {
             </button>
             <Link
                 :href="`${path}/campaigns/${campaign.id}`"
-                class="shrink-0 p-4 text-sm text-primary underline-offset-4 hover:underline aria-disabled:opacity-50"
+                class="shrink-0 p-4 text-sm text-brand-red-text underline-offset-4 hover:underline aria-disabled:opacity-50"
                 :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
                 :aria-disabled="busy"
                 :on-before="() => !busy"
@@ -235,7 +239,7 @@ function review(campaign: EditedCampaign) {
             v-if="campaigns.previous_page_url"
             :href="campaigns.previous_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
         >
             {{
                 tab === 'drafts'
@@ -248,7 +252,7 @@ function review(campaign: EditedCampaign) {
             v-if="campaigns.next_page_url"
             :href="campaigns.next_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
         >
             {{ tab === 'drafts' ? t('More drafts', 'Más borradores') : t('More issues', 'Más ediciones') }}
         </Link>

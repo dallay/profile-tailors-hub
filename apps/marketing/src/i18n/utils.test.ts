@@ -26,13 +26,13 @@ describe("i18n utils", () => {
       {
         pathname: "https://example.com/",
         expectedLangSwitch: "ES",
-        expectedHeroHeadline: "Plan content.\nKeep your voice.",
+        expectedHeroHeadline: "Tailored content.\nEverywhere it matters.",
         scenario: "root URL",
       },
       {
         pathname: "https://example.com/es/",
         expectedLangSwitch: "EN",
-        expectedHeroHeadline: "Planifica ideas.\nConserva tu voz.",
+        expectedHeroHeadline: "Contenido a medida.\nAllí donde importa.",
         scenario: "/es/",
       },
     ])(
@@ -300,8 +300,8 @@ describe("i18n utils", () => {
       for (const claim of unsupportedClaims) {
         expect(marketingCopy).not.toContain(claim);
       }
-      expect(tEn.hero.headline).toContain("Keep your voice");
-      expect(tEs.hero.headline).toContain("Conserva tu voz");
+      expect(tEn.hero.headline).toContain("Everywhere it matters");
+      expect(tEs.hero.headline).toContain("Allí donde importa");
       expect(tEn.hero.roadmap).toContain("Threads");
       expect(tEs.hero.roadmap).toContain("Threads");
       expect(tEn.hero.roadmap).toMatch(/LinkedIn.*validat/i);
