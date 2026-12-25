@@ -1599,12 +1599,12 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await expect(blocks.nth(3).getByLabel("Image description (alt text)", { exact: true })).toHaveValue(
     "A synthetic cover",
   );
-  await expect(page.getByRole("button", { name: "Send issue", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Review and send", exact: true })).toBeEnabled();
 
   // Editing saves the same draft at its next revision.
   await blocks.nth(2).getByLabel("Text", { exact: true }).fill("Edited synthetic paragraph with <b>markup</b>.");
   await expect(page.getByText("Save your changes before sending.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send issue", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Review and send", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   // Saving resets the composer, so the edit has landed once the composer is empty again.
   await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
@@ -1980,9 +1980,12 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(page.getByRole("status")).toContainText("confirmation email");
   await page.goto(`${newsletterPath}?publicationId=${newsletterPublicationId}&tab=drafts`);
   await page.getByRole("button", { name: /A new beginning/ }).click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Send issue" }).click();
-  await expect(page.getByRole("button", { name: /A new beginning/ })).toContainText("Queued");
+  // Sending starts with the server's review, and nothing goes out without the owner's confirmation.
+  await page.getByRole("button", { name: "Review and send" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Review before sending" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send now", exact: true })).toBeDisabled();
+  await page.goto(`${newsletterPath}?publicationId=${newsletterPublicationId}&tab=drafts`);
+  await expect(page.getByRole("button", { name: /A new beginning/ })).toContainText("Draft");
 
   await page.getByRole("link", { name: "Links", exact: true }).click();
   await page.getByRole("button", { name: "Create link" }).click();
