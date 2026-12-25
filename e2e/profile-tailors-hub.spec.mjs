@@ -1655,11 +1655,38 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await captureVariant(page, "newsletters-issue-blocks-desktop-light-en");
   const detailPath = new URL(page.url()).pathname;
 
+  // The publication has no language yet, so the email declares an undetermined one. An owner
+  // chooses Spanish in Appearance; it is kept across a reload and the email declares it.
+  await expect(preview.locator("html")).toHaveAttribute("lang", "und");
+  await page.goto(`/w/${workspace}/newsletters?tab=appearance`);
+  const language = page.getByLabel("Language of the issues", { exact: true });
+  await expect(language).toHaveValue("");
+  // A new publication has no description; setting the language must not need one.
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("");
+  await language.selectOption("es");
+  await page.getByRole("button", { name: "Save appearance", exact: true }).click();
+  await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Language of the issues", { exact: true })).toHaveValue("es");
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("");
+  const appearanceAudit = await new AxeBuilder({ page }).analyze();
+  expect(appearanceAudit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-appearance-language-desktop-light-en");
+  await page.goto(detailPath);
+  await expect(preview.locator("html")).toHaveAttribute("lang", "es");
+
   for (const variant of socialVariants.slice(1)) {
     const english = await showVariant(page, variant, detailPath);
     await expect(page.getByRole("heading", { level: 1, name: "Synthetic block letter" })).toBeVisible();
     await expect(page.getByText(english ? "Email preview" : "Vista previa del correo", { exact: true })).toBeVisible();
     await captureVariant(page, `newsletters-issue-blocks-${variant.name}`);
+  }
+  for (const variant of socialVariants.slice(1)) {
+    const english = await showVariant(page, variant, `/w/${workspace}/newsletters?tab=appearance`);
+    await expect(
+      page.getByLabel(english ? "Language of the issues" : "Idioma de las ediciones", { exact: true }),
+    ).toHaveValue("es");
+    await captureVariant(page, `newsletters-appearance-language-${variant.name}`);
   }
   for (const variant of [socialVariants[1], socialVariants[2]]) {
     const english = await showVariant(page, variant, `/w/${workspace}/newsletters?tab=drafts`);

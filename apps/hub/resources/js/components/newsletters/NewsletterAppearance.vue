@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { t } from '@/lib/locale';
@@ -17,6 +18,7 @@ const appearanceName = ref(activePublication.value.name);
 const appearanceDescription = ref(activePublication.value.description);
 const appearanceAccentColor = ref(activePublication.value.accentColor);
 const appearancePublicEnabled = ref(activePublication.value.publicEnabled);
+const appearanceLanguage = ref(activePublication.value.language ?? '');
 const appearanceSaved = ref(false);
 
 watch(activePublication, (publication) => {
@@ -24,6 +26,7 @@ watch(activePublication, (publication) => {
     appearanceDescription.value = publication.description;
     appearanceAccentColor.value = publication.accentColor;
     appearancePublicEnabled.value = publication.publicEnabled;
+    appearanceLanguage.value = publication.language ?? '';
     appearanceSaved.value = false;
 });
 </script>
@@ -143,6 +146,34 @@ watch(activePublication, (publication) => {
                             id="appearance-accent-error"
                             :errors="[errors.accent_color]"
                         />
+                    </Field>
+                    <Field :data-invalid="errors.language ? 'true' : undefined">
+                        <FieldLabel
+                            id="appearance-language-label"
+                            for="appearance-language"
+                            :text="t('Language of the issues', 'Idioma de las ediciones')"
+                        />
+                        <NativeSelect
+                            id="appearance-language"
+                            v-model="appearanceLanguage"
+                            name="language"
+                            :disabled="processing || !isOwner"
+                            :aria-invalid="Boolean(errors.language)"
+                            :aria-describedby="
+                                errors.language ? 'appearance-language-error' : 'appearance-language-help'
+                            "
+                        >
+                            <NativeSelectOption value="">{{ t('Not set', 'Sin definir') }}</NativeSelectOption>
+                            <NativeSelectOption value="en">English</NativeSelectOption>
+                            <NativeSelectOption value="es">Español</NativeSelectOption>
+                        </NativeSelect>
+                        <FieldDescription id="appearance-language-help">{{
+                            t(
+                                'Email apps and screen readers use it to read the issues aloud correctly. It does not translate anything.',
+                                'Las aplicaciones de correo y los lectores de pantalla lo usan para leer bien las ediciones en voz alta. No traduce nada.',
+                            )
+                        }}</FieldDescription>
+                        <FieldError v-if="errors.language" id="appearance-language-error" :errors="[errors.language]" />
                     </Field>
                     <Field orientation="horizontal">
                         <Switch
