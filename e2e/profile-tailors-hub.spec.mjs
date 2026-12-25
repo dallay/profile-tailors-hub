@@ -55,11 +55,13 @@ async function captureVariant(page, name) {
 async function localDateTime(page, offsetMinutes) {
   return page.evaluate((offset) => {
     const date = new Date();
+    const weekday = date.getDay();
     date.setMinutes(date.getMinutes() + offset, 0, 0);
     const pad = (value) => String(value).padStart(2, "0");
     return {
       value: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`,
       epoch: date.getTime(),
+      crossesWeek: date.getDay() < weekday,
     };
   }, offsetMinutes);
 }
@@ -69,13 +71,15 @@ test("two accounts share an invited workspace without leaking the owner’s priv
 }) => {
   test.setTimeout(150_000);
   const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "UTC" });
   try {
     const owner = await ownerContext.newPage();
     const member = await memberContext.newPage();
     await enroll(owner, { name: "Workspace Owner", email: "owner@example.test" });
     const privatePath = await makeWorkspace(owner, "Private Space");
     const sharedPath = await makeWorkspace(owner, "Shared Space");
+    const sharedWorkspace = /\/workspaces\/([0-9a-f-]{36})/.exec(sharedPath)?.[1];
+    expect(sharedWorkspace).toBeDefined();
 
     await owner.getByRole("tab", { name: "Invitations" }).click();
     await owner.getByLabel("Invite email").fill("member@example.test");
@@ -156,7 +160,8 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await member.getByRole("button", { name: "Programar", exact: true }).click();
     await expect(member.getByRole("alert")).toContainText("Elige una hora futura sin ambigüedad.");
 
-    const scheduled = await localDateTime(member, 1);
+    // The test must own the publication boundary, not race the scheduler at the next minute.
+    const scheduled = await localDateTime(member, 10);
     await member.getByLabel("Programar para").fill(scheduled.value);
     await member.getByRole("button", { name: "Programar", exact: true }).click();
     const calendarEntry = member.getByRole("button", { name: /Publicación editada para LinkedIn/ });
@@ -167,7 +172,9 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     });
     await expect(weekCalendar.getByRole("rowheader")).toHaveCount(24);
     await expect(weekCalendar.locator('[role="columnheader"]')).toHaveCount(8);
+    if (scheduled.crossesWeek) await member.getByRole("button", { name: "Hoy", exact: true }).click();
     await expect(weekCalendar.locator('[role="columnheader"][aria-current="date"]')).toHaveCount(1);
+    if (scheduled.crossesWeek) await member.getByRole("button", { name: "Siguiente", exact: true }).click();
     await expect(calendarEntry).toBeVisible();
     await expect(calendarEntry.locator("xpath=..").locator("[data-calendar-slot]")).toHaveAttribute(
       "data-calendar-slot",
@@ -221,7 +228,16 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       });
     await member.setViewportSize({ width: 1280, height: 900 });
 
-    await member.waitForTimeout(Math.max(0, scheduled.epoch - Date.now() + 1000));
+    // Advance only this synthetic fixture's due timestamp after the scheduled-state UI checks.
+    // The running scheduler and worker still perform normal dispatch, authorization and delivery.
+    const updatedPost = sql(`UPDATE publications d SET due_at = EXTRACT(EPOCH FROM clock_timestamp())::bigint - 1
+      FROM posts p JOIN users u ON u.id = p.user_id
+      WHERE d.post_id = p.id AND p.workspace_id = '${sharedWorkspace}'
+        AND u.email = 'member@example.test' AND p.body = 'Publicación editada para LinkedIn'
+        AND p.network = 'linkedin' AND d.driver = 'simulated' AND d.state = 'scheduled'
+        AND d.due_at = ${scheduled.epoch / 1000}
+      RETURNING d.post_id`);
+    expect(updatedPost, "exactly one scheduled fixture advanced").toMatch(/^[0-9a-f-]{36}$/);
     await member.getByRole("button", { name: "Lista", exact: true }).click();
     await expect(member.getByRole("button", { name: "Lista", exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -252,8 +268,6 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await member.getByLabel("Texto", { exact: true }).fill("Borrador compartido");
     await member.getByRole("button", { name: "Guardar borrador" }).click();
     await expect(member.getByRole("button", { name: /Borrador compartido/ })).toBeVisible();
-    const sharedWorkspace = /\/workspaces\/([0-9a-f-]{36})/.exec(sharedPath)?.[1];
-    expect(sharedWorkspace).toBeDefined();
     await owner.goto(`/w/${sharedWorkspace}/publishing?view=drafts&network=linkedin`);
     await expect(owner.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
     const sharedDraft = owner.getByRole("button", { name: /Borrador compartido/ });
