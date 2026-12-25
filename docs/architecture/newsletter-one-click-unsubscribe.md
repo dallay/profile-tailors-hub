@@ -76,9 +76,12 @@ expects. A cross-site page can't use it without already holding the token.
 ### 4. Rate limit per reader
 
 A route middleware (`throttle_unsubscribe`) keeps 20 requests a minute in the
-`newsletter-unsubscribe` bucket, but counts by reader when the token opens. Tokens that can't be
-opened are counted against the caller's address, which still limits guessing. A reader's links
-from different issues share one counter.
+`newsletter-unsubscribe` bucket, but counts by reader. The reader is the workspace and subscriber
+found in the database for the token: a current token's pair must exist, and a legacy token is
+resolved through `newsletter_legacy_unsubscribe`, so a migrated reader's old and new links share
+one counter, as do a reader's links from different issues. A token that can't be opened, whose
+subscriber isn't in the named workspace, or whose legacy ids map to no one is counted against
+the caller's address, which still limits guessing. The response for those stays the same `404`.
 
 ## What is not verified
 

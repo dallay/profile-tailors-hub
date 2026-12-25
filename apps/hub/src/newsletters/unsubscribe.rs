@@ -34,15 +34,35 @@ pub(crate) fn headers(link: &str) -> Vec<(String, String)> {
     headers
 }
 
-/// Who a link belongs to, so the rate limit counts per reader rather than per mail provider
-/// address. Links that cannot be opened have no owner.
-pub(crate) fn link_owner(token: &str) -> Option<String> {
-    match open_link(token).ok()? {
-        Claims::Current(grant) => Some(format!("{}:{}", grant.workspace, grant.subscriber)),
-        Claims::Legacy {
-            workspace, subscriber, ..
-        } => Some(format!("legacy:{workspace}:{subscriber}")),
-    }
+/// The reader a link belongs to, as their workspace and subscriber ids, so the rate limit counts
+/// per reader rather than per mail provider address. A legacy link resolves to the same reader as
+/// a current one. Links that cannot be opened, or whose reader is not in that workspace, have no
+/// owner.
+pub(crate) async fn link_owner(token: &str) -> laravel::Result<Option<String>> {
+    let Ok(claims) = open_link(token) else {
+        return Ok(None);
+    };
+    laravel::db::transaction(async move |tx| {
+        let row = match claims {
+            Claims::Current(grant) => tx
+                .query("SELECT workspace_id,id AS subscriber_id FROM newsletter_subscribers WHERE workspace_id=$1 AND id=$2")
+                .bind(grant.workspace)
+                .bind(grant.subscriber)
+                .select_one()
+                .await?,
+            Claims::Legacy { workspace, subscriber, .. } => tx
+                .query("SELECT workspace_id,subscriber_id FROM newsletter_legacy_unsubscribe WHERE legacy_workspace=$1 AND legacy_subscriber=$2")
+                .bind(workspace)
+                .bind(subscriber)
+                .select_one()
+                .await?,
+        };
+        let Some(row) = row else { return Ok(None) };
+        let workspace: uuid::Uuid = row.try_get("workspace_id")?;
+        let subscriber: uuid::Uuid = row.try_get("subscriber_id")?;
+        Ok(Some(format!("{workspace}:{subscriber}")))
+    })
+    .await
 }
 
 pub fn link_token(workspace: uuid::Uuid, subscriber: uuid::Uuid) -> laravel::Result<String> {

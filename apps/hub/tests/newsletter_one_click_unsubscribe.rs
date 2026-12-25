@@ -209,7 +209,18 @@ async fn repeating_the_post_changes_nothing_more(app: Application) -> laravel::R
     let reader = subscriber("twice@example.test").await?;
     let token = link_token(fixture.workspace, reader)?;
     one_click(&app, &token).await.assert_ok();
-    let first = unsubscribed_at(reader).await?.expect("unsubscribed_at");
+    assert!(unsubscribed_at(reader).await?.is_some());
+    // A known older time, so a repeat that rewrote it would show even within the same second.
+    let first = 1_000_000_000_i64;
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_subscribers SET unsubscribed_at=$1 WHERE id=$2")
+            .bind(first)
+            .bind(reader)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
     one_click(&app, &token).await.assert_ok();
     // The human form on the confirmation page is the same request with a session.
     app.post(urls::newsletter_unsubscribe(&token)?)
@@ -277,6 +288,8 @@ async fn forged_expired_and_foreign_links_change_nothing(app: Application) -> la
 #[laravel::test]
 async fn one_mail_provider_address_can_unsubscribe_many_readers(app: Application) -> laravel::Result<()> {
     let fixture = fixture(&app, "Shared provider address").await?;
+    // The limit refills one request every three seconds; a stopped clock keeps the boundary exact.
+    app.freeze_time();
     let mut tokens = Vec::new();
     for index in 0..25 {
         let email = format!("reader{index}@example.test");
@@ -293,6 +306,9 @@ async fn one_mail_provider_address_can_unsubscribe_many_readers(app: Application
     for _ in 0..19 {
         one_click(&app, &tokens[0]).await.assert_ok();
     }
+    one_click(&app, &tokens[0]).await.assert_status(429);
+    app.travel(3.seconds());
+    one_click(&app, &tokens[0]).await.assert_ok();
     one_click(&app, &tokens[0]).await.assert_status(429);
     for attempt in 0..20 {
         one_click(&app, &format!("guess-{attempt}")).await.assert_not_found();
@@ -323,5 +339,90 @@ async fn a_multipart_one_click_post_unsubscribes_without_a_redirect(app: Applica
         .await
         .assert_ok();
     assert_eq!(status(reader).await?.as_deref(), Some("unsubscribed"));
+    Ok(())
+}
+
+/// Seals a link from the old product, which named the workspace and subscriber by number.
+fn legacy_token(workspace: i64, subscriber: i64) -> laravel::Result<String> {
+    let expires_at = laravel::now().timestamp().as_second() + 3600;
+    Ok(URL_SAFE_NO_PAD.encode(laravel::crypt::encrypt(json!({
+        "workspace": workspace,
+        "subscriber": subscriber,
+        "expires_at": expires_at,
+    }))?))
+}
+
+#[laravel::test]
+async fn a_migrated_readers_old_and_new_links_share_one_allowance(app: Application) -> laravel::Result<()> {
+    let fixture = fixture(&app, "Migrated reader").await?;
+    subscribe(
+        &app,
+        &fixture.owner,
+        fixture.workspace,
+        fixture.main,
+        "migrated@example.test",
+    )
+    .await;
+    let reader = subscriber("migrated@example.test").await?;
+    let workspace = fixture.workspace;
+    db::transaction(async move |tx| {
+        tx.query("INSERT INTO newsletter_legacy_unsubscribe(legacy_workspace,legacy_subscriber,subscriber_id,workspace_id) VALUES(7001,9001,$1,$2)")
+            .bind(reader)
+            .bind(workspace)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    app.freeze_time();
+    let current = link_token(fixture.workspace, reader)?;
+    let legacy = legacy_token(7001, 9001)?;
+    for _ in 0..10 {
+        one_click(&app, &current).await.assert_ok();
+        one_click(&app, &legacy).await.assert_ok();
+    }
+    one_click(&app, &legacy).await.assert_status(429);
+    one_click(&app, &current).await.assert_status(429);
+    assert_eq!(status(reader).await?.as_deref(), Some("unsubscribed"));
+    assert_eq!(unsubscribe_events(fixture.workspace).await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn links_without_a_reader_in_their_workspace_count_against_the_address(app: Application) -> laravel::Result<()> {
+    let fixture = fixture(&app, "Readerless links").await?;
+    subscribe(
+        &app,
+        &fixture.owner,
+        fixture.workspace,
+        fixture.main,
+        "inside@example.test",
+    )
+    .await;
+    let other = newsletter_support::fixture(&app, "Readerless other").await?;
+    subscribe(&app, &other.owner, other.workspace, other.main, "outside@example.test").await;
+    let inside = subscriber("inside@example.test").await?;
+    let outside = subscriber("outside@example.test").await?;
+    app.freeze_time();
+    // Sealed links whose reader isn't in the named workspace, or whose old ids map to no one,
+    // share one counter for the address, as unreadable links do.
+    let readerless = [
+        link_token(fixture.workspace, outside)?,
+        link_token(other.workspace, inside)?,
+        legacy_token(7002, 9002)?,
+        "unreadable".to_owned(),
+    ];
+    for attempt in 0..20 {
+        one_click(&app, &readerless[attempt % readerless.len()])
+            .await
+            .assert_not_found();
+    }
+    one_click(&app, &readerless[0]).await.assert_status(429);
+    // A real reader's link is counted on its own and still works from that address.
+    one_click(&app, &link_token(fixture.workspace, inside)?)
+        .await
+        .assert_ok();
+    assert_eq!(status(outside).await?.as_deref(), Some("subscribed"));
+    assert_eq!(unsubscribe_events(other.workspace).await?, 0);
     Ok(())
 }
