@@ -832,6 +832,35 @@ async fn a_throttled_attempt_is_retried_while_its_author_is_a_member(app: Applic
     Ok(())
 }
 
+/// From the CodeRabbit review of #83: a legacy post claimed before its account was shared goes
+/// back on the schedule bound to the account the retry was authorized through.
+#[laravel::test(app = crate::testing::create)]
+async fn a_throttled_legacy_attempt_keeps_the_account_it_was_shared_into(app: Application) -> laravel::Result<()> {
+    let (user, author, _) = sender(&app, false).await?;
+    let post = claimed_post(&app, &user, author, "legacy-in-flight").await?;
+    let delivery = claimed(post, author).await?.expect("bound by the claim");
+    db::table("publications")
+        .filter(db::col("post_id").eq(post))
+        .update(db::values! { account_id: None::<uuid::Uuid> })
+        .await?;
+    app.post(format!(
+        "/w/{}/publishing/accounts/{}/shares",
+        author.workspace, delivery.account
+    ))
+    .acting_as(&user)
+    .json(json!({}))
+    .await
+    .assert_ok();
+    let account = delivery.account;
+    super::worker::record(post, author, Some(delivery), 1, "simulated", Outcome::Throttled).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":post,"state":"scheduled","account_id":account}),
+    )
+    .await;
+    Ok(())
+}
+
 /// A team workspace whose member, invited and accepted over HTTP, has a connected simulated
 /// account. Returns the owner, the member and the member as a sender.
 async fn member_sender(app: &Application) -> laravel::Result<(crate::models::User, crate::models::User, Author)> {

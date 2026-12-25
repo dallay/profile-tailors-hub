@@ -226,7 +226,8 @@ async fn refuse<T>(
 /// Stores what the provider answered for the claimed `attempt`. A throttled request goes back on
 /// the schedule only while its publisher may still send it through the same account; otherwise it
 /// is cancelled, so a removal or revocation that committed during the request is not undone by the
-/// retry.
+/// retry. A retry keeps the account it was authorized through, also when the post was claimed
+/// unbound and its account was shared meanwhile.
 pub(super) async fn record(
     id: uuid::Uuid,
     author: Author,
@@ -236,6 +237,7 @@ pub(super) async fn record(
     outcome: Outcome,
 ) -> laravel::Result<()> {
     let workspace_id = author.workspace;
+    let account = delivery.as_ref().map(|delivery| delivery.account);
     let (state, external, error) = match outcome {
         Outcome::Accepted(reference) => (accepted_state(target), Some(reference), None),
         Outcome::Failed(code) => ("failed", None, Some(code)),
@@ -255,7 +257,8 @@ pub(super) async fn record(
         let updated = tx
             .query(
                 "UPDATE publications SET state=$1,external_id=$2,error=$3,
-            due_at=CASE WHEN $1='scheduled' THEN $4 ELSE due_at END
+            due_at=CASE WHEN $1='scheduled' THEN $4 ELSE due_at END,
+            account_id=CASE WHEN $1='scheduled' THEN COALESCE(account_id,$7) ELSE account_id END
             WHERE post_id=$5 AND state='publishing' AND attempts=$6 RETURNING post_id",
             )
             .bind(state)
@@ -264,6 +267,7 @@ pub(super) async fn record(
             .bind(now() + 60 * i64::from(attempt))
             .bind(id)
             .bind(attempt)
+            .bind(account)
             .select_one()
             .await?;
         if updated.is_some() {
