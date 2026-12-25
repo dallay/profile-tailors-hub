@@ -30,19 +30,41 @@ function packageVersion(pkgJsonPath) {
   }
 }
 
+function buildTimestamp(sourceDateEpoch) {
+  if (sourceDateEpoch !== undefined && sourceDateEpoch !== null) {
+    const seconds = Number(sourceDateEpoch);
+    if (!Number.isSafeInteger(seconds) || seconds < 0) {
+      throw new RangeError("SOURCE_DATE_EPOCH must be a non-negative integer.");
+    }
+    return new Date(seconds * 1000).toISOString();
+  }
+
+  try {
+    const commitTime = execFileSync("/usr/bin/git", ["show", "-s", "--format=%cI", "HEAD"], {
+      cwd: root,
+    })
+      .toString()
+      .trim();
+    return new Date(commitTime).toISOString();
+  } catch {
+    return new Date(0).toISOString();
+  }
+}
+
 /**
  * Computes frontend build metadata for a package.
  *
  * The package version falls back to `0.0.0` when the file cannot be read or
  * parsed, or when its version is missing. The Git revision uses the first seven
  * characters of `GIT_SHA`, then the repository's current revision, and finally
- * `local`. The build time is generated at each call in ISO 8601 format.
+ * `local`. The build time uses `SOURCE_DATE_EPOCH`, then the current commit time,
+ * and finally the Unix epoch, in that order.
  */
-export function computeBuildInfo(pkgJsonPath) {
+export function computeBuildInfo(pkgJsonPath, { sourceDateEpoch = process.env.SOURCE_DATE_EPOCH } = {}) {
   return {
     version: packageVersion(pkgJsonPath),
     gitSha: gitShortSha(),
-    buildTime: new Date().toISOString(),
+    buildTime: buildTimestamp(sourceDateEpoch),
   };
 }
 
