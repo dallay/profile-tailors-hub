@@ -223,6 +223,8 @@ async fn the_migration_makes_every_legacy_connection_a_private_account(app: Appl
         for sql in [
             "DROP TRIGGER social_connections_mirror ON social_connections",
             // Step 5b builds on the accounts table.
+            "DROP TABLE social_account_share_requests",
+            "DROP FUNCTION social_account_share_cancelled() CASCADE",
             "DROP TABLE social_account_schedule_slots",
             "DROP TABLE social_account_schedules",
             "ALTER TABLE publications DROP COLUMN account_id",

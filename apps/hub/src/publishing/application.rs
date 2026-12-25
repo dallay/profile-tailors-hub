@@ -1,5 +1,6 @@
 use super::{
     access::{self, Access, Action, Row, Visibility},
+    account_shares,
     accounts::{self, Account, Lock, Profile},
     domain::{Changed, capability, transition},
     infrastructure::{self, driver},
@@ -223,10 +224,11 @@ impl Author {
         .await
     }
 
-    pub async fn share_account(self, id: uuid::Uuid) -> laravel::Result<()> {
+    /// The connector consents to share their account: an owner's shares it, a member's asks.
+    pub async fn share_account(self, id: uuid::Uuid) -> laravel::Result<account_shares::Asked> {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, Action::View).await?;
-            accounts::share(tx, access, self.workspace, id).await
+            account_shares::ask(tx, access, self.workspace, id).await
         })
         .await
     }

@@ -1,7 +1,7 @@
 //! Channel accounts (step 5 of `docs/architecture/social-ownership-and-accounts.md`). A member's
 //! connection is a private account, one per member and network, that only they publish through.
-//! An owner may share their own with the workspace; then owners, and members when the switch is
-//! on, publish through it, and its schedule and switch are an owner's to change.
+//! Its connector may share it with the workspace (a member's share waits for an owner); then
+//! owners, and members when the switch is on, publish through it, and its schedule and switch are an owner's to change.
 
 use super::{
     access::{Access, Action, Grant, Visibility},
@@ -264,18 +264,12 @@ async fn remove_row(tx: &mut Transaction<'_>, id: uuid::Uuid) -> laravel::Result
     Ok(())
 }
 
-/// Shares the connector's private account with the workspace. Its schedule moves with it, and the
-/// legacy connection the 5a mirror kept for it goes away, so older code never sends through it.
-pub(crate) async fn share(
-    tx: &mut Transaction<'_>,
-    access: Access,
-    workspace: uuid::Uuid,
-    id: uuid::Uuid,
-) -> laravel::Result<()> {
-    let account = find(tx, workspace, id, Lock::Update)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    access.row(Action::ShareAccount, account.grant.row())?;
+/// Shares a private account with the workspace, once its connector consented and, for a member, an
+/// owner approved; the caller checked both and holds the account `FOR UPDATE`. Its schedule moves
+/// with it, and the legacy connection the 5a mirror kept for it goes away, so older code never sends
+/// through it. Another shared account with the same provider identity answers 409.
+pub(crate) async fn share(tx: &mut Transaction<'_>, workspace: uuid::Uuid, account: &Account) -> laravel::Result<()> {
+    let id = account.id;
     let taken = tx
         .query(
             "SELECT EXISTS(SELECT FROM social_accounts WHERE workspace_id=$1 AND provider=$2
