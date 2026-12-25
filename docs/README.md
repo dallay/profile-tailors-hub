@@ -32,6 +32,9 @@ the main data, HTTP, and event contracts.
 - [Newsletter send review and confirmation](architecture/newsletter-send-confirmation.md) — the
   server review of a draft before sending, the checks rerun at confirmation, and the snapshot of
   revision, audience rule, recipient count and sender that delivery uses.
+- [Newsletter publication language](architecture/newsletter-publication-language.md) — the
+  language a publication's issues declare in their email HTML, set by owners, and the removal of
+  the temporary SonarCloud setting.
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 

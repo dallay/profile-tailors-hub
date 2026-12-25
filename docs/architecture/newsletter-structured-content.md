@@ -104,8 +104,10 @@ Issues on Multiple Criteria**: rule key `Web:S5254` with the exact path above, w
   the rule still applies to every other file, and the quality gate is unchanged.
 - **Why not in the repository:** `.sonarcloud.properties` does not support issue exclusions under
   automatic analysis. An entry added there in PR #79 had no effect and was reverted.
-- **Removal:** when publications get a language and the renderer declares a real language tag, the
-  slice that adds it regenerates the fixture and removes this entry in SonarCloud.
+- **Removal:** the publication language slice
+  ([ADR](newsletter-publication-language.md)) regenerated the fixture with `lang="en"`. Once that
+  slice is merged and the analysis of `main` passes `Web:S5254` on the fixture without this entry,
+  a maintainer removes the entry in SonarCloud.
 
 ## Rollback
 
