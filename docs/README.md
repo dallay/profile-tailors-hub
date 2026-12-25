@@ -35,6 +35,9 @@ the main data, HTTP, and event contracts.
 - [Newsletter publication language](architecture/newsletter-publication-language.md) — the
   language a publication's issues declare in their email HTML, set by owners, and the removal of
   the temporary SonarCloud setting.
+- [Newsletter one-click unsubscribe](architecture/newsletter-one-click-unsubscribe.md) — RFC 8058
+  headers, the session-free POST, refusals, repeats, the per-reader rate limit and what remains
+  unverified (DKIM coverage).
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 

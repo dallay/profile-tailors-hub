@@ -1,5 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
@@ -10,6 +10,7 @@ use crate::http::handlers::{
     newsletter_sequences, newsletter_templates, newsletters, platform, publishing, publishing_account_shares,
     publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, welcome, workspaces,
 };
+use crate::http::middleware::throttle_unsubscribe;
 
 pub mod urls {
     use crate::http::handlers::{newsletter_campaigns, newsletters, platform, workspaces};
@@ -89,7 +90,10 @@ pub fn routes(route: &mut Router) {
     route.get("/newsletters/unsubscribe/{token}", newsletters::unsubscribe_form);
     route
         .post("/newsletters/unsubscribe/{token}", newsletters::unsubscribe)
-        .middleware(Throttle::per_minute(20).bucket("newsletter-unsubscribe"));
+        // Mail clients post RFC 8058 one-click requests without a session; the link's sealed
+        // token is what authorizes the change.
+        .without_middleware::<PreventRequestForgery>()
+        .middleware(throttle_unsubscribe);
     route.get("/register", auth::show_register);
     route.get("/delivery/images/{grant}", media::fetch);
     route.middleware(RedirectIfAuthenticated).group(|route| {
