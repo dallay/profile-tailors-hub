@@ -235,6 +235,22 @@ The change is additive and reversible in this order. Each step is its own pull r
    - Left for step 5c: the switch for `members_can_publish`, editing a shared account's schedule,
      disconnecting a shared account and reconnecting a workspace account from settings, and
      choosing the account in the composer.
+
+   As built in step 5c, first slice (2026-12-25): the `members_can_publish` switch.
+   - The "Channel accounts" card lists the workspace's shared accounts. On each one, an owner sees a
+     switch, "Members can publish through …", which is off by default. A member sees the rule as a
+     read-only badge.
+   - The switch sends the value it shows (`POST …/accounts/{account}` with `members_can_publish`),
+     not a toggle. A page left open while another owner changed it can therefore never flip the
+     setting the wrong way. The page reloads the accounts after every change.
+   - The server still decides everything. Members get 403 and other workspaces get 404 on the
+     route, and a private account has no switch (422). With the switch off, a member's request to
+     schedule, queue or publish through the account answers 403. What they already scheduled
+     fails at the worker's claim with `access_revoked`, and no provider is called. The claim locks
+     the workspace first, so turning the switch off while workers race for a post lets it out at
+     most once, and only if a claim came first.
+   - Still left for step 5c: editing a shared account's schedule, disconnecting and reconnecting
+     workspace accounts from settings, and choosing the account in the composer.
 6. **Per-account deliveries.** Only after accounts exist.
 
 Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps

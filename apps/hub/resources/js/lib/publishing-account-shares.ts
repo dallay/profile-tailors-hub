@@ -6,6 +6,10 @@ export type ChannelAccount = {
     visibility: string;
     mine: boolean;
     canShare: boolean;
+    /** Whether members may publish through it; only a shared account has the switch. */
+    membersCanPublish: boolean;
+    /** Whether the reader may change the switch: owners, on a shared account. */
+    canManage: boolean;
 };
 
 export type ShareStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';
@@ -67,4 +71,21 @@ export function shareFailure(status: number): Words {
     if (status === 404)
         return ['This account or request is no longer available.', 'Esta cuenta o solicitud ya no está disponible.'];
     return ['The request could not be completed. Try again.', 'No se pudo completar la solicitud. Inténtalo de nuevo.'];
+}
+
+/** What a shared account allows, as members read it. */
+export function membersRule(membersCanPublish: boolean): Words {
+    return membersCanPublish
+        ? ['Members can publish through it', 'Los miembros pueden publicar a través de ella']
+        : ['Only owners publish through it', 'Solo los propietarios publican a través de ella'];
+}
+
+/** What turning the switch did, naming the account in each language. */
+export function switchNotice(membersCanPublish: boolean, name: Words): Words {
+    return membersCanPublish
+        ? [`Members can now publish through ${name[0]}.`, `Los miembros ya pueden publicar a través de ${name[1]}.`]
+        : [
+              `Only owners can publish through ${name[0]} now. Posts members scheduled through it will not be sent.`,
+              `Ahora solo los propietarios pueden publicar a través de ${name[1]}. Las publicaciones que los miembros programaron a través de ella no se enviarán.`,
+          ];
 }
