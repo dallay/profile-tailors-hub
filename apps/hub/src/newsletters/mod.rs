@@ -351,7 +351,7 @@ async fn detail(
     let (document, html) = match stored.as_deref() {
         Some(text) => (
             Some(serde_json::from_str(text)?),
-            Some(content::stored(text)?.html(&subject)),
+            Some(content::stored(text)?.html(&subject, publication.language.as_deref())),
         ),
         None => (None, None),
     };

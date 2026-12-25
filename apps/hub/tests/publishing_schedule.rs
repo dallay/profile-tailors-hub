@@ -518,7 +518,7 @@ async fn queue_for_an_inaccessible_post_is_not_found_before_a_full_horizon(app: 
     let (foreign, revision, _, _) = post_state("Other scope draft").await?;
     let root = format!("/w/{workspace}/publishing/posts?network=linkedin");
 
-    for id in [foreign, uuid::Uuid::new_v4()] {
+    for id in [foreign, uuid::Uuid::nil()] {
         let mut request = queue_request("unused");
         request["id"] = json!(id);
         request["revision"] = json!(revision);

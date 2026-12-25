@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "test:changelog": "vitest run src/lib/changelog.test.ts src/__tests__/changelog-endpoints.test.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",

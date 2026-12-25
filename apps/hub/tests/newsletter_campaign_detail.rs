@@ -172,7 +172,7 @@ async fn a_campaign_detail_never_opens_outside_its_workspace_or_publication(app:
     .acting_as(&owner)
     .await
     .assert_not_found();
-    app.get(format!("/w/{workspace}/newsletters/campaigns/{}", uuid::Uuid::new_v4()))
+    app.get(format!("/w/{workspace}/newsletters/campaigns/{}", uuid::Uuid::nil()))
         .acting_as(&owner)
         .await
         .assert_not_found();

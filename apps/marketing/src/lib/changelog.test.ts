@@ -100,6 +100,19 @@ describe("marketing changelog helpers", () => {
     );
   });
 
+  it("derives a stable generation timestamp from the newest entry by default", () => {
+    const feed = buildChangelogFeed(sampleItems, "en", "https://profiletailors.com/");
+
+    expect(feed.generatedAt).toBe("2026-10-09T00:00:00.000Z");
+    expect(buildChangelogFeed(sampleItems, "en", "https://profiletailors.com/")).toEqual(feed);
+  });
+
+  it("uses a stable epoch timestamp for an empty feed", () => {
+    expect(buildChangelogFeed([], "en", "https://profiletailors.com/").generatedAt).toBe(
+      "1970-01-01T00:00:00.000Z",
+    );
+  });
+
   it("builds valid RSS 2.0 XML for a locale feed", () => {
     const feed = buildChangelogFeed(
       sampleItems,

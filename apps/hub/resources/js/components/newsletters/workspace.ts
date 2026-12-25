@@ -52,6 +52,8 @@ export type Publication = {
     description: string;
     accentColor: string;
     publicEnabled: boolean;
+    /** The language its issues declare; null until an owner chooses one. */
+    language: 'en' | 'es' | null;
 };
 export type Template = { id: string; name: string; subject: string; body: string; updatedAt: number };
 export type Recommendation = {
