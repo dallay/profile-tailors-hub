@@ -278,6 +278,11 @@ production data.
   threshold, unsubscribe link missing); confirmation records the revision, the audience rule and
   the sender identity. *Fail cases:* revision changed between review and confirm → 409; a
   member confirms → 403; zero recipients → blocker.
+- **Publication language ([ADR](../architecture/newsletter-publication-language.md)).** Owners set
+  the language a publication's issues are written in (English, Spanish or not set); the email HTML
+  declares it instead of `und`. Existing publications keep no language. *Fail cases:* an unknown
+  value → 422 on `language`, nothing changes; a member → 403; another workspace → 404; rollback
+  once a language is chosen → refused.
 - **P0-5 — RFC 8058 one-click unsubscribe (after D4).** Header plus token-authenticated POST.
   *Fail cases:* expired or forged token → no change, generic response; repeated POST → idempotent.
   *Tests:* header asserted on the outgoing message; POST without session or CSRF token works
