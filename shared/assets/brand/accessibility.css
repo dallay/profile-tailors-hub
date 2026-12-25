@@ -1,0 +1,24 @@
+/* Derived text roles from the approved v3.1 brand guidelines.
+ * Keep the canonical theme variables unchanged. These utility aliases only
+ * improve small text readability in colored controls and editorial content. */
+:root {
+    color-scheme: light;
+    --brand-on-primary: #0a0a0a;
+    --brand-red-text: #b91c1c;
+    --brand-muted-text: color-mix(in srgb, var(--muted-foreground) 90%, var(--foreground));
+    --brand-strong-border: var(--muted-foreground);
+    --brand-destructive-text: #b91c1c;
+}
+.dark {
+    color-scheme: dark;
+    --brand-red-text: var(--primary);
+    --brand-muted-text: var(--muted-foreground);
+    --brand-strong-border: color-mix(in srgb, var(--muted-foreground) 45%, var(--background));
+    --brand-destructive-text: var(--destructive);
+}
+@theme inline {
+    --color-brand-on-primary: var(--brand-on-primary);
+    --color-brand-red-text: var(--brand-red-text);
+    --color-brand-muted-text: var(--brand-muted-text);
+    --color-brand-destructive-text: var(--brand-destructive-text);
+}

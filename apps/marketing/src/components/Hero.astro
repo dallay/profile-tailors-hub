@@ -31,7 +31,7 @@ const t = useTranslations(locale);
 
       <a
         href="#waitlist"
-        class="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-medium text-bg-primary transition-opacity duration-200 hover:opacity-90"
+        class="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-medium text-brand-on-primary transition-opacity duration-200 hover:shadow-sm"
       >
         {t.nav.join}
       </a>
@@ -84,7 +84,7 @@ const t = useTranslations(locale);
           />
           <button
             type="submit"
-            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-accent px-3 font-display text-sm font-medium text-bg-primary transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5"
+            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-accent px-3 font-display text-sm font-medium text-brand-on-primary transition-opacity hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5"
           >
             <span class="sm:hidden">{t.hero.ideaActionShort}</span>
             <span class="hidden sm:inline">{t.hero.ideaAction}</span>
@@ -107,6 +107,8 @@ const t = useTranslations(locale);
     </div>
 
     <div class="mx-auto mt-7 max-w-6xl sm:mt-10">
+      <img src="/brand/stitch-flow-light.svg" alt="" width="420" height="56" class="mx-auto mb-4 h-auto max-h-14 w-full max-w-sm dark:hidden" />
+      <img src="/brand/stitch-flow-dark.svg" alt="" width="420" height="56" class="mx-auto mb-4 hidden h-auto max-h-14 w-full max-w-sm dark:block" />
       <WorkspacePreview
         variant="calendar"
         caption={t.hero.previewCaption}

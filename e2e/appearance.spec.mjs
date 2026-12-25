@@ -180,3 +180,38 @@ test("workspace tour works once and theme changes preserve the selected language
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await expect(root).toHaveClass(/dark/);
 });
+
+test("brand identity uses the same primary in auth and Hub, with accessible controls", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  const primary = async () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
+  const loaded = async (selector) => {
+    const image = page.locator(selector);
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  };
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(await primary()).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
+  await loaded('img[src="/brand/isotype.svg"]');
+  const capture = async (name) => {
+    if (process.env.SAAS_SCREENSHOT_DIR) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path: process.env.SAAS_SCREENSHOT_DIR + '/' + name + '.png', animations: 'disabled'});
+    }
+  };
+  await capture('after-hub-login-light');
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  expect(await primary()).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
+  await capture('after-hub-login-dark');
+  await page.emulateMedia({ colorScheme: "light" });
+  await enroll(page, { name: "Brand Preview", email: "brand-preview@example.test" });
+  await page.goto('/workspaces');
+  await loaded('img[src="/brand/app-icon.svg"]');
+  expect(await primary()).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
+  await capture('after-hub-workspaces-light');
+  await page.getByRole('button', {name:'Change theme'}).click();
+  await page.getByRole('menuitemradio', {name:'Dark'}).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await capture('after-hub-workspaces-dark');
+});

@@ -66,7 +66,7 @@ onMounted(() => {
                         )
                     }}
                 </p>
-                <p v-if="joinError" role="alert" class="text-sm text-destructive">{{ joinError }}</p>
+                <p v-if="joinError" role="alert" class="text-sm text-brand-destructive-text">{{ joinError }}</p>
                 <Button :disabled="joining" @click="acceptInvite">{{
                     t('Accept invitation', 'Aceptar invitación')
                 }}</Button>
@@ -112,7 +112,7 @@ onMounted(() => {
                 autofill="new-password"
                 :error="errors.password_confirmation"
             />
-            <p v-if="errors.form" role="alert" class="text-sm text-destructive">{{ errors.form }}</p>
+            <p v-if="errors.form" role="alert" class="text-sm text-brand-destructive-text">{{ errors.form }}</p>
             <Button type="submit" class="w-full" :disabled="processing">{{
                 processing ? t('Please wait…', 'Espera…') : t('Create an account', 'Crear una cuenta')
             }}</Button>
