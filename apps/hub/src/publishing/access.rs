@@ -27,8 +27,13 @@ pub(crate) enum Action {
     Connect,
     /// Disconnect an account: its connector always may, and an owner may disconnect a shared one.
     Disconnect,
-    /// Share one's own private account with the workspace. Owners only until members can ask.
+    /// Share one's own private account with the workspace: an owner's applies at once, a member's
+    /// waits for an owner's approval. Only the connector consents.
     ShareAccount,
+    /// Approve or reject a member's request to share their account.
+    DecideAccountShare,
+    /// Take back one's own waiting request to share an account.
+    WithdrawAccountShare,
     /// Change who may publish through a shared account.
     UpdateAccount,
     UploadMedia,
@@ -113,10 +118,11 @@ pub(crate) fn decide(actor: uuid::Uuid, role: Option<Role>, action: Action, row:
         // The credential is the connector's identity, so they may always remove it.
         Action::Disconnect => own || (owner && shared),
         Action::Connect | Action::UploadMedia => own,
-        Action::ShareAccount => own && owner && !shared,
+        Action::ShareAccount => own && !shared,
+        Action::WithdrawAccountShare => own,
         // Only the author consents to moving their rows; an owner approves, and may undo it.
         Action::RequestTransfer => own,
-        Action::DecideTransfer | Action::UndoTransfer => owner,
+        Action::DecideTransfer | Action::UndoTransfer | Action::DecideAccountShare => owner,
     };
     if allowed { Decision::Allow } else { Decision::Forbidden }
 }
@@ -342,7 +348,7 @@ pub(crate) async fn authorize(tx: &mut Transaction<'_>, actor: Author, action: A
 mod tests {
     use super::*;
 
-    const ACTIONS: [Action; 17] = [
+    const ACTIONS: [Action; 19] = [
         Action::View,
         Action::EditPost,
         Action::DeletePost,
@@ -352,6 +358,8 @@ mod tests {
         Action::Connect,
         Action::Disconnect,
         Action::ShareAccount,
+        Action::DecideAccountShare,
+        Action::WithdrawAccountShare,
         Action::UpdateAccount,
         Action::UploadMedia,
         Action::ReadMedia,
@@ -373,8 +381,8 @@ mod tests {
         let owner = role == Role::Owner;
         let shared = visibility == Some(Visibility::Workspace);
         let allowed = match action {
-            Action::DecideTransfer | Action::UndoTransfer | Action::UpdateAccount => owner,
-            Action::ShareAccount => owner && !shared,
+            Action::DecideTransfer | Action::UndoTransfer | Action::UpdateAccount | Action::DecideAccountShare => owner,
+            Action::ShareAccount => !shared,
             Action::EditSchedule => owner || !shared,
             _ => true,
         };
@@ -448,10 +456,13 @@ mod tests {
             | Action::UndoTransfer
             | Action::EditSchedule
             | Action::UpdateAccount
+            | Action::DecideAccountShare
             | Action::Disconnect => (Allow, Forbidden),
-            Action::RequestTransfer | Action::Connect | Action::UploadMedia | Action::ShareAccount => {
-                (Forbidden, Forbidden)
-            }
+            Action::RequestTransfer
+            | Action::Connect
+            | Action::UploadMedia
+            | Action::ShareAccount
+            | Action::WithdrawAccountShare => (Forbidden, Forbidden),
         };
         for action in ACTIONS {
             let (owner, member) = expected(action);
