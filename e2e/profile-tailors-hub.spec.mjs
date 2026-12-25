@@ -2182,11 +2182,21 @@ test("product rail and contextual navigation switch products without changing wo
   const palette = await page
     .getByRole("button", { name: "Nuevo espacio de trabajo" })
     .evaluate((element) => {
-      const rgb = (value) =>
-        value
-          .match(/[\d.]+/g)
-          .slice(0, 3)
-          .map(Number);
+      // Computed CSS colors may be RGB, OKLCH or another supported color space.
+      // Rasterize each opaque color into a single sRGB pixel before applying WCAG luminance.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+      if (!context) throw new Error("Could not create an sRGB canvas for contrast verification.");
+      const rgb = (value) => {
+        if (!CSS.supports("color", value)) throw new Error("Unsupported computed color: " + value);
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = value;
+        context.fillRect(0, 0, 1, 1);
+        const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+        if (alpha !== 255) throw new Error("Expected an opaque color: " + value);
+        return [red, green, blue];
+      };
       const luminance = (value) => {
         const channels = rgb(value).map((channel) => {
           const normalized = channel / 255;

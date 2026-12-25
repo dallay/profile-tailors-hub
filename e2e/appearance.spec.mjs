@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { verifyWorkspaceTour } from "./fixtures/guided-tour.mjs";
 import { enroll } from "./fixtures/pt-hub.mjs";
 
@@ -109,6 +110,9 @@ test("workspace tour works once and theme changes preserve the selected language
   });
   await verifyWorkspaceTour(page);
   await page.goto("/workspaces");
+  await verifyBrandMark(page, 'img[src="/brand/app-icon.svg"]');
+  await expectBrandAvatarContrast(page);
+  await captureBrand(page, "after-hub-workspaces-light");
   const createWorkspace = page.getByRole("button", { name: "New workspace", exact: true });
   const target = await createWorkspace.elementHandle();
   await page.evaluate((target) => {
@@ -146,6 +150,9 @@ test("workspace tour works once and theme changes preserve the selected language
     return { foreground: style.color, background: style.backgroundColor };
   });
   expect(captured).toMatchObject(finalPalette);
+  await verifyBrandMark(page, 'img[src="/brand/app-icon.svg"]');
+  await expectBrandAvatarContrast(page);
+  await captureBrand(page, "after-hub-workspaces-dark");
   const languageButton = page.getByRole("button", { name: "Language: EN", exact: true });
   const languageButtonBounds = process.env.SAAS_SCREENSHOT_DIR
     ? await languageButton.boundingBox()
@@ -181,37 +188,38 @@ test("workspace tour works once and theme changes preserve the selected language
   await expect(root).toHaveClass(/dark/);
 });
 
-test("brand identity uses the same primary in auth and Hub, with accessible controls", async ({ page }) => {
+async function verifyBrandMark(page, selector) {
+  const image = page.locator(selector);
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  const primary = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
+  expect(primary).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
+}
+
+async function expectBrandAvatarContrast(page) {
+  await expect(page.locator('[data-slot="avatar-fallback"]')).toBeVisible();
+  const accessibility = await new AxeBuilder({ page })
+    .include('[data-slot="avatar-fallback"]')
+    .withRules(["color-contrast"])
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
+}
+
+async function captureBrand(page, name) {
+  if (process.env.SAAS_SCREENSHOT_DIR) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({path: process.env.SAAS_SCREENSHOT_DIR + '/' + name + '.png', animations: 'disabled'});
+  }
+}
+
+test("brand identity keeps the approved mark and primary on auth pages", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const primary = async () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
-  const loaded = async (selector) => {
-    const image = page.locator(selector);
-    await expect(image).toBeVisible();
-    await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-  };
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  expect(await primary()).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
-  await loaded('img[src="/brand/isotype.svg"]');
-  const capture = async (name) => {
-    if (process.env.SAAS_SCREENSHOT_DIR) {
-      await page.evaluate(() => document.fonts.ready);
-      await page.screenshot({path: process.env.SAAS_SCREENSHOT_DIR + '/' + name + '.png', animations: 'disabled'});
-    }
-  };
-  await capture('after-hub-login-light');
+  await verifyBrandMark(page, 'img[src="/brand/isotype.svg"]');
+  await captureBrand(page, 'after-hub-login-light');
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  expect(await primary()).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
-  await capture('after-hub-login-dark');
-  await page.emulateMedia({ colorScheme: "light" });
-  await enroll(page, { name: "Brand Preview", email: "brand-preview@example.test" });
-  await page.goto('/workspaces');
-  await loaded('img[src="/brand/app-icon.svg"]');
-  expect(await primary()).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
-  await capture('after-hub-workspaces-light');
-  await page.getByRole('button', {name:'Change theme'}).click();
-  await page.getByRole('menuitemradio', {name:'Dark'}).click();
-  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
-  await capture('after-hub-workspaces-dark');
+  await verifyBrandMark(page, 'img[src="/brand/isotype.svg"]');
+  await captureBrand(page, 'after-hub-login-dark');
 });
