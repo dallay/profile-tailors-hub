@@ -22,7 +22,8 @@ function newsletterSources() {
 test('input group addon supports keyboard activation', () => {
     const addon = source('../../resources/js/components/ui/input-group/InputGroupAddon.vue');
 
-    assert.match(addon, /tabindex="0"/);
+    assert.match(addon, /:tabindex="props\.decorative \? undefined : 0"/);
+    assert.match(addon, /:aria-hidden="props\.decorative \? true : undefined"/);
     assert.match(addon, /@keydown\.enter\.space=/);
 });
 
