@@ -119,6 +119,7 @@ The change is additive and reversible in this order. Each step is its own pull r
      so redeploying older code still writes private rows.
    - Until accounts exist (step 5), a post is sent only by its author, through the author's own
      legacy connection. Any other member who tries to schedule, queue or publish it gets 403.
+     Superseded in step 5b: a teammate's shared post may go out through a shared account.
    - Saving over a scheduled post takes it off the queue, so it also needs the right to cancel it.
    - A post may attach only an image with the same visibility (422 otherwise). Everyone who reads
      a shared post can read its image, and a private post never shows a shared image as in use.
@@ -182,6 +183,29 @@ The change is additive and reversible in this order. Each step is its own pull r
      drops `social_connections` and both triggers.
    - Accounts reference the membership of their connector, so removing a member deletes their
      accounts; archiving a workspace deletes them too.
+
+   As built in step 5b (2026-12-24):
+   - Whoever schedules, queues or publishes a post is its publisher (`publications.scheduled_by`),
+     and the post goes out through one account (`publications.account_id`). A request may name the
+     account; without one it uses the caller's own private account for the network.
+   - A private account carries only what its connector wrote: nobody, owners included, sends a
+     teammate's post through their own profile (decided 2026-12-24). A teammate's shared post goes
+     out through a shared account, which owners always may use and members may use while
+     `members_can_publish` is on. A private post is only ever sent by its author.
+   - An owner may share their own private account; members ask an owner in a later step. Sharing
+     moves the account's posting schedule along and removes its legacy connection, so older code
+     never sends through a shared account. A private account keeps the legacy schedule, whose key is
+     the private-account key.
+   - Only owners change a shared account's schedule and switch, and disconnect it; its connector
+     may always disconnect it. A member cancels their own scheduled post only while they may still
+     publish through its account.
+   - Queue slots are those of the account, whoever wrote the posts that hold them.
+   - The worker locks the workspace and the publisher's membership, then the account, then the
+     post. If the publisher may no longer send the post through that account, the delivery fails
+     with `access_revoked` and no provider is called. The same check runs before every later
+     provider step and before a throttled request goes back on the schedule.
+   - Removing a member also cancels what they scheduled and what was waiting to go out through the
+     accounts they connected.
 6. **Per-account deliveries.** Only after accounts exist.
 
 Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps

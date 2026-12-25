@@ -292,7 +292,11 @@ async fn the_worker_access_check_refuses_a_due_post_in_an_archived_workspace(app
     app.travel(2.minutes());
     worker::process(post).await?;
     app.assert_database_count("publication_attempts", 0).await;
-    app.assert_database_has("publications", json!({"post_id":post,"state":"scheduled","attempts":0}))
-        .await;
+    // Refused before any provider call, and never left to be claimed again.
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":post,"state":"failed","error":"access_revoked","attempts":0}),
+    )
+    .await;
     Ok(())
 }
