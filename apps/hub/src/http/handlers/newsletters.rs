@@ -258,8 +258,25 @@ pub(crate) async fn unsubscribe_form(Params(token): Params<Token>) -> laravel::R
     .with_header("referrer-policy", "no-referrer")
     .with_header("cache-control", "no-store"))
 }
+/// The RFC 8058 body a mail client posts when the reader presses its unsubscribe button.
+#[laravel::input]
+struct OneClick {
+    #[serde(rename = "List-Unsubscribe")]
+    list_unsubscribe: Option<String>,
+}
+
 pub(crate) async fn unsubscribe(Params(token): Params<Token>, request: Request) -> laravel::Result<Response> {
+    let one_click = request
+        .parse::<OneClick>()
+        .is_ok_and(|body| body.list_unsubscribe.as_deref() == Some("One-Click"));
     let result = newsletters::unsubscribe::apply(&token.token).await;
+    if one_click {
+        result?;
+        return Ok("You have been unsubscribed."
+            .into_response()
+            .with_header("referrer-policy", "no-referrer")
+            .with_header("cache-control", "no-store"));
+    }
     feedback(&request, result, None, None, "unsubscribed")
 }
 

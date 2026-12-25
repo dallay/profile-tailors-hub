@@ -151,7 +151,13 @@ async fn newsletter_analytics_reports_only_real_delivery_outcomes(app: Applicati
     Ok(())
 }
 
-#[laravel::test]
+fn secure_app() -> Application {
+    app::testing::configure()
+        .with_env("APP_URL", "https://hub.example.test")
+        .create()
+}
+
+#[laravel::test(app = secure_app)]
 async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
     app: Application,
 ) -> laravel::Result<()> {
@@ -332,6 +338,10 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
                 &format!("newsletter-delivery-{campaign}-{subscriber}"),
             )
             && request.data()["from"] == "Workspace Newsletter <dispatch@news.example.test>"
+            && request.data()["headers"]["List-Unsubscribe"]
+                .as_str()
+                .is_some_and(|link| link.starts_with("<https://hub.example.test/newsletters/unsubscribe/"))
+            && request.data()["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
     });
     Ok(())
 }

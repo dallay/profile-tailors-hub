@@ -91,7 +91,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
                 recipient: email.clone(),
                 subject: row.try_get("subject")?,
                 text: format!("{content}\n\nUnsubscribe: {link}"),
-                headers: vec![("List-Unsubscribe".to_owned(), format!("<{link}>"))],
+                headers: super::unsubscribe::headers(&link),
                 tags: vec![("newsletter_delivery".to_owned(), reference.clone())],
             })
         } else {

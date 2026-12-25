@@ -286,7 +286,8 @@ production data.
 - **P0-5 — RFC 8058 one-click unsubscribe (after D4).** Header plus token-authenticated POST.
   *Fail cases:* expired or forged token → no change, generic response; repeated POST → idempotent.
   *Tests:* header asserted on the outgoing message; POST without session or CSRF token works
-  only for a valid token.
+  only for a valid token. *Design:* `docs/architecture/newsletter-one-click-unsubscribe.md`;
+  DKIM coverage of both headers is not verified against a real delivered message.
 
 ### P1: complete the workflow
 

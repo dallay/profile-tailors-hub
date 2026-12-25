@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
+import { createCipheriv, createHmac, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { verifyWorkspaceTour } from "./fixtures/guided-tour.mjs";
 import { enroll, logOffsets, logSince, makeWorkspace, password, sql } from "./fixtures/pt-hub.mjs";
@@ -1477,6 +1478,19 @@ async function newsletterWorkspace(page, user) {
   return workspace;
 }
 
+// Seals an unsubscribe link the way the server does (AES-256-CBC with an HMAC, under this run's
+// throwaway APP_KEY), so the browser can open a real link without any send leaving the machine.
+function unsubscribeToken(grant) {
+  const key = Buffer.from(process.env.APP_KEY.replace(/^base64:/, ""), "base64");
+  const iv = randomBytes(16);
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const value = Buffer.concat([cipher.update(JSON.stringify(grant)), cipher.final()]).toString("base64");
+  const ivText = iv.toString("base64");
+  const mac = createHmac("sha256", key).update(ivText).update(value).digest("hex");
+  const payload = Buffer.from(JSON.stringify({ iv: ivText, value, mac, tag: "" })).toString("base64");
+  return Buffer.from(payload).toString("base64url");
+}
+
 test("Newsletters keep an open draft edit across tabs and save it to the same draft", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspace = await newsletterWorkspace(page, {
@@ -1942,6 +1956,91 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
     await expect(page.getByText(english ? "Content blocks" : "Bloques de contenido", { exact: true })).toBeVisible();
     await captureVariant(page, `newsletters-composer-blocks-${variant.name}`);
   }
+});
+
+test("Newsletters unsubscribe a reader with one mail-client POST and never from opening the link", async ({
+  page,
+  playwright,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter One-Click User",
+    email: "newsletter-one-click@example.test",
+  });
+  await page.goto(`/w/${workspace}/newsletters?tab=subscribers`);
+  for (const email of ["one-click-reader@example.test", "button-reader@example.test"]) {
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Consent evidence", { exact: true }).fill("Synthetic one-click consent");
+    await page.getByLabel("I have permission to send this person newsletters.").check();
+    await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+    await expect(page.getByText(email, { exact: true })).toBeVisible();
+  }
+  const subscriber = (email) =>
+    sql(`SELECT id FROM newsletter_subscribers WHERE workspace_id = '${workspace}' AND email = '${email}'`);
+  const status = (email) =>
+    sql(`SELECT status FROM newsletter_subscribers WHERE workspace_id = '${workspace}' AND email = '${email}'`);
+  const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+  const link = (email) =>
+    `/newsletters/unsubscribe/${unsubscribeToken({ workspace, subscriber: subscriber(email), expires_at: expiresAt })}`;
+  const oneClickLink = link("one-click-reader@example.test");
+
+  // A reader, or a link scanner, opening the link only sees the confirmation page.
+  const visitor = await page.context().browser().newContext();
+  const reader = await visitor.newPage();
+  for (const variant of [socialVariants[0], socialVariants[2]]) {
+    await reader.context().addCookies([{ name: "pt_theme", value: variant.theme, url: base.origin }]);
+    await reader.setViewportSize({ width: variant.width, height: variant.height });
+    const opened = await reader.goto(oneClickLink);
+    expect(opened.status()).toBe(200);
+    await expect(reader.getByRole("heading", { level: 1, name: "Unsubscribe from this newsletter" })).toBeVisible();
+    await expect(reader.getByRole("button", { name: "Unsubscribe", exact: true })).toBeVisible();
+    const audit = await new AxeBuilder({ page: reader }).analyze();
+    expect(audit.violations).toEqual([]);
+    await captureVariant(reader, `newsletters-unsubscribe-confirmation-${variant.name}`);
+  }
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+
+  // A mail client posts RFC 8058's body with no cookie and no CSRF token.
+  const mailClient = await playwright.request.newContext({ baseURL: base.origin });
+  const oneClick = () =>
+    mailClient.post(oneClickLink, {
+      form: { "List-Unsubscribe": "One-Click" },
+      headers: { Origin: "https://mail.example.test" },
+      maxRedirects: 0,
+    });
+  const first = await oneClick();
+  expect(first.status()).toBe(200);
+  expect(first.headers()["cache-control"]).toBe("no-store");
+  expect(status("one-click-reader@example.test")).toBe("unsubscribed");
+  // RFC 8058 prefers multipart/form-data; a repeat changes nothing and is never redirected.
+  const repeat = await mailClient.post(oneClickLink, {
+    multipart: { "List-Unsubscribe": "One-Click" },
+    maxRedirects: 0,
+  });
+  expect(repeat.status()).toBe(200);
+  const forged = await mailClient.post("/newsletters/unsubscribe/forged-link", {
+    form: { "List-Unsubscribe": "One-Click" },
+    maxRedirects: 0,
+  });
+  expect(forged.status()).toBe(404);
+  await mailClient.dispose();
+  expect(status("button-reader@example.test")).toBe("subscribed");
+
+  // The confirmation page's button still works for a reader whose mail app has no button.
+  await reader.context().addCookies([{ name: "pt_theme", value: "light", url: base.origin }]);
+  await reader.setViewportSize({ width: 1280, height: 900 });
+  await reader.goto(link("button-reader@example.test"));
+  await reader.getByRole("button", { name: "Unsubscribe", exact: true }).click();
+  await expect(reader.getByText("You have been unsubscribed.", { exact: true })).toBeVisible();
+  await captureVariant(reader, "newsletters-unsubscribe-done-desktop-light-en");
+  expect(status("button-reader@example.test")).toBe("unsubscribed");
+  await visitor.close();
+
+  await page.goto(`/w/${workspace}/newsletters?tab=subscribers`);
+  await expect(page.getByText("one-click-reader@example.test", { exact: true })).toBeVisible();
+  const events = sql(`SELECT COUNT(*) FROM outbox_events WHERE stream_id = 'workspace:${workspace}'
+    AND payload->>'action' = 'subscriber_unsubscribed'`);
+  expect(events).toBe("2");
 });
 
 test("Newsletters screens render their own content on desktop and mobile in both themes and languages", async ({
