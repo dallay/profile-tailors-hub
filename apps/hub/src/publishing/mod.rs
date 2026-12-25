@@ -1,4 +1,5 @@
 pub(crate) mod access;
+pub(crate) mod account_shares;
 pub(crate) mod accounts;
 pub mod application;
 mod domain;

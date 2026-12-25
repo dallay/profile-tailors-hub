@@ -2,7 +2,7 @@
 //! account. A private account carries only what its connector wrote; a shared account is an
 //! owner's, and a member's once an owner turns `members_can_publish` on. Whoever scheduled a post
 //! must still be allowed to send it when the worker claims it, and a refusal never reaches the
-//! provider.
+//! provider. A member shares their own account only by asking an owner (step 5b-2).
 
 mod support;
 
@@ -237,11 +237,13 @@ async fn only_owners_control_a_shared_account_and_its_connector_may_always_disco
 ) -> laravel::Result<()> {
     let team = team(&app, "Controls").await?;
     let members_account = account_of(&team.member, team.workspace).await?;
-    // Members ask before sharing (a later step); until then they may not share.
+    // A member's share only asks; the account stays theirs until an owner approves.
     assert_eq!(
         share(&app, &team.member, team.workspace, members_account).await,
-        StatusCode::FORBIDDEN
+        StatusCode::OK
     );
+    app.assert_database_has("social_accounts", json!({"id":members_account,"visibility":"private"}))
+        .await;
     let account = shared_account(&app, &team, true).await?;
     // The shared account no longer has a legacy connection older code could send through.
     app.assert_database_missing("social_connections", json!({"user_id":team.owner.id}))
@@ -361,12 +363,15 @@ async fn the_page_lists_what_the_reader_may_see_and_never_a_credential(app: Appl
         .expect("shared");
     assert_eq!(shared["canPublish"], false);
     assert_eq!(shared["canManage"], false);
+    assert_eq!(shared["canShare"], false, "already shared");
     let own = accounts
         .iter()
         .find(|entry| entry["id"] != json!(account))
         .expect("own");
     assert_eq!(own["mine"], true);
     assert_eq!(own["canPublish"], true);
+    assert_eq!(own["canShare"], true, "its connector may ask");
+    assert_eq!(inertia.prop("accountShares"), Some(&json!([])));
     let text = serde_json::to_string(&accounts).expect("json");
     assert!(!text.contains("credential"), "{text}");
     let stored = db::table("social_accounts")
@@ -682,5 +687,316 @@ async fn a_schedule_saved_without_its_shared_account_is_refused(app: Application
         save_schedule(&app, &team.owner, team.workspace, daily_slots(Some(account))).await,
         StatusCode::FOUND
     );
+    Ok(())
+}
+
+fn share_requests_path(workspace: uuid::Uuid) -> String {
+    format!("/w/{workspace}/publishing/account-shares")
+}
+
+/// Asks to share `account` as `user` and returns the answer's status and request id.
+async fn ask(
+    app: &Application,
+    user: &User,
+    workspace: uuid::Uuid,
+    account: uuid::Uuid,
+) -> (StatusCode, serde_json::Value) {
+    let response = app
+        .post(format!("{}/shares", account_path(workspace, account)))
+        .acting_as(user)
+        .json(json!({}))
+        .await;
+    let status = response.status();
+    let body = if status == StatusCode::OK {
+        response.json()
+    } else {
+        json!(null)
+    };
+    (status, body)
+}
+
+async fn decide(
+    app: &Application,
+    user: &User,
+    workspace: uuid::Uuid,
+    request: &serde_json::Value,
+    approve: bool,
+) -> StatusCode {
+    let id = request.as_str().expect("request id");
+    app.post(format!("{}/{id}", share_requests_path(workspace)))
+        .acting_as(user)
+        .json(json!({"approve":approve}))
+        .await
+        .status()
+}
+
+async fn withdraw(app: &Application, user: &User, workspace: uuid::Uuid, request: &serde_json::Value) -> StatusCode {
+    let id = request.as_str().expect("request id");
+    app.post(format!("{}/{id}/delete", share_requests_path(workspace)))
+        .acting_as(user)
+        .json(json!({}))
+        .await
+        .status()
+}
+
+async fn requests(app: &Application, user: &User, workspace: uuid::Uuid) -> serde_json::Value {
+    let response = app.get(share_requests_path(workspace)).acting_as(user).await;
+    response.assert_ok();
+    response.json()
+}
+
+#[laravel::test]
+async fn a_member_shares_their_account_only_once_an_owner_approves(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Asked").await?;
+    let account = account_of(&team.member, team.workspace).await?;
+    assert_eq!(
+        save_schedule(&app, &team.member, team.workspace, daily_slots(None)).await,
+        StatusCode::FOUND
+    );
+    let (status, asked) = ask(&app, &team.member, team.workspace, account).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(asked["status"], "pending");
+    let request = asked["id"].clone();
+    // Asking again while it waits returns the same request.
+    assert_eq!(ask(&app, &team.member, team.workspace, account).await.1["id"], request);
+    app.assert_database_count("social_account_share_requests", 1).await;
+    app.assert_database_has("social_accounts", json!({"id":account,"visibility":"private"}))
+        .await;
+
+    // The member cannot approve their own request; the owner sees it and may.
+    assert_eq!(
+        decide(&app, &team.member, team.workspace, &request, true).await,
+        StatusCode::FORBIDDEN
+    );
+    let mine = requests(&app, &team.member, team.workspace).await;
+    assert_eq!(mine[0]["mine"], true);
+    assert_eq!(mine[0]["canDecide"], false);
+    assert_eq!(mine[0]["canWithdraw"], true);
+    let owners = requests(&app, &team.owner, team.workspace).await;
+    assert_eq!(owners[0]["canDecide"], true);
+    // The Publishing page carries the same list as its `accountShares` prop.
+    let page = app
+        .get(format!("/w/{}/publishing", team.workspace))
+        .acting_as(&team.owner)
+        .await;
+    assert_eq!(page.assert_inertia().prop("accountShares"), Some(&owners));
+    assert_eq!(owners[0]["canWithdraw"], false);
+    assert_eq!(owners[0]["provider"], "linkedin");
+    let text = serde_json::to_string(&owners).expect("json");
+    let stored = db::table("social_accounts")
+        .filter(col("id").eq(account))
+        .value::<String>("credential")
+        .await?
+        .expect("credential");
+    assert!(!text.contains(&stored) && !text.contains("credential"), "{text}");
+
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &request, true).await,
+        StatusCode::OK
+    );
+    // Shared as any new shared account: members may not publish through it until an owner allows.
+    app.assert_database_has(
+        "social_accounts",
+        json!({"id":account,"visibility":"workspace","members_can_publish":false,
+            "connected_by":team.member.id,"updated_by":team.owner.id}),
+    )
+    .await;
+    app.assert_database_has(
+        "social_account_share_requests",
+        json!({"id":request,"status":"approved","requested_by":team.member.id,"decided_by":team.owner.id}),
+    )
+    .await;
+    app.assert_database_has("social_account_schedules", json!({"account_id":account}))
+        .await;
+    app.assert_database_missing("social_posting_schedules", json!({"user_id":team.member.id}))
+        .await;
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &request, true).await,
+        StatusCode::CONFLICT,
+        "decided once"
+    );
+    let (post, _) = draft(&app, &team.owner, team.workspace, "through-members").await?;
+    assert_eq!(
+        send(&app, &team.member, team.workspace, post, "schedule", Some(account)).await?,
+        StatusCode::FORBIDDEN
+    );
+    // The connector may still remove their own credential.
+    app.post(format!("{}/delete", account_path(team.workspace, account)))
+        .acting_as(&team.member)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_rejected_or_withdrawn_request_shares_nothing(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Declined").await?;
+    let account = account_of(&team.member, team.workspace).await?;
+    let first = ask(&app, &team.member, team.workspace, account).await.1["id"].clone();
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &first, false).await,
+        StatusCode::OK
+    );
+    app.assert_database_has("social_account_share_requests", json!({"id":first,"status":"rejected"}))
+        .await;
+    assert_eq!(
+        withdraw(&app, &team.member, team.workspace, &first).await,
+        StatusCode::CONFLICT
+    );
+
+    let second = ask(&app, &team.member, team.workspace, account).await.1["id"].clone();
+    assert_ne!(first, second, "a new request after a rejection");
+    // Only the requester withdraws; an owner decides instead.
+    assert_eq!(
+        withdraw(&app, &team.owner, team.workspace, &second).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        withdraw(&app, &team.member, team.workspace, &second).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &second, true).await,
+        StatusCode::CONFLICT
+    );
+    app.assert_database_has("social_accounts", json!({"id":account,"visibility":"private"}))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_connector_asks_and_other_workspaces_never_see_a_request(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Consent").await?;
+    let members = account_of(&team.member, team.workspace).await?;
+    // Nobody else consents for the connector, owners included.
+    assert_eq!(
+        ask(&app, &team.owner, team.workspace, members).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let request = ask(&app, &team.member, team.workspace, members).await.1["id"].clone();
+    assert_eq!(
+        decide(&app, &team.outsider, team.workspace, &request, true).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        decide(&app, &team.outsider, team.elsewhere, &request, true).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(requests(&app, &team.outsider, team.elsewhere).await, json!([]));
+    app.get(share_requests_path(team.workspace))
+        .acting_as(&team.outsider)
+        .await
+        .assert_not_found();
+    // A second member sees neither the request nor the account.
+    let other = User::factory().create().await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: team.workspace, user_id: other.id, role: "member" })
+        .await?;
+    assert_eq!(requests(&app, &other, team.workspace).await, json!([]));
+    assert_eq!(
+        withdraw(&app, &other, team.workspace, &request).await,
+        StatusCode::NOT_FOUND
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_disconnect_or_a_removal_cancels_a_waiting_request(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Gone").await?;
+    let account = account_of(&team.member, team.workspace).await?;
+    let request = ask(&app, &team.member, team.workspace, account).await.1["id"].clone();
+    app.post(format!("{}/delete", account_path(team.workspace, account)))
+        .acting_as(&team.member)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    app.assert_database_has(
+        "social_account_share_requests",
+        json!({"id":request,"status":"cancelled","account_id":null}),
+    )
+    .await;
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &request, true).await,
+        StatusCode::CONFLICT
+    );
+
+    app.post(format!("/w/{}/publishing/connect", team.workspace))
+        .acting_as(&team.member)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let again = account_of(&team.member, team.workspace).await?;
+    let waiting = ask(&app, &team.member, team.workspace, again).await.1["id"].clone();
+    app.post(format!("/workspaces/{}/actions", team.workspace))
+        .acting_as(&team.owner)
+        .json(json!({"action":"remove","member_id":team.member.id}))
+        .await
+        .assert_ok();
+    app.assert_database_has(
+        "social_account_share_requests",
+        json!({"id":waiting,"status":"cancelled"}),
+    )
+    .await;
+    app.assert_database_count("social_accounts", 2).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn approval_refuses_an_identity_the_workspace_already_shares(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Same identity").await?;
+    let owners = shared_account(&app, &team, false).await?;
+    let subject = db::table("social_accounts")
+        .filter(col("id").eq(owners))
+        .value::<String>("provider_account_id")
+        .await?
+        .expect("subject");
+    let members = account_of(&team.member, team.workspace).await?;
+    db::table("social_accounts")
+        .filter(col("id").eq(members))
+        .update(values! { provider_account_id: subject })
+        .await?;
+    let request = ask(&app, &team.member, team.workspace, members).await.1["id"].clone();
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &request, true).await,
+        StatusCode::CONFLICT
+    );
+    app.assert_database_has(
+        "social_account_share_requests",
+        json!({"id":request,"status":"pending"}),
+    )
+    .await;
+    app.assert_database_has("social_accounts", json!({"id":members,"visibility":"private"}))
+        .await;
+    Ok(())
+}
+
+/// From the CodeRabbit review of #91: a member who asked and then became an owner shares at once,
+/// which answers their waiting request instead of leaving it open for an approval that would fail.
+#[laravel::test]
+async fn sharing_as_a_new_owner_answers_the_request_made_as_a_member(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Promoted").await?;
+    let account = account_of(&team.member, team.workspace).await?;
+    let request = ask(&app, &team.member, team.workspace, account).await.1["id"].clone();
+    app.post(format!("/workspaces/{}/actions", team.workspace))
+        .acting_as(&team.owner)
+        .json(json!({"action":"transfer","member_id":team.member.id}))
+        .await
+        .assert_ok();
+    let (status, shared) = ask(&app, &team.member, team.workspace, account).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shared, json!({"id":null,"status":"shared"}));
+    app.assert_database_has(
+        "social_account_share_requests",
+        json!({"id":request,"status":"approved","decided_by":team.member.id}),
+    )
+    .await;
+    app.assert_database_has(
+        "social_accounts",
+        json!({"id":account,"visibility":"workspace","updated_by":team.member.id}),
+    )
+    .await;
+    let listed = requests(&app, &team.member, team.workspace).await;
+    assert_eq!(listed[0]["canDecide"], false, "{listed}");
     Ok(())
 }

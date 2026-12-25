@@ -192,7 +192,7 @@ The change is additive and reversible in this order. Each step is its own pull r
      teammate's post through their own profile (decided 2026-12-24). A teammate's shared post goes
      out through a shared account, which owners always may use and members may use while
      `members_can_publish` is on. A private post is only ever sent by its author.
-   - An owner may share their own private account; members ask an owner in a later step. Sharing
+   - An owner may share their own private account; members ask an owner (step 5b-2). Sharing
      moves the account's posting schedule along and removes its legacy connection, so older code
      never sends through a shared account. A private account keeps the legacy schedule, whose key is
      the private-account key.
@@ -206,6 +206,35 @@ The change is additive and reversible in this order. Each step is its own pull r
      provider step and before a throttled request goes back on the schedule.
    - Removing a member also cancels what they scheduled and what was waiting to go out through the
      accounts they connected.
+
+   As built in step 5b-2 (2026-12-25):
+   - Only the connector consents to sharing an account, owners included: nobody shares another
+     member's account. `POST …/accounts/{account}/shares` shares an owner's own account at once
+     (`status: shared`). A member's call opens a request in `social_account_share_requests`
+     (`status: pending`); asking again while it waits returns the same request.
+   - An owner approves or rejects it with `POST …/publishing/account-shares/{request}`
+     (`approve`). Approval locks the request and then the account, and checks that the account is
+     still the requester's private account. It then shares it exactly as an owner's share does:
+     the schedule moves with it, the legacy connection goes away, and `members_can_publish` stays
+     off. If the workspace already shares the same provider identity, approval answers 409 and the
+     request keeps waiting.
+   - The requester may withdraw a waiting request (`POST …/account-shares/{request}/delete`).
+     `GET …/publishing/account-shares` lists every request to owners and their own to a member.
+     Anyone else gets 404, and a list never carries a credential.
+   - A disconnect, the member's removal or an archived workspace deletes the account. A trigger
+     on that delete cancels any request still waiting for it. The request row keeps who asked, who
+     decided and when, also after its account is gone.
+   - Step 5b-2 is a complete user-facing slice. In Social → Preferences, a "Channel accounts" card
+     lists the reader's own accounts, with a button to share (owners) or to ask an owner (members)
+     while the server says they may (`canShare`), and a button to withdraw a waiting request.
+     Owners see members' requests and approve, after a confirmation, or reject them. Members see
+     how each of their requests ended. A conflict, such as a request withdrawn while an owner
+     decides, says so and reloads the list. The card is in English and Spanish, in both themes,
+     and works on mobile and from the keyboard. The page gets the same list as the
+     `accountShares` prop, and the accounts carry no credential.
+   - Left for step 5c: the switch for `members_can_publish`, editing a shared account's schedule,
+     disconnecting a shared account and reconnecting a workspace account from settings, and
+     choosing the account in the composer.
 6. **Per-account deliveries.** Only after accounts exist.
 
 Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps

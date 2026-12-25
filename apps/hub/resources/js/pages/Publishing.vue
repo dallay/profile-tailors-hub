@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import AccountSharing from '@/components/publishing/AccountSharing.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
 import PublishingPostPreview from '@/components/publishing/PublishingPostPreview.vue';
 import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import WorkspaceSharing from '@/components/publishing/WorkspaceSharing.vue';
 import type { TransferOverview } from '@/lib/publishing-transfers';
+import type { ChannelAccount, ShareRequest } from '@/lib/publishing-account-shares';
 import { CalendarDate } from '@internationalized/date';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
@@ -63,6 +65,8 @@ const props = defineProps<{
     posts: Entry[];
     media: MediaFile[];
     transfers: TransferOverview;
+    accounts: ChannelAccount[];
+    accountShares: ShareRequest[];
     network: 'linkedin' | 'threads';
     csrfToken: string;
     connected: boolean;
@@ -561,6 +565,13 @@ async function submit(action: string) {
         <MediaLibrary v-if="view === 'media'" :files="media" :path="mediaBase" :csrf="csrfToken" />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
             <PublishingPreferences :schedule="schedule" :workspace-id="activeWorkspace.id" :network="network" />
+            <AccountSharing
+                :accounts="accounts"
+                :requests="accountShares"
+                :workspace-id="activeWorkspace.id"
+                :csrf="csrfToken"
+                :owner="activeWorkspace.role === 'owner'"
+            />
             <WorkspaceSharing
                 :transfers="transfers"
                 :workspace-id="activeWorkspace.id"
