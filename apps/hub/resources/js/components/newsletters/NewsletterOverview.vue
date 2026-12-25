@@ -163,7 +163,7 @@ const stepCopy: Record<SetupStepId, { title: [string, string]; detail: [string, 
                     'No se muestran tasas de apertura ni de clics: los datos actuales del proveedor no las incluyen.',
                 )
             }}
-            <Link :href="tabUrl('deliverability')" class="text-primary underline">{{
+            <Link :href="tabUrl('deliverability')" class="text-brand-red-text underline">{{
                 t('Open deliverability', 'Abrir entregabilidad')
             }}</Link>
         </p>

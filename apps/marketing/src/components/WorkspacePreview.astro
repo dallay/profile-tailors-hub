@@ -35,7 +35,7 @@ const preview = t.preview;
               <span
                 class:list={[
                   "inline-flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-xs",
-                  index === 2 ? "bg-accent text-bg-primary" : "text-text-display",
+                  index === 2 ? "bg-accent text-brand-on-primary" : "text-text-display",
                 ]}
               >
                 {day.date}
@@ -140,7 +140,7 @@ const preview = t.preview;
         <p class="mt-4 font-display text-sm leading-relaxed text-text-body">
           {preview.newsletter.body}
         </p>
-        <span class="mt-4 inline-flex min-h-9 items-center rounded-full bg-accent px-3 font-display text-sm font-medium text-bg-primary">
+        <span class="mt-4 inline-flex min-h-9 items-center rounded-full bg-accent px-3 font-display text-sm font-medium text-brand-on-primary">
           {preview.newsletter.cta}
         </span>
       </div>

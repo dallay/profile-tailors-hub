@@ -22,7 +22,7 @@ export const es = {
     joinShort: "Unirme",
   },
   hero: {
-    headline: "Planifica ideas.\nConserva tu voz.",
+    headline: "Contenido a medida.\nAllí donde importa.",
     sub: "Planifica LinkedIn y Threads, newsletters, medios y enlaces en un espacio.",
     subCompact: "Publicaciones, newsletters, medios y enlaces en una semana.",
     status: "Hace falta JavaScript para usar la vista interactiva y el registro; el calendario de ejemplo sigue visible.",
