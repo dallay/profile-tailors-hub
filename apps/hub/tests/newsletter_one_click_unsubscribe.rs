@@ -459,3 +459,32 @@ async fn a_link_is_limited_before_its_reader_is_looked_up(app: Application) -> l
     one_click(&app, &legacy).await.assert_status(429);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_percent_encoded_link_counts_against_its_reader(app: Application) -> laravel::Result<()> {
+    let fixture = fixture(&app, "Encoded link").await?;
+    subscribe(
+        &app,
+        &fixture.owner,
+        fixture.workspace,
+        fixture.main,
+        "encoded@example.test",
+    )
+    .await;
+    let reader = subscriber("encoded@example.test").await?;
+    app.freeze_time();
+    let token = link_token(fixture.workspace, reader)?;
+    // The same link with its first character escaped, as some mail clients send it.
+    let first = token.as_bytes()[0];
+    let encoded = format!("%{first:02X}{}", &token[1..]);
+    for _ in 0..20 {
+        app.post(format!("/newsletters/unsubscribe/{encoded}"))
+            .header("sec-fetch-site", "cross-site")
+            .form([ONE_CLICK])
+            .await
+            .assert_ok();
+    }
+    one_click(&app, &token).await.assert_status(429);
+    assert_eq!(status(reader).await?.as_deref(), Some("unsubscribed"));
+    Ok(())
+}
