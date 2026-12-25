@@ -32,8 +32,9 @@ pub(crate) struct NewPublication {
 pub(crate) struct AppearanceInput {
     #[validate(required, max_length(120))]
     name: String,
+    /// Optional, like the column's empty default: the framework turns an empty field into null.
     #[validate(max_length(500))]
-    description: String,
+    description: Option<String>,
     #[validate(required, max_length(7))]
     accent_color: String,
     public_enabled: bool,
@@ -121,7 +122,7 @@ pub(crate) async fn update_appearance(
     input: AppearanceInput,
 ) -> laravel::Result<()> {
     let name = input.name.trim().to_owned();
-    let description = input.description.trim().to_owned();
+    let description = input.description.unwrap_or_default().trim().to_owned();
     let accent = input.accent_color.trim();
     if name.is_empty() || name.chars().any(char::is_control) {
         invalid!(name => "Enter a valid publication name.");

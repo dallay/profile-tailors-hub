@@ -153,6 +153,73 @@ async fn only_an_owner_of_the_workspace_sets_a_supported_language(app: Applicati
     Ok(())
 }
 
+async fn description(publication: uuid::Uuid) -> laravel::Result<Option<String>> {
+    db::table("newsletter_publications")
+        .filter(col("id").eq(publication))
+        .value::<String>("description")
+        .await
+}
+
+/// The Appearance form as the page posts it: every field, with the description as it stands.
+async fn save_form(
+    app: &Application,
+    f: &Fixture,
+    description: &str,
+    language: &str,
+) -> laravel::testing::TestResponse {
+    app.post(appearance_url(f, f.main))
+        .acting_as(&f.owner)
+        .header("X-Inertia", "true")
+        .form([
+            ("name", "Main letter"),
+            ("description", description),
+            ("accent_color", "#123456"),
+            ("public_enabled", "false"),
+            ("language", language),
+        ])
+        .await
+}
+
+#[laravel::test]
+async fn the_description_stays_optional_when_an_owner_sets_the_language(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "Language blank description").await?;
+    // A new publication starts with the column's default, an empty description.
+    assert_eq!(description(f.main).await?.as_deref(), Some(""));
+
+    // The page posts the blank description as it is; the language is saved and nothing else moves.
+    let response = save_form(&app, &f, "", "es").await;
+    response.assert_redirect();
+    assert_eq!(language(f.main).await?.as_deref(), Some("es"));
+    assert_eq!(description(f.main).await?.as_deref(), Some(""));
+    // Clearing the language works the same way.
+    save_form(&app, &f, "", "").await.assert_redirect();
+    assert_eq!(language(f.main).await?, None);
+    assert_eq!(description(f.main).await?.as_deref(), Some(""));
+
+    // A description that is set is kept exactly, and an owner may still clear it.
+    save_form(&app, &f, "Synthetic letters.", "en").await.assert_redirect();
+    assert_eq!(description(f.main).await?.as_deref(), Some("Synthetic letters."));
+    assert_eq!(language(f.main).await?.as_deref(), Some("en"));
+    save_form(&app, &f, "", "en").await.assert_redirect();
+    assert_eq!(description(f.main).await?.as_deref(), Some(""));
+
+    // The length limit still applies, and a refused save changes nothing.
+    app.post(appearance_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "name": "Main letter",
+            "description": "d".repeat(501),
+            "accent_color": "#123456",
+            "public_enabled": false,
+            "language": "es",
+        }))
+        .await
+        .assert_invalid(&["description"]);
+    assert_eq!(language(f.main).await?.as_deref(), Some("en"));
+    assert_eq!(description(f.main).await?.as_deref(), Some(""));
+    Ok(())
+}
+
 async fn refused(prepare: &'static str) -> String {
     refused_rollback(FORGET_LATER, ROLLBACK, prepare).await
 }

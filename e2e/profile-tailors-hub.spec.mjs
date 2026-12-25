@@ -1661,13 +1661,14 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await page.goto(`/w/${workspace}/newsletters?tab=appearance`);
   const language = page.getByLabel("Language of the issues", { exact: true });
   await expect(language).toHaveValue("");
-  // The server requires a description (existing behavior, outside this slice).
-  await page.getByLabel("Description", { exact: true }).fill("Synthetic letters in Spanish.");
+  // A new publication has no description; setting the language must not need one.
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("");
   await language.selectOption("es");
   await page.getByRole("button", { name: "Save appearance", exact: true }).click();
   await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Language of the issues", { exact: true })).toHaveValue("es");
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("");
   const appearanceAudit = await new AxeBuilder({ page }).analyze();
   expect(appearanceAudit.violations).toEqual([]);
   await captureVariant(page, "newsletters-appearance-language-desktop-light-en");
