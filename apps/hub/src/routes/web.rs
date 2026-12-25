@@ -7,8 +7,8 @@ use crate::http::handlers::{
     newsletter_archive, newsletter_campaigns, newsletter_domain_verifications, newsletter_domains,
     newsletter_publication_appearance, newsletter_publications, newsletter_recommendations, newsletter_resend_accounts,
     newsletter_segments, newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_templates,
-    newsletters, platform, publishing, publishing_schedule, publishing_transfer_undos, publishing_transfers, welcome,
-    workspaces,
+    newsletters, platform, publishing, publishing_account_shares, publishing_accounts, publishing_schedule,
+    publishing_transfer_undos, publishing_transfers, welcome, workspaces,
 };
 
 pub mod urls {
@@ -218,6 +218,18 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/publishing/schedule", publishing_schedule::store);
             route.post("/w/{workspace}/publishing/connect", publishing::connect);
             route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}",
+                publishing_accounts::update,
+            );
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}/delete",
+                publishing_accounts::destroy,
+            );
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}/shares",
+                publishing_account_shares::store,
+            );
             route.get("/w/{workspace}/publishing/transfers", publishing_transfers::index);
             route.post("/w/{workspace}/publishing/transfers", publishing_transfers::store);
             route.post(

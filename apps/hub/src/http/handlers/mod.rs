@@ -21,6 +21,8 @@ pub(crate) mod newsletter_sequence_statuses;
 pub(crate) mod newsletter_sequences;
 pub(crate) mod newsletter_templates;
 pub(crate) mod publishing;
+pub(crate) mod publishing_account_shares;
+pub(crate) mod publishing_accounts;
 pub(crate) mod publishing_schedule;
 pub(crate) mod publishing_transfer_undos;
 pub(crate) mod publishing_transfers;

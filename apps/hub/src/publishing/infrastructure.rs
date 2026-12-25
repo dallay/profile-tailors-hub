@@ -312,14 +312,16 @@ pub(crate) async fn exchange(code: &str, threads: bool) -> Option<Profile> {
     .await
 }
 
+/// Sends the claimed `delivery` on its publisher's behalf. The publisher's access also reads the
+/// post's image, which a shared post shares with everyone who may send it.
 pub(super) async fn deliver(
-    id: uuid::Uuid,
-    subject: &str,
     body: &str,
     credential: &str,
-    author: super::application::Author,
+    delivery: super::access::Delivery,
     file: Option<uuid::Uuid>,
 ) -> Outcome {
+    let (id, author, subject) = (delivery.post, delivery.publisher, delivery.subject.clone());
+    let subject = subject.as_str();
     match driver(author.threads) {
         "simulated" => return Outcome::Accepted(format!("simulated:{id}")),
         "linkedin" | "threads" => {}
@@ -333,8 +335,7 @@ pub(super) async fn deliver(
     };
     // The claim checked access before the first provider call. Image uploads and Threads
     // containers take long enough for access to be revoked, so the post itself asks again.
-    let owned_subject = subject.to_owned();
-    let recheck = async move || super::access::recheck_delivery(author, owned_subject).await;
+    let recheck = async move || super::access::recheck_delivery(delivery).await;
     if author.threads {
         return super::threads::publish(&http, &token, subject, body, author, file, recheck).await;
     }
