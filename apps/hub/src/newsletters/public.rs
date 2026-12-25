@@ -131,7 +131,8 @@ pub(crate) async fn request(
             .bind(publication.id).bind(&email).statement().await?;
         let row=tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status,confirmation_digest,confirmation_expires,referred_by)
            VALUES($1,$2,$3,'public form',$4,'pending',$5,$6,$7)
-           ON CONFLICT(publication_id,email) DO UPDATE SET status='pending',confirmation_digest=excluded.confirmation_digest,confirmation_expires=excluded.confirmation_expires
+           ON CONFLICT(publication_id,email) DO UPDATE SET status='pending',confirmation_digest=excluded.confirmation_digest,confirmation_expires=excluded.confirmation_expires,
+            consent_generation=newsletter_subscribers.consent_generation + CASE WHEN newsletter_subscribers.status='unsubscribed' THEN 1 ELSE 0 END
            WHERE newsletter_subscribers.status IN ('pending','unsubscribed') RETURNING id")
            .bind(workspace).bind(publication.id).bind(&email).bind(now).bind(&hashed).bind(now+86400).bind(referred_by).select_one().await?;
         let Some(row) = row else {

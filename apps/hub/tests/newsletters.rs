@@ -436,7 +436,7 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
         .await;
     app.post(urls::newsletter_confirm(&token)?).await.assert_redirect();
     app.post(urls::newsletter_confirm(&token)?).await.assert_not_found();
-    let token = app::newsletters::unsubscribe::link_token(workspace, id)?;
+    let token = app::newsletters::unsubscribe::link_token(workspace, id, 0)?;
     app.get(urls::newsletter_unsubscribe_form(&token)?).await.assert_ok();
     app.post(urls::newsletter_unsubscribe(&token)?).await.assert_redirect();
     app.assert_database_has("newsletter_subscribers", json!({"id":id,"status":"unsubscribed"}))

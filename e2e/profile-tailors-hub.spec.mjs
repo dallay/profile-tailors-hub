@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
-import { createCipheriv, createHmac, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { verifyWorkspaceTour } from "./fixtures/guided-tour.mjs";
 import { enroll, logOffsets, logSince, makeWorkspace, password, sql } from "./fixtures/pt-hub.mjs";
@@ -1491,6 +1491,19 @@ function unsubscribeToken(grant) {
   return Buffer.from(payload).toString("base64url");
 }
 
+// The smoke process deliberately refuses newsletter sends in local mode. Only read an exact
+// synthetic confirmation from its disposable database, using the run's throwaway APP_KEY.
+function smokeConfirmationToken(encrypted, digest) {
+  const key = Buffer.from(process.env.APP_KEY.replace(/^base64:/, ""), "base64");
+  const { iv, value, mac } = JSON.parse(Buffer.from(encrypted, "base64").toString("utf8"));
+  expect(createHmac("sha256", key).update(iv).update(value).digest("hex") === mac).toBe(true);
+  const decipher = createDecipheriv("aes-256-cbc", key, Buffer.from(iv, "base64"));
+  const token = JSON.parse(Buffer.concat([decipher.update(Buffer.from(value, "base64")), decipher.final()]).toString("utf8"));
+  expect(/^[0-9a-f]{64}$/.test(token)).toBe(true);
+  expect(createHash("sha256").update(token).digest("hex") === digest).toBe(true);
+  return token;
+}
+
 test("Newsletters keep an open draft edit across tabs and save it to the same draft", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspace = await newsletterWorkspace(page, {
@@ -2023,6 +2036,36 @@ test("Newsletters unsubscribe a reader with one mail-client POST and never from 
     maxRedirects: 0,
   });
   expect(forged.status()).toBe(404);
+  // A later explicit double opt-in uses the same subscriber and a new consent generation.
+  await reader.goto(`/newsletters/subscribe/${workspace}`);
+  await reader.getByLabel("Email", { exact: true }).fill("one-click-reader@example.test");
+  await reader.getByLabel("I agree to receive this newsletter.").check();
+  await reader.getByRole("button", { name: "Subscribe", exact: true }).click();
+  await expect(reader.getByText("If this address can subscribe, a confirmation email will be sent.")).toBeVisible();
+  expect(status("one-click-reader@example.test")).toBe("pending");
+  expect((await oneClick()).status()).toBe(200);
+  expect(status("one-click-reader@example.test")).toBe("pending");
+  // The actual signup generated and stored a confirmation, but the smoke mailer blocks
+  // sending it. Read only the current synthetic row, not any real mailbox or credentials.
+  const readerId = subscriber("one-click-reader@example.test");
+  expect(/^[0-9a-f-]{36}$/.test(readerId)).toBe(true);
+  const confirmation = sql(`SELECT json_build_object('token',m.token_encrypted,'digest',m.confirmation_digest,'state',m.send_state)
+    FROM newsletter_confirmation_messages m JOIN newsletter_subscribers s ON s.id=m.subscriber_id
+    WHERE s.workspace_id='${workspace}' AND s.id='${readerId}' AND s.email='one-click-reader@example.test'
+      AND s.status='pending' AND m.confirmation_digest=s.confirmation_digest`);
+  const message = JSON.parse(confirmation);
+  expect(message.state).toBe("failed");
+  await reader.goto(`/newsletters/confirm/${smokeConfirmationToken(message.token, message.digest)}`);
+  await reader.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(reader.getByText("Your subscription is confirmed.")).toBeVisible();
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+  expect((await oneClick()).status()).toBe(200);
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+  await reader.goto(oneClickLink); // An intentional new human choice through the original URL.
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+  await reader.getByRole("button", { name: "Unsubscribe", exact: true }).click();
+  await expect(reader.getByText("You have been unsubscribed.", { exact: true })).toBeVisible();
+  expect(status("one-click-reader@example.test")).toBe("unsubscribed");
   await mailClient.dispose();
   expect(status("button-reader@example.test")).toBe("subscribed");
 
@@ -2040,7 +2083,7 @@ test("Newsletters unsubscribe a reader with one mail-client POST and never from 
   await expect(page.getByText("one-click-reader@example.test", { exact: true })).toBeVisible();
   const events = sql(`SELECT COUNT(*) FROM outbox_events WHERE stream_id = 'workspace:${workspace}'
     AND payload->>'action' = 'subscriber_unsubscribed'`);
-  expect(events).toBe("2");
+  expect(events).toBe("3");
 });
 
 test("Newsletters screens render their own content on desktop and mobile in both themes and languages", async ({
