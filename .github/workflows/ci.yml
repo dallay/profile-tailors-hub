@@ -105,8 +105,8 @@ jobs:
             - name: Test frontend
               run: pnpm test
 
-            - name: Test marketing changelog feeds
-              run: pnpm --filter marketing test:changelog
+            - name: Test marketing site
+              run: pnpm --filter marketing test
 
             - name: Test shared web with coverage
               run: pnpm --filter @profiletailors/shared-web test:coverage
