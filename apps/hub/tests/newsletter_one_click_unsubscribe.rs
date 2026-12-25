@@ -426,3 +426,36 @@ async fn links_without_a_reader_in_their_workspace_count_against_the_address(app
     assert_eq!(unsubscribe_events(other.workspace).await?, 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_link_is_limited_before_its_reader_is_looked_up(app: Application) -> laravel::Result<()> {
+    let fixture = fixture(&app, "Lookup limit").await?;
+    subscribe(
+        &app,
+        &fixture.owner,
+        fixture.workspace,
+        fixture.main,
+        "lookup@example.test",
+    )
+    .await;
+    let reader = subscriber("lookup@example.test").await?;
+    let workspace = fixture.workspace;
+    let mapping = async |sql: &'static str| -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            tx.query(sql).bind(reader).bind(workspace).statement().await?;
+            Ok(())
+        })
+        .await
+    };
+    mapping("INSERT INTO newsletter_legacy_unsubscribe(legacy_workspace,legacy_subscriber,subscriber_id,workspace_id) VALUES(7003,9003,$1,$2)").await?;
+    app.freeze_time();
+    let legacy = legacy_token(7003, 9003)?;
+    for _ in 0..20 {
+        one_click(&app, &legacy).await.assert_ok();
+    }
+    // With the mapping gone, a lookup would find no reader and fall through to the handler's 404.
+    // A 429 shows the link was refused before any lookup ran.
+    mapping("DELETE FROM newsletter_legacy_unsubscribe WHERE subscriber_id=$1 AND workspace_id=$2").await?;
+    one_click(&app, &legacy).await.assert_status(429);
+    Ok(())
+}

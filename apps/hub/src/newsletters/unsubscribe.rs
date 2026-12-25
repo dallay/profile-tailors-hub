@@ -34,6 +34,17 @@ pub(crate) fn headers(link: &str) -> Vec<(String, String)> {
     headers
 }
 
+/// The ids sealed in a link, read without the database, so lookups per link can be limited
+/// before any query runs. Links that cannot be opened have none.
+pub(crate) fn sealed_ids(token: &str) -> Option<String> {
+    match open_link(token).ok()? {
+        Claims::Current(grant) => Some(format!("{}:{}", grant.workspace, grant.subscriber)),
+        Claims::Legacy {
+            workspace, subscriber, ..
+        } => Some(format!("legacy:{workspace}:{subscriber}")),
+    }
+}
+
 /// The reader a link belongs to, as their workspace and subscriber ids, so the rate limit counts
 /// per reader rather than per mail provider address. A legacy link resolves to the same reader as
 /// a current one. Links that cannot be opened, or whose reader is not in that workspace, have no

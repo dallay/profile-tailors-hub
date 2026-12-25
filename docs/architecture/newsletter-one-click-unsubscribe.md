@@ -81,7 +81,9 @@ found in the database for the token: a current token's pair must exist, and a le
 resolved through `newsletter_legacy_unsubscribe`, so a migrated reader's old and new links share
 one counter, as do a reader's links from different issues. A token that can't be opened, whose
 subscriber isn't in the named workspace, or whose legacy ids map to no one is counted against
-the caller's address, which still limits guessing. The response for those stays the same `404`.
+the caller's address, which still limits guessing. The response for those stays the same `404`. The
+lookup is itself limited: the ids sealed in a link are counted, without a query, at 20 a minute
+before the reader is looked up, so one link can't cause unlimited database reads.
 
 ## What is not verified
 
