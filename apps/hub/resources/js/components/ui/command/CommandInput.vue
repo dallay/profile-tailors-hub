@@ -40,7 +40,7 @@ const { filterState } = useCommand();
                     cn('w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50', props.class)
                 "
             />
-            <InputGroupAddon>
+            <InputGroupAddon decorative>
                 <SearchIcon class="size-4 shrink-0 opacity-50" />
             </InputGroupAddon>
         </InputGroup>
