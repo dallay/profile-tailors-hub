@@ -223,7 +223,7 @@ pub(crate) async fn disconnect(tx: &mut Transaction<'_>, author: Author) -> lara
     // Posts queued before the account existed carry no account; they were the author's own.
     tx.query(
         "UPDATE publications SET state='cancelled' WHERE state IN ('queued','scheduled')
-         AND (account_id IS NOT DISTINCT FROM $4 OR (account_id IS NULL
+         AND (account_id = $4 OR (account_id IS NULL
               AND post_id IN (SELECT id FROM posts WHERE workspace_id=$1 AND user_id=$2 AND network=$3)))",
     )
     .bind(author.workspace)

@@ -64,6 +64,8 @@ pub(crate) struct Listed {
     author: String,
     #[serde(skip)]
     created_by: uuid::Uuid,
+    #[serde(skip)]
+    scheduled_by: Option<uuid::Uuid>,
 }
 
 /// A post on the posts page, with what the reader may do to it. The flags only shape the page;
@@ -88,7 +90,8 @@ impl Entry {
             mine,
             can_delete: access.allows(Action::DeletePost, row),
             can_publish: access.allows(Action::PublishPost, row) && (mine || shared),
-            can_cancel: access.allows(Action::CancelPost, row),
+            // Whoever scheduled a post may take it back off the account, as its author may.
+            can_cancel: access.allows(Action::CancelPost, row) || post.scheduled_by == Some(actor),
             post,
         }
     }
@@ -155,7 +158,7 @@ impl Author {
                 .query(
                     // The actor reads rows shared with the workspace and their own private ones.
                     "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-                     p.visibility,p.created_by,u.name AS author
+                     p.visibility,p.created_by,d.scheduled_by,u.name AS author
              FROM posts p JOIN publications d ON d.post_id=p.id JOIN users u ON u.id=p.created_by
              WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND p.network=$3
              ORDER BY p.id DESC",
@@ -271,7 +274,7 @@ impl Author {
         if let Some(id) = input.id {
             let found = tx
                 .query(
-                    "SELECT p.created_by,p.visibility,p.revision,d.state,d.account_id FROM posts p JOIN publications d ON d.post_id=p.id
+                    "SELECT p.created_by,p.visibility,p.revision,d.state,d.account_id,d.scheduled_by FROM posts p JOIN publications d ON d.post_id=p.id
                  WHERE p.id=$1 AND p.workspace_id=$2 AND p.network=$3 FOR UPDATE",
                 )
                 .bind(id)
@@ -282,11 +285,16 @@ impl Author {
                 .ok_or_else(|| laravel::abort(404))?;
             let row = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
             let state: String = found.try_get("state")?;
-            access.row(post_action(&input.action), row)?;
+            let pending = matches!(state.as_str(), "scheduled" | "queued");
+            // Whoever scheduled a pending post may cancel it like its author, while they see it.
+            let scheduler = pending && found.try_get::<Option<uuid::Uuid>>("scheduled_by")? == Some(self.user);
+            let cancel = if scheduler { Action::View } else { Action::CancelPost };
+            let action = post_action(&input.action);
+            access.row(if action == Action::CancelPost { cancel } else { action }, row)?;
             // Saving a post that is waiting to be sent takes it off the queue, so it needs the
             // right to cancel it as well.
-            if matches!(state.as_str(), "scheduled" | "queued") {
-                access.row(Action::CancelPost, row)?;
+            if pending {
+                access.row(cancel, row)?;
                 // A member takes their post off an account only while they may publish through it.
                 if !access.is_owner()
                     && let Some(account) = found.try_get::<Option<uuid::Uuid>>("account_id")?

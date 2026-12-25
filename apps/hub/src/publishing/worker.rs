@@ -86,7 +86,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         // Workspace and membership first, then the account, then the post: the order every
         // request takes, so a disconnect or a change of the switch waits for this claim.
         let Some(access) = access::lookup(tx, publisher, Action::Deliver).await? else {
-            return refuse(tx, id, "access_revoked").await;
+            return refuse(tx, id, (publisher.user, account), "access_revoked").await;
         };
         let grant = match account {
             Some(account) => accounts::grant(tx, workspace, account, None).await?,
@@ -119,7 +119,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         if let Some(grant) = grant {
             let post = Row::stored(row.try_get("created_by")?, &row.try_get::<String>("visibility")?);
             if access.publish_through(post, grant).is_err() {
-                return refuse(tx, id, "access_revoked").await;
+                return refuse(tx, id, (publisher.user, account), "access_revoked").await;
             }
         }
         let attempt: i32 = tx
@@ -179,16 +179,28 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     record(id, publisher, delivery, attempt, &target, outcome).await
 }
 
-/// Fails a due delivery whose publisher may no longer send it, without calling the provider.
-async fn refuse<T>(tx: &mut db::Transaction<'_>, id: uuid::Uuid, code: &'static str) -> laravel::Result<Option<T>> {
+/// Fails a due delivery whose publisher may no longer send it, without calling the provider. It
+/// touches only the delivery the claim read, so a post rescheduled meanwhile by someone else, or
+/// through another account, is left for its own claim.
+async fn refuse<T>(
+    tx: &mut db::Transaction<'_>,
+    id: uuid::Uuid,
+    (publisher, account): (uuid::Uuid, Option<uuid::Uuid>),
+    code: &'static str,
+) -> laravel::Result<Option<T>> {
     let refused = tx
         .query(
-            "UPDATE publications SET state='failed',error=$2
-              WHERE post_id=$1 AND state IN ('queued','scheduled') AND due_at<=$3 RETURNING post_id",
+            "UPDATE publications d SET state='failed',error=$2 FROM posts p
+              WHERE d.post_id=$1 AND p.id=d.post_id AND d.state IN ('queued','scheduled') AND d.due_at<=$3
+                AND COALESCE(d.scheduled_by,p.user_id)=$4
+                AND (d.account_id IS NULL OR d.account_id IS NOT DISTINCT FROM $5)
+              RETURNING d.post_id",
         )
         .bind(id)
         .bind(code)
         .bind(now())
+        .bind(publisher)
+        .bind(account)
         .select_one()
         .await?;
     if refused.is_some() {

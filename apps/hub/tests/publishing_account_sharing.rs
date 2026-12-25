@@ -553,3 +553,66 @@ async fn racing_claims_during_a_disconnect_send_at_most_once(app: Application) -
     assert_eq!(after, attempts);
     Ok(())
 }
+
+/// From the CodeRabbit review of step 5b: whoever scheduled a post may take it back off the
+/// account, even when someone else wrote it.
+#[laravel::test]
+async fn whoever_scheduled_a_post_may_cancel_it(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Scheduler cancels").await?;
+    let account = shared_account(&app, &team, true).await?;
+    let (post, _) = draft(&app, &team.owner, team.workspace, "owners-draft").await?;
+    assert_eq!(
+        send(&app, &team.member, team.workspace, post, "schedule", Some(account)).await?,
+        StatusCode::OK
+    );
+    let page = app
+        .get(format!("/w/{}/publishing", team.workspace))
+        .acting_as(&team.member)
+        .await;
+    let inertia = page.assert_inertia();
+    let entry = inertia
+        .prop("posts")
+        .expect("posts")
+        .as_array()
+        .expect("list")
+        .iter()
+        .find(|entry| entry["id"] == json!(post))
+        .expect("post")
+        .clone();
+    assert_eq!(entry["can_cancel"], true);
+    app.post(format!("/w/{}/publishing/posts", team.workspace))
+        .acting_as(&team.member)
+        .json(json!({"action":"cancel","id":post,"revision":revision(post).await?}))
+        .await
+        .assert_ok();
+    app.assert_database_has("publications", json!({"post_id":post,"state":"cancelled"}))
+        .await;
+    Ok(())
+}
+
+/// From the CodeRabbit review of step 5b: disconnecting with no account of one's own cancels
+/// nothing, and never someone else's waiting posts.
+#[laravel::test]
+async fn disconnecting_without_an_account_cancels_nothing_elsewhere(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Nothing to disconnect").await?;
+    let (post, _) = draft(&app, &team.outsider, team.elsewhere, "outsiders-post").await?;
+    assert_eq!(
+        send(&app, &team.outsider, team.elsewhere, post, "schedule", None).await?,
+        StatusCode::OK
+    );
+    // A post queued by code from before accounts carries no account.
+    db::table("publications")
+        .filter(col("post_id").eq(post))
+        .update(values! { account_id: None::<uuid::Uuid> })
+        .await?;
+    for _ in 0..2 {
+        app.post(format!("/w/{}/publishing/disconnect", team.workspace))
+            .acting_as(&team.member)
+            .json(json!({}))
+            .await
+            .assert_ok();
+    }
+    app.assert_database_has("publications", json!({"post_id":post,"state":"scheduled"}))
+        .await;
+    Ok(())
+}

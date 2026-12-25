@@ -335,7 +335,7 @@ pub(super) async fn deliver(
     };
     // The claim checked access before the first provider call. Image uploads and Threads
     // containers take long enough for access to be revoked, so the post itself asks again.
-    let recheck = async move || super::access::recheck_delivery(delivery).await;
+    let recheck = async move || super::access::recheck_delivery(delivery.clone()).await;
     if author.threads {
         return super::threads::publish(&http, &token, subject, body, author, file, recheck).await;
     }
@@ -358,16 +358,16 @@ pub(super) async fn linkedin_deliver(
     body: &str,
     author: super::application::Author,
     file: Option<uuid::Uuid>,
-    recheck: impl AsyncFnOnce() -> Result<(), &'static str>,
+    recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
     let image = if let Some(file) = file {
         let Ok((bytes, _mime)) = crate::media::content(author, file).await else {
             return Outcome::Failed("image");
         };
-        let Some(image) = linkedin_upload_image(http, api_base, version, token, subject, bytes).await else {
-            return Outcome::Failed("image");
-        };
-        Some(image)
+        match linkedin_upload_image(http, api_base, version, token, subject, bytes, &recheck).await {
+            Ok(image) => Some(image),
+            Err(code) => return Outcome::Failed(code),
+        }
     } else {
         None
     };
@@ -437,7 +437,37 @@ pub(super) async fn linkedin_upload_image(
     token: &str,
     subject: &str,
     bytes: Vec<u8>,
-) -> Option<String> {
+    recheck: &impl AsyncFn() -> Result<(), &'static str>,
+) -> Result<String, &'static str> {
+    let upload = linkedin_initialize_upload(http, api_base, version, token, subject)
+        .await
+        .ok_or("image")?;
+    // Sending the image is a provider step of its own, so it asks again first.
+    recheck().await?;
+    let (upload_url, image) = upload;
+    let sent = http
+        .put(upload_url)
+        .bearer_auth(token)
+        .header("content-type", "application/octet-stream")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|_| "image")?;
+    if !sent.status().is_success() {
+        return Err("image");
+    }
+    Ok(image)
+}
+
+/// Asks LinkedIn where to send an image: the upload URL, checked against the configured origin,
+/// and the image's id.
+async fn linkedin_initialize_upload(
+    http: &Client,
+    api_base: &str,
+    version: &str,
+    token: &str,
+    subject: &str,
+) -> Option<(Url, String)> {
     let mut url = provider_endpoint(api_base, "rest/images", &["api.linkedin.com"])?;
     url.query_pairs_mut().append_pair("action", "initializeUpload");
     let response = http
@@ -469,16 +499,5 @@ pub(super) async fn linkedin_upload_image(
     if !local_upload && !linkedin_upload {
         return None;
     }
-    let upload = http
-        .put(upload_url)
-        .bearer_auth(token)
-        .header("content-type", "application/octet-stream")
-        .body(bytes)
-        .send()
-        .await
-        .ok()?;
-    if !upload.status().is_success() {
-        return None;
-    }
-    Some(value["image"].as_str()?.to_owned())
+    Some((upload_url, value["image"].as_str()?.to_owned()))
 }
