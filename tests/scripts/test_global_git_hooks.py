@@ -1,4 +1,7 @@
+import json
 import os
+import runpy
+import stat
 import shutil
 import subprocess
 import sys
@@ -14,6 +17,23 @@ INSTALLER_SCRIPT = PROJECT_ROOT / "scripts" / "install-global-git-hooks.py"
 
 
 class GlobalGitHooksTests(unittest.TestCase):
+    def isolated_repo(self, temporary_directory):
+        root = Path(temporary_directory)
+        repository = root / "repo - ü space"
+        repository.mkdir()
+        environment = os.environ.copy()
+        environment["GIT_CONFIG_GLOBAL"] = str(root / "gitconfig")
+        environment["GIT_CONFIG_NOSYSTEM"] = "1"
+        environment["GIT_EDITOR"] = "true"
+        environment["GIT_SEQUENCE_EDITOR"] = "true"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(repository)], env=environment, check=True)
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false")):
+            subprocess.run(["git", "-C", str(repository), "config", key, value], env=environment, check=True)
+        return repository, environment
+
+    def filter_file(self, repository, environment, message, check=True):
+        return subprocess.run([sys.executable, str(FILTER_SCRIPT), str(message)], cwd=repository, env=environment, check=check, capture_output=True)
+
     def test_filter_removes_known_ai_trailers_and_keeps_human_trailers(self):
         agent_emails = (
             "noreply@anthropic.com",
@@ -34,9 +54,10 @@ class GlobalGitHooksTests(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as temporary_directory:
-            message = Path(temporary_directory) / "COMMIT_EDITMSG"
+            repository, environment = self.isolated_repo(temporary_directory)
+            message = repository / ".git" / "COMMIT_EDITMSG"
             message.write_bytes(b"Add feature\n\n" + trailers)
-            subprocess.run([sys.executable, str(FILTER_SCRIPT), str(message)], check=True)
+            self.filter_file(repository, environment, message)
 
             filtered = message.read_bytes()
 
@@ -52,12 +73,100 @@ class GlobalGitHooksTests(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as temporary_directory:
-            message = Path(temporary_directory) / "COMMIT_EDITMSG"
+            repository, environment = self.isolated_repo(temporary_directory)
+            message = repository / ".git" / "COMMIT_EDITMSG"
             message.write_bytes(original)
-            subprocess.run([sys.executable, str(FILTER_SCRIPT), str(message)], check=True)
+            self.filter_file(repository, environment, message)
             filtered = message.read_bytes()
 
         self.assertEqual(filtered, original)
+
+    def test_filter_refuses_outside_symlink_and_hardlink_messages(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository, environment = self.isolated_repo(temporary_directory)
+            outside = Path(temporary_directory) / "outside-commit-message"
+            original = b"Title\n\nCo-authored-by: Agent <codex@openai.com>\n"
+            outside.write_bytes(original)
+            expected = repository / ".git" / "COMMIT_EDITMSG"
+            self.assertNotEqual(self.filter_file(repository, environment, outside, False).returncode, 0)
+            for make_link in (lambda: expected.symlink_to(outside), lambda: os.link(outside, expected)):
+                make_link()
+                self.assertNotEqual(self.filter_file(repository, environment, expected, False).returncode, 0)
+                self.assertEqual(outside.read_bytes(), original)
+                expected.unlink()
+            self.assertEqual(outside.read_bytes(), original)
+
+    def test_filter_linear_parser_preserves_trailer_behavior(self):
+        filter_message = runpy.run_path(str(FILTER_SCRIPT))["filter_message"]
+        self.assertEqual(filter_message(b"Title\r\n\r\nCo-authored-by: Developer <dev@example.com>\r\nCo-authored-by: Agent\r\n\t<codex@openai.com>"), (b"Title\r\n\r\nCo-authored-by: Developer <dev@example.com>\r\n", 1))
+        for value in (b"<" * 100000, b"a" * 100000, b"<" + b"@a" * 50000, b"x " * 50000):
+            original = b"Title\n\nCo-authored-by: " + value
+            self.assertEqual(filter_message(original), (original, 0))
+        self.assertEqual(filter_message(b"Title\n\nCo-authored-by: codex@openai.com"), (b"Title\n\n", 1))
+
+    def test_real_git_commit_paths_across_linked_worktree_merge_squash_rebase(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository, environment = self.isolated_repo(temporary_directory)
+            root = Path(temporary_directory)
+            hooks = root / "hooks"
+            hooks.mkdir()
+            dispatcher = hooks / DISPATCHER_SCRIPT.name
+            shutil.copy2(DISPATCHER_SCRIPT, dispatcher)
+            dispatcher.chmod(0o700)
+            shutil.copy2(FILTER_SCRIPT, hooks / FILTER_SCRIPT.name)
+            (hooks / "prepare-commit-msg").symlink_to(dispatcher.name)
+            linked = root / "linked - ä"
+            trailer = "Co-authored-by: Agent <codex@openai.com>"
+
+            def git(cwd, *args):
+                return subprocess.run(["git", "-C", str(cwd), *args], env=environment, check=True, capture_output=True, text=True).stdout
+
+            def commit(cwd, name):
+                (cwd / name).write_text(name, encoding="utf-8")
+                git(cwd, "add", name)
+                git(cwd, "commit", "-qm", name, "-m", trailer)
+                self.assertNotIn(trailer, git(cwd, "log", "-1", "--format=%B"))
+
+            git(repository, "config", "core.hooksPath", str(hooks))
+            commit(repository, "initial")
+            git(repository, "worktree", "add", "-qb", "feature", str(linked))
+            commit(linked, "feature")
+            git(linked, "commit", "--amend", "-m", "amend", "-m", trailer)
+            self.assertNotIn(trailer, git(linked, "log", "-1", "--format=%B"))
+            commit(repository, "main-only")
+            git(repository, "merge", "--no-ff", "-m", "Merge feature\n\n" + trailer, "feature")
+            self.assertNotIn(trailer, git(repository, "log", "-1", "--format=%B"))
+            git(linked, "checkout", "-qb", "squash")
+            commit(linked, "squash")
+            git(repository, "merge", "--squash", "squash")
+            git(repository, "commit", "-qm", "Squash", "-m", trailer)
+            self.assertNotIn(trailer, git(repository, "log", "-1", "--format=%B"))
+            git(linked, "checkout", "-qb", "rebase-probe", "main")
+            commit(linked, "feature-rebase")
+            commit(repository, "main-rebase")
+            git(linked, "rebase", "main")
+            self.assertNotIn(trailer, git(linked, "log", "-1", "--format=%B"))
+            self.assertIn("feature-rebase", git(linked, "log", "-1", "--format=%B"))
+
+    def test_dispatch_preserves_opaque_git_argv_and_exit_status(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository, environment = self.isolated_repo(temporary_directory)
+            hooks = Path(temporary_directory) / "dispatch hooks"
+            hooks.mkdir()
+            dispatcher = hooks / DISPATCHER_SCRIPT.name
+            shutil.copy2(DISPATCHER_SCRIPT, dispatcher)
+            dispatcher.chmod(0o700)
+            (hooks / "pre-push").symlink_to(dispatcher.name)
+            local_hook = repository / ".git" / "hooks" / "pre-push"
+            local_hook.write_text("#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\nsys.exit(17)\n")
+            local_hook.chmod(0o700)
+            arguments = ["--leading-dash", "remote with spaces;literal $text ü"]
+            result = subprocess.run([str(hooks / "pre-push"), *arguments], cwd=repository, env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 17)
+            self.assertEqual(json.loads(result.stdout), arguments)
+            (hooks / "unexpected").symlink_to(dispatcher.name)
+            result = subprocess.run([str(hooks / "unexpected")], cwd=repository, env=environment, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
 
     def test_global_hook_runs_local_prepare_hook_before_filtering(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -174,6 +283,16 @@ class GlobalGitHooksTests(unittest.TestCase):
             self.assertTrue((hooks_directory / "prepare-commit-msg").is_symlink())
             self.assertTrue((hooks_directory / "pre-commit").is_symlink())
             self.assertTrue((hooks_directory / ".profile-tailors-hub-global-hooks").is_file())
+            self.assertEqual(stat.S_IMODE((hooks_directory / DISPATCHER_SCRIPT.name).stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE((hooks_directory / FILTER_SCRIPT.name).stat().st_mode), 0o600)
+            outside = temporary_path / "outside"
+            outside.write_bytes(b"outside")
+            installed_filter = hooks_directory / FILTER_SCRIPT.name
+            installed_filter.unlink()
+            installed_filter.symlink_to(outside)
+            result = subprocess.run([sys.executable, str(INSTALLER_SCRIPT)], env=environment, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(outside.read_bytes(), b"outside")
 
     def test_installer_refuses_to_replace_existing_global_hooks_path(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

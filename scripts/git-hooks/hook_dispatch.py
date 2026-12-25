@@ -47,7 +47,7 @@ def local_hooks_directory():
     if result.returncode:
         return None
 
-    common_directory = Path(result.stdout.strip())
+    common_directory = Path(result.stdout.rstrip("\n"))
     if not common_directory.is_absolute():
         common_directory = Path.cwd() / common_directory
 
@@ -55,6 +55,9 @@ def local_hooks_directory():
 
 
 def run_local_hook(hook_name, arguments):
+    if hook_name not in HOOK_NAMES:
+        return 1
+
     hooks_directory = local_hooks_directory()
     if hooks_directory is None:
         return 0
@@ -69,12 +72,16 @@ def run_local_hook(hook_name, arguments):
     except OSError:
         pass
 
+    # Git defines each hook's positional argv protocol. Forward it unchanged,
+    # directly to the repository-owned executable, never through a shell.
     return subprocess.run([str(local_hook), *arguments], check=False).returncode
 
 
 def main():
     hook_name = Path(sys.argv[0]).name
     arguments = sys.argv[1:]
+    if hook_name not in HOOK_NAMES:
+        return 1
 
     local_status = run_local_hook(hook_name, arguments)
     if local_status:
@@ -82,8 +89,11 @@ def main():
 
     if hook_name == "prepare-commit-msg":
         filter_script = Path(__file__).with_name("remove-ai-coauthors.py")
+        if not arguments:
+            return 1
+        # The filter only consumes the message filename, not Git's source/ref.
         return subprocess.run(
-            [sys.executable, str(filter_script), *arguments],
+            [sys.executable, str(filter_script), arguments[0]],
             check=False,
         ).returncode
 
