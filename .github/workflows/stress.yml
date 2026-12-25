@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
     isolated:
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 20
         env:
             STRESS_PROFILE: ${{ inputs.profile || 'smoke' }}
@@ -28,10 +28,11 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
+                  rust-version: "1.99.0"
                   components: ""
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: "26"
+                  node-version-file: .node-version
                   pnpm-version: "12.30.1"
                   install-deps: "false"
             - run: pnpm install --frozen-lockfile

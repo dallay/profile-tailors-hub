@@ -15,7 +15,7 @@ concurrency:
 jobs:
     rust:
         name: Rust
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         services:
             postgres:
                 image: public.ecr.aws/docker/library/postgres:19-alpine
@@ -40,6 +40,7 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
+                  rust-version: "1.99.0"
                   components: rustfmt, clippy, llvm-tools-preview
 
             - name: Check formatting
@@ -63,7 +64,7 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: "26"
+                  node-version-file: .node-version
                   pnpm-version: "12.30.1"
                   install-deps: "false"
 
@@ -78,13 +79,13 @@ jobs:
 
     frontend:
         name: Frontend
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: "26"
+                  node-version-file: .node-version
                   pnpm-version: "12.30.1"
                   install-deps: "false"
 
@@ -103,6 +104,9 @@ jobs:
 
             - name: Test frontend
               run: pnpm test
+
+            - name: Test marketing changelog feeds
+              run: pnpm --filter marketing test:changelog
 
             - name: Test shared web with coverage
               run: pnpm --filter @profiletailors/shared-web test:coverage
@@ -212,19 +216,19 @@ jobs:
 
     docs-quality:
         name: Documentation and configuration
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: "26"
+                  node-version-file: .node-version
                   pnpm-version: "12.30.1"
                   install-deps: "false"
 
             - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
               with:
-                  python-version: "3.15"
+                  python-version: "3.15.0"
 
             - name: Install lint dependencies
               run: |

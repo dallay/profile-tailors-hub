@@ -163,14 +163,14 @@ export function buildChangelogFeed(
   items: readonly RawChangelogItem[],
   locale: ChangelogLocale,
   siteUrl: string,
-  generatedAt: string = new Date().toISOString(),
+  generatedAt?: string,
 ): ChangelogFeed {
   const sorted = sortChangelogByDateDesc(items.filter((item) => item.locale === locale));
   return {
     version: CURRENT_CHANGELOG_FEED_VERSION,
     locale,
     siteUrl,
-    generatedAt,
+    generatedAt: generatedAt ?? `${sorted[0]?.date ?? "1970-01-01"}T00:00:00.000Z`,
     entries: sorted.map((item) => toChangelogEntry(item, siteUrl)),
   };
 }

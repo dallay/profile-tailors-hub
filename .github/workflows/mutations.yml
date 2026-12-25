@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
     domain-mutations:
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: ${{ inputs.scope == 'full' && 90 || 45 }}
         services:
             postgres:
@@ -49,6 +49,7 @@ jobs:
 
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
+                  rust-version: "1.99.0"
                   components: ""
                   cache: "false"
 
