@@ -130,12 +130,12 @@ def approved_message_path(argument):
     candidate = candidate.parent.resolve() / candidate.name
     for name in ("COMMIT_EDITMSG", "MERGE_MSG"):
         result = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-path", name],
+            ["git", "rev-parse", "--git-path", name],
             check=True,
             capture_output=True,
-            text=True,
         )
-        path = Path(result.stdout.rstrip("\n"))
+        # Git may return relative paths or raw filesystem bytes.
+        path = Path(os.fsdecode(result.stdout.removesuffix(b"\n")))
         expected = path.parent.resolve() / path.name
         if candidate == expected:
             return expected

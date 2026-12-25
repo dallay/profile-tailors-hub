@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -81,6 +82,49 @@ class GlobalGitHooksTests(unittest.TestCase):
 
         self.assertEqual(filtered, original)
 
+    def test_git_path_query_works_with_relative_and_raw_filesystem_paths(self):
+        approved = runpy.run_path(str(FILTER_SCRIPT))["approved_message_path"]
+        local_hooks = runpy.run_path(str(DISPATCHER_SCRIPT))["local_hooks_directory"]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            relative = Path("relative") / "COMMIT_EDITMSG"
+            absolute = root / os.fsdecode(b"raw-\xff") / "COMMIT_EDITMSG"
+            for path in (relative, absolute):
+                with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stdout=os.fsencode(path) + b"\n")) as git:
+                    self.assertEqual(approved(str(path)), path.parent.resolve() / path.name)
+                    git.assert_called_once_with(["git", "rev-parse", "--git-path", "COMMIT_EDITMSG"], check=True, capture_output=True)
+            common = absolute.parent
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stdout=os.fsencode(common) + b"\n")) as git:
+                self.assertEqual(local_hooks(), common / "hooks")
+                git.assert_called_once_with(["git", "rev-parse", "--git-common-dir"], check=False, capture_output=True)
+
+    def test_real_linked_worktree_with_undecodable_path(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            raw_root = root / os.fsdecode(b"raw-\xff")
+            try:
+                raw_root.mkdir()
+            except OSError:
+                self.skipTest("Host filesystem does not support undecodable filenames")
+            repository, environment = self.isolated_repo(raw_root)
+            linked = root / os.fsdecode(b"linked-\xfe")
+            hooks = root / "hooks"
+            hooks.mkdir()
+            dispatcher = hooks / DISPATCHER_SCRIPT.name
+            shutil.copy2(DISPATCHER_SCRIPT, dispatcher)
+            dispatcher.chmod(0o700)
+            shutil.copy2(FILTER_SCRIPT, hooks / FILTER_SCRIPT.name)
+            (hooks / "prepare-commit-msg").symlink_to(dispatcher.name)
+
+            def git(cwd, *args):
+                return subprocess.run(["git", "-C", str(cwd), *args], env=environment, check=True, capture_output=True).stdout
+
+            git(repository, "config", "core.hooksPath", str(hooks))
+            git(repository, "commit", "--allow-empty", "-qm", "initial")
+            git(repository, "worktree", "add", "-qb", "linked", str(linked))
+            git(linked, "commit", "--allow-empty", "-qm", "raw path", "-m", "Co-authored-by: Agent <codex@openai.com>")
+            self.assertNotIn(b"codex@openai.com", git(linked, "log", "-1", "--format=%B"))
+
     def test_filter_refuses_outside_symlink_and_hardlink_messages(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             repository, environment = self.isolated_repo(temporary_directory)
@@ -142,7 +186,14 @@ class GlobalGitHooksTests(unittest.TestCase):
             git(repository, "commit", "-qm", "Squash", "-m", trailer)
             self.assertNotIn(trailer, git(repository, "log", "-1", "--format=%B"))
             git(linked, "checkout", "-qb", "rebase-probe", "main")
-            commit(linked, "feature-rebase")
+            # Seed a historical unfiltered commit in this test-only repository.
+            # The actual rebase must run the real hook and remove its trailer.
+            empty_hooks = root / "fixture-empty-hooks"
+            empty_hooks.mkdir()
+            (linked / "feature-rebase").write_text("feature-rebase", encoding="utf-8")
+            git(linked, "add", "feature-rebase")
+            git(linked, "-c", f"core.hooksPath={empty_hooks}", "commit", "-qm", "feature-rebase", "-m", trailer)
+            self.assertIn(trailer, git(linked, "log", "-1", "--format=%B"))
             commit(repository, "main-rebase")
             git(linked, "rebase", "main")
             self.assertNotIn(trailer, git(linked, "log", "-1", "--format=%B"))

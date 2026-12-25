@@ -42,12 +42,11 @@ def local_hooks_directory():
         ["git", "rev-parse", "--git-common-dir"],
         check=False,
         capture_output=True,
-        text=True,
     )
     if result.returncode:
         return None
 
-    common_directory = Path(result.stdout.rstrip("\n"))
+    common_directory = Path(os.fsdecode(result.stdout.removesuffix(b"\n")))
     if not common_directory.is_absolute():
         common_directory = Path.cwd() / common_directory
 
