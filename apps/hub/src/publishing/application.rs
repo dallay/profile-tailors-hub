@@ -1,6 +1,6 @@
 use super::{
     access::{self, Access, Action, Row, Visibility},
-    accounts::{self, Profile},
+    accounts::{self, Account, Lock, Profile},
     domain::{Changed, capability, transition},
     infrastructure::{self, driver},
     now,
@@ -13,7 +13,7 @@ use laravel::{
 };
 use serde::Serialize;
 
-#[derive(Clone, Copy, Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, serde::Deserialize)]
 pub(crate) struct Author {
     pub workspace: uuid::Uuid,
     pub user: uuid::Uuid,
@@ -33,6 +33,17 @@ pub(crate) struct Edit {
     media_id: Option<uuid::Uuid>,
     due: Option<i64>,
     zone: Option<String>,
+    /// The account to send through; the caller's own private account for the channel when absent.
+    account: Option<uuid::Uuid>,
+}
+
+/// What the posts page shows for one channel.
+pub(crate) struct Page {
+    pub posts: Vec<Entry>,
+    pub connected: bool,
+    pub schedule: Schedule,
+    pub target: Option<&'static str>,
+    pub accounts: Vec<accounts::Listed>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -53,6 +64,8 @@ pub(crate) struct Listed {
     author: String,
     #[serde(skip)]
     created_by: uuid::Uuid,
+    #[serde(skip)]
+    scheduled_by: Option<uuid::Uuid>,
 }
 
 /// A post on the posts page, with what the reader may do to it. The flags only shape the page;
@@ -68,13 +81,17 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    fn new(access: Access, actor: uuid::Uuid, post: Listed) -> Self {
+    /// `shared` says whether the reader may publish through a shared account on this channel: the
+    /// only way a teammate's post goes out.
+    fn new(access: Access, actor: uuid::Uuid, post: Listed, shared: bool) -> Self {
         let row = Row::stored(post.created_by, &post.visibility);
+        let mine = post.created_by == actor;
         Self {
-            mine: post.created_by == actor,
+            mine,
             can_delete: access.allows(Action::DeletePost, row),
-            can_publish: access.allows(Action::PublishPost, row),
-            can_cancel: access.allows(Action::CancelPost, row),
+            can_publish: access.allows(Action::PublishPost, row) && (mine || shared),
+            // Whoever scheduled a post may take it back off the account, as its author may.
+            can_cancel: access.allows(Action::CancelPost, row) || post.scheduled_by == Some(actor),
             post,
         }
     }
@@ -117,7 +134,16 @@ impl Author {
     pub fn network(self) -> &'static str {
         if self.threads { "threads" } else { "linkedin" }
     }
-    pub async fn read(self) -> laravel::Result<(Vec<Entry>, bool, Schedule, Option<&'static str>)> {
+    /// The member's own schedule for this channel: that of their private account for it.
+    fn own_schedule(&self) -> schedule::Key<'static> {
+        schedule::Key::Member {
+            workspace: self.workspace,
+            user: self.user,
+            network: self.network(),
+        }
+    }
+
+    pub async fn read(self) -> laravel::Result<Page> {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, Action::View).await?;
             let target = infrastructure::delivery_target(self.threads);
@@ -125,12 +151,14 @@ impl Author {
                 Some(target) => accounts::usable(tx, self, target).await?.is_some(),
                 None => false,
             };
-            let schedule = schedule::read(tx, self.workspace, self.user, self.network(), false).await?;
-            let entries = tx
+            let schedule = schedule::read(tx, self.own_schedule(), false).await?;
+            let accounts = accounts::visible(tx, access, self.user, self.workspace).await?;
+            let shared = accounts.iter().any(|account| account.shared_for(self.network()));
+            let posts = tx
                 .query(
                     // The actor reads rows shared with the workspace and their own private ones.
                     "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-                     p.visibility,p.created_by,u.name AS author
+                     p.visibility,p.created_by,d.scheduled_by,u.name AS author
              FROM posts p JOIN publications d ON d.post_id=p.id JOIN users u ON u.id=p.created_by
              WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND p.network=$3
              ORDER BY p.id DESC",
@@ -141,17 +169,59 @@ impl Author {
                 .select_as::<Listed>()
                 .await?
                 .into_iter()
-                .map(|post| Entry::new(access, self.user, post))
+                .map(|post| Entry::new(access, self.user, post, shared))
                 .collect();
-            Ok((entries, connected, schedule, target))
+            Ok(Page {
+                posts,
+                connected,
+                schedule,
+                target,
+                accounts,
+            })
         })
         .await
     }
 
     pub async fn save_schedule(self, input: ScheduleInput) -> laravel::Result<()> {
         db::transaction(async move |tx| {
-            access::authorize(tx, self, Action::EditSchedule).await?;
-            schedule::save(tx, self.workspace, self.user, self.network(), input).await
+            let access = access::authorize(tx, self, Action::View).await?;
+            match input.account {
+                Some(id) => {
+                    let account = accounts::resolve(tx, access, self, Some(id), Lock::Update)
+                        .await?
+                        .ok_or_else(|| laravel::abort(404))?;
+                    access.row(Action::EditSchedule, account.grant.row())?;
+                    schedule::save(tx, account.schedule(self.workspace), self.user, input).await
+                }
+                None => {
+                    access::authorize(tx, self, Action::EditSchedule).await?;
+                    schedule::save(tx, self.own_schedule(), self.user, input).await
+                }
+            }
+        })
+        .await
+    }
+
+    pub async fn update_account(self, id: uuid::Uuid, change: accounts::Change) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            accounts::update(tx, access, self.user, (self.workspace, id), change.members_can_publish).await
+        })
+        .await
+    }
+
+    pub async fn remove_account(self, id: uuid::Uuid) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            accounts::remove(tx, access, self.workspace, id).await
+        })
+        .await
+    }
+
+    pub async fn share_account(self, id: uuid::Uuid) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            accounts::share(tx, access, self.workspace, id).await
         })
         .await
     }
@@ -176,20 +246,19 @@ impl Author {
         .await
     }
 
+    /// The slots of `account` that a pending post already holds, whoever wrote it.
     async fn occupied_slots(
-        self,
         tx: &mut Transaction<'_>,
+        account: uuid::Uuid,
         after: i64,
         except: Option<uuid::Uuid>,
     ) -> laravel::Result<Vec<i64>> {
         tx.query(
-            "SELECT d.due_at FROM posts p JOIN publications d ON d.post_id=p.id
-             WHERE p.workspace_id=$1 AND p.user_id=$2 AND p.network=$3
-             AND d.state IN ('scheduled','queued','publishing') AND d.due_at>$4 AND p.id IS DISTINCT FROM $5",
+            "SELECT due_at FROM publications
+             WHERE account_id=$1 AND state IN ('scheduled','queued','publishing') AND due_at>$2
+             AND post_id IS DISTINCT FROM $3",
         )
-        .bind(self.workspace)
-        .bind(self.user)
-        .bind(self.network())
+        .bind(account)
         .bind(after)
         .bind(except)
         .select_as::<i64>()
@@ -205,7 +274,7 @@ impl Author {
         if let Some(id) = input.id {
             let found = tx
                 .query(
-                    "SELECT p.created_by,p.visibility,p.revision,d.state FROM posts p JOIN publications d ON d.post_id=p.id
+                    "SELECT p.created_by,p.visibility,p.revision,d.state,d.account_id,d.scheduled_by FROM posts p JOIN publications d ON d.post_id=p.id
                  WHERE p.id=$1 AND p.workspace_id=$2 AND p.network=$3 FOR UPDATE",
                 )
                 .bind(id)
@@ -216,11 +285,24 @@ impl Author {
                 .ok_or_else(|| laravel::abort(404))?;
             let row = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
             let state: String = found.try_get("state")?;
-            access.row(post_action(&input.action), row)?;
+            let pending = matches!(state.as_str(), "scheduled" | "queued");
+            // Whoever scheduled a pending post may cancel it like its author, while they see it.
+            let scheduler = pending && found.try_get::<Option<uuid::Uuid>>("scheduled_by")? == Some(self.user);
+            let cancel = if scheduler { Action::View } else { Action::CancelPost };
+            let action = post_action(&input.action);
+            access.row(if action == Action::CancelPost { cancel } else { action }, row)?;
             // Saving a post that is waiting to be sent takes it off the queue, so it needs the
             // right to cancel it as well.
-            if matches!(state.as_str(), "scheduled" | "queued") {
-                access.row(Action::CancelPost, row)?;
+            if pending {
+                access.row(cancel, row)?;
+                // A member takes their post off an account only while they may publish through it.
+                if !access.is_owner()
+                    && let Some(account) = found.try_get::<Option<uuid::Uuid>>("account_id")?
+                    && let Some(account) = accounts::find(tx, self.workspace, account, Lock::Share).await?
+                    && !access.may_use(account.grant)
+                {
+                    return Err(laravel::abort(403));
+                }
             }
             let revision: i64 = found.try_get("revision")?;
             if input.revision != Some(revision) {
@@ -263,7 +345,7 @@ impl Author {
         access: Access,
         (id, post): (uuid::Uuid, Row),
         input: &Edit,
-        state: &str,
+        (state, account): (&str, Option<&Account>),
     ) -> laravel::Result<()> {
         let body = input.body.as_deref().unwrap_or("").trim();
         if !capability(self.threads).accepts_text(body) {
@@ -287,16 +369,9 @@ impl Author {
         } else {
             None
         };
-        let account = if let Some(target) = target {
-            Some(
-                accounts::usable(tx, self, target)
-                    .await?
-                    .ok_or_else(|| laravel::abort(409))?,
-            )
-        } else {
-            None
-        };
-        let (account, subject) = account.unzip();
+        let account = target.and(account);
+        let publisher = account.map(|_| self.user);
+        let (account, subject) = account.map(|account| (account.id, account.subject.clone())).unzip();
         let zone = input.zone.as_deref().unwrap_or("UTC");
         let valid = tx
             .query("SELECT name FROM pg_timezone_names WHERE name=$1")
@@ -330,7 +405,7 @@ impl Author {
             .bind(self.user)
             .statement()
             .await?;
-        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target),account_id=$8 WHERE post_id=$7")
+        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target),account_id=$8,scheduled_by=$9 WHERE post_id=$7")
             .bind(state)
             .bind(due)
             .bind(zone)
@@ -339,6 +414,7 @@ impl Author {
             .bind(target)
             .bind(id)
             .bind(account)
+            .bind(publisher)
             .statement()
             .await?;
         Ok(())
@@ -347,19 +423,6 @@ impl Author {
     pub async fn edit(self, mut input: Edit) -> laravel::Result<uuid::Uuid> {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, post_action(&input.action)).await?;
-            if matches!(input.action.as_str(), "publish" | "schedule" | "queue") {
-                let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(409))?;
-                if input.expected_delivery_target.as_deref() != Some(target) {
-                    return Err(laravel::abort(409));
-                }
-            }
-            // Queue requests lock the channel schedule before the post, so they serialize on it
-            // and the occupancy read below already sees every slot an earlier request took.
-            let queue = if input.action == "queue" {
-                Some(schedule::read(tx, self.workspace, self.user, self.network(), true).await?)
-            } else {
-                None
-            };
             if input.id.is_none()
                 && !matches!(
                     input.action.as_str(),
@@ -369,6 +432,40 @@ impl Author {
                 return Err(laravel::abort(422));
             }
             let (id, previous, post) = self.lock_or_create(tx, access, &input).await?;
+            let sending = matches!(input.action.as_str(), "publish" | "schedule" | "queue");
+            // Resolved after the post, so a missing post or a stale revision keeps its 404/409.
+            // Queue requests lock the account for update, so they serialize on it and the
+            // occupancy read below already sees every slot an earlier request took.
+            let account = if sending {
+                let target = infrastructure::delivery_target(self.threads).ok_or_else(|| laravel::abort(409))?;
+                if input.expected_delivery_target.as_deref() != Some(target) {
+                    return Err(laravel::abort(409));
+                }
+                let lock = if input.action == "queue" {
+                    Lock::Update
+                } else {
+                    Lock::Share
+                };
+                let account = accounts::resolve(tx, access, self, input.account, lock)
+                    .await?
+                    .ok_or_else(|| laravel::abort(409))?;
+                if account.provider != self.network() {
+                    return Err(laravel::abort(422));
+                }
+                if !account.delivers(self, target) {
+                    return Err(laravel::abort(409));
+                }
+                Some(account)
+            } else {
+                None
+            };
+            let queue = match (&account, input.action == "queue") {
+                (Some(account), true) => Some(schedule::read(tx, account.schedule(self.workspace), true).await?),
+                _ => None,
+            };
+            if let Some(account) = &account {
+                access.publish_through(post, account.grant)?;
+            }
             let state = transition(&previous, &input.action).ok_or_else(|| laravel::abort(409))?;
             // Allocate only after the post is locked and may be queued, so a missing post, a stale
             // revision or a repeated request key keeps its 404/409 even when the queue is full.
@@ -377,7 +474,11 @@ impl Author {
                 if schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS).is_empty() {
                     return Err(laravel::abort(409));
                 }
-                let taken = self.occupied_slots(tx, now, Some(id)).await?;
+                let held = account
+                    .as_ref()
+                    .map(|account| account.id)
+                    .ok_or_else(|| laravel::abort(409))?;
+                let taken = Self::occupied_slots(tx, held, now, Some(id)).await?;
                 let Some(slot) = schedule.first_free_slot(now, &taken) else {
                     invalid!(due => "No free posting slot in the next 14 days.");
                 };
@@ -400,7 +501,10 @@ impl Author {
                         .statement()
                         .await?;
                 }
-                _ => self.write(tx, access, (id, post), &input, state).await?,
+                _ => {
+                    self.write(tx, access, (id, post), &input, (state, account.as_ref()))
+                        .await?
+                }
             }
             let event = Changed {
                 workspace_id: self.workspace,

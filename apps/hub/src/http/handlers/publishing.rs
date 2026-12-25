@@ -69,16 +69,18 @@ pub(crate) async fn index(
         },
         &user,
     )?;
-    let (posts, connected, schedule, delivery_target) = author.read().await?;
+    let page = author.read().await?;
     let media = crate::media::list(author).await?;
     let transfers = crate::publishing::transfer::overview(author).await?;
-    let upcoming_slots = schedule.upcoming_slots(now(), crate::publishing::schedule::QUEUE_HORIZON_DAYS);
+    let upcoming_slots = page
+        .schedule
+        .upcoming_slots(now(), crate::publishing::schedule::QUEUE_HORIZON_DAYS);
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>posts,connected=>connected,driver=>driver(author.threads),deliveryTarget=>delivery_target,network=>author.network(),media=>media,transfers=>transfers,schedule=>schedule,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),media=>media,transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
         },
     )
     .into_response())
@@ -118,8 +120,7 @@ pub(crate) async fn connect(
                 .await?
         }
         "linkedin" | "threads" => {
-            let (_, _, _, target) = author.read().await?;
-            let target = target.ok_or_else(|| laravel::abort(503))?;
+            let target = author.read().await?.target.ok_or_else(|| laravel::abort(503))?;
             let mut bytes = [0u8; 32];
             getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
             let state = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();

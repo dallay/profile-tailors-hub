@@ -16,17 +16,26 @@ pub(crate) enum Action {
     /// Create or edit a post or idea.
     EditPost,
     DeletePost,
-    /// Schedule, queue or publish a post through the caller's own connection.
+    /// Schedule, queue or publish a post. Which account it may go out through is decided by
+    /// [`publish_through`].
     PublishPost,
     CancelPost,
+    /// Edit the posting schedule of an account: the connector's for a private one, an owner's for
+    /// a shared one.
     EditSchedule,
+    /// Connect or reconnect one's own private account.
     Connect,
+    /// Disconnect an account: its connector always may, and an owner may disconnect a shared one.
     Disconnect,
+    /// Share one's own private account with the workspace. Owners only until members can ask.
+    ShareAccount,
+    /// Change who may publish through a shared account.
+    UpdateAccount,
     UploadMedia,
     /// Read an image, attach it to a post, or serve it to a provider through a signed link.
     ReadMedia,
     DeleteMedia,
-    /// The worker claiming a due publication to send it on its author's behalf.
+    /// The worker claiming a due publication to send it on its publisher's behalf.
     Deliver,
     /// Move the caller's own private posts, ideas and images to the workspace, or ask to.
     RequestTransfer,
@@ -87,21 +96,71 @@ pub(crate) fn decide(actor: uuid::Uuid, role: Option<Role>, action: Action, row:
         return Decision::Hidden;
     }
     let owner = role == Role::Owner;
+    let shared = row.is_some_and(|row| row.visibility == Visibility::Workspace);
     let allowed = match action {
-        Action::View | Action::EditPost | Action::ReadMedia => true,
+        // Sending is decided again per account by `publish_through`.
+        Action::View | Action::EditPost | Action::ReadMedia | Action::PublishPost | Action::Deliver => true,
         Action::DeletePost | Action::CancelPost | Action::DeleteMedia => own || owner,
-        // A post is delivered through its author's own connection until channel accounts land.
-        Action::PublishPost
-        | Action::Deliver
-        | Action::EditSchedule
-        | Action::Connect
-        | Action::Disconnect
-        | Action::UploadMedia => own,
+        // A shared account is the workspace's: its schedule and its switch are an owner's.
+        Action::EditSchedule => {
+            if shared {
+                owner
+            } else {
+                own
+            }
+        }
+        Action::UpdateAccount => owner,
+        // The credential is the connector's identity, so they may always remove it.
+        Action::Disconnect => own || (owner && shared),
+        Action::Connect | Action::UploadMedia => own,
+        Action::ShareAccount => own && owner && !shared,
         // Only the author consents to moving their rows; an owner approves, and may undo it.
         Action::RequestTransfer => own,
         Action::DecideTransfer | Action::UndoTransfer => owner,
     };
     if allowed { Decision::Allow } else { Decision::Forbidden }
+}
+
+/// The account a post would go out through, as the publishing rules see it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Grant {
+    pub connector: uuid::Uuid,
+    pub visibility: Visibility,
+    pub members_can_publish: bool,
+}
+
+impl Grant {
+    pub(crate) fn row(self) -> Row {
+        Row {
+            author: self.connector,
+            visibility: self.visibility,
+        }
+    }
+}
+
+/// Whether `actor` may publish through `account` at all: a private account is its connector's
+/// alone; a shared one is an owner's, and a member's once an owner turns `members_can_publish` on.
+pub(crate) fn may_use(actor: uuid::Uuid, role: Role, account: Grant) -> Decision {
+    match account.visibility {
+        Visibility::Private if account.connector == actor => Decision::Allow,
+        Visibility::Private => Decision::Hidden,
+        Visibility::Workspace if role == Role::Owner || account.members_can_publish => Decision::Allow,
+        Visibility::Workspace => Decision::Forbidden,
+    }
+}
+
+/// Whether `actor` may send `post` through `account`. A personal profile carries only what its
+/// connector wrote; a teammate's shared post goes out through a shared account.
+pub(crate) fn publish_through(actor: uuid::Uuid, role: Role, post: Row, account: Grant) -> Decision {
+    let seen = decide(actor, Some(role), Action::PublishPost, Some(post));
+    if seen != Decision::Allow {
+        return seen;
+    }
+    match may_use(actor, role, account) {
+        Decision::Allow if post.author == actor || account.visibility == Visibility::Workspace => Decision::Allow,
+        Decision::Allow => Decision::Forbidden,
+        refused => refused,
+    }
 }
 
 /// A workspace-level permission, granted only by [`authorize`] or [`lookup`]. Row checks go
@@ -121,6 +180,15 @@ impl Access {
         self.decide(action, row) == Decision::Allow
     }
 
+    pub(crate) fn may_use(self, account: Grant) -> bool {
+        may_use(self.actor, self.role, account) == Decision::Allow
+    }
+
+    /// Allows sending `post` through `account`, answering 404 or 403 otherwise.
+    pub(crate) fn publish_through(self, post: Row, account: Grant) -> laravel::Result<()> {
+        answer(publish_through(self.actor, self.role, post, account))
+    }
+
     pub(crate) fn is_owner(self) -> bool {
         self.role == Role::Owner
     }
@@ -132,11 +200,15 @@ impl Access {
 
     /// Allows `action` on `row`, answering 404 or 403 otherwise.
     pub(crate) fn row(self, action: Action, row: Row) -> laravel::Result<()> {
-        match self.decide(action, row) {
-            Decision::Allow => Ok(()),
-            Decision::Forbidden => Err(laravel::abort(403)),
-            Decision::Hidden => Err(laravel::abort(404)),
-        }
+        answer(self.decide(action, row))
+    }
+}
+
+fn answer(decision: Decision) -> laravel::Result<()> {
+    match decision {
+        Decision::Allow => Ok(()),
+        Decision::Forbidden => Err(laravel::abort(403)),
+        Decision::Hidden => Err(laravel::abort(404)),
     }
 }
 
@@ -167,31 +239,76 @@ pub(crate) async fn lookup(tx: &mut Transaction<'_>, actor: Author, action: Acti
         }))
 }
 
-/// The fresh check for a delivery step that runs after the claim committed: the author may
-/// still deliver here, and the account the claim used (`subject`) is still connected. `Err`
-/// carries the error code to store; nothing has been sent at that point.
-pub(crate) async fn recheck_delivery(actor: Author, subject: String) -> Result<(), &'static str> {
-    let checked = db::transaction(async move |tx| {
-        if lookup(tx, actor, Action::Deliver).await?.is_none() {
-            return Ok(Err("access_revoked"));
-        }
-        Ok(if super::accounts::still_connected(tx, actor, subject).await? {
+/// A claimed delivery: who sends which post through which account, and the provider identity
+/// the claim found on that account.
+#[derive(Clone, Debug)]
+pub(crate) struct Delivery {
+    pub publisher: Author,
+    pub post: uuid::Uuid,
+    pub account: uuid::Uuid,
+    pub subject: String,
+}
+
+/// Whether the publisher, whose membership `access` holds locked, may still send the post through
+/// the account the claim used. `Err` carries the error code to store.
+pub(crate) async fn may_deliver(
+    tx: &mut Transaction<'_>,
+    access: Access,
+    delivery: &Delivery,
+) -> laravel::Result<Result<(), &'static str>> {
+    let workspace = delivery.publisher.workspace;
+    let Some(account) = super::accounts::grant(tx, workspace, delivery.account, Some(&delivery.subject)).await? else {
+        return Ok(Err("reconnect"));
+    };
+    let post = tx
+        .query("SELECT created_by,visibility FROM posts WHERE id=$1 AND workspace_id=$2")
+        .bind(delivery.post)
+        .bind(workspace)
+        .select_one()
+        .await?;
+    let Some(post) = post else {
+        return Ok(Err("access_revoked"));
+    };
+    let post = Row::stored(post.try_get("created_by")?, &post.try_get::<String>("visibility")?);
+    Ok(
+        if publish_through(access.actor, access.role, post, account) == Decision::Allow {
             Ok(())
         } else {
-            Err("reconnect")
-        })
+            Err("access_revoked")
+        },
+    )
+}
+
+/// The fresh check for a delivery step that runs after the claim committed: the publisher may
+/// still send this post through this account, and the account still has the identity the claim
+/// used. `Err` carries the error code to store; nothing has been sent at that point.
+pub(crate) async fn recheck_delivery(delivery: Delivery) -> Result<(), &'static str> {
+    let checked = db::transaction(async move |tx| {
+        let Some(access) = lookup(tx, delivery.publisher, Action::Deliver).await? else {
+            return Ok(Err("access_revoked"));
+        };
+        may_deliver(tx, access, &delivery).await
     })
     .await;
     // A check that could not run is not a revocation, but it still must not let the post out.
     checked.unwrap_or(Err("access_check"))
 }
 
-/// Whether a throttled delivery may go back on the schedule: its author is still a member of a
-/// live workspace. It takes the workspace and membership locks first, as a removal does. `Err`
-/// carries the error code to store on the cancelled delivery.
-pub(crate) async fn may_retry(tx: &mut Transaction<'_>, actor: Author) -> laravel::Result<Result<(), &'static str>> {
-    if lookup(tx, actor, Action::Deliver).await?.is_some() {
-        return Ok(Ok(()));
+/// Whether a throttled delivery may go back on the schedule: its publisher is still a member of a
+/// live workspace and may still send it through the same account. It takes the workspace and
+/// membership locks first, as a removal does. `Err` carries the error code to store on the
+/// cancelled delivery.
+pub(crate) async fn may_retry(
+    tx: &mut Transaction<'_>,
+    actor: Author,
+    delivery: Option<&Delivery>,
+) -> laravel::Result<Result<(), &'static str>> {
+    if let Some(access) = lookup(tx, actor, Action::Deliver).await? {
+        // A delivery without an account lost it while the request was in flight.
+        return match delivery {
+            Some(delivery) => may_deliver(tx, access, delivery).await,
+            None => Ok(Err("reconnect")),
+        };
     }
     Ok(Err(if is_member(tx, actor.workspace, actor.user).await? {
         "access_revoked"
@@ -225,7 +342,7 @@ pub(crate) async fn authorize(tx: &mut Transaction<'_>, actor: Author, action: A
 mod tests {
     use super::*;
 
-    const ACTIONS: [Action; 15] = [
+    const ACTIONS: [Action; 17] = [
         Action::View,
         Action::EditPost,
         Action::DeletePost,
@@ -234,6 +351,8 @@ mod tests {
         Action::EditSchedule,
         Action::Connect,
         Action::Disconnect,
+        Action::ShareAccount,
+        Action::UpdateAccount,
         Action::UploadMedia,
         Action::ReadMedia,
         Action::DeleteMedia,
@@ -242,8 +361,6 @@ mod tests {
         Action::DecideTransfer,
         Action::UndoTransfer,
     ];
-    /// What only an owner may do, even on the member's own rows.
-    const OWNER_ONLY: [Action; 2] = [Action::DecideTransfer, Action::UndoTransfer];
     const ACTOR: uuid::Uuid = uuid::Uuid::from_u128(1);
     const OTHER: uuid::Uuid = uuid::Uuid::from_u128(2);
 
@@ -251,20 +368,32 @@ mod tests {
         Some(Row { author, visibility })
     }
 
+    /// What a member of either role may do to their own row, or with no row (`None`).
+    fn own(role: Role, action: Action, visibility: Option<Visibility>) -> Decision {
+        let owner = role == Role::Owner;
+        let shared = visibility == Some(Visibility::Workspace);
+        let allowed = match action {
+            Action::DecideTransfer | Action::UndoTransfer | Action::UpdateAccount => owner,
+            Action::ShareAccount => owner && !shared,
+            Action::EditSchedule => owner || !shared,
+            _ => true,
+        };
+        if allowed { Decision::Allow } else { Decision::Forbidden }
+    }
+
     #[test]
     fn members_act_on_their_own_rows_and_non_members_act_on_none() {
         for action in ACTIONS {
             for role in [Role::Owner, Role::Member] {
-                let expected = if role == Role::Member && OWNER_ONLY.contains(&action) {
-                    Decision::Forbidden
-                } else {
-                    Decision::Allow
-                };
-                assert_eq!(decide(ACTOR, Some(role), action, None), expected, "{role:?} {action:?}");
+                assert_eq!(
+                    decide(ACTOR, Some(role), action, None),
+                    own(role, action, None),
+                    "{role:?} {action:?}"
+                );
                 for visibility in [Visibility::Private, Visibility::Workspace] {
                     assert_eq!(
                         decide(ACTOR, Some(role), action, row(ACTOR, visibility)),
-                        expected,
+                        own(role, action, Some(visibility)),
                         "{role:?} {action:?} own {visibility:?} row"
                     );
                 }
@@ -309,19 +438,20 @@ mod tests {
     fn another_authors_shared_row_follows_the_matrix() {
         use Decision::{Allow, Forbidden};
         let expected = |action: Action| match action {
-            Action::View | Action::EditPost | Action::ReadMedia => (Allow, Allow),
+            Action::View | Action::EditPost | Action::ReadMedia | Action::PublishPost | Action::Deliver => {
+                (Allow, Allow)
+            }
             Action::DeletePost
             | Action::CancelPost
             | Action::DeleteMedia
             | Action::DecideTransfer
-            | Action::UndoTransfer => (Allow, Forbidden),
-            Action::RequestTransfer
-            | Action::PublishPost
-            | Action::Deliver
+            | Action::UndoTransfer
             | Action::EditSchedule
-            | Action::Connect
-            | Action::Disconnect
-            | Action::UploadMedia => (Forbidden, Forbidden),
+            | Action::UpdateAccount
+            | Action::Disconnect => (Allow, Forbidden),
+            Action::RequestTransfer | Action::Connect | Action::UploadMedia | Action::ShareAccount => {
+                (Forbidden, Forbidden)
+            }
         };
         for action in ACTIONS {
             let (owner, member) = expected(action);
@@ -335,6 +465,90 @@ mod tests {
                 decide(ACTOR, Some(Role::Member), action, shared),
                 member,
                 "member {action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_post_goes_out_only_through_an_account_its_sender_may_use() {
+        use Decision::{Allow, Forbidden, Hidden};
+        let account = |connector, visibility, members_can_publish| Grant {
+            connector,
+            visibility,
+            members_can_publish,
+        };
+        let post = |author, visibility| Row { author, visibility };
+        let cases = [
+            // A private account carries only what its connector wrote.
+            (
+                Role::Member,
+                post(ACTOR, Visibility::Workspace),
+                account(ACTOR, Visibility::Private, false),
+                Allow,
+            ),
+            (
+                Role::Member,
+                post(ACTOR, Visibility::Private),
+                account(ACTOR, Visibility::Private, false),
+                Allow,
+            ),
+            (
+                Role::Owner,
+                post(OTHER, Visibility::Workspace),
+                account(ACTOR, Visibility::Private, false),
+                Forbidden,
+            ),
+            // Someone else's private account is out of reach, owners included.
+            (
+                Role::Owner,
+                post(ACTOR, Visibility::Workspace),
+                account(OTHER, Visibility::Private, false),
+                Hidden,
+            ),
+            // A shared account is an owner's, and a member's once the switch is on.
+            (
+                Role::Owner,
+                post(OTHER, Visibility::Workspace),
+                account(OTHER, Visibility::Workspace, false),
+                Allow,
+            ),
+            (
+                Role::Member,
+                post(ACTOR, Visibility::Workspace),
+                account(OTHER, Visibility::Workspace, false),
+                Forbidden,
+            ),
+            (
+                Role::Member,
+                post(OTHER, Visibility::Workspace),
+                account(OTHER, Visibility::Workspace, true),
+                Allow,
+            ),
+            (
+                Role::Member,
+                post(ACTOR, Visibility::Private),
+                account(OTHER, Visibility::Workspace, true),
+                Allow,
+            ),
+            // A private post is its author's alone, whatever the account.
+            (
+                Role::Owner,
+                post(OTHER, Visibility::Private),
+                account(ACTOR, Visibility::Workspace, true),
+                Hidden,
+            ),
+            (
+                Role::Member,
+                post(OTHER, Visibility::Private),
+                account(ACTOR, Visibility::Private, false),
+                Hidden,
+            ),
+        ];
+        for (role, post, account, expected) in cases {
+            assert_eq!(
+                publish_through(ACTOR, role, post, account),
+                expected,
+                "{role:?} {post:?} {account:?}"
             );
         }
     }

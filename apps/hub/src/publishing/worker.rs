@@ -1,5 +1,5 @@
 use super::{
-    access::{self, Action},
+    access::{self, Action, Delivery, Row},
     accounts,
     application::Author,
     domain::{Changed, Outcome, accepted_state},
@@ -58,42 +58,70 @@ pub async fn dispatch_due() -> laravel::Result<()> {
 pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     // Only the transaction winning this conditional claim may call the provider.
     let claim = db::transaction(async move |tx| {
-        // A post never changes workspace, author or network, so this unlocked read is safe. The
-        // permission check then locks the workspace and membership before the post, the same
-        // order every request takes.
+        // A post never changes workspace, author or network, so this unlocked read only picks
+        // whose permission to lock. Who scheduled it and through which account are checked again
+        // once the post is locked. Posts queued by code from before accounts carry no account:
+        // they go out through their author's private account with the identity they were queued for.
         let Some(post) = tx
-            .query("SELECT workspace_id,user_id,network FROM posts WHERE id=$1")
+            .query(
+                "SELECT p.workspace_id,p.user_id,p.network,COALESCE(d.scheduled_by,p.user_id) AS publisher,
+                    COALESCE(d.account_id,(SELECT a.id FROM social_accounts a WHERE a.workspace_id=p.workspace_id
+                        AND a.connected_by=p.user_id AND a.provider=p.network AND a.visibility='private'
+                        AND a.provider_account_id=d.subject)) AS account_id
+                 FROM posts p JOIN publications d ON d.post_id=p.id WHERE p.id=$1",
+            )
             .bind(id)
             .select_one()
             .await?
         else {
             return Ok(None);
         };
-        let sender = Author {
-            workspace: post.try_get("workspace_id")?,
-            user: post.try_get("user_id")?,
+        let workspace: uuid::Uuid = post.try_get("workspace_id")?;
+        let publisher = Author {
+            workspace,
+            user: post.try_get("publisher")?,
             threads: post.try_get::<String>("network")? == "threads",
         };
-        if access::lookup(tx, sender, Action::Deliver).await?.is_none() {
-            return Ok(None);
-        }
+        let account: Option<uuid::Uuid> = post.try_get("account_id")?;
+        // Workspace and membership first, then the account, then the post: the order every
+        // request takes, so a disconnect or a change of the switch waits for this claim.
+        let Some(access) = access::lookup(tx, publisher, Action::Deliver).await? else {
+            return refuse(tx, id, (publisher.user, account), "access_revoked").await;
+        };
+        let grant = match account {
+            Some(account) => accounts::grant(tx, workspace, account, None).await?,
+            None => None,
+        };
         let Some(row) = tx
             .query(
-                "SELECT p.workspace_id,p.user_id,p.network,p.media_id,p.body,d.subject,d.driver,d.delivery_target,c.delivery_target AS connection_target,c.credential,c.id AS account_id
+                "SELECT p.workspace_id,p.network,p.media_id,p.body,p.created_by,p.visibility,d.subject,d.driver,d.delivery_target,
+                    c.delivery_target AS connection_target,c.credential,c.id AS account_id
             FROM publications d JOIN posts p ON p.id=d.post_id
-            LEFT JOIN social_accounts c ON c.connected_by=p.user_id AND c.workspace_id=p.workspace_id
-                AND c.visibility='private' AND c.provider=p.network AND c.driver=d.driver
+            LEFT JOIN social_accounts c ON c.id=$3 AND c.workspace_id=p.workspace_id
+                AND c.provider=p.network AND c.driver=d.driver
                 AND c.provider_account_id=d.subject AND c.expires_at>$2
             WHERE p.id=$1 AND d.state IN ('queued','scheduled') AND d.due_at<=$2
+                AND COALESCE(d.scheduled_by,p.user_id)=$4
+                AND (d.account_id IS NULL OR d.account_id IS NOT DISTINCT FROM $3)
             FOR UPDATE OF p,d",
             )
             .bind(id)
             .bind(now())
+            .bind(account)
+            .bind(publisher.user)
             .select_one()
             .await?
         else {
             return Ok(None);
         };
+        // An account that is gone or lost its identity fails below as a reconnect, after an
+        // attempt, as before. A publisher who may no longer use it never reaches the provider.
+        if let Some(grant) = grant {
+            let post = Row::stored(row.try_get("created_by")?, &row.try_get::<String>("visibility")?);
+            if access.publish_through(post, grant).is_err() {
+                return refuse(tx, id, (publisher.user, account), "access_revoked").await;
+            }
+        }
         let attempt: i32 = tx
             .query(
                 "UPDATE publications SET state='publishing',attempts=attempts+1,claimed_at=$1
@@ -110,51 +138,99 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
             .bind(now())
             .statement()
             .await?;
-        Ok(Some((row, attempt)))
+        Ok(Some((row, attempt, publisher)))
     })
     .await?;
-    let Some((row, attempt)) = claim else { return Ok(()) };
-    let workspace_id = row.try_get("workspace_id")?;
-    let author = Author {
-        workspace: workspace_id,
-        user: row.try_get("user_id")?,
-        threads: row.try_get::<String>("network")? == "threads",
+    let Some((row, attempt, publisher)) = claim else {
+        return Ok(());
     };
     let target: String = row.try_get("delivery_target")?;
     let connection_target: Option<String> = row.try_get("connection_target")?;
-    let outcome = if delivery_target(author.threads) != Some(target.as_str()) {
+    let account: Option<uuid::Uuid> = row.try_get("account_id")?;
+    let subject: String = row.try_get::<Option<String>>("subject")?.unwrap_or_default();
+    let delivery = account.map(|account| Delivery {
+        publisher,
+        post: id,
+        account,
+        subject: subject.clone(),
+    });
+    let outcome = if delivery_target(publisher.threads) != Some(target.as_str()) {
         Outcome::Failed("target_changed")
     } else if connection_target.as_deref() != Some(target.as_str()) {
         Outcome::Failed("reconnect")
     } else {
-        match row.try_get::<Option<String>>("credential")? {
-            Some(credential) if row.try_get::<String>("driver")? == driver(author.threads) => {
+        match (row.try_get::<Option<String>>("credential")?, &delivery) {
+            (Some(credential), Some(delivery)) if row.try_get::<String>("driver")? == driver(publisher.threads) => {
                 let outcome = deliver(
-                    id,
-                    &row.try_get::<String>("subject")?,
                     &row.try_get::<String>("body")?,
                     &credential,
-                    author,
+                    delivery.clone(),
                     row.try_get("media_id")?,
                 )
                 .await;
                 if matches!(outcome, Outcome::Failed("reconnect")) {
-                    accounts::needs_reconnect(row.try_get("account_id")?, credential).await?;
+                    accounts::needs_reconnect(delivery.account, credential).await?;
                 }
                 outcome
             }
             _ => Outcome::Failed("reconnect"),
         }
     };
-    record(id, author, attempt, &target, outcome).await
+    record(id, publisher, delivery, attempt, &target, outcome).await
+}
+
+/// Fails a due delivery whose publisher may no longer send it, without calling the provider. It
+/// touches only the delivery the claim read, so a post rescheduled meanwhile by someone else, or
+/// through another account, is left for its own claim.
+async fn refuse<T>(
+    tx: &mut db::Transaction<'_>,
+    id: uuid::Uuid,
+    (publisher, account): (uuid::Uuid, Option<uuid::Uuid>),
+    code: &'static str,
+) -> laravel::Result<Option<T>> {
+    let refused = tx
+        .query(
+            "UPDATE publications d SET state='failed',error=$2 FROM posts p
+              WHERE d.post_id=$1 AND p.id=d.post_id AND d.state IN ('queued','scheduled') AND d.due_at<=$3
+                AND COALESCE(d.scheduled_by,p.user_id)=$4
+                AND (d.account_id IS NULL OR d.account_id IS NOT DISTINCT FROM $5)
+              RETURNING d.post_id",
+        )
+        .bind(id)
+        .bind(code)
+        .bind(now())
+        .bind(publisher)
+        .bind(account)
+        .select_one()
+        .await?;
+    if refused.is_some() {
+        let workspace_id = tx
+            .query("SELECT workspace_id FROM posts WHERE id=$1")
+            .bind(id)
+            .scalar::<uuid::Uuid>()
+            .await?
+            .ok_or_else(|| laravel::abort(500))?;
+        outbox::enqueue(
+            tx,
+            &Changed {
+                workspace_id,
+                post_id: id,
+                action: String::from("post_failed"),
+            },
+        )
+        .await?;
+    }
+    Ok(None)
 }
 
 /// Stores what the provider answered for the claimed `attempt`. A throttled request goes back on
-/// the schedule only while its author may still deliver; otherwise it is cancelled, so a removal
-/// that committed during the request is not undone by the retry.
+/// the schedule only while its publisher may still send it through the same account; otherwise it
+/// is cancelled, so a removal or revocation that committed during the request is not undone by the
+/// retry.
 pub(super) async fn record(
     id: uuid::Uuid,
     author: Author,
+    delivery: Option<Delivery>,
     attempt: i32,
     target: &str,
     outcome: Outcome,
@@ -169,7 +245,7 @@ pub(super) async fn record(
     };
     db::transaction(async move |tx| {
         let (state, error) = if state == "scheduled" {
-            match access::may_retry(tx, author).await? {
+            match access::may_retry(tx, author, delivery.as_ref()).await? {
                 Ok(()) => (state, error),
                 Err(code) => ("cancelled", Some(code)),
             }

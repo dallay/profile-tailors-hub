@@ -222,6 +222,9 @@ async fn the_migration_makes_every_legacy_connection_a_private_account(app: Appl
         // Back to the state before step 5a, with legacy rows the backfill must carry over.
         for sql in [
             "DROP TRIGGER social_connections_mirror ON social_connections",
+            // Step 5b builds on the accounts table.
+            "DROP TABLE social_account_schedule_slots",
+            "DROP TABLE social_account_schedules",
             "ALTER TABLE publications DROP COLUMN account_id",
             "DROP TABLE social_accounts",
             "DROP FUNCTION social_accounts_mirror()",

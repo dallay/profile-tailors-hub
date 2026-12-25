@@ -413,6 +413,7 @@ async fn linkedin_image_upload_uses_wiremock_and_reuses_its_configured_origin() 
         "mock-linkedin-token",
         "mock-linkedin-user",
         vec![1, 2, 3],
+        &async || Ok(()),
     )
     .await;
 
@@ -429,7 +430,7 @@ async fn linkedin_image_upload_uses_wiremock_and_reuses_its_configured_origin() 
     assert_eq!(requests[1].method, "PUT");
     assert_eq!(requests[1].uri, "/dms-uploads/mock-image/uploaded-image/0");
     assert_eq!(requests[1].content_type.as_deref(), Some("application/octet-stream"));
-    assert_eq!(image.as_deref(), Some("urn:li:image:mock-001"));
+    assert_eq!(image, Ok("urn:li:image:mock-001".to_owned()));
 }
 
 #[tokio::test]
@@ -582,6 +583,64 @@ fn png() -> Vec<u8> {
     buffer.into_inner()
 }
 
+/// A delivery of a fresh shared draft by `author` through their own account, as a claim would
+/// hand it to the provider steps.
+async fn delivery(
+    app: &Application,
+    user: &crate::models::User,
+    author: Author,
+    subject: &str,
+) -> laravel::Result<access::Delivery> {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let key = format!("delivery-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    app.post(format!(
+        "/w/{}/publishing/posts?network={}",
+        author.workspace,
+        author.network()
+    ))
+    .acting_as(user)
+    .json(json!({"request_key":key,"action":"save","body":"Checked"}))
+    .await
+    .assert_ok();
+    let post = db::table("posts")
+        .filter(db::col("request_key").eq(key))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("post");
+    let account = db::table("social_accounts")
+        .filter(db::col("workspace_id").eq(author.workspace))
+        .filter(db::col("connected_by").eq(author.user))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("account");
+    Ok(access::Delivery {
+        publisher: author,
+        post,
+        account,
+        subject: subject.into(),
+    })
+}
+
+/// The delivery a claim made of a scheduled post.
+async fn claimed(post: uuid::Uuid, author: Author) -> laravel::Result<Option<access::Delivery>> {
+    let row = db::transaction(async move |tx| {
+        tx.query("SELECT account_id,subject FROM publications WHERE post_id=$1")
+            .bind(post)
+            .select_one()
+            .await
+    })
+    .await?
+    .expect("publication");
+    let account: Option<uuid::Uuid> = row.try_get("account_id")?;
+    let subject: String = row.try_get("subject")?;
+    Ok(account.map(|account| access::Delivery {
+        publisher: author,
+        post,
+        account,
+        subject,
+    }))
+}
+
 /// Waits for the paused provider call, runs `change`, then lets the call finish, also when the
 /// change fails, so a broken fixture fails the test instead of hanging it.
 async fn while_paused(pause: &Pause, change: impl AsyncFnOnce() -> laravel::Result<()>) -> laravel::Result<()> {
@@ -593,15 +652,21 @@ async fn while_paused(pause: &Pause, change: impl AsyncFnOnce() -> laravel::Resu
     changed
 }
 
-/// Sends a LinkedIn post with an image, pausing the upload while `revoke` runs. Returns the
-/// outcome and the provider paths that were requested.
+/// Where a LinkedIn image delivery can be paused: asking where to upload, or sending the bytes.
+const IMAGE_INIT: &str = "/rest/images";
+const IMAGE_PUT: &str = "/dms-uploads/mock-image/uploaded-image/0";
+
+/// Sends a LinkedIn post with an image, pausing the provider request at `at` while `revoke` runs.
+/// Returns the outcome and the provider paths that were requested.
 async fn linkedin_with_revocation_mid_upload(
     app: &Application,
+    at: &'static str,
+    (user, author, subject): (crate::models::User, Author, String),
     revoke: impl AsyncFnOnce(&crate::models::User, Author) -> laravel::Result<()>,
 ) -> laravel::Result<(Outcome, Vec<String>)> {
-    let (user, author, subject) = sender(app, false).await?;
+    let checked = delivery(app, &user, author, &subject).await?;
     let image = crate::media::upload(author, "in-flight.png".into(), png()).await?;
-    let (mock, pause) = MockServer::paused_at("/dms-uploads/mock-image/uploaded-image/0").await;
+    let (mock, pause) = MockServer::paused_at(at).await;
     let http = Client::new();
     let delivery = infrastructure::linkedin_deliver(
         &http,
@@ -612,7 +677,7 @@ async fn linkedin_with_revocation_mid_upload(
         "Sent after an upload",
         author,
         Some(image),
-        async || access::recheck_delivery(author, subject.clone()).await,
+        async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || revoke(&user, author).await));
     revoked?;
@@ -623,7 +688,10 @@ async fn linkedin_with_revocation_mid_upload(
 #[laravel::test(app = crate::testing::create)]
 async fn access_revoked_during_a_linkedin_image_upload_stops_the_post(app: Application) -> laravel::Result<()> {
     let (outcome, paths) =
-        linkedin_with_revocation_mid_upload(&app, async |_, author| archive(author.workspace).await).await?;
+        linkedin_with_revocation_mid_upload(&app, IMAGE_PUT, sender(&app, false).await?, async |_, author| {
+            archive(author.workspace).await
+        })
+        .await?;
     assert!(matches!(outcome, Outcome::Failed("access_revoked")), "{outcome:?}");
     assert_eq!(paths.len(), 2, "only the image upload ran: {paths:?}");
     assert!(!paths.iter().any(|path| path == "/rest/posts"), "{paths:?}");
@@ -632,15 +700,16 @@ async fn access_revoked_during_a_linkedin_image_upload_stops_the_post(app: Appli
 
 #[laravel::test(app = crate::testing::create)]
 async fn a_disconnect_during_a_linkedin_image_upload_stops_the_post(app: Application) -> laravel::Result<()> {
-    let (outcome, paths) = linkedin_with_revocation_mid_upload(&app, async |user, author| {
-        app.post(format!("/w/{}/publishing/disconnect", author.workspace))
-            .acting_as(user)
-            .json(json!({}))
-            .await
-            .assert_ok();
-        Ok(())
-    })
-    .await?;
+    let (outcome, paths) =
+        linkedin_with_revocation_mid_upload(&app, IMAGE_PUT, sender(&app, false).await?, async |user, author| {
+            app.post(format!("/w/{}/publishing/disconnect", author.workspace))
+                .acting_as(user)
+                .json(json!({}))
+                .await
+                .assert_ok();
+            Ok(())
+        })
+        .await?;
     assert!(matches!(outcome, Outcome::Failed("reconnect")), "{outcome:?}");
     assert_eq!(paths.len(), 2, "only the image upload ran: {paths:?}");
     assert!(!paths.iter().any(|path| path == "/rest/posts"), "{paths:?}");
@@ -649,7 +718,8 @@ async fn a_disconnect_during_a_linkedin_image_upload_stops_the_post(app: Applica
 
 #[laravel::test(app = crate::testing::create)]
 async fn access_revoked_while_a_threads_container_is_prepared_stops_the_post(app: Application) -> laravel::Result<()> {
-    let (_, author, subject) = sender(&app, true).await?;
+    let (user, author, subject) = sender(&app, true).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
     let (mock, pause) = MockServer::paused_at("/v1.0/local-wiremock-container-123").await;
     let http = Client::new();
     let delivery = threads::publish_with_base(
@@ -660,7 +730,7 @@ async fn access_revoked_while_a_threads_container_is_prepared_stops_the_post(app
         "Sent after a container",
         author,
         None,
-        async || access::recheck_delivery(author, subject.clone()).await,
+        async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || archive(author.workspace).await));
     revoked?;
@@ -673,7 +743,8 @@ async fn access_revoked_while_a_threads_container_is_prepared_stops_the_post(app
 
 #[laravel::test(app = crate::testing::create)]
 async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application) -> laravel::Result<()> {
-    let (_, author, subject) = sender(&app, false).await?;
+    let (user, author, subject) = sender(&app, false).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
     let image = crate::media::upload(author, "allowed.png".into(), png()).await?;
     let mock = MockServer::start().await;
     let outcome = infrastructure::linkedin_deliver(
@@ -685,7 +756,7 @@ async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application)
         "Sent with an image",
         author,
         Some(image),
-        async || access::recheck_delivery(author, subject.clone()).await,
+        async || access::recheck_delivery(checked.clone()).await,
     )
     .await;
     assert!(
@@ -744,7 +815,15 @@ async fn claimed_post(
 async fn a_throttled_attempt_is_retried_while_its_author_is_a_member(app: Application) -> laravel::Result<()> {
     let (user, author, _) = sender(&app, false).await?;
     let post = claimed_post(&app, &user, author, "in-flight").await?;
-    super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
+    super::worker::record(
+        post,
+        author,
+        claimed(post, author).await?,
+        1,
+        "simulated",
+        Outcome::Throttled,
+    )
+    .await?;
     app.assert_database_has(
         "publications",
         json!({"post_id":post,"state":"scheduled","error":"rate_limit"}),
@@ -807,7 +886,15 @@ async fn a_throttled_attempt_whose_author_left_is_cancelled_not_rescheduled(app:
     app.assert_database_has("publications", json!({"post_id":post,"state":"publishing"}))
         .await;
 
-    super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
+    super::worker::record(
+        post,
+        author,
+        claimed(post, author).await?,
+        1,
+        "simulated",
+        Outcome::Throttled,
+    )
+    .await?;
     app.assert_database_has(
         "publications",
         json!({"post_id":post,"state":"cancelled","error":"author_left"}),
@@ -826,7 +913,15 @@ async fn a_throttled_attempt_in_an_archived_workspace_is_cancelled(app: Applicat
     let (user, author, _) = sender(&app, false).await?;
     let post = claimed_post(&app, &user, author, "in-flight").await?;
     archive(author.workspace).await?;
-    super::worker::record(post, author, 1, "simulated", Outcome::Throttled).await?;
+    super::worker::record(
+        post,
+        author,
+        claimed(post, author).await?,
+        1,
+        "simulated",
+        Outcome::Throttled,
+    )
+    .await?;
     app.assert_database_has(
         "publications",
         json!({"post_id":post,"state":"cancelled","error":"access_revoked"}),
@@ -851,12 +946,21 @@ async fn answers_for_in_flight_requests_are_kept_after_the_author_leaves(app: Ap
     super::worker::record(
         accepted,
         author,
+        claimed(accepted, author).await?,
         1,
         "simulated",
         Outcome::Accepted("provider-id".into()),
     )
     .await?;
-    super::worker::record(uncertain, author, 1, "simulated", Outcome::Uncertain).await?;
+    super::worker::record(
+        uncertain,
+        author,
+        claimed(uncertain, author).await?,
+        1,
+        "simulated",
+        Outcome::Uncertain,
+    )
+    .await?;
     app.assert_database_has(
         "publications",
         json!({"post_id":accepted,"state":"published","external_id":"provider-id"}),
@@ -926,7 +1030,8 @@ async fn a_rejected_credential_marks_its_account_until_a_reconnect(app: Applicat
 #[laravel::test(app = crate::testing::create)]
 async fn the_fresh_check_never_matches_an_account_in_another_workspace(app: Application) -> laravel::Result<()> {
     let (user, author, subject) = sender(&app, false).await?;
-    assert_eq!(access::recheck_delivery(author, subject.clone()).await, Ok(()));
+    let checked = delivery(&app, &user, author, &subject).await?;
+    assert_eq!(access::recheck_delivery(checked.clone()).await, Ok(()));
 
     // Someone else holds the same identity in their own workspace.
     let (_, elsewhere, _) = sender_in(&app, false, "Somewhere else").await?;
@@ -940,6 +1045,89 @@ async fn the_fresh_check_never_matches_an_account_in_another_workspace(app: Appl
         .json(json!({}))
         .await
         .assert_ok();
-    assert_eq!(access::recheck_delivery(author, subject).await, Err("reconnect"));
+    assert_eq!(access::recheck_delivery(checked).await, Err("reconnect"));
+    Ok(())
+}
+
+/// Makes the member's account a shared one they may no longer publish through: it is shared and
+/// the switch is off. Test fixture only; the HTTP routes for this are covered in
+/// `tests/publishing_account_sharing.rs`.
+async fn lose_the_shared_account(author: Author) -> laravel::Result<()> {
+    db::table("social_accounts")
+        .filter(db::col("workspace_id").eq(author.workspace))
+        .filter(db::col("connected_by").eq(author.user))
+        .update(db::values! { visibility: "workspace", members_can_publish: false })
+        .await
+        .map(drop)
+}
+
+/// A member of a team workspace with a connected account, and its provider identity.
+async fn member_with_account(app: &Application) -> laravel::Result<(crate::models::User, Author, String)> {
+    let (_, member, author) = member_sender(app).await?;
+    let subject = db::table("social_accounts")
+        .filter(db::col("connected_by").eq(member.id))
+        .value::<String>("provider_account_id")
+        .await?
+        .expect("account");
+    Ok((member, author, subject))
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn losing_the_account_during_a_linkedin_image_upload_stops_the_post(app: Application) -> laravel::Result<()> {
+    let member = member_with_account(&app).await?;
+    let (outcome, paths) = linkedin_with_revocation_mid_upload(&app, IMAGE_PUT, member, async |_, author| {
+        lose_the_shared_account(author).await
+    })
+    .await?;
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")), "{outcome:?}");
+    assert_eq!(paths.len(), 2, "only the image upload ran: {paths:?}");
+    assert!(!paths.iter().any(|path| path == "/rest/posts"), "{paths:?}");
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn an_unclear_answer_after_losing_the_account_is_never_sent_again(app: Application) -> laravel::Result<()> {
+    let (user, author, _) = member_with_account(&app).await?;
+    let post = claimed_post(&app, &user, author, "unclear").await?;
+    let delivery = claimed(post, author).await?;
+    let throttled = claimed_post(&app, &user, author, "throttled").await?;
+    lose_the_shared_account(author).await?;
+
+    super::worker::record(post, author, delivery.clone(), 1, "simulated", Outcome::Uncertain).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":post,"state":"uncertain","error":"check_provider","attempts":1}),
+    )
+    .await;
+    // A throttled answer under the same revocation is cancelled, not put back on the schedule.
+    let delivery = claimed(throttled, author).await?;
+    super::worker::record(throttled, author, delivery, 1, "simulated", Outcome::Throttled).await?;
+    app.assert_database_has(
+        "publications",
+        json!({"post_id":throttled,"state":"cancelled","error":"access_revoked"}),
+    )
+    .await;
+
+    app.travel(10.minutes());
+    super::worker::dispatch_due().await?;
+    super::worker::process(post).await?;
+    app.assert_database_has("publications", json!({"post_id":post,"state":"uncertain","attempts":1}))
+        .await;
+
+    Ok(())
+}
+
+/// From the CodeRabbit review of step 5b: sending the image bytes is a provider step of its own, so
+/// losing the account while LinkedIn prepares the upload stops the bytes as well as the post.
+#[laravel::test(app = crate::testing::create)]
+async fn losing_the_account_before_the_image_bytes_are_sent_stops_them(app: Application) -> laravel::Result<()> {
+    let member = member_with_account(&app).await?;
+    let (outcome, paths) = linkedin_with_revocation_mid_upload(&app, IMAGE_INIT, member, async |_, author| {
+        lose_the_shared_account(author).await
+    })
+    .await?;
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")), "{outcome:?}");
+    assert_eq!(paths.len(), 1, "only the upload was prepared: {paths:?}");
+    assert!(paths[0].starts_with(IMAGE_INIT), "{paths:?}");
     Ok(())
 }
