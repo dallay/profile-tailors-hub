@@ -31,7 +31,7 @@ const { isMobile } = useSidebar();
                     >
                         <span class="sr-only">{{ t('Switch workspace', 'Cambiar de espacio') }}</span>
                         <div
-                            class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
+                            class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-brand-on-primary"
                         >
                             <Building2 aria-hidden="true" />
                         </div>

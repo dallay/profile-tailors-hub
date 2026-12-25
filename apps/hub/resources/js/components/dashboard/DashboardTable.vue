@@ -751,7 +751,7 @@ defineExpose({ addSection });
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        class="justify-start text-destructive"
+                                        class="justify-start text-brand-destructive-text"
                                         @click="removeSection(row.id)"
                                         >{{ t('Remove section', 'Eliminar sección') }}</Button
                                     >

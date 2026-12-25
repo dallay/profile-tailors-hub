@@ -780,7 +780,7 @@ async function submit(action: string) {
                                 class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
                                 :class="
                                     cn(
-                                        isToday(day) && 'font-bold text-primary',
+                                        isToday(day) && 'font-bold text-brand-red-text',
                                         !isToday(day) && isInCurrentMonth(day) && 'text-foreground',
                                         !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
                                     )
@@ -977,7 +977,7 @@ async function submit(action: string) {
                             :class="
                                 cn(
                                     'text-right text-xs text-muted-foreground',
-                                    text.over && 'font-medium text-destructive',
+                                    text.over && 'font-medium text-brand-destructive-text',
                                 )
                             "
                         >
@@ -1018,7 +1018,7 @@ async function submit(action: string) {
                 </div>
                 <footer class="grid gap-3 border-t p-4">
                     <p v-if="selected?.error" role="status" class="text-sm">{{ errorText(selected.error) }}</p>
-                    <p v-if="error" role="alert" class="text-sm font-medium text-destructive">{{ error }}</p>
+                    <p v-if="error" role="alert" class="text-sm font-medium text-brand-destructive-text">{{ error }}</p>
                     <template v-if="editable">
                         <p v-if="!canSend" class="text-sm text-muted-foreground">
                             {{

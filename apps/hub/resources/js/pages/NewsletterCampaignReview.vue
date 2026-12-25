@@ -324,7 +324,7 @@ function send() {
                             }}
                         </Label>
                     </div>
-                    <p v-if="sendError" role="alert" class="text-sm text-destructive">{{ sendError }}</p>
+                    <p v-if="sendError" role="alert" class="text-sm text-brand-destructive-text">{{ sendError }}</p>
                     <div class="flex flex-wrap gap-2">
                         <Button type="button" :disabled="!canSend" @click="send">{{
                             t('Send now', 'Enviar ahora')

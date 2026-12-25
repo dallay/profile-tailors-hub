@@ -25,7 +25,7 @@ defineProps<{ status?: string }>();
                 v-slot="{ errors, processing }"
                 class="grid gap-2"
             >
-                <p v-if="errors.email" role="alert" class="text-sm text-destructive">{{ errors.email }}</p>
+                <p v-if="errors.email" role="alert" class="text-sm text-brand-destructive-text">{{ errors.email }}</p>
                 <Button type="submit" class="w-full" :disabled="processing">{{
                     t('Resend verification email', 'Reenviar correo de verificación')
                 }}</Button>
