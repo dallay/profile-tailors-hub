@@ -1000,3 +1000,50 @@ async fn sharing_as_a_new_owner_answers_the_request_made_as_a_member(app: Applic
     assert_eq!(listed[0]["canDecide"], false, "{listed}");
     Ok(())
 }
+
+/// Turning the switch off while two workers race for a member's post: the post goes out at most
+/// once, before the change, or not at all; the switch never lets a later claim through.
+#[laravel::test]
+async fn racing_claims_while_an_owner_turns_the_switch_off_send_at_most_once(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Racing switch").await?;
+    let account = shared_account(&app, &team, true).await?;
+    let (post, _) = draft(&app, &team.member, team.workspace, "raced-switch").await?;
+    assert_eq!(
+        send(&app, &team.member, team.workspace, post, "schedule", Some(account)).await?,
+        StatusCode::OK
+    );
+    app.travel(2.minutes());
+    let off = async {
+        assert_eq!(
+            switch(&app, &team.owner, team.workspace, account, false).await,
+            StatusCode::OK
+        );
+    };
+    let (first, second, ()) = tokio::join!(worker::process(post), worker::process(post), off);
+    first?;
+    second?;
+    let attempts = db::table("publication_attempts")
+        .filter(col("post_id").eq(post))
+        .count()
+        .await?;
+    let row = db::table("publications").filter(col("post_id").eq(post));
+    let state = row.clone().value::<String>("state").await?.expect("state");
+    assert!(attempts <= 1, "{attempts} attempts");
+    match state.as_str() {
+        "published" => assert_eq!(attempts, 1),
+        "failed" => {
+            assert_eq!(attempts, 0);
+            assert_eq!(row.value::<String>("error").await?.as_deref(), Some("access_revoked"));
+        }
+        other => panic!("unexpected state {other}"),
+    }
+    app.assert_database_has("social_accounts", json!({"id":account,"members_can_publish":false}))
+        .await;
+    worker::process(post).await?;
+    let after = db::table("publication_attempts")
+        .filter(col("post_id").eq(post))
+        .count()
+        .await?;
+    assert_eq!(after, attempts, "nothing is left to claim");
+    Ok(())
+}

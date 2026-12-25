@@ -14,12 +14,16 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { Switch } from '@/components/ui/switch';
 import { language, t } from '@/lib/locale';
 import {
     accountName,
+    membersRule,
     shareFailure,
     shareStatusText,
+    switchNotice,
     waitingFor,
     type ChannelAccount,
     type ShareRequest,
@@ -43,6 +47,7 @@ const confirming = ref<{ name: string; run: () => Promise<void> }>();
 const chosen = ref<() => Promise<void>>();
 
 const own = computed(() => props.accounts.filter((account) => account.mine));
+const shared = computed(() => props.accounts.filter((account) => account.visibility === 'workspace'));
 const others = computed(() => props.requests.filter((request) => !request.mine));
 const mine = computed(() => props.requests.filter((request) => request.mine));
 const waiting = computed(() => others.value.filter((request) => request.status === 'pending'));
@@ -115,6 +120,17 @@ const withdraw = (request: ShareRequest) =>
         ['Request withdrawn. The account stays private.', 'Solicitud retirada. La cuenta sigue privada.'],
     );
 
+/** Sets who may publish through a shared account. The request names the value, not a toggle, so a
+ * page left open while another owner changed it never flips it the wrong way. */
+const allowMembers = (account: ChannelAccount, membersCanPublish: boolean) =>
+    run(
+        () =>
+            post(`${base.value}/accounts/${account.id}`, { members_can_publish: membersCanPublish }, props.csrf).then(
+                () => undefined,
+            ),
+        switchNotice(membersCanPublish, accountName(account)),
+    );
+
 function confirm() {
     const action = chosen.value;
     confirming.value = undefined;
@@ -180,6 +196,55 @@ function confirm() {
                                     : t('Ask an owner to share', 'Pedir a un propietario que la comparta')
                             }}</Button>
                         </ItemActions>
+                    </Item>
+                </ItemGroup>
+            </section>
+
+            <section class="grid gap-3" aria-labelledby="shared-accounts-title">
+                <h3 id="shared-accounts-title" class="text-sm font-medium">
+                    {{ t('Shared accounts', 'Cuentas compartidas') }}
+                </h3>
+                <p v-if="!shared.length" class="text-sm text-muted-foreground">
+                    {{
+                        t('This workspace shares no accounts yet.', 'Este espacio todavía no comparte ninguna cuenta.')
+                    }}
+                </p>
+                <ItemGroup v-else :aria-label="t('Shared accounts', 'Cuentas compartidas')">
+                    <Item v-for="account in shared" :key="account.id" role="listitem" variant="outline" size="sm">
+                        <ItemContent>
+                            <ItemTitle>{{ words(accountName(account)) }}</ItemTitle>
+                            <Field v-if="account.canManage" orientation="horizontal" class="mt-1">
+                                <Switch
+                                    :id="`members-can-publish-${account.id}`"
+                                    :model-value="account.membersCanPublish"
+                                    :disabled="busy"
+                                    :aria-describedby="`members-can-publish-${account.id}-help`"
+                                    @update:model-value="(value: boolean) => allowMembers(account, value)"
+                                />
+                                <FieldContent>
+                                    <FieldLabel
+                                        :for="`members-can-publish-${account.id}`"
+                                        :text="
+                                            t(
+                                                `Members can publish through ${accountName(account)[0]}`,
+                                                `Los miembros pueden publicar a través de ${accountName(account)[1]}`,
+                                            )
+                                        "
+                                    />
+                                    <FieldDescription :id="`members-can-publish-${account.id}-help`">{{
+                                        t(
+                                            'Owners always can. When this is off, posts members scheduled through it are not sent.',
+                                            'Los propietarios siempre pueden. Si está desactivado, no se envían las publicaciones que los miembros programaron a través de ella.',
+                                        )
+                                    }}</FieldDescription>
+                                </FieldContent>
+                            </Field>
+                            <ItemDescription v-else>
+                                <Badge :variant="account.membersCanPublish ? 'secondary' : 'outline'">{{
+                                    words(membersRule(account.membersCanPublish))
+                                }}</Badge>
+                            </ItemDescription>
+                        </ItemContent>
                     </Item>
                 </ItemGroup>
             </section>
