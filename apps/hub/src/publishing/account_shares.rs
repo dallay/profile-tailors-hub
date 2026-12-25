@@ -65,8 +65,21 @@ pub(crate) async fn ask(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     access.row(Action::ShareAccount, account.grant.row())?;
+    // `ShareAccount` holds only for the connector, so they are the one acting here.
+    let connector = account.grant.connector;
     if access.is_owner() {
-        accounts::share(tx, workspace, &account).await?;
+        // A request they made while still a member is answered by this share; a 409 below rolls
+        // the answer back with it.
+        tx.query(
+            "UPDATE social_account_share_requests SET status='approved',decided_by=$2,decided_at=$3
+              WHERE account_id=$1 AND status='pending'",
+        )
+        .bind(id)
+        .bind(connector)
+        .bind(now())
+        .statement()
+        .await?;
+        accounts::share(tx, workspace, &account, connector).await?;
         return Ok(Asked {
             id: None,
             status: "shared",
@@ -86,7 +99,7 @@ pub(crate) async fn ask(
             )
             .bind(workspace)
             .bind(id)
-            .bind(account.grant.connector)
+            .bind(connector)
             .bind(now())
             .scalar::<uuid::Uuid>()
             .await?
@@ -199,7 +212,7 @@ pub(crate) async fn decide(actor: Author, id: uuid::Uuid, verdict: Verdict) -> l
         if account.grant.connector != requester || account.grant.visibility != Visibility::Private {
             return Err(laravel::abort(409));
         }
-        accounts::share(tx, actor.workspace, &account).await?;
+        accounts::share(tx, actor.workspace, &account, actor.user).await?;
         close(tx, id, "approved", actor.user).await?;
         Ok("approved")
     })

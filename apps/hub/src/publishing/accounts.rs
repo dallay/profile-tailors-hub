@@ -267,8 +267,14 @@ async fn remove_row(tx: &mut Transaction<'_>, id: uuid::Uuid) -> laravel::Result
 /// Shares a private account with the workspace, once its connector consented and, for a member, an
 /// owner approved; the caller checked both and holds the account `FOR UPDATE`. Its schedule moves
 /// with it, and the legacy connection the 5a mirror kept for it goes away, so older code never sends
-/// through it. Another shared account with the same provider identity answers 409.
-pub(crate) async fn share(tx: &mut Transaction<'_>, workspace: uuid::Uuid, account: &Account) -> laravel::Result<()> {
+/// through it. Another shared account with the same provider identity answers 409. `by` is who
+/// shared it: the connector, or the owner who approved their request.
+pub(crate) async fn share(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    account: &Account,
+    by: uuid::Uuid,
+) -> laravel::Result<()> {
     let id = account.id;
     let taken = tx
         .query(
@@ -285,7 +291,7 @@ pub(crate) async fn share(tx: &mut Transaction<'_>, workspace: uuid::Uuid, accou
     }
     tx.query("UPDATE social_accounts SET visibility='workspace', updated_by=$2, updated_at=$3 WHERE id=$1")
         .bind(id)
-        .bind(account.grant.connector)
+        .bind(by)
         .bind(now())
         .statement()
         .await?;
@@ -374,6 +380,8 @@ pub(crate) struct Listed {
     mine: bool,
     can_publish: bool,
     can_manage: bool,
+    /// Whether the reader may consent to share it: only its connector, while it is private.
+    can_share: bool,
 }
 
 /// The accounts the reader may see: their own private ones and the workspace's.
@@ -406,6 +414,7 @@ pub(crate) async fn visible(
                 can_publish: access.may_use(grant),
                 can_manage: grant.visibility == Visibility::Workspace
                     && access.allows(Action::UpdateAccount, grant.row()),
+                can_share: access.allows(Action::ShareAccount, grant.row()),
                 id: entry.id,
                 provider: entry.provider,
                 display_name: entry.display_name,
