@@ -2037,18 +2037,39 @@ test("product rail and contextual navigation switch products without changing wo
 
   await page.getByRole("link", { name: "Links", exact: true }).click();
   await page.getByRole("button", { name: "Create link" }).click();
-  await page.getByLabel("Short name").fill("Testing Link");
+  await page.getByLabel("Short name").fill("  Tésting---__  Línk  ");
+  await expect(page.getByText("Short link name: testing-link", { exact: true })).toBeVisible();
   await page.getByLabel("Destination URL").fill("https://example.com/hello");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("https://example.com/hello")).toBeVisible();
-  await page.getByRole("button", { name: "Create link" }).click();
-  await page.getByLabel("Short name").fill("Testing Link");
-  await page.getByLabel("Destination URL").fill("https://example.com/hello");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "This short name is already in use. Choose another.",
-  );
-  await page.getByRole("button", { name: "Close" }).click();
+  // The reliability slice's normalization and the brand's contrast roles must both survive the merge.
+  for (const [mode, label] of [["light", "Light"], ["dark", "Dark"]]) {
+    await page.getByRole("button", { name: "Change theme" }).click();
+    await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+    if (mode === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+    else await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect(page.locator('a[href$="/testing-link"]')).toBeVisible();
+    const linkContrast = await new AxeBuilder({ page })
+      .include('a[href$="/testing-link"]')
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(linkContrast.violations).toEqual([]);
+    await page.getByRole("button", { name: "Create link" }).click();
+    await page.getByLabel("Short name").fill("Testing Link");
+    await page.getByLabel("Destination URL").fill("https://example.com/hello");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const error = page.getByRole("dialog").getByRole("alert");
+    await expect(error).toHaveText("This short name is already in use. Choose another.");
+    const errorContrast = await new AxeBuilder({ page })
+      .include('[role="dialog"] [role="alert"]')
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(errorContrast.violations).toEqual([]);
+    await captureVariant(page, `brand-links-error-${mode}`);
+    await page.getByRole("button", { name: "Close" }).click();
+  }
+  await page.getByRole("button", { name: "Change theme" }).click();
+  await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
   const shortUrl = process.env.LINKS_PUBLIC_URL + "/testing-link";
   const response = await page.request.get(shortUrl, { maxRedirects: 0 });
   expect(response.status(), await response.text()).toBe(302);

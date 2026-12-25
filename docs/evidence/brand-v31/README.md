@@ -6,6 +6,10 @@ The first remote [Playwright run](https://github.com/dallay/profile-tailors-hub/
 
 The landing browser smoke verified both languages, both themes, 1440px, 390px and 320px viewports, primary and accent tokens, no horizontal overflow and no page errors. In English at 320px, input and button bottom are 502.56px and banner top 517.5px. In Spanish, input and button bottom are 499.13px and banner top 516px. The Hub appearance suite checks actual mark loading and contrast in both themes, login preference inheritance and the theme transition.
 
+## Combined-tree verification after #87
+
+Main `9702b26d1a5d0fabfd887e44ef1a50fc17941be7` was merged normally into the branch without a conflict. The `normalizeLinkSlug` helper and contrast-safe Links classes remain. The full marketing suite passes 197/197, including the public design document's 33 exact color tokens per theme; Hub frontend passes 111/111. The complete product-rail journey also passes with an actual accented, repeated-separator short name normalizing to `testing-link`, the real duplicate submission error in both themes, and axe contrast checks of the visible link and error in each mode. Two additional synthetic screenshots record those after-states. No provider, production data or public publishing was used.
+
 ## Screenshots
 
 | PNG | SHA-256 |
@@ -24,3 +28,5 @@ The landing browser smoke verified both languages, both themes, 1440px, 390px an
 | [before-marketing-en-light-1440.png](before-marketing-en-light-1440.png) | `b4c5a0ee1ee426a4c8f4187945c96aaee3c6cadff01388cabe47c0d5d19c14a7` |
 | [before-marketing-es-dark-1440.png](before-marketing-es-dark-1440.png) | `de6472354efbdc43babe37a7db9e7d55ac876f882c3d73ad9ccc0a7b654d573d` |
 | [before-marketing-es-light-390.png](before-marketing-es-light-390.png) | `28afd2d28977d77ff8ca20dedb05844657141c523446c93c1bde40062e05e0c3` |
+| [brand-links-error-dark.png](brand-links-error-dark.png) | `a60f47e40e5e3d935dc80f2355eaf182b01654b168e6bf03538f298f3496cff8` |
+| [brand-links-error-light.png](brand-links-error-light.png) | `7a5cb1110274064efc7535d0367f847c10b07881e0cf3dcdf12d715091ff2c31` |

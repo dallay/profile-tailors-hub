@@ -2,12 +2,104 @@
 name: Profile Tailors
 version: "3.1"
 description: "Shared Profile Tailors brand and shadcn-vue design system for marketing and Hub."
+
+preset:
+  provider: "shadcn-vue"
+  code: "a5S8EIeu"
+  font: "Inter"
+  iconLibrary: "lucide"
+
+colors:
+  light:
+    background: "oklch(0.9850 0 0)"
+    foreground: "oklch(0.1450 0 0)"
+    card: "oklch(0.9950 0 0)"
+    card-foreground: "oklch(0.1450 0 0)"
+    popover: "oklch(0.9950 0 0)"
+    popover-foreground: "oklch(0.1450 0 0)"
+    primary: "oklch(0.6370 0.2370 25.3310)"
+    primary-foreground: "oklch(0.9850 0 0)"
+    secondary: "oklch(0.9700 0 0)"
+    secondary-foreground: "oklch(0.2690 0 0)"
+    muted: "oklch(0.9680 0.0070 247.8960)"
+    muted-foreground: "oklch(0.5540 0.0460 257.4170)"
+    accent: "oklch(0.6370 0.2370 25.3310)"
+    accent-foreground: "oklch(0.9850 0 0)"
+    destructive: "oklch(0.5770 0.2450 27.3250)"
+    destructive-foreground: "oklch(1.0000 0 0)"
+    border: "oklch(0.9290 0.0130 255.5080)"
+    input: "oklch(0.9290 0.0130 255.5080)"
+    ring: "oklch(0.6370 0.2370 25.3310)"
+    chart-1: "oklch(0.6370 0.2370 25.3310)"
+    chart-2: "oklch(0.7000 0.2000 60)"
+    chart-3: "oklch(0.6200 0.1800 200)"
+    chart-4: "oklch(0.5800 0.2200 140)"
+    chart-5: "oklch(0.6500 0.1500 280)"
+    sidebar: "oklch(0.9700 0 0)"
+    sidebar-foreground: "oklch(0.1450 0 0)"
+    sidebar-primary: "oklch(0.6370 0.2370 25.3310)"
+    sidebar-primary-foreground: "oklch(0.9850 0 0)"
+    sidebar-accent: "oklch(0.9290 0.0130 255.5080)"
+    sidebar-accent-foreground: "oklch(0.1450 0 0)"
+    sidebar-border: "oklch(0.9290 0.0130 255.5080)"
+    sidebar-ring: "oklch(0.6370 0.2370 25.3310)"
+    shadow-color: "oklch(0 0 0)"
+  dark:
+    background: "oklch(0.1450 0 0)"
+    foreground: "oklch(0.9850 0 0)"
+    card: "oklch(0.2100 0.0060 285.8850)"
+    card-foreground: "oklch(0.9850 0 0)"
+    popover: "oklch(0.2690 0 0)"
+    popover-foreground: "oklch(0.9850 0 0)"
+    primary: "oklch(0.6370 0.2370 25.3310)"
+    primary-foreground: "oklch(0.9850 0 0)"
+    secondary: "oklch(0.2690 0 0)"
+    secondary-foreground: "oklch(0.9850 0 0)"
+    muted: "oklch(0.2740 0.0060 286.0330)"
+    muted-foreground: "oklch(0.9230 0.0030 48.7170)"
+    accent: "oklch(0.6370 0.2370 25.3310)"
+    accent-foreground: "oklch(0.9850 0 0)"
+    destructive: "oklch(0.7040 0.1910 22.2160)"
+    destructive-foreground: "oklch(0.9850 0 0)"
+    border: "oklch(0.3710 0 0)"
+    input: "oklch(0.3710 0 0)"
+    ring: "oklch(0.6370 0.2370 25.3310)"
+    chart-1: "oklch(0.7500 0.2200 25)"
+    chart-2: "oklch(0.7800 0.1800 60)"
+    chart-3: "oklch(0.7000 0.1700 200)"
+    chart-4: "oklch(0.6800 0.1900 140)"
+    chart-5: "oklch(0.7200 0.1400 280)"
+    sidebar: "oklch(0.2050 0 0)"
+    sidebar-foreground: "oklch(0.9850 0 0)"
+    sidebar-primary: "oklch(0.7040 0.1910 22.2160)"
+    sidebar-primary-foreground: "oklch(0.9850 0 0)"
+    sidebar-accent: "oklch(0.2690 0 0)"
+    sidebar-accent-foreground: "oklch(0.9220 0 0)"
+    sidebar-border: "oklch(0.3710 0 0)"
+    sidebar-ring: "oklch(0.7040 0.1910 22.2160)"
+    shadow-color: "oklch(0 0 0)"
+
+typography:
+  sans: "Inter, ui-sans-serif, sans-serif, system-ui"
+  heading: "var(--font-sans)"
+  mono: "JetBrains Mono, ui-monospace, monospace"
+  serif: "Noto Serif Georgian, ui-serif, serif"
+
+radius:
+  base: "0.5rem"
+  sm: "calc(var(--radius) - 4px)"
+  md: "calc(var(--radius) - 2px)"
+  lg: "var(--radius)"
+  xl: "calc(var(--radius) + 4px)"
+  2xl: "calc(var(--radius) + 8px)"
+  3xl: "calc(var(--radius) + 12px)"
+  4xl: "calc(var(--radius) + 16px)"
 ---
 
 # Profile Tailors — Design System
 
 The approved v3.1 identity is authoritative for both `apps/marketing` and `apps/hub`.
-Use the [brand guidelines](../../docs/brand/README.md), the [exact a5S8EIeu theme](../../docs/brand/theme-source.css), and the [messaging release rules](../../docs/brand/messaging-release.md).
+Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md), the [exact a5S8EIeu theme](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
 Both frontends import the same runtime theme and locally hosted Inter, JetBrains Mono and Noto Serif Georgian fonts. Prefer semantic Tailwind utilities and the derived contrast-safe text roles over raw colors.
 
 Use the approved P mark, module illustrations and The Stitch (Media → Social → Newsletter → Links). Maintain the accessible Lucide navigation, existing theme and language behavior, and auth layout without preference controls. The suite claim is “Tailored content. Everywhere it matters.” Do not imply availability of integrations still under validation. Preserve consent, legal copy, responsive layout and keyboard access.
