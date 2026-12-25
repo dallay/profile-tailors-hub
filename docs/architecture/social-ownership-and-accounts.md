@@ -224,7 +224,17 @@ The change is additive and reversible in this order. Each step is its own pull r
    - A disconnect, the member's removal or an archived workspace deletes the account. A trigger
      on that delete cancels any request still waiting for it. The request row keeps who asked, who
      decided and when, also after its account is gone.
-   - The screens that use these routes come in step 5c.
+   - Step 5b-2 is a complete user-facing slice. In Social → Preferences, a "Channel accounts" card
+     lists the reader's own accounts, with a button to share (owners) or to ask an owner (members)
+     while the server says they may (`canShare`), and a button to withdraw a waiting request.
+     Owners see members' requests and approve, after a confirmation, or reject them. Members see
+     how each of their requests ended. A conflict, such as a request withdrawn while an owner
+     decides, says so and reloads the list. The card is in English and Spanish, in both themes,
+     and works on mobile and from the keyboard. The page gets the same list as the
+     `accountShares` prop, and the accounts carry no credential.
+   - Left for step 5c: the switch for `members_can_publish`, editing a shared account's schedule,
+     disconnecting a shared account and reconnecting a workspace account from settings, and
+     choosing the account in the composer.
 6. **Per-account deliveries.** Only after accounts exist.
 
 Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps
