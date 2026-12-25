@@ -4,11 +4,11 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    newsletter_archive, newsletter_campaigns, newsletter_domain_verifications, newsletter_domains,
-    newsletter_publication_appearance, newsletter_publications, newsletter_recommendations, newsletter_resend_accounts,
-    newsletter_segments, newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_templates,
-    newsletters, platform, publishing, publishing_account_shares, publishing_accounts, publishing_schedule,
-    publishing_transfer_undos, publishing_transfers, welcome, workspaces,
+    newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns, newsletter_domain_verifications,
+    newsletter_domains, newsletter_publication_appearance, newsletter_publications, newsletter_recommendations,
+    newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
+    newsletter_sequences, newsletter_templates, newsletters, platform, publishing, publishing_account_shares,
+    publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, welcome, workspaces,
 };
 
 pub mod urls {
@@ -211,6 +211,10 @@ pub fn routes(route: &mut Router) {
             );
             route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
             route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
+            route.get(
+                "/w/{workspace}/newsletters/campaigns/{id}/review",
+                newsletter_campaign_reviews::show,
+            );
             route.post("/w/{workspace}/newsletters/campaigns/{id}", newsletters::update);
             route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
             route.get("/w/{workspace}/publishing", publishing::index);

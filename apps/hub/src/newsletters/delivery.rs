@@ -38,11 +38,14 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
         let row = tx
             .query(
                 "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.publication_id,c.subject,c.body,
-                        ps.from_name,ps.from_email,dom.status AS sender_domain_status,s.email,s.status,w.archived_at
+                        CASE WHEN c.confirmed_at IS NULL THEN ps.from_name ELSE c.sender_from_name END AS from_name,
+                        CASE WHEN c.confirmed_at IS NULL THEN ps.from_email ELSE c.sender_from_email END AS from_email,
+                        dom.status AS sender_domain_status,s.email,s.status,w.archived_at
             FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id
             JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id
-            LEFT JOIN newsletter_publication_senders ps ON ps.publication_id=c.publication_id AND ps.workspace_id=c.workspace_id
-            LEFT JOIN newsletter_domains dom ON dom.id=ps.domain_id AND dom.workspace_id=ps.workspace_id
+            -- A confirmed issue goes out from the sender recorded at confirmation; others read the live one.
+            LEFT JOIN newsletter_publication_senders ps ON ps.publication_id=c.publication_id AND ps.workspace_id=c.workspace_id AND c.confirmed_at IS NULL
+            LEFT JOIN newsletter_domains dom ON dom.id=COALESCE(ps.domain_id,c.sender_domain_id) AND dom.workspace_id=c.workspace_id
             WHERE d.state='pending' AND (d.retry_at IS NULL OR d.retry_at<=$1)
               AND (c.is_automation=false OR EXISTS (
                 SELECT 1 FROM newsletter_sequence_step_runs sr

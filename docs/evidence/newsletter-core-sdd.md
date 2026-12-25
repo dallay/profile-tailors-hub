@@ -146,7 +146,7 @@ changes only the Newsletters entries.
 | Dashboard: four KPI cards, growth chart, last post card, setup checklist | `overview` tab: four health cards with explicit denominators, setup checklist | Done in B1 without a chart. Growth chart needs a time series (P1-7). Earnings is replaced by delivery health |
 | Posts list with filters, row menu, detail page apart from the editor | Issues and Drafts lists, inline editor | P0-2 adds a post detail route and a list with state filters |
 | Full-height compose wizard: Compose → Audience → Email → Web → Review | Inline form | P0-3 and P1-2 to P1-4, one step per slice |
-| Review with blockers and recommendations, jump to step | `window.confirm` before send | P0-4 |
+| Review with blockers and recommendations, jump to step | Review page with server blockers and recommendations, each linked to the step that fixes it; sending reruns them and records a snapshot ([ADR](../architecture/newsletter-send-confirmation.md)) | Done in P0-4 for send now; scheduling reuses it in P1-3 |
 | Audience list, subscriber detail, import, segments with typed conditions, suppressions | Subscriber list, simple segments | P1-5, P1-8, P2 |
 | Subscribe forms with embed code | Hosted form link | P2 |
 | Automations list with status tabs | Workflows and Sequences | P1-6 |
@@ -273,7 +273,7 @@ production data.
   or video. *Fail cases:* unknown block → rejected; body over limit → 422 before save; legacy
   text body → byte-identical plain-text output. *Tests:* renderer unit tests with golden
   files, migration backfill test, rollback reapply test.
-- **P0-4 — Review and confirm.** Server preflight endpoint returning blockers and
+- **P0-4 — Review and confirm ([ADR](../architecture/newsletter-send-confirmation.md)).** Server preflight endpoint returning blockers and
   recommendations (no verified sender when required, empty audience, body over the clipping
   threshold, unsubscribe link missing); confirmation records the revision, the audience rule and
   the sender identity. *Fail cases:* revision changed between review and confirm → 409; a
