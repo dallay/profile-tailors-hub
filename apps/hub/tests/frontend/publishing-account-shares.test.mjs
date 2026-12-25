@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { accountName, shareFailure, shareStatusText, waitingFor } =
+const { accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor } =
     await import('../../resources/js/lib/publishing-account-shares.ts');
 
 test('an account is named by its profile, or by its provider when the profile has no name', () => {
@@ -54,4 +54,20 @@ test('a conflict, a refusal, a missing row and anything else each say what happe
     for (const [english, spanish] of answers) assert.ok(english && spanish && english !== spanish);
     assert.equal(new Set(answers.slice(0, 4).map(([english]) => english)).size, 4);
     assert.deepEqual(shareFailure(500), shareFailure(0));
+});
+
+test('the switch reads as a rule for members and as a notice for the owner, in both languages', () => {
+    for (const on of [true, false]) {
+        const [english, spanish] = membersRule(on);
+        assert.ok(english && spanish && english !== spanish);
+    }
+    assert.notDeepEqual(membersRule(true), membersRule(false));
+    const name = ['LinkedIn account', 'Cuenta de LinkedIn'];
+    assert.deepEqual(switchNotice(true, name), [
+        'Members can now publish through LinkedIn account.',
+        'Los miembros ya pueden publicar a través de Cuenta de LinkedIn.',
+    ]);
+    const [english, spanish] = switchNotice(false, name);
+    assert.match(english, /^Only owners can publish through LinkedIn account now\. .*will not be sent\.$/);
+    assert.match(spanish, /Cuenta de LinkedIn.*no se enviarán\.$/);
 });
