@@ -195,6 +195,11 @@ impl Author {
                 }
                 None => {
                     access::authorize(tx, self, Action::EditSchedule).await?;
+                    // The member's schedule for this network moved with the account they shared;
+                    // saving it again without naming that account would start an orphan one.
+                    if accounts::shared_by(tx, self).await? {
+                        return Err(laravel::abort(409));
+                    }
                     schedule::save(tx, self.own_schedule(), self.user, input).await
                 }
             }
@@ -246,21 +251,29 @@ impl Author {
         .await
     }
 
-    /// The slots of `account` that a pending post already holds, whoever wrote it.
+    /// The slots of `account` that a pending post already holds, whoever wrote it. A post queued
+    /// by code from before accounts holds no account, and holds a slot of the private account the
+    /// worker would send it through.
     async fn occupied_slots(
         tx: &mut Transaction<'_>,
-        account: uuid::Uuid,
+        (account, account_workspace): (&Account, uuid::Uuid),
         after: i64,
         except: Option<uuid::Uuid>,
     ) -> laravel::Result<Vec<i64>> {
         tx.query(
-            "SELECT due_at FROM publications
-             WHERE account_id=$1 AND state IN ('scheduled','queued','publishing') AND due_at>$2
-             AND post_id IS DISTINCT FROM $3",
+            "SELECT d.due_at FROM publications d JOIN posts p ON p.id=d.post_id
+             WHERE (d.account_id=$1 OR ($4 AND d.account_id IS NULL AND p.workspace_id=$8 AND p.user_id=$5
+                    AND p.network=$6 AND d.subject=$7))
+             AND d.state IN ('scheduled','queued','publishing') AND d.due_at>$2 AND d.post_id IS DISTINCT FROM $3",
         )
-        .bind(account)
+        .bind(account.id)
         .bind(after)
         .bind(except)
+        .bind(account.grant.visibility == Visibility::Private)
+        .bind(account.grant.connector)
+        .bind(&account.provider)
+        .bind(&account.subject)
+        .bind(account_workspace)
         .select_as::<i64>()
         .await
     }
@@ -474,11 +487,8 @@ impl Author {
                 if schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS).is_empty() {
                     return Err(laravel::abort(409));
                 }
-                let held = account
-                    .as_ref()
-                    .map(|account| account.id)
-                    .ok_or_else(|| laravel::abort(409))?;
-                let taken = Self::occupied_slots(tx, held, now, Some(id)).await?;
+                let held = account.as_ref().ok_or_else(|| laravel::abort(409))?;
+                let taken = Self::occupied_slots(tx, (held, self.workspace), now, Some(id)).await?;
                 let Some(slot) = schedule.first_free_slot(now, &taken) else {
                     invalid!(due => "No free posting slot in the next 14 days.");
                 };

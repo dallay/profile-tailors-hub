@@ -295,6 +295,20 @@ pub(crate) async fn share(
         .bind(now())
         .statement()
         .await?;
+    // Posts queued by code from before accounts carry no account; the worker finds them through
+    // the private account, so they follow it now that it is shared.
+    tx.query(
+        "UPDATE publications d SET account_id=$1 FROM posts p
+          WHERE p.id=d.post_id AND d.account_id IS NULL AND d.state IN ('queued','scheduled')
+            AND p.workspace_id=$2 AND p.user_id=$3 AND p.network=$4 AND d.subject=$5",
+    )
+    .bind(id)
+    .bind(workspace)
+    .bind(account.grant.connector)
+    .bind(&account.provider)
+    .bind(&account.subject)
+    .statement()
+    .await?;
     schedule::share(tx, workspace, account.grant.connector, &account.provider, id).await
 }
 
@@ -433,6 +447,21 @@ pub(crate) async fn usable(
         .await?;
     row.map(|row| Ok((row.try_get("id")?, row.try_get("provider_account_id")?)))
         .transpose()
+}
+
+/// Whether the member shared their account for this network and has no private one for it now.
+pub(crate) async fn shared_by(tx: &mut Transaction<'_>, author: Author) -> laravel::Result<bool> {
+    let shared = tx
+        .query(
+            "SELECT COALESCE(bool_or(visibility='workspace') AND NOT bool_or(visibility='private'), false)
+               FROM social_accounts WHERE workspace_id=$1 AND connected_by=$2 AND provider=$3",
+        )
+        .bind(author.workspace)
+        .bind(author.user)
+        .bind(author.network())
+        .scalar::<bool>()
+        .await?;
+    Ok(shared == Some(true))
 }
 
 /// The networks whose account for this member has expired.
