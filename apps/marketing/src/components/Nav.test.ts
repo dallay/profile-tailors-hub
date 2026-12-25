@@ -14,11 +14,11 @@ vi.mock("astro:content", () => ({
 
 describe("Nav language switch accessibility", () => {
   it.each([
-    { locale: "en", code: "ES", name: "ES — Switch to Spanish" },
-    { locale: "es", code: "EN", name: "EN — Cambiar a inglés" },
+    { locale: "en", code: "ES", language: "Spanish", name: "ES — Switch to Spanish" },
+    { locale: "es", code: "EN", language: "Inglés", name: "EN — Cambiar a inglés" },
   ] as const)(
     "includes the visible language code exactly once in the accessible name for $locale",
-    async ({ locale, code, name }) => {
+    async ({ locale, code, language, name }) => {
       const container = await AstroContainer.create();
       const t = useTranslations(locale);
       const langHref = locale === "en" ? "/es/" : "/";
@@ -33,7 +33,11 @@ describe("Nav language switch accessibility", () => {
       const link = result.match(new RegExp(`<a[^>]*href="${langHref}"[^>]*>(.*?)</a>`, "s"));
       const accessibleName = link?.[0].match(/aria-label="([^"]*)"/)?.[1];
 
-      expect(link?.[1].trim()).toBe(code);
+      const visibleLabels = [...(link?.[1].matchAll(/<span[^>]*>([^<]+)<\/span>/g) ?? [])].map((match) =>
+        match[1].trim(),
+      );
+      expect(visibleLabels).toEqual([language, code]);
+      expect(accessibleName?.toLocaleLowerCase(locale)).toContain(language.toLocaleLowerCase(locale));
       expect(accessibleName).toBe(name);
       expect(accessibleName).toContain(code);
       expect(accessibleName).toMatch(new RegExp(`^${code}\\b`));
