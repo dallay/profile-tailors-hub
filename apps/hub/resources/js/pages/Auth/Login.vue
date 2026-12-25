@@ -40,7 +40,7 @@ defineProps<{ registrationOpen?: boolean; status?: string }>();
                 autofill="current-password"
                 :error="errors.password"
             />
-            <p v-if="errors.form" role="alert" class="text-sm text-destructive">{{ errors.form }}</p>
+            <p v-if="errors.form" role="alert" class="text-sm text-brand-destructive-text">{{ errors.form }}</p>
             <Button type="submit" class="w-full" :disabled="processing">{{
                 processing ? t('Please wait…', 'Espera…') : t('Sign in', 'Iniciar sesión')
             }}</Button>

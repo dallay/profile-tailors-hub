@@ -1,232 +1,57 @@
 @import "tailwindcss";
+@import "../../../../shared/assets/brand/fonts.css";
+@import "../../../../shared/assets/brand/theme.css";
+@import "../../../../shared/assets/brand/accessibility.css";
 
-@font-face {
-  font-family: "Doto";
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("../assets/fonts/doto-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Doto";
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("../assets/fonts/doto-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-
-@font-face {
-  font-family: "Space Grotesk";
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("../assets/fonts/space-grotesk-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Space Grotesk";
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("../assets/fonts/space-grotesk-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-
-@font-face {
-  font-family: "Space Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("../assets/fonts/space-mono-400-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Space Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("../assets/fonts/space-mono-400-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-
-@font-face {
-  font-family: "Space Mono";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("../assets/fonts/space-mono-700-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Space Mono";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("../assets/fonts/space-mono-700-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-
+/* Compatibility names for the existing Astro templates. All surfaces and
+   text derive from the same canonical theme as the Hub. */
 :root {
-  --bg-primary: #0a0a0a;
-  --bg-secondary: #111111;
-  --bg-surface: #1a1a1a;
-  --text-display: #ffffff;
-  --text-body: #e5e5e5;
-  --text-secondary: #a3a3a3;
-  --text-muted: #767576;
-  --border: #262626;
-  --border-visible: #333333;
-  --accent: #ffffff;
-  --error-text: #f87171;
-  --status-success: #4a9e5c;
-  --status-warning: #d4a843;
-  --status-error: #d71921;
+  --bg-primary: var(--background);
+  --bg-secondary: var(--muted);
+  --bg-surface: var(--card);
+  --text-display: var(--foreground);
+  --text-body: var(--foreground);
+  --text-secondary: var(--brand-muted-text);
+  --text-muted: var(--brand-muted-text);
+  --border-visible: var(--brand-strong-border);
+  --error-text: var(--brand-destructive-text);
+  --status-success: #166534;
+  --status-warning: #854d0e;
+  --status-error: var(--brand-destructive-text);
 }
 
-:root[data-theme="light"] {
-  --bg-primary: #f5f5f0;
-  --bg-secondary: #ebebeb;
-  --bg-surface: #e0e0da;
-  --text-display: #0a0a0a;
-  --text-body: #1a1a1a;
-  --text-secondary: #525252;
-  --text-muted: #595959;
-  --border: #d4d4ce;
-  --border-visible: #cccccc;
-  --accent: #0a0a0a;
-  --error-text: #b91c1c;
-  --status-success: #4a9e5c;
-  --status-warning: #d4a843;
-  --status-error: #d71921;
+.dark {
+  --status-success: #86efac;
+  --status-warning: #fde68a;
 }
 
 body[data-surface="marketing-home"] {
-  --bg-primary: #ffffff;
-  --bg-secondary: #f4f7f2;
-  --bg-surface: #ffffff;
-  --text-display: #19231b;
-  --text-body: #344137;
-  --text-secondary: #526053;
-  --text-muted: #647064;
-  --border: #e4e9e2;
-  --border-visible: #d1dbd0;
-  --accent: #28643a;
-  --error-text: #b91c1c;
-  --status-success: #2f713d;
-  background-color: var(--bg-primary);
-  color: var(--text-body);
   overflow-wrap: anywhere;
 }
 
-:root[data-theme="dark"] body[data-surface="marketing-home"] {
-  --bg-primary: #0c120d;
-  --bg-secondary: #131b14;
-  --bg-surface: #1a251b;
-  --text-display: #f0f3ec;
-  --text-body: #dce5db;
-  --text-secondary: #a6b0a5;
-  --text-muted: #828d81;
-  --border: #29352a;
-  --border-visible: #3c493d;
-  --accent: #c9ee6d;
-  --error-text: #f87171;
-  --status-success: #9bd37c;
+.marketing-feature-art--social {
+  background-color: color-mix(in srgb, var(--primary) 10%, var(--background));
 }
-
-.marketing-feature-art--pear {
-  background-color: #edf6e7;
+.marketing-feature-art--newsletter {
+  background-color: var(--card);
 }
-
-.marketing-feature-art--lilac {
-  background-color: #f1eafa;
+.marketing-feature-art--media {
+  background-color: color-mix(in srgb, #62748e 16%, var(--background));
 }
-
-.marketing-feature-art--sky {
-  background-color: #e8f1f8;
+.marketing-feature-art--links {
+  background-color: var(--secondary);
 }
-
-.marketing-feature-art--apricot {
-  background-color: #f7eee3;
-}
-
-:root[data-theme="dark"] .marketing-feature-art--pear {
-  background-color: #1b2b1d;
-}
-
-:root[data-theme="dark"] .marketing-feature-art--lilac {
-  background-color: #282131;
-}
-
-:root[data-theme="dark"] .marketing-feature-art--sky {
-  background-color: #1d2933;
-}
-
-:root[data-theme="dark"] .marketing-feature-art--apricot {
-  background-color: #30271d;
-}
-
 .marketing-cta-panel {
-  background-color: #edf6e7;
+  background-color: var(--muted);
 }
-
-:root[data-theme="dark"] .marketing-cta-panel {
-  background-color: #14251a;
-}
-
 .marketing-hero-panel {
-  --bg-primary: #f7faef;
-  --bg-secondary: #e9f1d8;
-  --bg-surface: #ffffff;
-  --text-display: #19231b;
-  --text-body: #293d2d;
-  --text-secondary: #344a33;
-  --text-muted: #40563e;
-  --border: #a7b98b;
-  --border-visible: #7a915d;
-  --accent: #28643a;
-  background-color: #c9ee6d;
-  color: var(--text-body);
+  background-color: var(--card);
+  border: 1px solid var(--border);
 }
-
 body[data-surface="marketing-home"] footer[data-marketing-home="true"] {
-  --bg-primary: #14251a;
-  --bg-secondary: #1b3021;
-  --bg-surface: #213a28;
-  --text-display: #f2f7f0;
-  --text-body: #e1e9df;
-  --text-secondary: #c2cec1;
-  --text-muted: #aab8a9;
-  --border: #344a38;
-  --border-visible: #4a604d;
-  --accent: #c9ee6d;
-  background-color: var(--bg-primary);
+  background-color: var(--background);
   color: var(--text-body);
+  border-top: 1px solid var(--border);
 }
 
 @theme inline {
@@ -237,17 +62,13 @@ body[data-surface="marketing-home"] footer[data-marketing-home="true"] {
   --color-text-body: var(--text-body);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
-  --color-border: var(--border);
   --color-border-visible: var(--border-visible);
-  --color-accent: var(--accent);
   --color-error-text: var(--error-text);
   --color-status-success: var(--status-success);
   --color-status-warning: var(--status-warning);
   --color-status-error: var(--status-error);
-
-  --font-display: "Space Grotesk", sans-serif;
-  --font-mono: "Space Mono", monospace;
-  --font-doto: "Doto", monospace;
+  --font-display: var(--font-sans);
+  --font-doto: var(--font-mono);
 }
 
 *,
@@ -259,7 +80,7 @@ body[data-surface="marketing-home"] footer[data-marketing-home="true"] {
 html {
   background-color: var(--bg-primary);
   color: var(--text-body);
-  font-family: "Space Grotesk", sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -325,7 +146,7 @@ input {
   z-index: 9999;
   padding: 0.75rem 1.25rem;
   background: var(--accent);
-  color: var(--bg-primary);
+  color: var(--brand-on-primary);
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 700;
@@ -341,7 +162,7 @@ input {
 
 ::selection {
   background-color: var(--accent);
-  color: var(--bg-primary);
+  color: var(--brand-on-primary);
 }
 
 .dot-grid {

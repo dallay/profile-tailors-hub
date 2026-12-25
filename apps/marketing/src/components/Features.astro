@@ -19,7 +19,7 @@ interface Props {
 const { locale, id, title, items } = Astro.props;
 const t = useTranslations(locale);
 const previews = ["editor", "newsletter", "media", "links"] as const;
-const tones = ["pear", "lilac", "sky", "apricot"] as const;
+const tones = ["social", "newsletter", "media", "links"] as const;
 ---
 
 <section id={id} class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
@@ -38,7 +38,10 @@ const tones = ["pear", "lilac", "sky", "apricot"] as const;
           />
         </div>
         <div class="p-5 sm:p-7">
-          <p class="mb-2 font-display text-sm font-medium text-text-secondary">{feature.tag}</p>
+          <div class="mb-2 flex items-center gap-2">
+            <img src={"/brand/" + tones[index % tones.length] + ".svg"} alt="" width="32" height="32" class="size-8" loading="lazy" decoding="async" />
+            <p class="font-display text-sm font-medium text-text-secondary">{feature.tag}</p>
+          </div>
           <h3 class="mb-2.5 font-display text-xl font-medium tracking-[-0.02em] text-text-display sm:text-2xl">
             {feature.title}
           </h3>

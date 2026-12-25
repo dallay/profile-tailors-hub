@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HOOK_SOURCES = Path(__file__).resolve().parent / "git-hooks"
@@ -30,6 +31,21 @@ def configured_hooks_path():
 
 def is_managed_hook(path):
     return path.is_symlink() and path.readlink() == Path(DISPATCHER)
+
+
+def install_source(source, destination, mode):
+    # Replace directory entries atomically rather than following an existing
+    # symlink or writing through a hard link.
+    if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+        raise ValueError(f"Refusing to replace non-regular hook file: {destination}")
+    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temporary:
+        temporary_path = Path(temporary.name)
+    try:
+        shutil.copyfile(source, temporary_path)
+        os.chmod(temporary_path, mode)
+        os.replace(temporary_path, destination)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def main():
@@ -62,16 +78,18 @@ def main():
             print(f"Refusing to replace existing hook: {hook}", file=sys.stderr)
             return 1
 
-    hooks_directory.mkdir(parents=True, exist_ok=True)
-    (hooks_directory / MARKER).touch(exist_ok=True)
-
+    hooks_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    marker = hooks_directory / MARKER
     dispatcher = hooks_directory / DISPATCHER
-    shutil.copy2(HOOK_SOURCES / DISPATCHER, dispatcher)
-    os.chmod(dispatcher, 0o755)
-    shutil.copy2(
-        HOOK_SOURCES / "remove-ai-coauthors.py",
-        hooks_directory / "remove-ai-coauthors.py",
-    )
+    filter_script = hooks_directory / "remove-ai-coauthors.py"
+    for path in (marker, dispatcher, filter_script):
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            print(f"Refusing to replace non-regular hook file: {path}", file=sys.stderr)
+            return 1
+    if not marker.exists():
+        marker.touch(mode=0o600, exist_ok=False)
+    install_source(HOOK_SOURCES / DISPATCHER, dispatcher, 0o700)
+    install_source(HOOK_SOURCES / filter_script.name, filter_script, 0o600)
 
     for hook_name in HOOK_NAMES:
         hook = hooks_directory / hook_name

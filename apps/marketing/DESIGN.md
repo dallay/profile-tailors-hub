@@ -1,134 +1,108 @@
 ---
 name: Profile Tailors
-version: "2.0"
-description: "Design system for the Profile Tailors dashboard app (apps/web/app) plus a scoped visual direction for the marketing homepage. Marketing legal/changelog and admin surfaces retain their existing styling."
+version: "3.1"
+description: "Shared Profile Tailors brand and shadcn-vue design system for marketing and Hub."
 
 preset:
   provider: "shadcn-vue"
-  code: "a2YOAc"
-  style: "reka-vega"
-  baseColor: "neutral"
+  code: "a5S8EIeu"
   font: "Inter"
   iconLibrary: "lucide"
-  menuColor: "default-translucent"
-  menuAccent: "subtle"
-  pointer: true
 
 colors:
   light:
-    background: "oklch(1 0 0)"
-    foreground: "oklch(0.145 0 0)"
-    card: "oklch(1 0 0)"
-    card-foreground: "oklch(0.145 0 0)"
-    popover: "oklch(1 0 0)"
-    popover-foreground: "oklch(0.145 0 0)"
-    primary: "oklch(0.505 0.213 27.518)"
-    primary-foreground: "oklch(0.971 0.013 17.38)"
-    secondary: "oklch(0.967 0.001 286.375)"
-    secondary-foreground: "oklch(0.21 0.006 285.885)"
-    muted: "oklch(0.97 0 0)"
-    muted-foreground: "oklch(0.556 0 0)"
-    accent: "oklch(0.97 0 0)"
-    accent-foreground: "oklch(0.205 0 0)"
-    destructive: "oklch(0.577 0.245 27.325)"
-    destructive-foreground: "oklch(0.985 0 0)"
-    border: "oklch(0.922 0 0)"
-    input: "oklch(0.922 0 0)"
-    ring: "oklch(0.708 0 0)"
-    sidebar: "oklch(0.985 0 0)"
-    sidebar-foreground: "oklch(0.145 0 0)"
-    sidebar-primary: "oklch(0.577 0.245 27.325)"
-    sidebar-primary-foreground: "oklch(0.971 0.013 17.38)"
-    sidebar-accent: "oklch(0.97 0 0)"
-    sidebar-accent-foreground: "oklch(0.205 0 0)"
-    sidebar-border: "oklch(0.922 0 0)"
-    sidebar-ring: "oklch(0.708 0 0)"
+    background: "oklch(0.9850 0 0)"
+    foreground: "oklch(0.1450 0 0)"
+    card: "oklch(0.9950 0 0)"
+    card-foreground: "oklch(0.1450 0 0)"
+    popover: "oklch(0.9950 0 0)"
+    popover-foreground: "oklch(0.1450 0 0)"
+    primary: "oklch(0.6370 0.2370 25.3310)"
+    primary-foreground: "oklch(0.9850 0 0)"
+    secondary: "oklch(0.9700 0 0)"
+    secondary-foreground: "oklch(0.2690 0 0)"
+    muted: "oklch(0.9680 0.0070 247.8960)"
+    muted-foreground: "oklch(0.5540 0.0460 257.4170)"
+    accent: "oklch(0.6370 0.2370 25.3310)"
+    accent-foreground: "oklch(0.9850 0 0)"
+    destructive: "oklch(0.5770 0.2450 27.3250)"
+    destructive-foreground: "oklch(1.0000 0 0)"
+    border: "oklch(0.9290 0.0130 255.5080)"
+    input: "oklch(0.9290 0.0130 255.5080)"
+    ring: "oklch(0.6370 0.2370 25.3310)"
+    chart-1: "oklch(0.6370 0.2370 25.3310)"
+    chart-2: "oklch(0.7000 0.2000 60)"
+    chart-3: "oklch(0.6200 0.1800 200)"
+    chart-4: "oklch(0.5800 0.2200 140)"
+    chart-5: "oklch(0.6500 0.1500 280)"
+    sidebar: "oklch(0.9700 0 0)"
+    sidebar-foreground: "oklch(0.1450 0 0)"
+    sidebar-primary: "oklch(0.6370 0.2370 25.3310)"
+    sidebar-primary-foreground: "oklch(0.9850 0 0)"
+    sidebar-accent: "oklch(0.9290 0.0130 255.5080)"
+    sidebar-accent-foreground: "oklch(0.1450 0 0)"
+    sidebar-border: "oklch(0.9290 0.0130 255.5080)"
+    sidebar-ring: "oklch(0.6370 0.2370 25.3310)"
+    shadow-color: "oklch(0 0 0)"
   dark:
-    background: "oklch(0.145 0 0)"
-    foreground: "oklch(0.985 0 0)"
-    card: "oklch(0.205 0 0)"
-    card-foreground: "oklch(0.985 0 0)"
-    popover: "oklch(0.205 0 0)"
-    popover-foreground: "oklch(0.985 0 0)"
-    primary: "oklch(0.444 0.177 26.899)"
-    primary-foreground: "oklch(0.971 0.013 17.38)"
-    secondary: "oklch(0.274 0.006 286.033)"
-    secondary-foreground: "oklch(0.985 0 0)"
-    muted: "oklch(0.269 0 0)"
-    muted-foreground: "oklch(0.708 0 0)"
-    accent: "oklch(0.269 0 0)"
-    accent-foreground: "oklch(0.985 0 0)"
-    destructive: "oklch(0.704 0.191 22.216)"
-    destructive-foreground: "oklch(0.985 0 0)"
-    border: "oklch(1 0 0 / 10%)"
-    input: "oklch(1 0 0 / 15%)"
-    ring: "oklch(0.556 0 0)"
-    sidebar: "oklch(0.205 0 0)"
-    sidebar-foreground: "oklch(0.985 0 0)"
-    sidebar-primary: "oklch(0.637 0.237 25.331)"
-    sidebar-primary-foreground: "oklch(0.971 0.013 17.38)"
-    sidebar-accent: "oklch(0.269 0 0)"
-    sidebar-accent-foreground: "oklch(0.985 0 0)"
-    sidebar-border: "oklch(1 0 0 / 10%)"
-    sidebar-ring: "oklch(0.556 0 0)"
+    background: "oklch(0.1450 0 0)"
+    foreground: "oklch(0.9850 0 0)"
+    card: "oklch(0.2100 0.0060 285.8850)"
+    card-foreground: "oklch(0.9850 0 0)"
+    popover: "oklch(0.2690 0 0)"
+    popover-foreground: "oklch(0.9850 0 0)"
+    primary: "oklch(0.6370 0.2370 25.3310)"
+    primary-foreground: "oklch(0.9850 0 0)"
+    secondary: "oklch(0.2690 0 0)"
+    secondary-foreground: "oklch(0.9850 0 0)"
+    muted: "oklch(0.2740 0.0060 286.0330)"
+    muted-foreground: "oklch(0.9230 0.0030 48.7170)"
+    accent: "oklch(0.6370 0.2370 25.3310)"
+    accent-foreground: "oklch(0.9850 0 0)"
+    destructive: "oklch(0.7040 0.1910 22.2160)"
+    destructive-foreground: "oklch(0.9850 0 0)"
+    border: "oklch(0.3710 0 0)"
+    input: "oklch(0.3710 0 0)"
+    ring: "oklch(0.6370 0.2370 25.3310)"
+    chart-1: "oklch(0.7500 0.2200 25)"
+    chart-2: "oklch(0.7800 0.1800 60)"
+    chart-3: "oklch(0.7000 0.1700 200)"
+    chart-4: "oklch(0.6800 0.1900 140)"
+    chart-5: "oklch(0.7200 0.1400 280)"
+    sidebar: "oklch(0.2050 0 0)"
+    sidebar-foreground: "oklch(0.9850 0 0)"
+    sidebar-primary: "oklch(0.7040 0.1910 22.2160)"
+    sidebar-primary-foreground: "oklch(0.9850 0 0)"
+    sidebar-accent: "oklch(0.2690 0 0)"
+    sidebar-accent-foreground: "oklch(0.9220 0 0)"
+    sidebar-border: "oklch(0.3710 0 0)"
+    sidebar-ring: "oklch(0.7040 0.1910 22.2160)"
+    shadow-color: "oklch(0 0 0)"
 
 typography:
-  sans: "'Inter', 'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+  sans: "Inter, ui-sans-serif, sans-serif, system-ui"
   heading: "var(--font-sans)"
-  mono: "'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+  mono: "JetBrains Mono, ui-monospace, monospace"
+  serif: "Noto Serif Georgian, ui-serif, serif"
 
 radius:
-  base: "0.625rem"
-  sm: "calc(var(--radius) * 0.6)"
-  md: "calc(var(--radius) * 0.8)"
+  base: "0.5rem"
+  sm: "calc(var(--radius) - 4px)"
+  md: "calc(var(--radius) - 2px)"
   lg: "var(--radius)"
-  xl: "calc(var(--radius) * 1.4)"
-  2xl: "calc(var(--radius) * 1.8)"
+  xl: "calc(var(--radius) + 4px)"
+  2xl: "calc(var(--radius) + 8px)"
+  3xl: "calc(var(--radius) + 12px)"
+  4xl: "calc(var(--radius) + 16px)"
 ---
-
-> The dashboard paths below refer to the former TypeScript monorepo. The current
-> Hub uses Laravel and Vue/Inertia under `apps/hub/`.
 
 # Profile Tailors — Design System
 
-## Current status and precedence
+The approved v3.1 identity is authoritative for both `apps/marketing` and `apps/hub`.
+Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md), the [exact a5S8EIeu theme](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
+Both frontends import the same runtime theme and locally hosted Inter, JetBrains Mono and Noto Serif Georgian fonts. Prefer semantic Tailwind utilities and the derived contrast-safe text roles over raw colors.
 
-- **`apps/web/app` (Dashboard SPA):** Approved visual direction uses **shadcn-vue preset `a2YOAc`**
-  (`reka-vega` style, `Inter` typography, neutral OKLCH surface hierarchy, crimson primary accent,
-  `default-translucent` menus, `pointer: true`, Lucide icons).
-- **`apps/marketing` homepage:** Approved direction uses a light neutral base, a substantial pear
-  hero panel with forest-green controls and typography, locally hosted Space Grotesk and Space Mono,
-  and illustrative product views for the calendar, newsletters, media library, and short links. The
-  dark theme remains available outside the intentionally light hero panel. The palette is scoped by
-  `Layout`'s `marketing-home` surface so legal and changelog pages keep their existing styling.
-- **`apps/marketing` legal/changelog pages and `apps/web/admin`:** Visual alignment remains
-  `Undecided`; they retain their existing styling until explicitly migrated.
-
-For design work, resolve guidance in this order:
-
-1. Applicable `PRODUCT.md` files own product facts and surface constraints.
-2. This `.agents/DESIGN.md` defines the approved tokens and visual conventions for `apps/web/app`.
-3. `shadcn-vue` owns component primitives, composition, semantic tokens, and CLI rules.
-4. `impeccable` owns design process, UI critique, audit, and polish.
-5. `frontend-design` provides generic inspiration only when explicitly requested.
-
-## Marketing Homepage
-
-- Keep the promise specific: organize content and preserve the user's voice. State briefly in the
-  hero that LinkedIn and Threads publishing is under validation; keep the detailed status in one
-  editorial `Ready / Validating / Next` section.
-- Use a centered pear hero panel with the early-access action, a strip of confirmed trust details,
-  and a populated weekly calendar preview. The idea field places text in the Thursday sample only;
-  it does not send data, use AI, or publish content.
-- Follow the hero with a two-by-two showcase of the four confirmed product areas. Show the newsletter
-  as a campaign draft, not a compliance checklist. Use subdued tints behind realistic, clearly
-  illustrative workspace views; do not add metrics, customer logos, or testimonials.
-- Keep the flow, readiness, FAQ, and waitlist in concise editorial sections. Avoid repeating the
-  publishing limitation in feature descriptions and FAQ. The local disabled-waitlist state links to
-  the public list; production retains the real form. Use the forest footer as the visual close and
-  preserve a legible responsive reflow.
-- Keep the homepage palette and tokens in `src/styles/global.css`, scoped to the `marketing-home`
-  surface. Do not change the dashboard's shadcn-vue tokens here.
+Use the approved P mark, module illustrations and The Stitch (Media → Social → Newsletter → Links). Maintain the accessible Lucide navigation, existing theme and language behavior, and auth layout without preference controls. The suite claim is “Tailored content. Everywhere it matters.” Do not imply availability of integrations still under validation. Preserve consent, legal copy, responsive layout and keyboard access.
 
 ## Philosophy
 
@@ -141,30 +115,11 @@ For design work, resolve guidance in this order:
    `bg-popover`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`) rather
    than raw hex values or manual `dark:` overrides.
 4. **Both modes are first-class:** Light (`:root`) and Dark (`.dark`) modes are defined with OKLCH
-   tokens in `apps/web/app/src/assets/main.css` and toggled on `document.documentElement`.
+   tokens in `shared/assets/brand/theme.css` and toggled on `document.documentElement`.
 
-## Color System
+## Color and typography
 
-All dashboard tokens are defined in OKLCH in `apps/web/app/src/assets/main.css` and mapped directly
-into Tailwind v4 `@theme inline` (`--color-background: var(--background)`):
-
-- **Neutral surfaces:** `--background`, `--card`, `--popover`, `--muted`, `--sidebar`
-- **Text hierarchy:** `--foreground`, `--card-foreground`, `--popover-foreground`, `--muted-foreground`
-- **Primary / Accent:** Crimson primary (`--primary`) reserved for primary actions and active emphasis;
-  subtle neutral `--accent` for hover/selected menu items
-- **Borders & Inputs:** Subtle translucent borders in dark mode (`oklch(1 0 0 / 10%)`) and clean
-  neutral hairlines in light mode (`oklch(0.922 0 0)`)
-- **Destructive:** `--destructive` / `--destructive-foreground` for errors and destructive confirmations
-
-## Typography
-
-| Role        | Font Stack                                              | Use                                   |
-| ----------- | ------------------------------------------------------- | ------------------------------------- |
-| **UI/Body** | `'Inter', 'Inter Variable', ui-sans-serif, system-ui`   | Headings, navigation, controls, body  |
-| **Mono**    | `'Space Mono', ui-monospace, SFMono-Regular, monospace` | Technical metadata, shortcuts, hashes |
-
-- Prefer sentence case for body copy, toasts, and helper text.
-- Avoid all-caps monospace labels for standard UI controls, buttons, or menu headers.
+Use the exact source palette in both modes. Primary and accent are red; sidebar accent remains neutral. Use the `brand-on-primary`, `brand-red-text`, `brand-muted-text`, and `brand-destructive-text` contrast roles where appropriate. Inter is the UI and display family; JetBrains Mono is the technical family; Noto Serif Georgian is the serif family. Keep the approved radius and shadow tokens.
 
 ## Component Conventions
 
@@ -187,7 +142,7 @@ into Tailwind v4 `@theme inline` (`--color-background: var(--background)`):
   rings (`outline-ring/50`).
 - Respect `prefers-reduced-motion: reduce`.
 - Interactive buttons and `[role="button"]` use `cursor: pointer` (`pointer: true`).
-- Bilingual EN/ES copy lives in `apps/web/app/src/shared/i18n/locales/` — never hardcode strings
+- Bilingual EN/ES marketing copy lives in `apps/marketing/src/i18n/`; Hub uses its existing translation helper. Never hardcode user-facing untranslated strings
   and avoid fixed-width containers that truncate Spanish labels.
 
 ## Voice & Content
