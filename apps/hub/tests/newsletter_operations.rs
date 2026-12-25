@@ -4,6 +4,8 @@ use laravel::{
     testing::prelude::*,
 };
 
+mod newsletter_support;
+
 #[laravel::test]
 async fn newsletter_workspace_resend_key_is_encrypted_and_not_returned_to_the_page(
     app: Application,
@@ -296,12 +298,19 @@ async fn workspace_resend_key_verifies_domain_and_sends_with_publication_sender(
         .await?
         .expect("campaign revision")
         .to_string();
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(format!(
         "/w/{workspace}/newsletters/campaigns/{campaign}/send?publicationId={publication}"
     ))
     .acting_as(&owner)
     .header("X-Inertia", "true")
-    .form([("revision", revision.as_str())])
+    .form([
+        ("revision", revision.as_str()),
+        ("review", review.as_str()),
+        ("acknowledged", "true"),
+    ])
     .await
     .assert_redirect();
 

@@ -4,6 +4,8 @@ use laravel::{
     testing::prelude::*,
 };
 
+mod newsletter_support;
+
 async fn workspace_with_owner(app: &Application, owner: &User, name: &str) -> laravel::Result<uuid::Uuid> {
     app.post("/workspaces")
         .acting_as(owner)
@@ -78,12 +80,15 @@ async fn a_campaign_detail_shows_one_record_to_every_member_of_its_workspace(app
         .assert_redirect();
     let draft = campaign_titled(workspace, "Member draft").await?;
     let queued = campaign_titled(workspace, "Queued issue").await?;
+    let review = newsletter_support::review_token(&app, &owner, workspace, queued)
+        .await
+        .expect("an owner gets a review token");
     app.post(format!(
         "/w/{workspace}/newsletters/campaigns/{queued}/send?publicationId={second}"
     ))
     .acting_as(&owner)
     .header("X-Inertia", "true")
-    .form([("revision", "1")])
+    .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
     .await
     .assert_redirect();
 

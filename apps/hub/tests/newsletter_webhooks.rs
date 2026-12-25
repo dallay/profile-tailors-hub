@@ -10,6 +10,8 @@ use laravel::{
 };
 use sha2::Sha256;
 
+mod newsletter_support;
+
 // Test-only key; production webhook credentials remain random.
 const TEST_WEBHOOK_KEY: [u8; 32] = [0x42; 32];
 
@@ -108,9 +110,12 @@ async fn signed_events_reconcile_and_persist_suppression(app: Application) -> la
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(route!(newsletters::send, workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     let mail = laravel::mail::fake();
@@ -207,9 +212,12 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
             .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
+        let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+            .await
+            .expect("an owner gets a review token");
         app.post(route!(newsletters::send, workspace, campaign)?)
             .acting_as(&owner)
-            .form([("revision", "1")])
+            .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
             .await
             .assert_redirect();
     }
@@ -302,9 +310,12 @@ async fn permanent_bounce_suppresses_address_across_workspaces(app: Application)
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, future, future_campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(route!(newsletters::send, future, future_campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     app.assert_database_count("newsletter_deliveries", 2).await;
@@ -419,9 +430,12 @@ async fn permanent_bounce_after_source_workspace_deletion_still_suppresses_other
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, source, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(route!(newsletters::send, source, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     let mail = laravel::mail::fake();
@@ -485,9 +499,12 @@ async fn provider_message_id_alone_reconciles_an_uncertain_delivery(app: Applica
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(route!(newsletters::send, workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     let mail = laravel::mail::fake();
@@ -602,9 +619,12 @@ async fn nonpermanent_bounces_fail_deliveries_without_global_suppression(app: Ap
         .value::<uuid::Uuid>("id")
         .await?
         .unwrap();
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(route!(newsletters::send, workspace, campaign)?)
         .acting_as(&owner)
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     let mail = laravel::mail::fake();
@@ -873,9 +893,12 @@ async fn mismatched_reference_and_message_id_do_not_reconcile_delivery(app: Appl
             .value::<uuid::Uuid>("id")
             .await?
             .unwrap();
+        let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+            .await
+            .expect("an owner gets a review token");
         app.post(route!(newsletters::send, workspace, campaign)?)
             .acting_as(&owner)
-            .form([("revision", "1")])
+            .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
             .await
             .assert_redirect();
         let subscriber = db::table("newsletter_subscribers")

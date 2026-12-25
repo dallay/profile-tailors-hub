@@ -5,6 +5,8 @@ use laravel::{
     testing::prelude::*,
 };
 
+mod newsletter_support;
+
 async fn workspace_named(name: &str) -> laravel::Result<uuid::Uuid> {
     db::table("workspaces")
         .filter(col("name").eq(name))
@@ -63,7 +65,7 @@ async fn only_workspace_owners_can_queue_campaigns_and_suppress_subscribers(app:
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&member)
         .header("X-Inertia", "true")
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", "none"), ("acknowledged", "true")])
         .await
         .assert_forbidden();
     app.post(urls::newsletter_subscriber_unsubscribe(workspace, subscriber)?)
@@ -72,10 +74,13 @@ async fn only_workspace_owners_can_queue_campaigns_and_suppress_subscribers(app:
         .await
         .assert_forbidden();
 
+    let review = newsletter_support::review_token(&app, &owner, workspace, campaign)
+        .await
+        .expect("an owner gets a review token");
     app.post(urls::newsletter_campaign_send(workspace, campaign)?)
         .acting_as(&owner)
         .header("X-Inertia", "true")
-        .form([("revision", "1")])
+        .form([("revision", "1"), ("review", review.as_str()), ("acknowledged", "true")])
         .await
         .assert_redirect();
     Ok(())

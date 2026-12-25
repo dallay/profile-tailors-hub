@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
@@ -10,7 +10,7 @@ import NewsletterBlockEditor from './NewsletterBlockEditor.vue';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
-const { campaignForm, sendForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
+const { campaignForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
 const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
 const composerId = useId();
 const showBlockProblems = ref(false);
@@ -104,26 +104,10 @@ async function saveCampaign() {
     );
 }
 
-// Sending to the subscriber list is an owner action; the server enforces it as well.
-function send(campaign: EditedCampaign) {
-    if (
-        busy.value ||
-        !window.confirm(
-            t(
-                'Send this campaign to all currently subscribed contacts?',
-                '¿Enviar esta campaña a todos los contactos suscritos actualmente?',
-            ),
-        )
-    )
-        return;
-    sendForm.revision = campaign.revision;
-    sendForm.post(mutationUrl(path + '/campaigns/' + campaign.id + '/send', 'issues'), {
-        ...requestOptions(),
-        onSuccess: () => {
-            editCampaign();
-            clearErrors();
-        },
-    });
+// Sending is an owner action that starts with the server's review; the server enforces both.
+function review(campaign: EditedCampaign) {
+    if (busy.value) return;
+    router.visit(`${path}/campaigns/${campaign.id}/review`);
 }
 </script>
 
@@ -193,8 +177,8 @@ function send(campaign: EditedCampaign) {
                 type="button"
                 variant="outline"
                 :disabled="busy || campaignHasUnsavedChanges"
-                @click="send(editing)"
-                >{{ t('Send issue', 'Enviar edición') }}</Button
+                @click="review(editing)"
+                >{{ t('Review and send', 'Revisar y enviar') }}</Button
             ><Button
                 v-if="editing || campaignHasUnsavedChanges"
                 type="button"
