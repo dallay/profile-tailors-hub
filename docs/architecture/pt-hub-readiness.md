@@ -24,6 +24,33 @@ default policy and rejection of uninvited signups are separately covered by Post
 integration tests. Real invitation email delivery is not bundled: the owner shares a
 single-use link, while account verification and recovery use the configured mail transport.
 
+## Coordinated cutover for consent generations
+
+Do not roll out this migration replica by replica. Old web processes can accept re-consent
+without incrementing the generation or cancel newer consent via the old unsubscribe handler.
+Old dispatchers can emit versionless grants that cannot unsubscribe later-generation readers.
+The migration is additive, but neither failure is corrected by completing the rollout.
+
+1. Verify and rehearse a restorable PostgreSQL backup; identify the exact new executable/image
+   revision that includes both the migration and generation-aware routes and dispatcher. Freeze
+   automatic restarts/deployments of the earlier release.
+2. Close all write ingress (public, direct, internal and administrative traffic). Stop scheduling
+   and claiming new deliveries. Drain in-flight web requests, queue workers, and every already
+   running `newsletters:dispatch` command; wait for those commands to finish and exit. Stop all
+   web replicas, dispatchers, queue workers and scheduler processes, including manual or external
+   invocations. Verify no earlier-release processes or database transactions remain; if a worker
+   cannot drain safely, do not migrate until its delivery outcome and transaction are reconciled.
+3. Run `2026_12_30_000000_newsletter_consent_generation` once using the verified new release.
+   Verify the non-null `BIGINT` generation column, zero default and non-negative constraint;
+   verify backfill only sets generation one for pending rows with a retained unsubscribe marker.
+   Confirm the stale-grant and current-grant behavior on an isolated restored copy with synthetic
+   readers. Do not send live mail for these checks.
+4. Start only the new web, queue, dispatch and scheduler processes. Check readiness and the exact
+   revision on every replica before reopening ingress. If migration or verification fails, keep
+   ingress closed and repair forward; never restart an earlier-release writer after migration.
+   To stop advertising one-click, disable issuance via `NEWSLETTER_ONE_CLICK_ENABLED=false`
+   while retaining the generation-aware handler for outstanding grants and their original TTL.
+
 ## Operator checklist before production
 
 1. Set a canonical HTTPS `APP_URL`, an application key from a secrets store,
@@ -35,6 +62,7 @@ single-use link, while account verification and recovery use the configured mail
    drops a column the running release still uses needs a coordinated deployment instead: stop
    the web processes, run the migration, and start the new release.
    `2026_12_20_010000_waitlist_marketing_request` is the first migration of that kind.
+   `2026_12_30_000000_newsletter_consent_generation` requires the coordinated cutover below.
    Rehearse restoring a copy in an isolated environment before accepting real data.
 3. Run a web process, a queue worker for mail and a scheduler for the outbox and
    workspace retention. Use a real authenticated mail transport instead of the log
