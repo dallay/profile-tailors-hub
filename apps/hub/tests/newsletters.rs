@@ -1690,6 +1690,8 @@ enum PreIoChange {
     LocalSuppression,
     ReplaceClaim,
     PauseAutomation,
+    CancelAutomation,
+    FailAutomation,
     InvalidSender,
     Archive,
     Contention,
@@ -1819,7 +1821,13 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
         .await;
         return Ok(());
     }
-    if matches!(change, PreIoChange::PauseAutomation | PreIoChange::MissingAutomation) {
+    if matches!(
+        change,
+        PreIoChange::PauseAutomation
+            | PreIoChange::CancelAutomation
+            | PreIoChange::FailAutomation
+            | PreIoChange::MissingAutomation
+    ) {
         db::transaction(async move |tx| {
             for sql in [
                 "INSERT INTO newsletter_sequences(workspace_id,publication_id,name,trigger,status,created_at,updated_at) SELECT workspace_id,publication_id,'Fixture sequence','subscriber_confirmed','active',1,1 FROM newsletter_campaigns",
@@ -1999,6 +2007,11 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
             "sending",
         ),
         PreIoChange::PauseAutomation => ("UPDATE newsletter_sequences SET status='paused'", "pending"),
+        PreIoChange::CancelAutomation => (
+            "UPDATE newsletter_sequence_runs SET status='cancelled',finished_at=1",
+            "suppressed",
+        ),
+        PreIoChange::FailAutomation => ("UPDATE newsletter_sequence_runs SET status='failed'", "failed"),
         PreIoChange::MissingAutomation => ("DELETE FROM newsletter_sequence_step_runs", "suppressed"),
         PreIoChange::InvalidSender => ("UPDATE newsletter_domains SET status='failed'", "failed"),
         PreIoChange::Archive => ("UPDATE workspaces SET archived_at=1", "suppressed"),
@@ -2067,6 +2080,17 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
         app.assert_database_has(
             "newsletter_deliveries",
             json!({"campaign_id":campaign,"provider_ref":"replacement-claim","attempts":2}),
+        )
+        .await;
+    }
+    if matches!(change, PreIoChange::CancelAutomation | PreIoChange::FailAutomation) {
+        // A terminal run must not strand the delivery as pending or become eligible again
+        // merely because the sequence is active. Neither case has made a provider attempt.
+        assert!(!app::newsletters::delivery::deliver_one_with(&mailer).await?);
+        assert!(mailer.messages.lock().unwrap().is_empty());
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"state":expected}),
         )
         .await;
     }
@@ -2149,6 +2173,16 @@ async fn a_replaced_claim_cannot_reach_io_or_overwrite_new_claim(app: Applicatio
 #[laravel::test]
 async fn pausing_automation_before_final_gate_returns_pending_without_io(app: Application) -> laravel::Result<()> {
     final_delivery_barrier(&app, PreIoChange::PauseAutomation).await
+}
+
+#[laravel::test]
+async fn cancelling_automation_before_final_gate_suppresses_without_io(app: Application) -> laravel::Result<()> {
+    final_delivery_barrier(&app, PreIoChange::CancelAutomation).await
+}
+
+#[laravel::test]
+async fn failing_automation_before_final_gate_terminates_without_io(app: Application) -> laravel::Result<()> {
+    final_delivery_barrier(&app, PreIoChange::FailAutomation).await
 }
 
 #[laravel::test]

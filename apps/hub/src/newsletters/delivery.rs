@@ -124,11 +124,17 @@ async fn final_gate(tx: &mut Transaction<'_>, claim: &Claim) -> laravel::Result<
         let automation = tx.query("SELECT q.status AS sequence_status,r.status AS run_status FROM newsletter_sequence_step_runs sr JOIN newsletter_sequence_runs r ON r.id=sr.run_id JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id WHERE sr.campaign_id=$1 AND r.workspace_id=$2 AND r.publication_id=$3 AND r.subscriber_id=$4 FOR UPDATE OF r,q SKIP LOCKED")
             .bind(claim.campaign).bind(message.workspace_id).bind(message.publication_id).bind(claim.subscriber).select_one().await?;
         let active = if let Some(automation) = automation {
+            let run_status = automation.try_get::<String>("run_status")?;
+            // Cancelled completes the workflow without further steps; failed is terminal for
+            // automatic workflow execution. Neither can be resumed by enabling the sequence.
+            // In contrast, a live run in a paused sequence can become eligible again.
+            match run_status.as_str() {
+                "cancelled" => return stop_unsent(tx, claim, "suppressed").await,
+                "failed" => return stop_unsent(tx, claim, "failed").await,
+                _ => {}
+            }
             automation.try_get::<String>("sequence_status")? == "active"
-                && matches!(
-                    automation.try_get::<String>("run_status")?.as_str(),
-                    "running" | "waiting" | "completed"
-                )
+                && matches!(run_status.as_str(), "running" | "waiting" | "completed")
         } else {
             let exists = tx.query("SELECT 1 FROM newsletter_sequence_step_runs sr JOIN newsletter_sequence_runs r ON r.id=sr.run_id JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id WHERE sr.campaign_id=$1 AND r.workspace_id=$2 AND r.publication_id=$3 AND r.subscriber_id=$4")
                 .bind(claim.campaign).bind(message.workspace_id).bind(message.publication_id).bind(claim.subscriber).select_one().await?.is_some();
