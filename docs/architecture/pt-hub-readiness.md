@@ -121,7 +121,28 @@ This is a coordinated deployment, not a rolling mixed-version upgrade:
    lock and scans existing rows. The migration sets a 5-second lock acquisition
    timeout; investigate contention before retrying instead of allowing an
    indefinite wait. Measure scan duration with representative cardinality.
-5. Start only new web, queue and scheduler processes. Verify one synthetic
+5. With the old processes still stopped and after operator approval, run the new
+   release's one-shot `migrate --force` command against the intended production
+   write database. This applies
+   `2026_12_30_020000_newsletter_confirmation_accepted` with its local 5-second
+   lock timeout. Require a successful migration and verify the recorded migration
+   and validated CHECK using read-only queries before starting any new processes:
+
+   ```sql
+   SELECT migration FROM migrations
+   WHERE migration = '2026_12_30_020000_newsletter_confirmation_accepted';
+
+   SELECT convalidated, pg_get_constraintdef(oid)
+   FROM pg_constraint
+   WHERE conrelid = 'newsletter_confirmation_messages'::regclass
+     AND conname = 'newsletter_confirmation_messages_send_state_check';
+   ```
+
+   The migration row must exist, `convalidated` must be true, and the constraint
+   must allow both `accepted` and legacy `queued`. If the migration times out,
+   fails, or verification differs, keep processes stopped and investigate; do
+   not start writers or manually remove the constraint.
+6. Start only new web, queue and scheduler processes. Verify one synthetic
    confirmation with approval, one revoked-before-worker confirmation that never
    reaches the transport, and durable fallback on wakeup enqueue failure.
    Roll forward if rollback is needed: do not restore the old generic queue
