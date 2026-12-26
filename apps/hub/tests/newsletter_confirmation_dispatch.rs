@@ -220,8 +220,25 @@ async fn a_revoked_confirmation_must_not_reach_transport_when_the_queue_worker_r
                 assert_eq!(db::table("jobs").count().await?, 0);
                 assert_eq!(*captured.lock().unwrap(), ["allowed@example.test"]);
                 committed.assert_database_has("newsletter_confirmation_messages", json!({"send_state":"pending","attempts":0})).await;
-                app::newsletters::infrastructure::dispatch().await?;
+                // Force the campaign claim's correlation write to fail, not the confirmation
+                // path or the monitor. The independent fallback must still process the outbox.
+                let campaign = db::transaction(async move |tx| {
+                    let subscriber: uuid::Uuid = tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) SELECT $1,id,'campaign-error@example.test','fixture',1,'subscribed' FROM newsletter_publications WHERE workspace_id=$1 LIMIT 1 RETURNING id").bind(workspace).select_one().await?.unwrap().try_get("id")?;
+                    let campaign: uuid::Uuid = tx.query("INSERT INTO newsletter_campaigns(workspace_id,publication_id,subject,body,revision,state,created_at,updated_at) SELECT $1,id,'Fixture','Fixture',1,'queued',1,1 FROM newsletter_publications WHERE workspace_id=$1 LIMIT 1 RETURNING id").bind(workspace).select_one().await?.unwrap().try_get("id")?;
+                    tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT $1,$2,publication_id FROM newsletter_campaigns WHERE id=$1").bind(campaign).bind(subscriber).statement().await?;
+                    tx.query("ALTER TABLE newsletter_delivery_correlations RENAME TO campaign_correlations_unavailable").statement().await?;
+                    Ok(campaign)
+                }).await?;
+                assert!(app::newsletters::infrastructure::dispatch_monitored().await.is_err());
+                committed.assert_database_has("newsletter_deliveries", json!({"campaign_id":campaign,"state":"pending","attempts":0})).await;
                 assert_eq!(*captured.lock().unwrap(), ["allowed@example.test", "fallback@example.test"]);
+                let failed = db::table("newsletter_dispatch_monitor").value::<i64>("last_failed_at").await?;
+                assert!(failed.is_some());
+                db::transaction(async move |tx| {
+                    tx.query("ALTER TABLE campaign_correlations_unavailable RENAME TO newsletter_delivery_correlations").statement().await?;
+                    tx.query("DELETE FROM newsletter_campaigns WHERE id=$1").bind(campaign).statement().await?;
+                    Ok(())
+                }).await?;
                 // An outstanding consent lock defers rather than spends an attempt or marks
                 // the message uncertain. Release it and assert real recovery.
                 committed.post(urls::newsletter_subscribe(workspace)?)

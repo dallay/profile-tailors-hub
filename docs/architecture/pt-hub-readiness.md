@@ -85,13 +85,19 @@ request. Transport acceptance is recorded as `accepted`, not delivery; existing
 `queued` records acknowledge only the older generic queue and are not relabelled.
 Unknown outcomes are terminal for automatic retries; only explicit rate limits
 are retried, with fresh authorization. No database locks span transport I/O.
+Malformed confirmation material is isolated without a provider attempt; an
+unavailable decryption key defers that row for at most five minutes or until its
+consent expiry, whichever is earlier. Both scheduler lanes run even if one
+fails, and failures still reach the dispatch monitor.
 
 This is a coordinated deployment, not a rolling mixed-version upgrade:
 
 1. Verify the actual configured queue backend, queue names, and worker/scheduler
    inventory on the deployment. Stop and drain old signup web processes,
    newsletter schedulers and all workers capable of delivering old mail jobs.
-   Keep the service stopped until the next steps are verified. Do not start new
+   Prevent workers from claiming any additional jobs; drain only already in-flight
+   work, not pending or delayed messages. Keep the service stopped until the next
+   steps are verified. Do not start new
    writers while old generic mail jobs can still be consumed.
 2. On the actual backend, account for pending, delayed, leased/reserved and failed
    jobs (including any replay mechanism). With the old pinned Laravel Rust 0.4.0

@@ -15,8 +15,22 @@ use super::{delivery, public};
 
 pub async fn dispatch() -> Result<()> {
     let mailer = laravel_mail::LaravelMailer;
-    delivery::dispatch_with(&mailer).await?;
-    public::dispatch_pending_confirmations_with(&mailer).await
+    // The fallback outbox must not depend on unrelated campaign progress. Preserve
+    // both lane errors for monitoring, including the second if both fail.
+    let campaigns = delivery::dispatch_with(&mailer)
+        .await
+        .map_err(|error| error.context("Newsletter campaign dispatch failed"));
+    let confirmations = public::dispatch_pending_confirmations_with(&mailer)
+        .await
+        .map_err(|error| error.context("Newsletter confirmation dispatch failed"));
+    match (campaigns, confirmations) {
+        (Err(campaigns), Err(confirmations)) => {
+            laravel::report(confirmations);
+            Err(campaigns)
+        }
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+        (Ok(()), Ok(())) => Ok(()),
+    }
 }
 
 pub async fn dispatch_monitored() -> Result<()> {

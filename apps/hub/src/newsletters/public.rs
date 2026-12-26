@@ -195,6 +195,40 @@ pub(super) async fn dispatch_confirmation_with(reference: &str, mailer: &impl Ma
     Ok(())
 }
 
+// Invalid payload framing or an absent value cannot become a usable secret. An
+// authenticated decryption failure might instead be a temporarily unavailable key.
+enum ConfirmationSecretError {
+    Invalid,
+    Unavailable,
+}
+
+fn confirmation_secret(encrypted: Option<String>) -> Result<String, ConfirmationSecretError> {
+    let encrypted = encrypted.ok_or(ConfirmationSecretError::Invalid)?;
+    laravel::crypt::decrypt(&encrypted).map_err(|error| {
+        if error.chain().any(|cause| {
+            matches!(
+                cause.downcast_ref::<laravel::crypt::DecryptError>(),
+                Some(laravel::crypt::DecryptError::InvalidPayload)
+            )
+        }) {
+            ConfirmationSecretError::Invalid
+        } else {
+            ConfirmationSecretError::Unavailable
+        }
+    })
+}
+
+async fn finish_pending_confirmation(
+    tx: &mut db::Transaction<'_>,
+    reference: &str,
+    state: &str,
+    retry_at: Option<i64>,
+) -> laravel::Result<()> {
+    tx.query("UPDATE newsletter_confirmation_messages SET send_state=$1,claimed_at=NULL,retry_at=$2 WHERE provider_ref=$3 AND send_state='pending'")
+        .bind(state).bind(retry_at).bind(reference).statement().await?;
+    Ok(())
+}
+
 async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl Mailer) -> laravel::Result<bool> {
     let reference = reference.map(str::to_owned);
     let now = laravel::now().timestamp().as_second();
@@ -210,63 +244,80 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
         };
         let reference: String = row.try_get("provider_ref")?;
         let subscriber: Option<uuid::Uuid> = row.try_get("subscriber_id")?;
-        let recipient_encrypted: String = row.try_get("recipient_encrypted")?;
-        let recipient: String = laravel::crypt::decrypt(&recipient_encrypted)?;
-        // The confirmation row is held; never wait for the address or subscriber/workspace
-        // locks, whose owners can be updating the same confirmation through an FK.
-        let address_locked = tx.query("SELECT pg_try_advisory_xact_lock(hashtextextended('newsletter-address:' || $1,0)) AS locked")
-            .bind(&recipient).select_one().await?.ok_or_else(|| laravel::abort(500))?.try_get::<bool>("locked")?;
-        let locked = if address_locked {
-            if let Some(subscriber) = subscriber {
-                tx.query("SELECT 1 FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1 FOR UPDATE OF s,w SKIP LOCKED")
-                    .bind(subscriber).select_one().await?.is_some()
-            } else { false }
-        } else { false };
-        let contended = if address_locked && !locked {
-            if let Some(subscriber) = subscriber {
+        // Acquire the current subscriber/workspace without waiting. Its locked
+        // email is the address lock key; corrupt historical ciphertext is never
+        // needed to cancel an invalid or revoked confirmation.
+        let locked = if let Some(subscriber) = subscriber {
+            tx.query("SELECT s.email FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1 FOR UPDATE OF s,w SKIP LOCKED")
+                .bind(subscriber).select_one().await?
+        } else { None };
+        let Some(locked) = locked else {
+            let exists = if let Some(subscriber) = subscriber {
                 tx.query("SELECT 1 FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
                     .bind(subscriber).select_one().await?.is_some()
-            } else { false }
-        } else { !address_locked };
-        if contended {
-            tx.query("UPDATE newsletter_confirmation_messages SET retry_at=$1 WHERE provider_ref=$2 AND send_state='pending'")
-                .bind(laravel::now().timestamp().as_second() + BASE_CONFIRMATION_RETRY_SECONDS)
-                .bind(&reference).statement().await?;
-            return Ok(Some((reference, None)));
-        }
-        let token_encrypted: String = row.try_get("token_encrypted")?;
-        let token: String = laravel::crypt::decrypt(&token_encrypted)?;
-        let current = if let Some(subscriber) = subscriber && locked {
-            tx.query("SELECT s.email,s.status,s.confirmation_digest,s.confirmation_expires,s.workspace_id,s.publication_id,w.archived_at,(EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) OR EXISTS(SELECT 1 FROM newsletter_provider_suppressions ps WHERE ps.workspace_id=s.workspace_id AND ps.subscriber_id=s.id)) AS suppressed FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
-                .bind(subscriber)
-                .select_one()
-                .await?
-        } else {
-            None
-        };
-        let valid = match current.as_ref() {
-            Some(current) => {
-                let digest: String = row.try_get("confirmation_digest")?;
-                let current_digest: Option<String> = current.try_get("confirmation_digest")?;
-                let expires: Option<i64> = current.try_get("confirmation_expires")?;
-                current.try_get::<String>("status")? == "pending"
-                    && current.try_get::<String>("email")? == recipient
-                    && current_digest.as_deref() == Some(digest.as_str())
-                    && self::digest(&token) == digest
-                    && expires.is_some_and(|expires| expires > laravel::now().timestamp().as_second())
-                    && current.try_get::<Option<i64>>("archived_at")?.is_none()
-                    && !current.try_get::<bool>("suppressed")?
+            } else { false };
+            if exists {
+                finish_pending_confirmation(tx, &reference, "pending", Some(laravel::now().timestamp().as_second() + BASE_CONFIRMATION_RETRY_SECONDS)).await?;
+            } else {
+                finish_pending_confirmation(tx, &reference, "cancelled", None).await?;
             }
-            None => false,
+            return Ok(Some((reference, None)));
         };
-        if !valid {
-            tx.query("UPDATE newsletter_confirmation_messages SET send_state='cancelled',claimed_at=NULL,retry_at=NULL WHERE provider_ref=$1 AND send_state='pending'")
-                .bind(&reference)
-                .statement()
-                .await?;
+        let email: String = locked.try_get("email")?;
+        let address_locked = tx.query("SELECT pg_try_advisory_xact_lock(hashtextextended('newsletter-address:' || $1,0)) AS locked")
+            .bind(&email).select_one().await?.ok_or_else(|| laravel::abort(500))?.try_get::<bool>("locked")?;
+        if !address_locked {
+            finish_pending_confirmation(tx, &reference, "pending", Some(laravel::now().timestamp().as_second() + BASE_CONFIRMATION_RETRY_SECONDS)).await?;
             return Ok(Some((reference, None)));
         }
-        let current = current.ok_or_else(|| laravel::abort(404))?;
+        // Read suppressions after both guards are held, not from a snapshot taken
+        // before another transaction completed a suppression mutation.
+        let current = tx.query("SELECT s.status,s.confirmation_digest,s.confirmation_expires,s.workspace_id,s.publication_id,w.archived_at,(EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) OR EXISTS(SELECT 1 FROM newsletter_provider_suppressions ps WHERE ps.workspace_id=s.workspace_id AND ps.subscriber_id=s.id)) AS suppressed FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
+            .bind(subscriber).select_one().await?.ok_or_else(|| laravel::abort(500))?;
+        let current_digest: Option<String> = current.try_get("confirmation_digest")?;
+        let expires: Option<i64> = current.try_get("confirmation_expires")?;
+        let message_digest: Option<String> = row.try_get("confirmation_digest")?;
+        let now = laravel::now().timestamp().as_second();
+        let valid = current.try_get::<String>("status")? == "pending"
+            && current_digest.is_some()
+            && expires.is_some_and(|expires| expires > now)
+            && current.try_get::<Option<i64>>("archived_at")?.is_none()
+            && !current.try_get::<bool>("suppressed")?;
+        if !valid || (message_digest.is_some() && message_digest != current_digest) {
+            finish_pending_confirmation(tx, &reference, "cancelled", None).await?;
+            return Ok(Some((reference, None)));
+        }
+        if message_digest.is_none() {
+            tracing::warn!("Missing stored newsletter confirmation digest");
+            finish_pending_confirmation(tx, &reference, "failed", None).await?;
+            return Ok(Some((reference, None)));
+        }
+        let secrets = (confirmation_secret(row.try_get("recipient_encrypted")?), confirmation_secret(row.try_get("token_encrypted")?));
+        let (recipient, token) = match secrets {
+            (Ok(recipient), Ok(token)) => (recipient, token),
+            (Err(ConfirmationSecretError::Invalid), _) | (_, Err(ConfirmationSecretError::Invalid)) => {
+                tracing::warn!("Invalid stored newsletter confirmation payload");
+                finish_pending_confirmation(tx, &reference, "failed", None).await?;
+                return Ok(Some((reference, None)));
+            }
+            _ => {
+                // A missing/rotated key may be restored. Defer at most to the
+                // current consent expiry, without spending a provider attempt.
+                tracing::warn!("Newsletter confirmation payload unavailable for decryption");
+                let retry_at = expires.unwrap_or(now).min(now + STALE_CONFIRMATION_CLAIM_SECONDS);
+                finish_pending_confirmation(tx, &reference, "pending", Some(retry_at)).await?;
+                return Ok(Some((reference, None)));
+            }
+        };
+        if recipient != email {
+            finish_pending_confirmation(tx, &reference, "cancelled", None).await?;
+            return Ok(Some((reference, None)));
+        }
+        if message_digest.as_deref() != Some(self::digest(&token).as_str()) {
+            tracing::warn!("Invalid stored newsletter confirmation digest");
+            finish_pending_confirmation(tx, &reference, "failed", None).await?;
+            return Ok(Some((reference, None)));
+        }
         let workspace: uuid::Uuid = current.try_get("workspace_id")?;
         let publication: uuid::Uuid = current.try_get("publication_id")?;
         let sender = tx
@@ -286,9 +337,14 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
             Some(row) => row.try_get::<String>("domain_status")? == "verified",
             None => true,
         };
+        let claimed_at = laravel::now().timestamp().as_second();
+        if expires.is_none_or(|expires| expires <= claimed_at) {
+            finish_pending_confirmation(tx, &reference, "cancelled", None).await?;
+            return Ok(Some((reference, None)));
+        }
         let attempt: i32 = row.try_get::<i32>("attempts")?.saturating_add(1);
         tx.query("UPDATE newsletter_confirmation_messages SET send_state='sending',claimed_at=$1,attempts=$2,retry_at=NULL WHERE provider_ref=$3 AND send_state='pending'")
-            .bind(laravel::now().timestamp().as_second())
+            .bind(claimed_at)
             .bind(attempt)
             .bind(&reference)
             .statement()
@@ -784,6 +840,108 @@ mod tests {
         let mailer = AcceptingMailer::default();
         dispatch_pending_confirmations_with(&mailer).await?;
         assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 0);
+        Ok(())
+    }
+    #[laravel::test(app = crate::testing::create)]
+    async fn malformed_outbox_payloads_cannot_starve_later_confirmations(_app: Application) -> laravel::Result<()> {
+        let workspace = create_workspace().await?;
+        for (reference, email) in [
+            ("a-revoked", "revoked@example.test"),
+            ("b-expired", "expired@example.test"),
+            ("c-deleted", "deleted@example.test"),
+            ("d-null", "null@example.test"),
+            ("e-malformed", "malformed@example.test"),
+            ("f-bad-recipient", "bad-recipient@example.test"),
+            ("g-bad-digest", "bad-digest@example.test"),
+            ("z-allowed", "allowed@example.test"),
+        ] {
+            insert_pending_confirmation(workspace, reference, email).await?;
+        }
+        let wrong_token = laravel::crypt::encrypt("different-token".to_owned())?;
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_subscribers SET status='unsubscribed',confirmation_digest=NULL,confirmation_expires=NULL WHERE email='revoked@example.test'").statement().await?;
+            tx.query("UPDATE newsletter_subscribers SET confirmation_expires=0 WHERE email='expired@example.test'").statement().await?;
+            tx.query("DELETE FROM newsletter_subscribers WHERE email='deleted@example.test'").statement().await?;
+            tx.query("UPDATE newsletter_confirmation_messages SET token_encrypted=NULL WHERE provider_ref IN ('a-revoked','d-null')").statement().await?;
+            tx.query("UPDATE newsletter_confirmation_messages SET token_encrypted='malformed' WHERE provider_ref IN ('b-expired','c-deleted','e-malformed')").statement().await?;
+            tx.query("UPDATE newsletter_confirmation_messages SET recipient_encrypted='malformed' WHERE provider_ref='f-bad-recipient'").statement().await?;
+            tx.query("UPDATE newsletter_confirmation_messages SET token_encrypted=$1 WHERE provider_ref='g-bad-digest'").bind(wrong_token).statement().await?;
+            Ok(())
+        }).await?;
+        let mailer = AcceptingMailer::default();
+        dispatch_pending_confirmations_with(&mailer).await?;
+        for reference in ["a-revoked", "b-expired", "c-deleted"] {
+            assert_eq!(confirmation_state(reference).await?, ("cancelled".to_owned(), 0, None));
+        }
+        for reference in ["d-null", "e-malformed", "f-bad-recipient", "g-bad-digest"] {
+            assert_eq!(confirmation_state(reference).await?, ("failed".to_owned(), 0, None));
+        }
+        assert_eq!(confirmation_state("z-allowed").await?, ("accepted".to_owned(), 1, None));
+        assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+        Ok(())
+    }
+    #[laravel::test(app = crate::testing::create)]
+    async fn unavailable_key_defers_without_attempt_and_recovers_or_expires(app: Application) -> laravel::Result<()> {
+        app.freeze_time();
+        let now = laravel::now().timestamp().as_second();
+        let workspace = create_workspace().await?;
+        for (reference, email) in [
+            ("a-rotated", "rotated-key@example.test"),
+            ("b-expiring", "expiring-key@example.test"),
+            ("z-allowed", "healthy-key@example.test"),
+        ] {
+            insert_pending_confirmation(workspace, reference, email).await?;
+        }
+        let cipher = laravel::config().app.cipher;
+        let old_key = laravel::crypt::Encrypter::new(laravel::crypt::Encrypter::generate_key(cipher), cipher)?;
+        let token = super::digest("rotated-key@example.test");
+        let unavailable = old_key.encrypt(&token)?;
+        let restored = laravel::crypt::encrypt(&token)?;
+        let expiring = old_key.encrypt(super::digest("expiring-key@example.test"))?;
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_confirmation_messages SET token_encrypted=$1 WHERE provider_ref='a-rotated'")
+                .bind(unavailable)
+                .statement()
+                .await?;
+            tx.query("UPDATE newsletter_confirmation_messages SET token_encrypted=$1 WHERE provider_ref='b-expiring'")
+                .bind(expiring)
+                .statement()
+                .await?;
+            tx.query(
+                "UPDATE newsletter_subscribers SET confirmation_expires=$1 WHERE email='expiring-key@example.test'",
+            )
+            .bind(now + 1)
+            .statement()
+            .await?;
+            Ok(())
+        })
+        .await?;
+        let mailer = AcceptingMailer::default();
+        dispatch_pending_confirmations_with(&mailer).await?;
+        assert_eq!(
+            confirmation_state("a-rotated").await?,
+            ("pending".to_owned(), 0, Some(now + 300))
+        );
+        assert_eq!(
+            confirmation_state("b-expiring").await?,
+            ("pending".to_owned(), 0, Some(now + 1))
+        );
+        assert_eq!(confirmation_state("z-allowed").await?, ("accepted".to_owned(), 1, None));
+        assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // Model re-encryption with the restored key, and the next due scheduler pass.
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_confirmation_messages SET token_encrypted=$1,retry_at=0 WHERE provider_ref='a-rotated'").bind(restored).statement().await?;
+            tx.query("UPDATE newsletter_confirmation_messages SET retry_at=0 WHERE provider_ref='b-expiring'").statement().await?;
+            tx.query("UPDATE newsletter_subscribers SET confirmation_expires=$1 WHERE email='expiring-key@example.test'").bind(now).statement().await?;
+            Ok(())
+        }).await?;
+        dispatch_pending_confirmations_with(&mailer).await?;
+        assert_eq!(confirmation_state("a-rotated").await?, ("accepted".to_owned(), 1, None));
+        assert_eq!(
+            confirmation_state("b-expiring").await?,
+            ("cancelled".to_owned(), 0, None)
+        );
+        assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 2);
         Ok(())
     }
 }
