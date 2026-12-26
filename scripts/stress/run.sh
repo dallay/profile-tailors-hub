@@ -29,8 +29,12 @@ trap cleanup EXIT
 
 db_password="$(openssl rand -hex 18)"
 db_name="pt_hub_stress_$(openssl rand -hex 6)"
-db_id="$(docker run --detach --rm --label dev.dallay.pt-hub-smoke=true \
-  --env POSTGRES_DB="$db_name" --env POSTGRES_PASSWORD="$db_password" public.ecr.aws/docker/library/postgres:19-alpine)"
+# shellcheck source=scripts/ci-postgres-image.sh
+source scripts/ci-postgres-image.sh
+postgres_image="$(postgres_test_image)"
+postgres_pull_policy="$(postgres_test_pull_policy)"
+db_id="$(docker run --detach --rm --pull="$postgres_pull_policy" --label dev.dallay.pt-hub-smoke=true \
+  --env POSTGRES_DB="$db_name" --env POSTGRES_PASSWORD="$db_password" "$postgres_image")"
 for _ in {1..30}; do
   if docker exec --env PGPASSWORD="$db_password" "$db_id" \
       psql --no-password -h 127.0.0.1 -U postgres -d "$db_name" -Atqc 'SELECT 1' >/dev/null 2>&1; then
