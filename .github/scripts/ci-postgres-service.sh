@@ -3,7 +3,8 @@
 set -euo pipefail
 
 cidfile="${RUNNER_TEMP:?RUNNER_TEMP is required}/pt-hub-ci-postgres.cid"
-image=public.ecr.aws/docker/library/postgres:19-alpine
+# shellcheck source=scripts/ci-postgres-image.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/ci-postgres-image.sh"
 
 container_id() {
   local cid
@@ -17,6 +18,7 @@ container_id() {
 
 case "${1:-}" in
   start)
+    image="$(ci_postgres_image)"
     docker run --detach --pull=never --cidfile "$cidfile" \
       --env POSTGRES_PASSWORD=password --env POSTGRES_DB=laravel \
       --publish 127.0.0.1:5432:5432 \

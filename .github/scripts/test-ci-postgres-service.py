@@ -7,13 +7,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / ".github/scripts/ci-postgres-service.sh"
-IMAGE = "public.ecr.aws/docker/library/postgres:19-alpine"
+DIGEST = "sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8"
+IMAGE = f"public.ecr.aws/docker/library/postgres:19-alpine@{DIGEST}"
+HUB_IMAGE = f"docker.io/library/postgres:19-alpine@{DIGEST}"
 CID = "a" * 64
 
 
 class ServiceTests(unittest.TestCase):
     def simulate(self, states, *, commands=("start", "cleanup"), run_status=0,
-                 tcp_failures=0, existing_cid=None):
+                 tcp_failures=0, existing_cid=None, image=IMAGE):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             # Bash functions avoid 120 real executable launches during the timeout test.
@@ -46,6 +48,9 @@ class ServiceTests(unittest.TestCase):
                    "CALLS": str(tmp / "calls"), "SLEEPS": str(tmp / "sleeps"),
                    "STATES": str(tmp / "states"), "CID": CID, "RUN_STATUS": str(run_status),
                    "TCP_FAILURES": str(tcp_failures)}
+            env.pop("PT_HUB_CI_POSTGRES_IMAGE", None)
+            if image is not None:
+                env["PT_HUB_CI_POSTGRES_IMAGE"] = image
             results = [subprocess.run(["bash", str(HELPER), command], env=env,
                                       capture_output=True, text=True, timeout=30)
                        for command in commands]
@@ -67,6 +72,20 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(calls[0].endswith(IMAGE))
         self.assertEqual(calls[-2:], [f"exec {CID} pg_isready -h 127.0.0.1 -U postgres -d laravel",
                                      f"rm --force --volumes {CID}"])
+
+    def test_service_starts_the_selected_hub_digest_without_pull(self):
+        results, calls, _, _ = self.simulate(["true healthy"], image=HUB_IMAGE)
+        self.assertEqual([r.returncode for r in results], [0, 0])
+        self.assertIn("--pull=never", calls[0])
+        self.assertTrue(calls[0].endswith(HUB_IMAGE))
+        self.assertFalse(any(c.startswith("pull ") for c in calls))
+
+    def test_missing_or_unapproved_selection_cannot_start_service(self):
+        for image in (None, "docker.io/library/postgres:19-alpine", "example.test/postgres@" + DIGEST):
+            with self.subTest(image=image):
+                results, calls, sleeps, _ = self.simulate([], image=image)
+                self.assertEqual([r.returncode for r in results], [64, 0])
+                self.assertEqual((calls, sleeps), ([], []))
 
     def test_socket_health_alone_is_not_tcp_readiness(self):
         results, calls, sleeps, _ = self.simulate(["true healthy", "true healthy"], tcp_failures=1)

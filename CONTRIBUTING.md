@@ -27,6 +27,20 @@ connection. For a targeted run, pass a Cargo command to the same launcher, such 
 and `pnpm run types:check`. Run `pnpm test:e2e` for user-facing flows affected by
 the change.
 
+## Disposable PostgreSQL image in CI
+
+Rust, Playwright and stress tests use the same official PostgreSQL 19 Alpine OCI index, pinned in
+`scripts/ci-postgres-image.sh`. The pre-pull step tries ECR Public first and switches to Docker Hub
+only on a recognized registry quota error. Both references pin the same digest; consumers run
+with `--pull=never` in GitHub Actions and reject missing or unexpected selections. Local disposable
+tests retain pull-if-missing behavior without needing CI environment variables.
+
+To update PostgreSQL's image, inspect both official tags with `docker buildx imagetools inspect` and
+verify the same index digest and Linux AMD64/ARM64 platform manifests in both registries before
+updating the shared digest and regression fixtures. Inspect each registry by the new digest as well;
+if equivalence cannot be proved, do not switch to a different image or an arbitrary registry.
+Run the pull-policy/lifecycle regression tests and the normal CI suite against the new digest.
+
 ## Pull requests
 
 - Keep the change focused; link the related issue and document relevant trade-offs.
