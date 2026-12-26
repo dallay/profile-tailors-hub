@@ -129,6 +129,18 @@ malformed suffixes cannot spend a valid reader's allowance.
   and the token is still required.
 - **Pages:** the human flow is unchanged. The confirmation page is still English only, as before;
   translating it is a separate follow-up.
+- **Release cutover:** consent generations only hold if every running process uses them. A web
+  process from an earlier release would accept a new signup without advancing the generation, or
+  handle an unsubscribe POST without checking it. A dispatcher from an earlier release would send
+  links without a generation, which the new endpoint reads as generation zero, so for a reader
+  already on a later generation the mail client's one-click POST would be acknowledged without
+  unsubscribing them. Neither can be repaired by finishing the rollout: the row or the delivered
+  link stays wrong. So this release can't be rolled out replica by replica. Stop new dispatches,
+  let workers finish the deliveries they have claimed, stop the web processes, workers and
+  scheduler, run `2026_12_30_000000_newsletter_consent_generation`, and only then start the new
+  release. Links sent before the migration are generation zero, which matches every row that could
+  receive mail then, because rows the migration moves to generation one are pending and receive no
+  issues. `docs/architecture/pt-hub-readiness.md` lists this migration as a coordinated one.
 - **Rollback:** this correction adds a forward-compatible generation column. Do not remove the
   column or revert the endpoint after issuing versioned or RFC 8058 links. If advertising one-click
   must stop, set `NEWSLETTER_ONE_CLICK_ENABLED=false` and restart the configured mail dispatchers

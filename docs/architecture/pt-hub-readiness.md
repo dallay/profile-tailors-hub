@@ -35,6 +35,9 @@ single-use link, while account verification and recovery use the configured mail
    drops a column the running release still uses needs a coordinated deployment instead: stop
    the web processes, run the migration, and start the new release.
    `2026_12_20_010000_waitlist_marketing_request` is the first migration of that kind.
+   `2026_12_30_000000_newsletter_consent_generation` also needs one, and the queue workers and
+   scheduler must stop too: no process from an earlier release may sign readers up, handle an
+   unsubscribe POST or send an issue once it has run (see the one-click unsubscribe ADR).
    Rehearse restoring a copy in an isolated environment before accepting real data.
 3. Run a web process, a queue worker for mail and a scheduler for the outbox and
    workspace retention. Use a real authenticated mail transport instead of the log
