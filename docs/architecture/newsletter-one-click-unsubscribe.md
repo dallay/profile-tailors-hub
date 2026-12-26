@@ -135,17 +135,18 @@ malformed suffixes cannot spend a valid reader's allowance.
   links without a generation, which the new endpoint reads as generation zero, so for a reader
   already on a later generation the mail client's one-click POST would be acknowledged without
   unsubscribing them. Neither can be repaired by finishing the rollout: the row or the delivered
-  link stays wrong. So this release can't be rolled out replica by replica. Stop new dispatches,
-  let workers finish the deliveries they have claimed, stop the web processes, workers and
-  scheduler, run `2026_12_30_000000_newsletter_consent_generation`, and only then start the new
-  release. Links sent before the migration are generation zero, which matches every row that could
-  receive mail then, because rows the migration moves to generation one are pending and receive no
-  issues. `docs/architecture/pt-hub-readiness.md` lists this migration as a coordinated one.
+  link stays wrong. Follow the coordinated cutover in `docs/architecture/pt-hub-readiness.md`,
+  including waiting for **every** active `newsletters:dispatch` command to exit (not just draining
+  queued work). Dispatch itself claims deliveries. Never resume earlier-release writers after
+  migrating, even if no new one-click headers have been advertised. Pending re-consents with a
+  retained unsubscribe marker move to generation one; all other historical rows remain at zero.
+  There is no reliable backfill for prior confirmed consent cycles.
 - **Rollback:** this correction adds a forward-compatible generation column. Do not remove the
   column or revert the endpoint after issuing versioned or RFC 8058 links. If advertising one-click
   must stop, set `NEWSLETTER_ONE_CLICK_ENABLED=false` and restart the configured mail dispatchers
   through the normal deployment process. The same HTTPS URL, token authentication, CSRF-exempt POST,
   scope/rate limits, non-mutating GET and legacy mapping remain supported for outstanding grants
   through their original expiry (up to one year after the last advertised delivery). A full rollback
-  is safe only before any such links were issued; do not infer that from synthetic test runs. If a
+  is not an allowed routine rollback once the migration has run. Before migration, confirm that
+  no such links were issued; do not infer that from synthetic test runs. If a
   defect affects the handler, roll forward with a compatible repair rather than stranding old mail.
