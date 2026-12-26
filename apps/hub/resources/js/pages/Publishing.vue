@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
 import PublishingPostPreview from '@/components/publishing/PublishingPostPreview.vue';
@@ -63,7 +63,6 @@ type CalendarMode = Extract<PublishingView, 'list' | 'week' | 'month'>;
 const props = defineProps<{
     activeWorkspace: { id: string; name: string; role: string };
     posts: Entry[];
-    media: MediaFile[];
     transfers: TransferOverview;
     accounts: ChannelAccount[];
     accountShares: ShareRequest[];
@@ -80,6 +79,7 @@ const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaId = ref<string>();
+const mediaRefresh = ref(0);
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 const busy = ref(false),
@@ -562,7 +562,13 @@ async function submit(action: string) {
                 </select>
             </div>
         </div>
-        <MediaLibrary v-if="view === 'media'" :files="media" :path="mediaBase" :csrf="csrfToken" />
+        <MediaLibrary
+            v-if="view === 'media'"
+            :path="mediaBase"
+            :csrf="csrfToken"
+            :refresh="mediaRefresh"
+            @changed="mediaRefresh++"
+        />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
             <PublishingPreferences :schedule="schedule" :workspace-id="activeWorkspace.id" :network="network" />
             <AccountSharing
@@ -1009,8 +1015,9 @@ async function submit(action: string) {
                                 }}<input v-model="local" type="datetime-local" class="min-w-0 rounded-md border p-2"
                             /></label>
                             <MediaLibrary
-                                :files="media"
                                 :path="mediaBase"
+                                :refresh="mediaRefresh"
+                                @changed="mediaRefresh++"
                                 :csrf="csrfToken"
                                 picker
                                 :selected="mediaId"

@@ -74,7 +74,7 @@ test('Publishing refreshes and submits the current delivery target', async () =>
     const reloads = [];
     publishingDeliveryTarget.refreshPublishingData((options) => reloads.push(options));
     assert.deepEqual(reloads, [
-        { only: ['posts', 'connected', 'driver', 'deliveryTarget', 'media', 'accounts', 'accountShares'] },
+        { only: ['posts', 'connected', 'driver', 'deliveryTarget', 'accounts', 'accountShares'] },
     ]);
 
     const requests = [];

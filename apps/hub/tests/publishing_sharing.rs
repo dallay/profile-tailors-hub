@@ -304,8 +304,10 @@ async fn legacy_private_rows_stay_hidden_from_owners_and_new_members(app: Applic
             .acting_as(user)
             .await
             .assert_inertia()
-            .has_count("posts", 0)
-            .has_count("media", 0);
+            .has_count("posts", 0);
+        let response = app.get(format!("/w/{}/media", team.workspace)).acting_as(user).await;
+        response.assert_ok();
+        assert!(response.json()["files"].as_array().expect("media page").is_empty());
         app.get(format!("/w/{}/media/{image}", team.workspace))
             .acting_as(user)
             .await
@@ -326,7 +328,13 @@ async fn legacy_private_rows_stay_hidden_from_owners_and_new_members(app: Applic
         .acting_as(&team.member)
         .await;
     let inertia = page.assert_inertia();
-    inertia.has_count("posts", 1).has_count("media", 1);
+    inertia.has_count("posts", 1);
+    let response = app
+        .get(format!("/w/{}/media", team.workspace))
+        .acting_as(&team.member)
+        .await;
+    response.assert_ok();
+    assert_eq!(response.json()["files"].as_array().expect("media page").len(), 1);
     assert_eq!(inertia.prop("posts").expect("posts")[0]["visibility"], "private");
     Ok(())
 }
@@ -439,7 +447,13 @@ async fn removing_a_member_keeps_shared_drafts_and_drops_private_rows(app: Appli
         .acting_as(&team.colleague)
         .await;
     let inertia = page.assert_inertia();
-    inertia.has_count("posts", 2).has_count("media", 1);
+    inertia.has_count("posts", 2);
+    let response = app
+        .get(format!("/w/{}/media", team.workspace))
+        .acting_as(&team.colleague)
+        .await;
+    response.assert_ok();
+    assert_eq!(response.json()["files"].as_array().expect("media page").len(), 1);
     for entry in inertia.prop("posts").expect("posts").as_array().expect("list") {
         assert_eq!(entry["author"], team.member.name.as_str());
         assert_eq!(entry["can_publish"], false);
@@ -537,11 +551,11 @@ async fn a_private_post_never_uses_a_shared_image(app: Application) -> laravel::
         .json(json!({"action":"save","id":post,"revision":revision,"body":"Private","media_id":shared}))
         .await
         .assert_status(422);
-    let page = app
-        .get(format!("/w/{}/publishing", team.workspace))
+    let response = app
+        .get(format!("/w/{}/media", team.workspace))
         .acting_as(&team.owner)
         .await;
-    let inertia = page.assert_inertia();
-    assert_eq!(inertia.prop("media").expect("media")[0]["attached"], false);
+    response.assert_ok();
+    assert_eq!(response.json()["files"][0]["attached"], false);
     Ok(())
 }

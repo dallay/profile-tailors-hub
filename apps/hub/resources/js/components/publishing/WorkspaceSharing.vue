@@ -117,7 +117,7 @@ async function run(action: () => Promise<void>, onRequest = false) {
         await action();
     } catch (error) {
         message.value = failure(error, onRequest);
-        if (onRequest) router.reload({ only: ['transfers', 'posts', 'media'] });
+        if (onRequest) router.reload({ only: ['transfers', 'posts'] });
     } finally {
         busy.value = false;
     }
@@ -126,7 +126,7 @@ async function run(action: () => Promise<void>, onRequest = false) {
 function refresh() {
     preview.value = undefined;
     Object.assign(kinds, { posts: false, ideas: false, media: false });
-    router.reload({ only: ['transfers', 'posts', 'media'] });
+    router.reload({ only: ['transfers', 'posts'] });
 }
 
 const askPreview = () =>

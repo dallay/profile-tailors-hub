@@ -130,25 +130,79 @@ pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> lara
     .await
 }
 
-pub(crate) async fn list(author: Author) -> laravel::Result<Vec<File>> {
+/// A bounded collection page. Selected metadata is retrieved separately so editing a post with
+/// an older attachment never requires fetching every file between it and the first page.
+#[derive(Serialize)]
+pub(crate) struct Page {
+    files: Vec<File>,
+    next_cursor: Option<uuid::Uuid>,
+    selected: Option<File>,
+}
+
+const PAGE_SIZE: usize = 50;
+
+pub(crate) async fn list(
+    author: Author,
+    after: Option<uuid::Uuid>,
+    selected: Option<uuid::Uuid>,
+) -> laravel::Result<Page> {
     db::transaction(async move |tx| {
         let access = access::authorize(tx, author, Action::View).await?;
-        let files = tx
+        // Bound the file rows before their metadata joins. The per-file LIMIT 1 uses the existing
+        // attached_images index instead of hashing every post just to mark a small page as in use.
+        let mut files = tx
             .query(
                 "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
-            EXISTS(SELECT FROM posts p WHERE p.media_id=f.id) AS attached,
-            f.visibility,f.created_by,u.name AS author
-            FROM media_files f JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
-            WHERE f.workspace_id=$1 AND (f.visibility='workspace' OR f.created_by=$2) ORDER BY f.id DESC",
+            COALESCE(a.attached,false) AS attached,f.visibility,f.created_by,u.name AS author
+            FROM (SELECT id,workspace_id,digest,name,visibility,created_by FROM media_files
+                WHERE workspace_id=$1 AND (visibility='workspace' OR created_by=$2)
+                    AND ($3::uuid IS NULL OR id<$3) ORDER BY id DESC LIMIT $4) f
+            JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
+            LEFT JOIN LATERAL (SELECT TRUE AS attached FROM posts p WHERE p.media_id=f.id LIMIT 1) a ON TRUE
+            ORDER BY f.id DESC",
             )
             .bind(author.workspace)
             .bind(author.user)
+            .bind(after)
+            .bind((PAGE_SIZE + 1) as i64)
             .select_as::<Listed>()
             .await?;
-        Ok(files
-            .into_iter()
-            .map(|file| File::new(access, author.user, file))
-            .collect())
+        let has_more = files.len() > PAGE_SIZE;
+        files.truncate(PAGE_SIZE);
+        let next_cursor = if has_more {
+            files.last().map(|file| file.id)
+        } else {
+            None
+        };
+        // Both a missing file and one outside the actor's visible rows yield no metadata.
+        // The optional selection is not part of the cursor or the page's size.
+        let selected = match selected {
+            Some(id) => tx
+                .query(
+                    "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
+            COALESCE(a.attached,false) AS attached,f.visibility,f.created_by,u.name AS author
+            FROM media_files f JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
+            LEFT JOIN LATERAL (SELECT TRUE AS attached FROM posts p WHERE p.media_id=f.id LIMIT 1) a ON TRUE
+            WHERE f.workspace_id=$1 AND (f.visibility='workspace' OR f.created_by=$2) AND f.id=$3",
+                )
+                .bind(author.workspace)
+                .bind(author.user)
+                .bind(id)
+                .select_as::<Listed>()
+                .await?
+                .into_iter()
+                .next()
+                .map(|file| File::new(access, author.user, file)),
+            None => None,
+        };
+        Ok(Page {
+            files: files
+                .into_iter()
+                .map(|file| File::new(access, author.user, file))
+                .collect(),
+            next_cursor,
+            selected,
+        })
     })
     .await
 }

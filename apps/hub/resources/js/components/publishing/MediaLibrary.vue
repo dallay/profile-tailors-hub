@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
-import { ref, useId } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 import { ImagePlus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -8,7 +7,7 @@ import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
-export type MediaFile = {
+type MediaFile = {
     id: string;
     name: string;
     size: number;
@@ -18,42 +17,138 @@ export type MediaFile = {
     mine: boolean;
     can_delete: boolean;
 };
+type MediaPage = { files: MediaFile[]; next_cursor: string | null; selected: MediaFile | null };
 const props = defineProps<{
-    files: MediaFile[];
     path: string;
+    refresh: number;
     csrf: string;
     picker?: boolean;
     selected?: string;
 }>();
-const emit = defineEmits<{ choose: [id: string] }>();
+const emit = defineEmits<{ choose: [id: string]; changed: [] }>();
 const busy = ref(false),
     message = ref('');
 const input = ref<HTMLInputElement>();
 const uploadInputId = useId();
+const emptyPage = (): MediaPage => ({ files: [], next_cursor: null, selected: null });
+const page = ref<MediaPage>(emptyPage());
+const cursors = ref<(string | null)[]>([null]);
+const loading = ref(false);
+const loaded = ref(false);
+const listError = ref('');
+let request: AbortController | undefined;
+let mounted = false;
+
+// The chosen file may be older than every item on the current page. Keep it visible without
+// changing the page cursor or loading all the intervening files.
+const pinned = computed(() => {
+    const selected = page.value.selected;
+    return props.picker &&
+        selected &&
+        selected.id === props.selected &&
+        !page.value.files.some((file) => file.id === selected.id)
+        ? selected
+        : null;
+});
+const files = computed(() => (pinned.value ? [pinned.value, ...page.value.files] : page.value.files));
+
+async function load(stack: (string | null)[], reset = false) {
+    request?.abort();
+    const controller = new AbortController();
+    const path = props.path;
+    request = controller;
+    if (reset) {
+        // Do not display another workspace's data while its replacement request is pending.
+        page.value = emptyPage();
+        cursors.value = [null];
+        loaded.value = false;
+    }
+    loading.value = true;
+    listError.value = '';
+    try {
+        const query = new URLSearchParams();
+        const after = stack.at(-1);
+        if (after) query.set('after', after);
+        if (props.picker && props.selected) query.set('selected', props.selected);
+        const response = await fetch(`${path}${query.size ? `?${query}` : ''}`, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        });
+        if (request !== controller || !mounted || props.path !== path) return;
+        if (!response.ok) {
+            // Revocation or archival after a successful page must not leave the old metadata
+            // on screen once the server has denied the next collection read.
+            if (response.status === 403 || response.status === 404) {
+                page.value = emptyPage();
+                cursors.value = [null];
+                loaded.value = false;
+            }
+            throw new Error();
+        }
+        const data = (await response.json()) as MediaPage;
+        if (request !== controller || !mounted || props.path !== path) return;
+        page.value = data;
+        cursors.value = stack;
+        loaded.value = true;
+    } catch {
+        if (request === controller && mounted && props.path === path && !controller.signal.aborted) {
+            listError.value = t(
+                'Could not load images. Try again.',
+                'No se pudieron cargar las imágenes. Inténtalo de nuevo.',
+            );
+        }
+    } finally {
+        if (request === controller) loading.value = false;
+    }
+}
+function nextPage() {
+    if (page.value.next_cursor && !loading.value) void load([...cursors.value, page.value.next_cursor]);
+}
+function previousPage() {
+    if (cursors.value.length > 1 && !loading.value) void load(cursors.value.slice(0, -1));
+}
+
+onMounted(() => {
+    mounted = true;
+    void load([null], true);
+});
+watch(
+    () => [props.path, props.refresh, props.selected] as const,
+    ([path, refresh], [previousPath, previousRefresh]) => {
+        if (!mounted) return;
+        const reset = path !== previousPath || refresh !== previousRefresh;
+        if (path !== previousPath) message.value = '';
+        void load(reset ? [null] : cursors.value, reset);
+    },
+);
+onUnmounted(() => {
+    mounted = false;
+    request?.abort();
+});
 async function upload() {
     const file = input.value?.files?.[0];
     if (!file || busy.value) return;
     input.value!.value = '';
     busy.value = true;
     message.value = '';
+    const path = props.path;
     try {
         if (file.size > 5 * 1024 * 1024) throw new Error();
         const data = new FormData();
         data.append('image', file);
-        const response = await fetch(props.path, {
+        const response = await fetch(path, {
             method: 'POST',
             headers: { Accept: 'application/json', 'X-CSRF-TOKEN': props.csrf },
             body: data,
         });
         if (!response.ok) throw new Error();
         const { id } = await response.json();
-        router.reload({
-            only: ['media'],
-            onSuccess: () => {
-                if (props.picker) emit('choose', id);
-            },
-        });
+        if (mounted && props.path === path) {
+            if (props.picker) emit('choose', id);
+            emit('changed');
+        }
     } catch {
+        if (!mounted || props.path !== path) return;
         message.value = t(
             'Upload failed. Choose a valid JPEG or PNG up to 5 MiB and 4096 px per side.',
             'No se pudo subir. Usa JPEG o PNG de hasta 5 MiB y 4096 px por lado.',
@@ -66,10 +161,12 @@ async function remove(file: MediaFile) {
     if (busy.value || !window.confirm(t('Remove this image?', '¿Eliminar esta imagen?'))) return;
     busy.value = true;
     message.value = '';
+    const path = props.path;
     try {
-        await post(props.path + '/' + file.id + '/delete', {}, props.csrf);
-        router.reload({ only: ['media'] });
+        await post(path + '/' + file.id + '/delete', {}, props.csrf);
+        if (mounted && props.path === path) emit('changed');
     } catch {
+        if (!mounted || props.path !== path) return;
         message.value = t(
             'Cannot remove this file. Check whether it is in use.',
             'No se puede eliminar. Comprueba si está en uso.',
@@ -108,9 +205,52 @@ async function remove(file: MediaFile) {
             >
         </div>
         <p v-if="message" role="alert" class="text-sm text-brand-destructive-text">{{ message }}</p>
-        <Empty v-if="!files.length">
+        <div
+            v-if="listError"
+            role="alert"
+            class="flex flex-wrap items-center gap-2 text-sm text-brand-destructive-text"
+        >
+            {{ listError }}
+            <Button size="sm" variant="outline" :disabled="loading" @click="load(cursors)">{{
+                t('Retry', 'Reintentar')
+            }}</Button>
+        </div>
+        <nav
+            v-if="loaded && (cursors.length > 1 || page.next_cursor)"
+            :aria-label="t('Image library pagination', 'Paginación de imágenes')"
+            class="flex flex-wrap items-center justify-between gap-2"
+        >
+            <Button
+                size="sm"
+                variant="outline"
+                :disabled="busy || loading || cursors.length === 1"
+                @click="previousPage"
+                >{{ t('Previous page', 'Página anterior') }}</Button
+            >
+            <span class="text-sm text-muted-foreground" aria-live="polite"
+                >{{ t('Page', 'Página') }} {{ cursors.length }}</span
+            >
+            <Button size="sm" variant="outline" :disabled="busy || loading || !page.next_cursor" @click="nextPage">{{
+                t('Next page', 'Página siguiente')
+            }}</Button>
+        </nav>
+        <p v-if="loading && !loaded" role="status" class="text-sm text-muted-foreground">
+            {{ t('Loading images…', 'Cargando imágenes…') }}
+        </p>
+        <p
+            v-if="picker && selected && loaded && !loading && !listError && !page.selected"
+            role="alert"
+            class="text-sm text-brand-destructive-text"
+        >
+            {{ t('The selected image is no longer available.', 'La imagen seleccionada ya no está disponible.') }}
+        </p>
+        <Empty v-if="loaded && !files.length && !listError">
             <EmptyHeader>
-                <EmptyTitle>{{ t('No images yet', 'Todavía no hay imágenes') }}</EmptyTitle>
+                <EmptyTitle>{{
+                    cursors.length === 1
+                        ? t('No images yet', 'Todavía no hay imágenes')
+                        : t('No images on this page', 'No hay imágenes en esta página')
+                }}</EmptyTitle>
                 <EmptyDescription>
                     {{ t('Images shared with this workspace', 'Imágenes compartidas en este espacio') }}
                     · JPEG / PNG · 5 MiB
@@ -118,9 +258,14 @@ async function remove(file: MediaFile) {
             </EmptyHeader>
         </Empty>
         <div
-            v-else
+            v-if="files.length"
             class="grid grid-cols-2 gap-3"
-            :class="cn(picker && 'max-h-52 overflow-y-auto sm:grid-cols-3', !picker && 'sm:grid-cols-3 lg:grid-cols-5')"
+            :class="
+                cn(
+                    picker && 'max-h-52 auto-rows-max content-start overflow-y-auto sm:grid-cols-3',
+                    !picker && 'sm:grid-cols-3 lg:grid-cols-5',
+                )
+            "
         >
             <article
                 v-for="file in files"
@@ -141,6 +286,9 @@ async function remove(file: MediaFile) {
                     />
                     <span class="block truncate px-2 pt-1 text-sm">{{ file.name }}</span>
                 </button>
+                <p v-if="pinned?.id === file.id" class="px-2 pt-1 text-xs font-medium text-muted-foreground">
+                    {{ t('Selected from another page', 'Seleccionada de otra página') }}
+                </p>
                 <p class="truncate px-2 pb-1 text-xs text-muted-foreground">
                     {{
                         file.visibility === 'private'
