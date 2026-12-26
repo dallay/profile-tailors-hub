@@ -47,8 +47,7 @@ pub(crate) async fn request(
     publication_id: Option<uuid::Uuid>,
     referral_code: Option<String>,
     input: Request,
-    mailer: &impl Mailer,
-) -> laravel::Result<()> {
+) -> laravel::Result<Option<String>> {
     let email = input.email.trim().to_ascii_lowercase();
     let referral_code = referral_code
         .map(|code| code.trim().to_ascii_lowercase())
@@ -60,7 +59,7 @@ pub(crate) async fn request(
     getrandom::fill(&mut random).map_err(|_| laravel::abort(500))?;
     let token = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let hashed = digest(&token);
-    let reference = db::transaction(async move |tx| {
+    db::transaction(async move |tx| {
         let active = tx
             .query("SELECT id FROM workspaces WHERE id=$1 AND archived_at IS NULL FOR UPDATE")
             .bind(workspace)
@@ -153,11 +152,7 @@ pub(crate) async fn request(
             .await?;
         Ok(Some(reference))
     })
-    .await?;
-    if let Some(reference) = reference {
-        dispatch_confirmation_with(&reference, mailer).await?;
-    }
-    Ok(())
+    .await
 }
 
 const MAX_CONFIRMATION_ATTEMPTS: i32 = 5;
@@ -195,7 +190,7 @@ pub(crate) async fn dispatch_pending_confirmations_with(mailer: &impl Mailer) ->
     Ok(())
 }
 
-async fn dispatch_confirmation_with(reference: &str, mailer: &impl Mailer) -> laravel::Result<()> {
+pub(super) async fn dispatch_confirmation_with(reference: &str, mailer: &impl Mailer) -> laravel::Result<()> {
     dispatch_one_confirmation_with(Some(reference), mailer).await?;
     Ok(())
 }
@@ -217,9 +212,32 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
         let subscriber: Option<uuid::Uuid> = row.try_get("subscriber_id")?;
         let recipient_encrypted: String = row.try_get("recipient_encrypted")?;
         let recipient: String = laravel::crypt::decrypt(&recipient_encrypted)?;
-        super::lock_address(tx, &recipient).await?;
-        let current = if let Some(subscriber) = subscriber {
-            tx.query("SELECT s.status,s.confirmation_digest,s.confirmation_expires,s.workspace_id,s.publication_id,w.archived_at,EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) AS suppressed FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
+        // The confirmation row is held; never wait for the address or subscriber/workspace
+        // locks, whose owners can be updating the same confirmation through an FK.
+        let address_locked = tx.query("SELECT pg_try_advisory_xact_lock(hashtextextended('newsletter-address:' || $1,0)) AS locked")
+            .bind(&recipient).select_one().await?.ok_or_else(|| laravel::abort(500))?.try_get::<bool>("locked")?;
+        let locked = if address_locked {
+            if let Some(subscriber) = subscriber {
+                tx.query("SELECT 1 FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1 FOR UPDATE OF s,w SKIP LOCKED")
+                    .bind(subscriber).select_one().await?.is_some()
+            } else { false }
+        } else { false };
+        let contended = if address_locked && !locked {
+            if let Some(subscriber) = subscriber {
+                tx.query("SELECT 1 FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
+                    .bind(subscriber).select_one().await?.is_some()
+            } else { false }
+        } else { !address_locked };
+        if contended {
+            tx.query("UPDATE newsletter_confirmation_messages SET retry_at=$1 WHERE provider_ref=$2 AND send_state='pending'")
+                .bind(laravel::now().timestamp().as_second() + BASE_CONFIRMATION_RETRY_SECONDS)
+                .bind(&reference).statement().await?;
+            return Ok(Some((reference, None)));
+        }
+        let token_encrypted: String = row.try_get("token_encrypted")?;
+        let token: String = laravel::crypt::decrypt(&token_encrypted)?;
+        let current = if let Some(subscriber) = subscriber && locked {
+            tx.query("SELECT s.email,s.status,s.confirmation_digest,s.confirmation_expires,s.workspace_id,s.publication_id,w.archived_at,(EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) OR EXISTS(SELECT 1 FROM newsletter_provider_suppressions ps WHERE ps.workspace_id=s.workspace_id AND ps.subscriber_id=s.id)) AS suppressed FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1")
                 .bind(subscriber)
                 .select_one()
                 .await?
@@ -232,7 +250,9 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
                 let current_digest: Option<String> = current.try_get("confirmation_digest")?;
                 let expires: Option<i64> = current.try_get("confirmation_expires")?;
                 current.try_get::<String>("status")? == "pending"
+                    && current.try_get::<String>("email")? == recipient
                     && current_digest.as_deref() == Some(digest.as_str())
+                    && self::digest(&token) == digest
                     && expires.is_some_and(|expires| expires > laravel::now().timestamp().as_second())
                     && current.try_get::<Option<i64>>("archived_at")?.is_none()
                     && !current.try_get::<bool>("suppressed")?
@@ -267,10 +287,8 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
             None => true,
         };
         let attempt: i32 = row.try_get::<i32>("attempts")?.saturating_add(1);
-        let token_encrypted: String = row.try_get("token_encrypted")?;
-        let token: String = laravel::crypt::decrypt(&token_encrypted)?;
         tx.query("UPDATE newsletter_confirmation_messages SET send_state='sending',claimed_at=$1,attempts=$2,retry_at=NULL WHERE provider_ref=$3 AND send_state='pending'")
-            .bind(now)
+            .bind(laravel::now().timestamp().as_second())
             .bind(attempt)
             .bind(&reference)
             .statement()
@@ -309,8 +327,8 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
     let Some((attempt, message)) = delivery else {
         return Ok(true);
     };
-    let (send_state, retry_at): (&str, Option<i64>) = match mailer.deliver(message, DeliveryMode::Queued).await {
-        Ok(MailReceipt { .. }) => ("queued", None),
+    let (send_state, retry_at): (&str, Option<i64>) = match mailer.deliver(message, DeliveryMode::Immediate).await {
+        Ok(MailReceipt { .. }) => ("accepted", None),
         Err(MailError::Rejected) => ("failed", None),
         Err(MailError::Ambiguous) => ("uncertain", None),
         Err(MailError::RateLimited { retry_after_seconds }) if attempt < MAX_CONFIRMATION_ATTEMPTS => (
@@ -325,10 +343,11 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
         Err(MailError::RateLimited { .. }) => ("failed", None),
     };
     db::transaction(async move |tx| {
-        tx.query("UPDATE newsletter_confirmation_messages SET send_state=$1,claimed_at=NULL,retry_at=$2 WHERE provider_ref=$3 AND send_state='sending'")
+        tx.query("UPDATE newsletter_confirmation_messages SET send_state=$1,claimed_at=NULL,retry_at=$2 WHERE provider_ref=$3 AND send_state IN ('sending','uncertain') AND attempts=$4")
             .bind(send_state)
             .bind(retry_at)
             .bind(reference)
+            .bind(attempt)
             .statement()
             .await?;
         Ok(())
@@ -377,7 +396,19 @@ pub(crate) async fn confirm(token: &str) -> laravel::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Request, dispatch_pending_confirmations_with, request};
+    use super::{Request, dispatch_pending_confirmations_with};
+    async fn request(
+        workspace: uuid::Uuid,
+        publication: Option<uuid::Uuid>,
+        referral: Option<String>,
+        input: Request,
+        mailer: &impl Mailer,
+    ) -> laravel::Result<()> {
+        if let Some(reference) = super::request(workspace, publication, referral, input).await? {
+            super::dispatch_confirmation_with(&reference, mailer).await?;
+        }
+        Ok(())
+    }
     use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
     use laravel::{db, testing::prelude::*};
 
@@ -692,9 +723,67 @@ mod tests {
         .await;
         app.assert_database_has(
             "newsletter_confirmation_messages",
-            json!({"provider_ref":"b-confirmation","send_state":"queued"}),
+            json!({"provider_ref":"b-confirmation","send_state":"accepted"}),
         )
         .await;
+        Ok(())
+    }
+    #[laravel::test(app = crate::testing::create)]
+    async fn dispatch_rechecks_each_authorization_condition(app: Application) -> laravel::Result<()> {
+        let workspace = create_workspace().await?;
+        for (reference, email) in [
+            ("expired", "expired@example.test"),
+            ("rotated", "rotated@example.test"),
+            ("mailbox", "mailbox@example.test"),
+            ("global", "global@example.test"),
+            ("local", "local@example.test"),
+            ("deleted", "deleted@example.test"),
+            ("allowed", "allowed@example.test"),
+        ] {
+            insert_pending_confirmation(workspace, reference, email).await?;
+        }
+        let archived_workspace = create_workspace().await?;
+        insert_pending_confirmation(archived_workspace, "archived", "archived@example.test").await?;
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_subscribers SET confirmation_expires=0 WHERE email='expired@example.test'").statement().await?;
+            tx.query("UPDATE newsletter_subscribers SET confirmation_digest='later-cycle',consent_generation=consent_generation+1 WHERE email='rotated@example.test'").statement().await?;
+            tx.query("UPDATE newsletter_subscribers SET email='replacement@example.test' WHERE email='mailbox@example.test'").statement().await?;
+            tx.query("INSERT INTO newsletter_global_suppressions(email,reason,created_at) VALUES('global@example.test','complained',1)").statement().await?;
+            tx.query("INSERT INTO newsletter_provider_suppressions(workspace_id,subscriber_id,reason,created_at) SELECT workspace_id,id,'bounced',1 FROM newsletter_subscribers WHERE email='local@example.test'").statement().await?;
+            tx.query("DELETE FROM newsletter_subscribers WHERE email='deleted@example.test'").statement().await?;
+            tx.query("UPDATE workspaces SET archived_at=1 WHERE id=$1").bind(archived_workspace).statement().await?;
+            Ok(())
+        }).await?;
+        let mailer = AcceptingMailer::default();
+        dispatch_pending_confirmations_with(&mailer).await?;
+        assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+        for reference in [
+            "expired", "rotated", "mailbox", "global", "local", "deleted", "archived",
+        ] {
+            assert_eq!(confirmation_state(reference).await?, ("cancelled".to_owned(), 0, None));
+        }
+        assert_eq!(confirmation_state("allowed").await?, ("accepted".to_owned(), 1, None));
+        app.assert_database_count("newsletter_confirmation_messages", 8).await;
+        Ok(())
+    }
+
+    struct AmbiguousMailer;
+    impl Mailer for AmbiguousMailer {
+        async fn deliver(&self, _: OutboundMessage, mode: DeliveryMode) -> Result<MailReceipt, MailError> {
+            assert!(matches!(mode, DeliveryMode::Immediate));
+            Err(MailError::Ambiguous)
+        }
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn unknown_transport_outcome_is_not_replayed(_app: Application) -> laravel::Result<()> {
+        let workspace = create_workspace().await?;
+        insert_pending_confirmation(workspace, "unknown", "unknown@example.test").await?;
+        dispatch_pending_confirmations_with(&AmbiguousMailer).await?;
+        assert_eq!(confirmation_state("unknown").await?, ("uncertain".to_owned(), 1, None));
+        let mailer = AcceptingMailer::default();
+        dispatch_pending_confirmations_with(&mailer).await?;
+        assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 0);
         Ok(())
     }
 }
