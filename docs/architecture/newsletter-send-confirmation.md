@@ -110,6 +110,38 @@ to be verified at the moment of sending: a domain that lost verification fails t
 today. Issues without `confirmed_at` keep today's behavior and read the live publication sender:
 welcome sequence emails, and issues queued before this change.
 
+### Delivery-time authorization (security follow-up)
+
+Claiming a delivery reserves one attempt and captures its consent generation and sender. It is not
+permission to contact the provider: a reader may unsubscribe after that claim commits.
+The dispatcher takes a second transaction immediately before invoking its mailer. This transaction
+revalidates the exact campaign, subscriber, attempt and provider reference, queued campaign and
+active workspace/publication, original generation and subscribed status, both suppression scopes,
+verified sender snapshot, and active automation/run when applicable. It records a correlation and
+refreshes the send lease only when authorized. **The commit of this transaction is the final
+pre-I/O authorization boundary.** A revocation committed before it prevents provider invocation.
+A revocation after it cannot recall an in-flight message; receipt processing and uncertainty
+reconciliation still apply. No database lock is held during the provider call.
+
+The gate acquires the per-address advisory lock without waiting, then locks the exact delivery,
+campaign, subscriber and workspace rows using `SKIP LOCKED`; automation runs and sequences are
+locked the same way. The address lock serializes suppression and public consent writers; the
+subscriber lock serializes other consent mutations, and workspace locks serialize owner-authorized
+sender, domain and sequence changes. Nonblocking locks avoid the inversion with an owner who
+already holds the workspace before acquiring the address or a sequence worker holding its run.
+A fresh read after acquiring the locks checks the actual authorization state. A skipped row is
+contention, not a missing or revoked record: the exact claim is checked separately before retry.
+
+The gate tries up to 50 times with 100 ms between attempts (about five seconds of sleeping plus
+query latency), and limits relation-level lock waits to 250 ms. A paused valid automation returns
+to pending without consuming an attempt. Persistent contention returns the still-owned, known-unsent
+claim to pending with a 30-second delay so the dispatcher does not immediately spin on it, without
+charging the provider retry budget. A later claim must authorize again. A replaced, finalized or
+expired claim is not overwritten. If the delivery row itself remains locked at release, report the
+error and never invoke the mailer; existing lease expiry retains conservative uncertainty rather
+than inventing a delivery result or retrying without ownership. The gate never retries provider I/O.
+Correlations from previous provider attempts remain intact even if a later claim is refused.
+
 ### 5. Storage and rollback
 
 The new columns sit on `newsletter_campaigns`, with a check that a confirmed row has its
