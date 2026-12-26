@@ -116,7 +116,7 @@ async fn newsletter_active_sequence_starts_once_when_a_subscriber_is_confirmed(
     .assert_redirect();
     assert_eq!(db::table("newsletter_sequence_runs").count().await?, 0);
     let captured = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let token = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))

@@ -73,3 +73,60 @@ the request answers 404. The change is deliberate, and it needs an operator proc
 
 Payments, plan entitlements, product APIs, production DNS, and provider credentials
 belong to the adopting application.
+
+## Cutover: dispatch authorization for newsletter confirmations
+
+New confirmation jobs carry only a durable outbox reference. A worker (or the
+scheduled fallback) claims the pending outbox after rechecking current consent,
+mailbox, expiry, workspace status and suppression under short PostgreSQL locks.
+The send boundary is the committed authorization claim, not signup or broker
+acceptance. A revocation after that boundary cannot recall an in-flight transport
+request. Transport acceptance is recorded as `accepted`, not delivery; existing
+`queued` records acknowledge only the older generic queue and are not relabelled.
+Unknown outcomes are terminal for automatic retries; only explicit rate limits
+are retried, with fresh authorization. No database locks span transport I/O.
+Malformed confirmation material is isolated without a provider attempt; an
+unavailable decryption key defers that row for at most five minutes or until its
+consent expiry, whichever is earlier. Both scheduler lanes run even if one
+fails, and failures still reach the dispatch monitor.
+
+This is a coordinated deployment, not a rolling mixed-version upgrade:
+
+1. Verify the actual configured queue backend, queue names, and worker/scheduler
+   inventory on the deployment. Stop and drain old signup web processes,
+   newsletter schedulers and all workers capable of delivering old mail jobs.
+   Prevent workers from claiming any additional jobs; drain only already in-flight
+   work, not pending or delayed messages. Keep the service stopped until the next
+   steps are verified. Do not start new
+   writers while old generic mail jobs can still be consumed.
+2. On the actual backend, account for pending, delayed, leased/reserved and failed
+   jobs (including any replay mechanism). With the old pinned Laravel Rust 0.4.0
+   format, a generic job is `laravel.mail.deliver.v1`; its `data.email` is encrypted.
+   A privately executed classifier must authenticate/decrypt it with the configured
+   application key or configured previous key and match the exact
+   `newsletter_confirmation=public_signup` tag and `newsletter_delivery` reference
+   to an existing confirmation outbox row. A generic mail job type alone is
+   **not** sufficient: verification, password reset and other mail share it.
+   Report counts only; never export plaintext, encrypted payload, tokens, addresses,
+   references or keys. Verify classifier behavior on synthetic fixtures before use.
+   If a payload, key, backend, reference, lease or replay path cannot be classified
+   exactly, stop and obtain an explicit cutover decision. Do not purge the queue.
+3. Obtain explicit operator approval before cancelling only positively classified
+   old confirmation jobs. Preserve unrelated generic mail. Do not replay old
+   queued confirmation records automatically, or assume they reached a provider.
+   Confirm no old worker, lease or replay can still deliver a generic confirmation.
+4. Rehearse the additive CHECK migration on representative synthetic or restored
+   isolated data. It preserves legacy `queued` and allows `accepted`; no data
+   rewrite is needed, but validating the CHECK needs an ACCESS EXCLUSIVE table
+   lock and scans existing rows. The migration sets a 5-second lock acquisition
+   timeout; investigate contention before retrying instead of allowing an
+   indefinite wait. Measure scan duration with representative cardinality.
+5. Start only new web, queue and scheduler processes. Verify one synthetic
+   confirmation with approval, one revoked-before-worker confirmation that never
+   reaches the transport, and durable fallback on wakeup enqueue failure.
+   Roll forward if rollback is needed: do not restore the old generic queue
+   delivery path or remove the accepted-state constraint extension. Preserve and
+   investigate any in-flight or uncertain records; do not resend them blindly.
+
+No production queue inspection, cancellation, real mail or provider operation is
+required by the local regression tests.

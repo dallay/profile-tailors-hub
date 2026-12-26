@@ -6,14 +6,31 @@ mod resend_reconciliation;
 pub mod resend_webhook;
 pub(crate) mod workspace_resend_transport;
 
-use laravel::Result;
+use laravel::{
+    Result,
+    queue::{Queueable, job},
+};
 
 use super::{delivery, public};
 
 pub async fn dispatch() -> Result<()> {
     let mailer = laravel_mail::LaravelMailer;
-    delivery::dispatch_with(&mailer).await?;
-    public::dispatch_pending_confirmations_with(&mailer).await
+    // The fallback outbox must not depend on unrelated campaign progress. Preserve
+    // both lane errors for monitoring, including the second if both fail.
+    let campaigns = delivery::dispatch_with(&mailer)
+        .await
+        .map_err(|error| error.context("Newsletter campaign dispatch failed"));
+    let confirmations = public::dispatch_pending_confirmations_with(&mailer)
+        .await
+        .map_err(|error| error.context("Newsletter confirmation dispatch failed"));
+    match (campaigns, confirmations) {
+        (Err(campaigns), Err(confirmations)) => {
+            laravel::report(confirmations);
+            Err(campaigns)
+        }
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+        (Ok(()), Ok(())) => Ok(()),
+    }
 }
 
 pub async fn dispatch_monitored() -> Result<()> {
@@ -27,20 +44,31 @@ pub async fn deliver_one() -> Result<bool> {
     delivery::deliver_one_with(&laravel_mail::LaravelMailer).await
 }
 
+#[derive(Queueable)]
+pub struct DispatchConfirmation {
+    pub reference: String,
+}
+
+#[job]
+impl DispatchConfirmation {
+    pub async fn handle(self) -> Result<()> {
+        public::dispatch_confirmation_with(&self.reference, &laravel_mail::LaravelMailer).await
+    }
+}
+
 pub(crate) async fn request_subscription(
     workspace: uuid::Uuid,
     publication_id: Option<uuid::Uuid>,
     referral_code: Option<String>,
     input: public::Request,
 ) -> Result<()> {
-    public::request(
-        workspace,
-        publication_id,
-        referral_code,
-        input,
-        &laravel_mail::LaravelMailer,
-    )
-    .await
+    if let Some(reference) = public::request(workspace, publication_id, referral_code, input).await?
+        && (DispatchConfirmation { reference }).dispatch().await.is_err()
+    {
+        // The outbox remains pending and the scheduled dispatcher can recover it.
+        tracing::warn!("Could not enqueue newsletter confirmation wakeup");
+    }
+    Ok(())
 }
 
 /// Reconciliation is only valid for messages sent through the configured Resend account.
