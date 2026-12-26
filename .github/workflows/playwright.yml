@@ -23,6 +23,11 @@ jobs:
               run: pnpm install --frozen-lockfile
             - name: Install Playwright Browsers
               run: pnpm exec playwright install --with-deps chromium
+            - name: Verify PostgreSQL pull retry policy
+              run: python3 .github/scripts/test-pull-ci-postgres.py
+            - name: Pre-pull disposable PostgreSQL image
+              timeout-minutes: 8
+              run: bash .github/scripts/pull-ci-postgres.sh
             - name: Run Playwright tests
               run: pnpm test:e2e
             - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

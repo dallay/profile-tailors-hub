@@ -40,6 +40,11 @@ jobs:
             - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
               with:
                   k6-version: 2.4.0
+            - name: Verify PostgreSQL pull retry policy
+              run: python3 .github/scripts/test-pull-ci-postgres.py
+            - name: Pre-pull disposable PostgreSQL image
+              timeout-minutes: 8
+              run: bash .github/scripts/pull-ci-postgres.sh
             - name: Run isolated stress test
               run: |
                 rm -f -- "$RUNNER_TEMP/stress-metrics.json"
