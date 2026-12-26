@@ -36,6 +36,13 @@ single-use link, while account verification and recovery use the configured mail
    the web processes, run the migration, and start the new release.
    `2026_12_20_010000_waitlist_marketing_request` is the first migration of that kind.
    Rehearse restoring a copy in an isolated environment before accepting real data.
+   The subscriber-index migration (`2026_12_30_010000_newsletter_subscriber_indexes`)
+   uses transactional PostgreSQL index builds for atomicity. It permits reads but
+   holds a table lock that blocks subscriber writes until commit. Its five-second
+   lock timeout bounds lock acquisition, not index build duration. Rehearse on an
+   isolated data-size representative copy and schedule a write-drain window
+   (including newsletter workers and webhooks) if the build would affect availability.
+   A lock timeout rolls back both indexes; retry only once the blocker is understood.
 3. Run a web process, a queue worker for mail and a scheduler for the outbox and
    workspace retention. Use a real authenticated mail transport instead of the log
    mailer; verify delivery on the deployed instance with approved test addresses.
