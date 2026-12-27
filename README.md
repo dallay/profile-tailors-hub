@@ -175,7 +175,7 @@ Run the checks relevant to your changes:
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-DATABASE_URL="$TEST_DATABASE_URL" cargo test
+just test-rust # or make test-rust
 
 pnpm test
 pnpm types:check

@@ -19,8 +19,11 @@ and `lychee@0.23.0` (`cargo install lychee --version 0.23.0 --locked`). Run
 as applicable.
 
 Run the checks relevant to your change. For Rust, use `cargo fmt --all -- --check`,
-`cargo clippy --all-targets -- -D warnings`, and
-`DATABASE_URL="$TEST_DATABASE_URL" cargo test`. For the frontend, use `pnpm test`
+`cargo clippy --all-targets -- -D warnings`, and `just test-rust` (or `make test-rust`).
+These commands and the pre-push hook use `scripts/test-rust.sh` to require an
+explicit PostgreSQL `TEST_DATABASE_URL`, rather than the application’s development
+connection. For a targeted run, pass a Cargo command to the same launcher, such as
+`sh scripts/test-rust.sh cargo test -p profile-tailors-hub --test newsletters`. For the frontend, use `pnpm test`
 and `pnpm run types:check`. Run `pnpm test:e2e` for user-facing flows affected by
 the change.
 
@@ -33,3 +36,38 @@ the change.
   video for UI work; use a test, flow diagram, or observable result for backend work.
 - Never commit secrets, customer data, or sensitive screenshots. Keep required
   checks intact and address review feedback before requesting merge.
+
+## Database and architecture quality gate
+
+Correct verified security, integrity and correctness regressions before adding features to the affected
+bounded context. Keep corrective changes small and independent; do not make a new feature depend on an
+unreviewed workaround. A green build alone is not evidence that a design is safe or appropriate.
+
+For changes to persistence, read models, authorization, background delivery or architecture, include
+the applicable evidence below in the pull request. Use the existing tests and CI gates; do not introduce a second
+suite or a new dependency merely to demonstrate compliance. Explain why a category is not applicable
+rather than ticking a box. Keep real customer data, credentials and provider calls out of validation.
+
+| Changed behavior | Evidence required before review |
+| --- | --- |
+| Schema, identifiers or tenant relationships | Document cardinality, ownership, keys, nullability, uniqueness and deletion semantics. Use database-enforced constraints (including composite tenant/publication keys when relationships can cross scopes). Test valid writes and rejected cross-tenant or wrong-parent writes against migrated PostgreSQL, not only an application mock. |
+| Migrations, backfills or rollout | Test a fresh database and an upgrade from representative old rows; describe ordering, lock and data-volume implications, mixed-version writers, reversibility or forward recovery, and a safe stopped cutover when needed. Never edit an applied migration or run the production migration as part of review. |
+| Query, list, analytics or read model | Bound the work and response size, use stable ordering with a unique tie-breaker, and distinguish page counts from tenant-wide totals. Test multiple pages, empty/last pages, filters, ordering ties and scope. For a material query or index change, supply before/after `EXPLAIN (ANALYZE, BUFFERS)` on disposable PostgreSQL with stated row counts, tenant skew, data distribution and engine version; compare actual scans, rows examined, buffers, index size and write cost. Do not equate synthetic timings to production latency or hard-code wall-clock thresholds in CI. |
+| API, commands or authorization | Exercise the allowed path and genuinely forbidden owner/member/outsider or cross-account paths. Test identifiers and request shapes that attempt to escape the scope, and check persisted outcomes and error behavior. |
+| Workers, external delivery and concurrent writes | State the authorization and transaction boundaries. Use deterministic barriers or independent database sessions to test revocation, contention, replay/duplicates, stale claims, idempotency and uncertain provider outcomes as applicable. Fake the provider, not the database; never make real sends. Explain any unavoidable external consistency boundary rather than promising atomicity across a network call. |
+| Architecture, patterns or data structures | Identify the owning bounded context, invariants, responsibility boundaries and the simpler alternative considered. Justify access pattern, asymptotic work, security and maintainability trade-offs; avoid speculative caches, abstractions, patterns, tables or indexes without evidence. Use an ADR when a durable architectural decision is introduced. |
+
+Use real PostgreSQL integration tests for affected persistence behavior. The required **Rust** CI job
+runs the workspace with coverage on a PostgreSQL service, plus Chromium journeys. The existing
+frontend, Compose, stress and domain-mutation gates complement this, but domain mutation tests cover
+selected identity/workspace decisions, not arbitrary SQL or worker races. A missing or unreachable
+fixture is a test failure, not a reason to skip tests, substitute a different database, or declare the
+suite green. Run the full suite before publishing; clearly distinguish focused local checks, full
+local checks, remote CI and production verification.
+
+The independent reviewer or repository owner evaluates the actual changed behavior, negative tests,
+plans, migration risks and alternative design. Test results and CI must match the current commit;
+agent self-review is not independent approval. Resolve applicable review findings and explain invalid
+ones with evidence. Stop if a verified regression or missing required evidence remains. An exception
+requires explicit owner acceptance of the specific uncovered risk, mitigation and follow-up; it must
+not weaken an existing required check or imply that an unverified behavior passed.
