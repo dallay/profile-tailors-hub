@@ -132,7 +132,7 @@ pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> lara
 
 pub(crate) async fn list(author: Author) -> laravel::Result<Vec<File>> {
     db::transaction(async move |tx| {
-        let access = access::authorize(tx, author, Action::View).await?;
+        let access = access::authorize_read(tx, author).await?;
         let files = tx
             .query(
                 "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
