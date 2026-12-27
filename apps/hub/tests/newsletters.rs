@@ -1776,6 +1776,24 @@ async fn final_delivery_barrier(app: &Application, change: PreIoChange) -> larav
     run.map_err(|e| laravel::Error::msg(e.to_string()))?
 }
 
+/// Hold a lock on the same committed fixture through an independent connection.
+async fn locked_committed_test_session(app: &Application, statement: &str) -> laravel::Result<tokio_postgres::Client> {
+    let database = db::query!("SELECT current_database()")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    let url = session_url(
+        app.config().section::<app::config::services::TestDatabaseUrls>(),
+        &database,
+    )?;
+    let locker = direct_postgres_connection(url.as_str()).await?;
+    locker
+        .batch_execute(statement)
+        .await
+        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    Ok(locker)
+}
+
 async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange) -> laravel::Result<()> {
     let campaign = queue_test_campaign(app).await?;
     if matches!(change, PreIoChange::SweepBatch | PreIoChange::SweepEvidence) {
@@ -1787,21 +1805,11 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
     if matches!(change, PreIoChange::PostGate) {
         app.freeze_time();
         let initial_lease = laravel::now().timestamp().as_second();
-        let database = db::query!("SELECT current_database()")
-            .scalar::<String>()
-            .await?
-            .unwrap();
-        let url = session_url(
-            app.config().section::<app::config::services::TestDatabaseUrls>(),
-            &database,
-        )?;
-        let locker = direct_postgres_connection(url.as_str()).await?;
-        locker
-            .batch_execute(
-                "BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:injected@example.test',0))",
-            )
-            .await
-            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+        let locker = locked_committed_test_session(
+            app,
+            "BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:injected@example.test',0))",
+        )
+        .await?;
         let gate = std::sync::Arc::new(DispatchGate {
             started: tokio::sync::Notify::new(),
             release: tokio::sync::Notify::new(),
@@ -2374,21 +2382,11 @@ async fn exercise_stale_sweep(app: &Application, campaign: uuid::Uuid, change: P
     }).await?;
     let mailer = RecordingMailer::default();
     if matches!(change, PreIoChange::SweepBatch) {
-        let database = db::query!("SELECT current_database()")
-            .scalar::<String>()
-            .await?
-            .unwrap();
-        let url = session_url(
-            app.config().section::<app::config::services::TestDatabaseUrls>(),
-            &database,
-        )?;
-        let locker = direct_postgres_connection(url.as_str()).await?;
-        locker
-            .batch_execute(
-                "BEGIN; SELECT 1 FROM newsletter_deliveries WHERE provider_ref='injected@example.test' FOR UPDATE",
-            )
-            .await
-            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+        let locker = locked_committed_test_session(
+            app,
+            "BEGIN; SELECT 1 FROM newsletter_deliveries WHERE provider_ref='injected@example.test' FOR UPDATE",
+        )
+        .await?;
         tokio::time::timeout(
             std::time::Duration::from_secs(5),
             app::newsletters::delivery::dispatch_with(&mailer),
