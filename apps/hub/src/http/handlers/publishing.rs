@@ -70,7 +70,6 @@ pub(crate) async fn index(
         &user,
     )?;
     let page = author.read().await?;
-    let media = crate::media::list(author).await?;
     let transfers = crate::publishing::transfer::overview(author).await?;
     let account_shares = crate::publishing::account_shares::list(author).await?;
     let upcoming_slots = page
@@ -81,7 +80,7 @@ pub(crate) async fn index(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),media=>media,transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
         },
     )
     .into_response())
