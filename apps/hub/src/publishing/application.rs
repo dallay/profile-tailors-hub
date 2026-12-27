@@ -146,7 +146,7 @@ impl Author {
 
     pub async fn read(self) -> laravel::Result<Page> {
         db::transaction(async move |tx| {
-            let access = access::authorize(tx, self, Action::View).await?;
+            let access = access::authorize_read(tx, self).await?;
             let target = infrastructure::delivery_target(self.threads);
             let connected = match target {
                 Some(target) => accounts::usable(tx, self, target).await?.is_some(),
