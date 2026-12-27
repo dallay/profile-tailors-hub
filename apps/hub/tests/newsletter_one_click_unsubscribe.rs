@@ -797,3 +797,45 @@ async fn migration_only_backfills_evidenced_pending_reconsent(app: Application) 
     }
     Ok(())
 }
+
+/// Reproduce the old public signup's conflict update on either side of the real migration.
+/// The old statement did not increment the generation; the stopped cutover must ensure it
+/// cannot execute after the migration, even when the new handler is already running.
+#[laravel::test]
+async fn consent_generation_cutover_requires_no_old_signup_after_migration(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "Coordinated consent cutover").await?;
+    app.freeze_time();
+    let before_email = "before-cutover@example.test";
+    let overlap_email = "overlap-cutover@example.test";
+    subscribe(&app, &f.owner, f.workspace, f.main, before_email).await;
+    subscribe(&app, &f.owner, f.workspace, f.main, overlap_email).await;
+    let before = subscriber(before_email).await?;
+    let overlap = subscriber(overlap_email).await?;
+    let expiry = laravel::now().timestamp().as_second() + 60;
+    let before_grant = versionless_token(f.workspace, before, expiry)?;
+    let overlap_grant = versionless_token(f.workspace, overlap, expiry)?;
+    one_click(&app, &before_grant).await.assert_ok();
+    one_click(&app, &overlap_grant).await.assert_ok();
+    db::transaction(async move |tx| {
+        tx.query("ALTER TABLE newsletter_subscribers DROP COLUMN consent_generation").statement().await?;
+        // Recreate the legacy conflict update assignments before the migration, retaining the
+        // previous unsubscribe marker. The backfill can recognize this new pending cycle.
+        tx.query("UPDATE newsletter_subscribers SET status='pending',confirmation_digest='synthetic-before',confirmation_expires=$1 WHERE id=$2 AND status IN ('pending','unsubscribed')")
+            .bind(expiry).bind(before).statement().await?;
+        consent_generation_migration::migrate(tx).await?;
+        // The same old write after migration misses backfill and leaves the generation at zero.
+        tx.query("UPDATE newsletter_subscribers SET status='pending',confirmation_digest='synthetic-overlap',confirmation_expires=$1 WHERE id=$2 AND status IN ('pending','unsubscribed')")
+            .bind(expiry).bind(overlap).statement().await?;
+        Ok(())
+    }).await?;
+    assert_eq!(generation(before).await?, 1);
+    assert_eq!(generation(overlap).await?, 0);
+    assert_eq!(status(before).await?.as_deref(), Some("pending"));
+    assert_eq!(status(overlap).await?.as_deref(), Some("pending"));
+    one_click(&app, &before_grant).await.assert_ok();
+    assert_eq!(status(before).await?.as_deref(), Some("pending"));
+    // Deliberately document the unsafe mixed-version outcome in a disposable database.
+    one_click(&app, &overlap_grant).await.assert_ok();
+    assert_eq!(status(overlap).await?.as_deref(), Some("unsubscribed"));
+    Ok(())
+}
