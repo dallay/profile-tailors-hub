@@ -43,7 +43,7 @@ defineProps<{ email: string; token: string; status?: string }>();
                 autofill="new-password"
                 :error="errors.password_confirmation"
             />
-            <p v-if="errors.token || errors.form" role="alert" class="text-sm text-destructive">
+            <p v-if="errors.token || errors.form" role="alert" class="text-sm text-brand-destructive-text">
                 {{ errors.token || errors.form }}
             </p>
             <Button type="submit" class="w-full" :disabled="processing">{{

@@ -10,6 +10,9 @@ use serde::Serialize;
 #[laravel::input]
 #[validate(authenticated)]
 pub(crate) struct Input {
+    /// The account whose schedule this is; the caller's own private account when absent.
+    #[serde(default)]
+    pub account: Option<uuid::Uuid>,
     #[validate(required, max_length(64))]
     time_zone: String,
     enabled: bool,
@@ -146,40 +149,74 @@ fn local_time(value: &str) -> Option<(i8, i8)> {
     (hour <= 23 && minute <= 59).then_some((hour, minute))
 }
 
-pub(crate) async fn read(
-    tx: &mut Transaction<'_>,
-    workspace: uuid::Uuid,
-    user: uuid::Uuid,
-    network: &str,
-    lock: bool,
-) -> laravel::Result<Schedule> {
-    let query = if lock {
-        "SELECT enabled,time_zone FROM social_posting_schedules
-         WHERE workspace_id=$1 AND user_id=$2 AND network=$3 FOR UPDATE"
-    } else {
-        "SELECT enabled,time_zone FROM social_posting_schedules
-         WHERE workspace_id=$1 AND user_id=$2 AND network=$3"
+/// Where a posting schedule lives. A member's own schedule for a network is the schedule of their
+/// private account for it, kept under the legacy key; a shared account has its own.
+#[derive(Clone, Copy)]
+pub(crate) enum Key<'a> {
+    Member {
+        workspace: uuid::Uuid,
+        user: uuid::Uuid,
+        network: &'a str,
+    },
+    Account(uuid::Uuid),
+}
+
+pub(crate) async fn read(tx: &mut Transaction<'_>, key: Key<'_>, lock: bool) -> laravel::Result<Schedule> {
+    let (row, slots) = match key {
+        Key::Member {
+            workspace,
+            user,
+            network,
+        } => {
+            let row = tx
+                .query(if lock {
+                    "SELECT enabled,time_zone FROM social_posting_schedules
+                     WHERE workspace_id=$1 AND user_id=$2 AND network=$3 FOR UPDATE"
+                } else {
+                    "SELECT enabled,time_zone FROM social_posting_schedules
+                     WHERE workspace_id=$1 AND user_id=$2 AND network=$3"
+                })
+                .bind(workspace)
+                .bind(user)
+                .bind(network)
+                .select_one()
+                .await?;
+            let slots = tx
+                .query(
+                    "SELECT weekday,local_time FROM social_posting_schedule_slots
+                     WHERE workspace_id=$1 AND user_id=$2 AND network=$3 ORDER BY weekday,local_time",
+                )
+                .bind(workspace)
+                .bind(user)
+                .bind(network)
+                .select_as::<Slot>()
+                .await?;
+            (row, slots)
+        }
+        Key::Account(account) => {
+            let row = tx
+                .query(if lock {
+                    "SELECT enabled,time_zone FROM social_account_schedules WHERE account_id=$1 FOR UPDATE"
+                } else {
+                    "SELECT enabled,time_zone FROM social_account_schedules WHERE account_id=$1"
+                })
+                .bind(account)
+                .select_one()
+                .await?;
+            let slots = tx
+                .query(
+                    "SELECT weekday,local_time FROM social_account_schedule_slots
+                     WHERE account_id=$1 ORDER BY weekday,local_time",
+                )
+                .bind(account)
+                .select_as::<Slot>()
+                .await?;
+            (row, slots)
+        }
     };
-    let Some(row) = tx
-        .query(query)
-        .bind(workspace)
-        .bind(user)
-        .bind(network)
-        .select_one()
-        .await?
-    else {
+    let Some(row) = row else {
         return Ok(Schedule::default());
     };
-    let slots = tx
-        .query(
-            "SELECT weekday,local_time FROM social_posting_schedule_slots
-             WHERE workspace_id=$1 AND user_id=$2 AND network=$3 ORDER BY weekday,local_time",
-        )
-        .bind(workspace)
-        .bind(user)
-        .bind(network)
-        .select_as::<Slot>()
-        .await?;
     Ok(Schedule {
         enabled: row.try_get("enabled")?,
         time_zone: row.try_get("time_zone")?,
@@ -189,44 +226,118 @@ pub(crate) async fn read(
 
 pub(crate) async fn save(
     tx: &mut Transaction<'_>,
-    workspace: uuid::Uuid,
-    user: uuid::Uuid,
-    network: &str,
+    key: Key<'_>,
+    actor: uuid::Uuid,
     input: Input,
 ) -> laravel::Result<()> {
     let schedule = input.into_schedule()?;
+    match key {
+        Key::Member {
+            workspace,
+            user,
+            network,
+        } => {
+            tx.query(
+                "INSERT INTO social_posting_schedules(workspace_id,user_id,network,enabled,time_zone,created_by,updated_by)
+                 VALUES($1,$2,$3,$4,$5,$6,$6)
+                 ON CONFLICT(workspace_id,user_id,network) DO UPDATE
+                 SET enabled=excluded.enabled,time_zone=excluded.time_zone,updated_by=excluded.updated_by",
+            )
+            .bind(workspace)
+            .bind(user)
+            .bind(network)
+            .bind(schedule.enabled)
+            .bind(&schedule.time_zone)
+            .bind(actor)
+            .statement()
+            .await?;
+            tx.query("DELETE FROM social_posting_schedule_slots WHERE workspace_id=$1 AND user_id=$2 AND network=$3")
+                .bind(workspace)
+                .bind(user)
+                .bind(network)
+                .statement()
+                .await?;
+            for slot in schedule.slots {
+                tx.query(
+                    "INSERT INTO social_posting_schedule_slots(workspace_id,user_id,network,weekday,local_time)
+                     VALUES($1,$2,$3,$4,$5)",
+                )
+                .bind(workspace)
+                .bind(user)
+                .bind(network)
+                .bind(slot.weekday)
+                .bind(slot.local_time)
+                .statement()
+                .await?;
+            }
+        }
+        Key::Account(account) => {
+            tx.query(
+                "INSERT INTO social_account_schedules(account_id,enabled,time_zone,created_by,updated_by)
+                 VALUES($1,$2,$3,$4,$4)
+                 ON CONFLICT(account_id) DO UPDATE
+                 SET enabled=excluded.enabled,time_zone=excluded.time_zone,updated_by=excluded.updated_by",
+            )
+            .bind(account)
+            .bind(schedule.enabled)
+            .bind(&schedule.time_zone)
+            .bind(actor)
+            .statement()
+            .await?;
+            tx.query("DELETE FROM social_account_schedule_slots WHERE account_id=$1")
+                .bind(account)
+                .statement()
+                .await?;
+            for slot in schedule.slots {
+                tx.query("INSERT INTO social_account_schedule_slots(account_id,weekday,local_time) VALUES($1,$2,$3)")
+                    .bind(account)
+                    .bind(slot.weekday)
+                    .bind(slot.local_time)
+                    .statement()
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Moves a member's schedule for a network to the account they are sharing, so the shared
+/// account keeps the posting times it had and a later private account starts empty.
+pub(crate) async fn share(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    network: &str,
+    account: uuid::Uuid,
+) -> laravel::Result<()> {
     tx.query(
-        "INSERT INTO social_posting_schedules(workspace_id,user_id,network,enabled,time_zone,created_by,updated_by)
-         VALUES($1,$2,$3,$4,$5,$2,$2)
-         ON CONFLICT(workspace_id,user_id,network) DO UPDATE
-         SET enabled=excluded.enabled,time_zone=excluded.time_zone,updated_by=excluded.updated_by",
+        "INSERT INTO social_account_schedules(account_id,enabled,time_zone,created_by,updated_by)
+         SELECT $4,enabled,time_zone,created_by,updated_by FROM social_posting_schedules
+          WHERE workspace_id=$1 AND user_id=$2 AND network=$3",
     )
     .bind(workspace)
     .bind(user)
     .bind(network)
-    .bind(schedule.enabled)
-    .bind(&schedule.time_zone)
+    .bind(account)
     .statement()
     .await?;
-    tx.query("DELETE FROM social_posting_schedule_slots WHERE workspace_id=$1 AND user_id=$2 AND network=$3")
+    tx.query(
+        "INSERT INTO social_account_schedule_slots(account_id,weekday,local_time)
+         SELECT $4,weekday,local_time FROM social_posting_schedule_slots
+          WHERE workspace_id=$1 AND user_id=$2 AND network=$3",
+    )
+    .bind(workspace)
+    .bind(user)
+    .bind(network)
+    .bind(account)
+    .statement()
+    .await?;
+    tx.query("DELETE FROM social_posting_schedules WHERE workspace_id=$1 AND user_id=$2 AND network=$3")
         .bind(workspace)
         .bind(user)
         .bind(network)
         .statement()
         .await?;
-    for slot in schedule.slots {
-        tx.query(
-            "INSERT INTO social_posting_schedule_slots(workspace_id,user_id,network,weekday,local_time)
-             VALUES($1,$2,$3,$4,$5)",
-        )
-        .bind(workspace)
-        .bind(user)
-        .bind(network)
-        .bind(slot.weekday)
-        .bind(slot.local_time)
-        .statement()
-        .await?;
-    }
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { verifyWorkspaceTour } from "./fixtures/guided-tour.mjs";
 import { enroll, logOffsets, logSince, makeWorkspace, password, sql } from "./fixtures/pt-hub.mjs";
@@ -55,11 +56,13 @@ async function captureVariant(page, name) {
 async function localDateTime(page, offsetMinutes) {
   return page.evaluate((offset) => {
     const date = new Date();
+    const weekday = date.getDay();
     date.setMinutes(date.getMinutes() + offset, 0, 0);
     const pad = (value) => String(value).padStart(2, "0");
     return {
       value: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`,
       epoch: date.getTime(),
+      crossesWeek: date.getDay() < weekday,
     };
   }, offsetMinutes);
 }
@@ -69,13 +72,15 @@ test("two accounts share an invited workspace without leaking the owner’s priv
 }) => {
   test.setTimeout(150_000);
   const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "UTC" });
   try {
     const owner = await ownerContext.newPage();
     const member = await memberContext.newPage();
     await enroll(owner, { name: "Workspace Owner", email: "owner@example.test" });
     const privatePath = await makeWorkspace(owner, "Private Space");
     const sharedPath = await makeWorkspace(owner, "Shared Space");
+    const sharedWorkspace = /\/workspaces\/([0-9a-f-]{36})/.exec(sharedPath)?.[1];
+    expect(sharedWorkspace).toBeDefined();
 
     await owner.getByRole("tab", { name: "Invitations" }).click();
     await owner.getByLabel("Invite email").fill("member@example.test");
@@ -156,7 +161,8 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await member.getByRole("button", { name: "Programar", exact: true }).click();
     await expect(member.getByRole("alert")).toContainText("Elige una hora futura sin ambigüedad.");
 
-    const scheduled = await localDateTime(member, 1);
+    // The test must own the publication boundary, not race the scheduler at the next minute.
+    const scheduled = await localDateTime(member, 10);
     await member.getByLabel("Programar para").fill(scheduled.value);
     await member.getByRole("button", { name: "Programar", exact: true }).click();
     const calendarEntry = member.getByRole("button", { name: /Publicación editada para LinkedIn/ });
@@ -167,7 +173,9 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     });
     await expect(weekCalendar.getByRole("rowheader")).toHaveCount(24);
     await expect(weekCalendar.locator('[role="columnheader"]')).toHaveCount(8);
+    if (scheduled.crossesWeek) await member.getByRole("button", { name: "Hoy", exact: true }).click();
     await expect(weekCalendar.locator('[role="columnheader"][aria-current="date"]')).toHaveCount(1);
+    if (scheduled.crossesWeek) await member.getByRole("button", { name: "Siguiente", exact: true }).click();
     await expect(calendarEntry).toBeVisible();
     await expect(calendarEntry.locator("xpath=..").locator("[data-calendar-slot]")).toHaveAttribute(
       "data-calendar-slot",
@@ -221,7 +229,16 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       });
     await member.setViewportSize({ width: 1280, height: 900 });
 
-    await member.waitForTimeout(Math.max(0, scheduled.epoch - Date.now() + 1000));
+    // Advance only this synthetic fixture's due timestamp after the scheduled-state UI checks.
+    // The running scheduler and worker still perform normal dispatch, authorization and delivery.
+    const updatedPost = sql(`UPDATE publications d SET due_at = EXTRACT(EPOCH FROM clock_timestamp())::bigint - 1
+      FROM posts p JOIN users u ON u.id = p.user_id
+      WHERE d.post_id = p.id AND p.workspace_id = '${sharedWorkspace}'
+        AND u.email = 'member@example.test' AND p.body = 'Publicación editada para LinkedIn'
+        AND p.network = 'linkedin' AND d.driver = 'simulated' AND d.state = 'scheduled'
+        AND d.due_at = ${scheduled.epoch / 1000}
+      RETURNING d.post_id`);
+    expect(updatedPost, "exactly one scheduled fixture advanced").toMatch(/^[0-9a-f-]{36}$/);
     await member.getByRole("button", { name: "Lista", exact: true }).click();
     await expect(member.getByRole("button", { name: "Lista", exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -252,8 +269,6 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await member.getByLabel("Texto", { exact: true }).fill("Borrador compartido");
     await member.getByRole("button", { name: "Guardar borrador" }).click();
     await expect(member.getByRole("button", { name: /Borrador compartido/ })).toBeVisible();
-    const sharedWorkspace = /\/workspaces\/([0-9a-f-]{36})/.exec(sharedPath)?.[1];
-    expect(sharedWorkspace).toBeDefined();
     await owner.goto(`/w/${sharedWorkspace}/publishing?view=drafts&network=linkedin`);
     await expect(owner.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
     const sharedDraft = owner.getByRole("button", { name: /Borrador compartido/ });
@@ -407,6 +422,240 @@ test("Social shares an author's private posts once an owner approves, and undo k
       await captureVariant(page, `social-transfer-${variant.name}`);
     }
   } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+test("Social members ask an owner to share their channel account, and the owner decides", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ownerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  try {
+    const owner = await ownerContext.newPage();
+    const member = await memberContext.newPage();
+    await enroll(owner, { name: "Account Owner", email: "account-owner@example.test" });
+    const workspace = /\/workspaces\/([0-9a-f-]{36})/.exec(await makeWorkspace(owner, "Account Share Space"))?.[1];
+    expect(workspace).toBeDefined();
+    await enroll(member, { name: "Account Member", email: "account-member@example.test" });
+    sql(`INSERT INTO workspace_memberships(workspace_id, user_id, role)
+         SELECT '${workspace}', id, 'member' FROM users WHERE email = 'account-member@example.test'`);
+    const preferences = `/w/${workspace}/publishing?view=preferences&network=linkedin`;
+    const card = (page) => page.locator('[aria-labelledby="account-sharing-title"]');
+
+    // Nothing connected yet: the card says so instead of offering to share.
+    await member.goto(preferences);
+    await expect(member.getByRole("heading", { name: "Channel accounts", exact: true })).toBeVisible();
+    await expect(card(member)).toContainText("You have no connected accounts here.");
+    await member.getByRole("button", { name: "Connect simulator", exact: true }).click();
+    await expect(member.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+    const memberAccount = card(member)
+      .getByRole("list", { name: "Your accounts", exact: true })
+      .getByRole("listitem")
+      .filter({ hasText: "LinkedIn account" });
+    await expect(memberAccount).toContainText("Private to you");
+    await captureVariant(member, "social-account-share-member-before-desktop-light-en");
+
+    // The owner sees neither the member's private account nor a request yet.
+    await owner.goto(preferences);
+    await expect(card(owner)).toContainText("You have no connected accounts here.");
+    await expect(card(owner)).toContainText("No requests are waiting.");
+
+    // The member asks; nothing is shared until an owner decides.
+    await memberAccount.getByRole("button", { name: "Ask an owner to share", exact: true }).click();
+    await expect(card(member).getByRole("status")).toHaveText("Request sent. An owner of this workspace decides.");
+    await expect(memberAccount).toContainText("Waiting for an owner");
+    await expect(memberAccount).toContainText("Private to you");
+
+    // A stale decision: the member withdraws while the owner's page still offers to approve.
+    await owner.goto(preferences);
+    const request = card(owner).getByRole("listitem").filter({ hasText: "Account Member" });
+    await expect(request).toContainText("Waiting for an owner");
+    await memberAccount.getByRole("button", { name: "Withdraw request", exact: true }).click();
+    await expect(card(member).getByRole("status")).toHaveText("Request withdrawn. The account stays private.");
+    await request.getByRole("button", { name: "Approve", exact: true }).click();
+    await owner.getByRole("alertdialog").getByRole("button", { name: "Share", exact: true }).click();
+    await expect(card(owner).getByRole("alert")).toContainText("This changed in the meantime");
+    await expect(request).toContainText("Withdrawn");
+    expect(sql(`SELECT visibility FROM social_accounts WHERE workspace_id = '${workspace}'`)).toBe("private");
+
+    // Asked again and rejected from the keyboard: the account stays private.
+    await memberAccount.getByRole("button", { name: "Ask an owner to share", exact: true }).click();
+    await expect(memberAccount).toContainText("Waiting for an owner");
+    await owner.goto(preferences);
+    const second = card(owner).getByRole("listitem").filter({ hasText: "Waiting for an owner" });
+    await second.getByRole("button", { name: "Reject", exact: true }).focus();
+    await owner.keyboard.press("Enter");
+    await expect(card(owner).getByRole("status")).toHaveText("Request rejected. The account stays private.");
+    await member.goto(preferences);
+    await expect(card(member).getByRole("listitem").filter({ hasText: "Rejected" })).toBeVisible();
+
+    // Asked a third time and approved: shared, with publishing by members still off.
+    await memberAccount.getByRole("button", { name: "Ask an owner to share", exact: true }).click();
+    await expect(memberAccount).toContainText("Waiting for an owner");
+    await owner.goto(preferences);
+    const third = card(owner).getByRole("listitem").filter({ hasText: "Waiting for an owner" });
+    await expect(third).toContainText("Account Member");
+    await captureVariant(owner, "social-account-share-owner-pending-desktop-light-en");
+    const a11y = await new AxeBuilder({ page: owner }).include('[aria-labelledby="account-sharing-title"]').analyze();
+    expect(a11y.violations).toEqual([]);
+    await third.getByRole("button", { name: "Approve", exact: true }).click();
+    const confirm = owner.getByRole("alertdialog");
+    await expect(confirm).toContainText("Members can publish through it only once you allow them.");
+    if (process.env.SAAS_SCREENSHOT_DIR)
+      await owner.screenshot({
+        path: `${process.env.SAAS_SCREENSHOT_DIR}/social-account-share-owner-confirm-desktop-light-en.png`,
+        animations: "disabled",
+      });
+    await confirm.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(card(owner).getByRole("status")).toHaveText("The account is now shared.");
+    await expect(card(owner)).toContainText("No requests are waiting.");
+    expect(
+      sql(`SELECT visibility || ' ' || members_can_publish FROM social_accounts WHERE workspace_id = '${workspace}'`),
+    ).toBe("workspace false");
+
+    await member.goto(preferences);
+    await expect(memberAccount).toContainText("Shared with the workspace");
+    await expect(memberAccount.getByRole("button")).toHaveCount(0);
+    await expect(card(member).getByRole("listitem").filter({ hasText: "Shared" })).toHaveCount(2);
+    const credential = sql(`SELECT credential FROM social_accounts WHERE workspace_id = '${workspace}'`);
+    expect(credential.length).toBeGreaterThan(0);
+    for (const page of [owner, member]) expect(await page.content()).not.toContain(credential);
+    await captureVariant(member, "social-account-share-member-after-desktop-light-en");
+
+    for (const [page, variant] of [
+      [member, { name: "member-desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" }],
+      [owner, { name: "owner-mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" }],
+      [member, { name: "member-mobile-light-es", width: 390, height: 844, theme: "light", language: "es" }],
+    ]) {
+      const english = await showVariant(page, variant, preferences);
+      await expect(page.locator("html")).toHaveAttribute("data-theme-mode", variant.theme);
+      await expect(
+        page.getByRole("heading", { name: english ? "Channel accounts" : "Cuentas de canal", exact: true }),
+      ).toBeVisible();
+      await expect(card(page)).toContainText(english ? "Shared" : "Compartida");
+      await captureVariant(page, `social-account-share-${variant.name}`);
+    }
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+// Posts JSON to a Social route as the signed-in user and returns the HTTP status.
+async function socialPost(page, path, data) {
+  const csrf = (await page.context().cookies(base.origin)).find((cookie) => cookie.name === "XSRF-TOKEN");
+  const response = await page.request.post(new URL(path, base).toString(), {
+    headers: { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") },
+    data,
+    maxRedirects: 0,
+  });
+  return response.status();
+}
+
+test("Social owners let members publish through a shared account, and turning it off stops them", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const ownerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const outsiderContext = await browser.newContext();
+  try {
+    const owner = await ownerContext.newPage();
+    const member = await memberContext.newPage();
+    const outsider = await outsiderContext.newPage();
+    await enroll(owner, { name: "Switch Owner", email: "switch-owner@example.test" });
+    const workspace = /\/workspaces\/([0-9a-f-]{36})/.exec(await makeWorkspace(owner, "Switch Space"))?.[1];
+    expect(workspace).toBeDefined();
+    await enroll(member, { name: "Switch Member", email: "switch-member@example.test" });
+    sql(`INSERT INTO workspace_memberships(workspace_id, user_id, role)
+         SELECT '${workspace}', id, 'member' FROM users WHERE email = 'switch-member@example.test'`);
+    await enroll(outsider, { name: "Switch Outsider", email: "switch-outsider@example.test" });
+    const preferences = `/w/${workspace}/publishing?view=preferences&network=linkedin`;
+    const card = (page) => page.locator('[aria-labelledby="account-sharing-title"]');
+    const sharedList = (page, name) => card(page).getByRole("list", { name, exact: true });
+
+    // The owner connects and shares their own account; members may not publish through it yet.
+    await owner.goto(preferences);
+    await owner.getByRole("button", { name: "Connect simulator", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+    await card(owner).getByRole("button", { name: "Share with workspace", exact: true }).click();
+    await owner.getByRole("alertdialog").getByRole("button", { name: "Share", exact: true }).click();
+    await expect(card(owner).getByRole("status")).toHaveText("The account is now shared.");
+    const account = sql(`SELECT id FROM social_accounts WHERE workspace_id = '${workspace}'`);
+    expect(sql(`SELECT members_can_publish FROM social_accounts WHERE id = '${account}'`)).toBe("f");
+    const toggle = sharedList(owner, "Shared accounts").getByRole("switch", {
+      name: "Members can publish through LinkedIn account",
+    });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await captureVariant(owner, "social-members-switch-owner-before-desktop-light-en");
+
+    // A member sees the rule but no switch, and the server refuses their post through the account.
+    await member.goto(preferences);
+    const seen = sharedList(member, "Shared accounts").getByRole("listitem").filter({ hasText: "LinkedIn account" });
+    await expect(seen).toContainText("Only owners publish through it");
+    await expect(seen.getByRole("switch")).toHaveCount(0);
+    const schedule = (key) => ({
+      request_key: key,
+      action: "schedule",
+      body: `Member post ${key}`,
+      due: Math.floor(Date.now() / 1000) + 3600,
+      zone: "UTC",
+      driver: "simulated",
+      expected_delivery_target: "simulated",
+      account,
+    });
+    const posts = `/w/${workspace}/publishing/posts?network=linkedin`;
+    expect(await socialPost(member, posts, schedule("switch-off-1"))).toBe(403);
+    // Neither a member nor someone from another workspace can turn it on.
+    const update = `/w/${workspace}/publishing/accounts/${account}`;
+    expect(await socialPost(member, update, { members_can_publish: true })).toBe(403);
+    expect(await socialPost(outsider, update, { members_can_publish: true })).toBe(404);
+    expect(sql(`SELECT members_can_publish FROM social_accounts WHERE id = '${account}'`)).toBe("f");
+
+    // The owner turns it on from the keyboard; the member may now schedule through it.
+    await toggle.focus();
+    await owner.keyboard.press("Space");
+    await expect(card(owner).getByRole("status")).toHaveText("Members can now publish through LinkedIn account.");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(sql(`SELECT members_can_publish FROM social_accounts WHERE id = '${account}'`)).toBe("t");
+    await captureVariant(owner, "social-members-switch-owner-after-desktop-light-en");
+    const a11y = await new AxeBuilder({ page: owner }).include('[aria-labelledby="account-sharing-title"]').analyze();
+    expect(a11y.violations).toEqual([]);
+    await member.goto(preferences);
+    await expect(seen).toContainText("Members can publish through it");
+    expect(await socialPost(member, posts, schedule("switch-on"))).toBe(200);
+
+    // Turning it off again stops the member before scheduling; what they scheduled stops at the
+    // worker's claim (covered by the Rust suite) and the page says so.
+    await owner.goto(preferences);
+    await toggle.click();
+    await expect(card(owner).getByRole("status")).toHaveText(
+      "Only owners can publish through LinkedIn account now. Posts members scheduled through it will not be sent.",
+    );
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(await socialPost(member, posts, schedule("switch-off-2"))).toBe(403);
+    await member.goto(preferences);
+    await expect(seen).toContainText("Only owners publish through it");
+
+    const credential = sql(`SELECT credential FROM social_accounts WHERE id = '${account}'`);
+    expect(credential.length).toBeGreaterThan(0);
+    for (const page of [owner, member]) expect(await page.content()).not.toContain(credential);
+
+    for (const [page, variant] of [
+      [owner, { name: "owner-desktop-dark-es", width: 1280, height: 900, theme: "dark", language: "es" }],
+      [owner, { name: "owner-mobile-dark-en", width: 390, height: 844, theme: "dark", language: "en" }],
+      [member, { name: "member-mobile-light-es", width: 390, height: 844, theme: "light", language: "es" }],
+    ]) {
+      const english = await showVariant(page, variant, preferences);
+      await expect(page.locator("html")).toHaveAttribute("data-theme-mode", variant.theme);
+      await expect(
+        sharedList(page, english ? "Shared accounts" : "Cuentas compartidas").getByRole("listitem"),
+      ).toHaveCount(1);
+      await captureVariant(page, `social-members-switch-${variant.name}`);
+    }
+  } finally {
+    await outsiderContext.close();
     await memberContext.close();
     await ownerContext.close();
   }
@@ -1229,6 +1478,32 @@ async function newsletterWorkspace(page, user) {
   return workspace;
 }
 
+// Seals an unsubscribe link the way the server does (AES-256-CBC with an HMAC, under this run's
+// throwaway APP_KEY), so the browser can open a real link without any send leaving the machine.
+function unsubscribeToken(grant) {
+  const key = Buffer.from(process.env.APP_KEY.replace(/^base64:/, ""), "base64");
+  const iv = randomBytes(16);
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const value = Buffer.concat([cipher.update(JSON.stringify(grant)), cipher.final()]).toString("base64");
+  const ivText = iv.toString("base64");
+  const mac = createHmac("sha256", key).update(ivText).update(value).digest("hex");
+  const payload = Buffer.from(JSON.stringify({ iv: ivText, value, mac, tag: "" })).toString("base64");
+  return Buffer.from(payload).toString("base64url");
+}
+
+// The smoke process deliberately refuses newsletter sends in local mode. Only read an exact
+// synthetic confirmation from its disposable database, using the run's throwaway APP_KEY.
+function smokeConfirmationToken(encrypted, digest) {
+  const key = Buffer.from(process.env.APP_KEY.replace(/^base64:/, ""), "base64");
+  const { iv, value, mac } = JSON.parse(Buffer.from(encrypted, "base64").toString("utf8"));
+  expect(createHmac("sha256", key).update(iv).update(value).digest("hex") === mac).toBe(true);
+  const decipher = createDecipheriv("aes-256-cbc", key, Buffer.from(iv, "base64"));
+  const token = JSON.parse(Buffer.concat([decipher.update(Buffer.from(value, "base64")), decipher.final()]).toString("utf8"));
+  expect(/^[0-9a-f]{64}$/.test(token)).toBe(true);
+  expect(createHash("sha256").update(token).digest("hex") === digest).toBe(true);
+  return token;
+}
+
 test("Newsletters keep an open draft edit across tabs and save it to the same draft", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspace = await newsletterWorkspace(page, {
@@ -1427,6 +1702,104 @@ test("Newsletters open one issue's detail page from its list, the dashboard and 
   }
 });
 
+test("Newsletters review an issue before sending, block an empty audience and record what was confirmed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter Review User",
+    email: "newsletter-review@example.test",
+  });
+  await page.goto(`/w/${workspace}/newsletters?tab=drafts`);
+  await page.getByLabel("Subject", { exact: true }).fill("Synthetic review issue");
+  await page.getByLabel("Content", { exact: true }).fill("A synthetic issue to review.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  const row = page.getByRole("button", { name: /Synthetic review issue/ });
+  await expect(row).toHaveCount(1);
+
+  // Send opens the server's review; nothing is sent from the list any more.
+  await row.click();
+  await page.getByRole("button", { name: "Review and send", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/newsletters/campaigns/[0-9a-f-]{36}/review$`));
+  const reviewUrl = new URL(page.url()).pathname;
+  await expect(page.getByRole("heading", { level: 1, name: "Review before sending" })).toBeVisible();
+  const blockers = page.getByRole("region", { name: "Blockers" });
+  await expect(blockers.getByText("No one would receive this issue")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recommendations" }).getByText("Sent from the platform sender")).toBeVisible();
+  await expect(page.getByTestId("newsletter-review-summary")).toContainText("Recipients now (estimate)0");
+  await expect(page.getByRole("checkbox", { name: /recipients now/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send now", exact: true })).toBeDisabled();
+  const blockedAudit = await new AxeBuilder({ page }).analyze();
+  expect(blockedAudit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-review-blocked-desktop-light-en");
+
+  // The blocker links to the step that fixes it.
+  await blockers.getByRole("link", { name: "Go to subscribers", exact: true }).click();
+  await expect(page).toHaveURL(/tab=subscribers/);
+  await page.getByLabel("Email", { exact: true }).fill("review-reader@example.test");
+  await page.getByLabel("Consent evidence", { exact: true }).fill("Synthetic review consent");
+  await page.getByLabel("I have permission to send this person newsletters.").check();
+  await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+  await expect(page.getByText("review-reader@example.test")).toBeVisible();
+
+  await page.goto(reviewUrl);
+  await expect(page.getByRole("region", { name: "Blockers" })).toHaveCount(0);
+  await expect(page.getByTestId("newsletter-review-summary")).toContainText("Recipients now (estimate)1");
+  const readyAudit = await new AxeBuilder({ page }).analyze();
+  expect(readyAudit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-review-ready-desktop-light-en");
+  for (const variant of [socialVariants[1], socialVariants[2]]) {
+    const english = await showVariant(page, variant, reviewUrl);
+    await expect(
+      page.getByRole("heading", { level: 1, name: english ? "Review before sending" : "Revisar antes de enviar" }),
+    ).toBeVisible();
+    await captureVariant(page, `newsletters-review-ready-${variant.name}`);
+  }
+  await showVariant(page, socialVariants[0], reviewUrl);
+
+  // Someone subscribes in another tab while this review is open: it no longer shows who would
+  // receive the issue, so the server refuses it and nothing is sent.
+  const send = page.getByRole("button", { name: "Send now", exact: true });
+  await expect(send).toBeDisabled();
+  const other = await page.context().newPage();
+  await other.goto(`/w/${workspace}/newsletters?tab=subscribers`);
+  await other.getByLabel("Email", { exact: true }).fill("late-reader@example.test");
+  await other.getByLabel("Consent evidence", { exact: true }).fill("Synthetic late consent");
+  await other.getByLabel("I have permission to send this person newsletters.").check();
+  await other.getByRole("button", { name: "Add subscriber", exact: true }).click();
+  await expect(other.getByText("late-reader@example.test")).toBeVisible();
+  await other.close();
+  await page
+    .getByRole("checkbox", { name: /Send “Synthetic review issue” from Platform default sender to up to 1 recipients now/ })
+    .check();
+  await send.click();
+  await expect(page.getByRole("alert").filter({ hasText: "That review was out of date" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${reviewUrl}$`));
+  await captureVariant(page, "newsletters-review-stale-desktop-light-en");
+
+  // The page now shows a fresh review with the new count; the owner acknowledges it again.
+  await expect(page.getByTestId("newsletter-review-summary")).toContainText("Recipients now (estimate)2");
+  await expect(page.getByText(/from Platform default sender to up to 2 recipients now/)).toBeVisible();
+  await expect(page.locator("#newsletter-review-understood")).not.toBeChecked();
+  await page.locator("#newsletter-review-understood").check();
+  await send.click();
+  await expect(page).toHaveURL(/tab=issues/);
+  await expect(page.getByText("Campaign queued.")).toBeVisible();
+
+  await page.goto(reviewUrl.replace(/\/review$/, ""));
+  await expect(page.getByText("Queued", { exact: true })).toBeVisible();
+  const confirmation = page.getByTestId("newsletter-confirmation");
+  await expect(confirmation).toContainText("Recipients2");
+  await expect(confirmation).toContainText("Platform default sender");
+  await expect(confirmation).toContainText("Reviewed revision1");
+  await expect(page.getByRole("link", { name: "Review before sending", exact: true })).toHaveCount(0);
+  await captureVariant(page, "newsletters-issue-confirmed-desktop-light-en");
+
+  // A sent issue has nothing left to review.
+  const gone = await page.goto(reviewUrl);
+  expect(gone?.status()).toBe(404);
+});
+
 test("Newsletters write an issue as blocks, keep it across a reload, edit it in place and preview it", async ({
   page,
 }) => {
@@ -1522,12 +1895,12 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await expect(blocks.nth(3).getByLabel("Image description (alt text)", { exact: true })).toHaveValue(
     "A synthetic cover",
   );
-  await expect(page.getByRole("button", { name: "Send issue", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Review and send", exact: true })).toBeEnabled();
 
   // Editing saves the same draft at its next revision.
   await blocks.nth(2).getByLabel("Text", { exact: true }).fill("Edited synthetic paragraph with <b>markup</b>.");
   await expect(page.getByText("Save your changes before sending.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send issue", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Review and send", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   // Saving resets the composer, so the edit has landed once the composer is empty again.
   await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
@@ -1557,11 +1930,38 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
   await captureVariant(page, "newsletters-issue-blocks-desktop-light-en");
   const detailPath = new URL(page.url()).pathname;
 
+  // The publication has no language yet, so the email declares an undetermined one. An owner
+  // chooses Spanish in Appearance; it is kept across a reload and the email declares it.
+  await expect(preview.locator("html")).toHaveAttribute("lang", "und");
+  await page.goto(`/w/${workspace}/newsletters?tab=appearance`);
+  const language = page.getByLabel("Language of the issues", { exact: true });
+  await expect(language).toHaveValue("");
+  // A new publication has no description; setting the language must not need one.
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("");
+  await language.selectOption("es");
+  await page.getByRole("button", { name: "Save appearance", exact: true }).click();
+  await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Language of the issues", { exact: true })).toHaveValue("es");
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("");
+  const appearanceAudit = await new AxeBuilder({ page }).analyze();
+  expect(appearanceAudit.violations).toEqual([]);
+  await captureVariant(page, "newsletters-appearance-language-desktop-light-en");
+  await page.goto(detailPath);
+  await expect(preview.locator("html")).toHaveAttribute("lang", "es");
+
   for (const variant of socialVariants.slice(1)) {
     const english = await showVariant(page, variant, detailPath);
     await expect(page.getByRole("heading", { level: 1, name: "Synthetic block letter" })).toBeVisible();
     await expect(page.getByText(english ? "Email preview" : "Vista previa del correo", { exact: true })).toBeVisible();
     await captureVariant(page, `newsletters-issue-blocks-${variant.name}`);
+  }
+  for (const variant of socialVariants.slice(1)) {
+    const english = await showVariant(page, variant, `/w/${workspace}/newsletters?tab=appearance`);
+    await expect(
+      page.getByLabel(english ? "Language of the issues" : "Idioma de las ediciones", { exact: true }),
+    ).toHaveValue("es");
+    await captureVariant(page, `newsletters-appearance-language-${variant.name}`);
   }
   for (const variant of [socialVariants[1], socialVariants[2]]) {
     const english = await showVariant(page, variant, `/w/${workspace}/newsletters?tab=drafts`);
@@ -1569,6 +1969,122 @@ test("Newsletters write an issue as blocks, keep it across a reload, edit it in 
     await expect(page.getByText(english ? "Content blocks" : "Bloques de contenido", { exact: true })).toBeVisible();
     await captureVariant(page, `newsletters-composer-blocks-${variant.name}`);
   }
+});
+
+test("Newsletters unsubscribe a reader with one mail-client POST and never from opening the link", async ({
+  page,
+  playwright,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter One-Click User",
+    email: "newsletter-one-click@example.test",
+  });
+  await page.goto(`/w/${workspace}/newsletters?tab=subscribers`);
+  for (const email of ["one-click-reader@example.test", "button-reader@example.test"]) {
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Consent evidence", { exact: true }).fill("Synthetic one-click consent");
+    await page.getByLabel("I have permission to send this person newsletters.").check();
+    await page.getByRole("button", { name: "Add subscriber", exact: true }).click();
+    await expect(page.getByText(email, { exact: true })).toBeVisible();
+  }
+  const subscriber = (email) =>
+    sql(`SELECT id FROM newsletter_subscribers WHERE workspace_id = '${workspace}' AND email = '${email}'`);
+  const status = (email) =>
+    sql(`SELECT status FROM newsletter_subscribers WHERE workspace_id = '${workspace}' AND email = '${email}'`);
+  const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+  const link = (email) =>
+    `/newsletters/unsubscribe/${unsubscribeToken({ workspace, subscriber: subscriber(email), expires_at: expiresAt })}`;
+  const oneClickLink = link("one-click-reader@example.test");
+
+  // A reader, or a link scanner, opening the link only sees the confirmation page.
+  const visitor = await page.context().browser().newContext();
+  const reader = await visitor.newPage();
+  for (const variant of [socialVariants[0], socialVariants[2]]) {
+    await reader.context().addCookies([{ name: "pt_theme", value: variant.theme, url: base.origin }]);
+    await reader.setViewportSize({ width: variant.width, height: variant.height });
+    const opened = await reader.goto(oneClickLink);
+    expect(opened.status()).toBe(200);
+    await expect(reader.getByRole("heading", { level: 1, name: "Unsubscribe from this newsletter" })).toBeVisible();
+    await expect(reader.getByRole("button", { name: "Unsubscribe", exact: true })).toBeVisible();
+    const audit = await new AxeBuilder({ page: reader }).analyze();
+    expect(audit.violations).toEqual([]);
+    await captureVariant(reader, `newsletters-unsubscribe-confirmation-${variant.name}`);
+  }
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+
+  // A mail client posts RFC 8058's body with no cookie and no CSRF token.
+  const mailClient = await playwright.request.newContext({ baseURL: base.origin });
+  const oneClick = () =>
+    mailClient.post(oneClickLink, {
+      form: { "List-Unsubscribe": "One-Click" },
+      headers: { Origin: "https://mail.example.test" },
+      maxRedirects: 0,
+    });
+  const first = await oneClick();
+  expect(first.status()).toBe(200);
+  expect(first.headers()["cache-control"]).toBe("no-store");
+  expect(status("one-click-reader@example.test")).toBe("unsubscribed");
+  // RFC 8058 prefers multipart/form-data; a repeat changes nothing and is never redirected.
+  const repeat = await mailClient.post(oneClickLink, {
+    multipart: { "List-Unsubscribe": "One-Click" },
+    maxRedirects: 0,
+  });
+  expect(repeat.status()).toBe(200);
+  const forged = await mailClient.post("/newsletters/unsubscribe/forged-link", {
+    form: { "List-Unsubscribe": "One-Click" },
+    maxRedirects: 0,
+  });
+  expect(forged.status()).toBe(404);
+  // A later explicit double opt-in uses the same subscriber and a new consent generation.
+  await reader.goto(`/newsletters/subscribe/${workspace}`);
+  await reader.getByLabel("Email", { exact: true }).fill("one-click-reader@example.test");
+  await reader.getByLabel("I agree to receive this newsletter.").check();
+  await reader.getByRole("button", { name: "Subscribe", exact: true }).click();
+  await expect(reader.getByText("If this address can subscribe, a confirmation email will be sent.")).toBeVisible();
+  expect(status("one-click-reader@example.test")).toBe("pending");
+  expect((await oneClick()).status()).toBe(200);
+  expect(status("one-click-reader@example.test")).toBe("pending");
+  // The actual signup generated and stored a confirmation, but the smoke mailer blocks
+  // sending it. Read only the current synthetic row, not any real mailbox or credentials.
+  const readerId = subscriber("one-click-reader@example.test");
+  expect(/^[0-9a-f-]{36}$/.test(readerId)).toBe(true);
+  const readConfirmation = () => sql(`SELECT json_build_object('token',m.token_encrypted,'digest',m.confirmation_digest,'state',m.send_state)
+    FROM newsletter_confirmation_messages m JOIN newsletter_subscribers s ON s.id=m.subscriber_id
+    WHERE s.workspace_id='${workspace}' AND s.id='${readerId}' AND s.email='one-click-reader@example.test'
+      AND s.status='pending' AND m.confirmation_digest=s.confirmation_digest`);
+  await expect.poll(() => JSON.parse(readConfirmation()).state, { timeout: 15_000 }).toBe("failed");
+  const message = JSON.parse(readConfirmation());
+  expect(message.state).toBe("failed");
+  await reader.goto(`/newsletters/confirm/${smokeConfirmationToken(message.token, message.digest)}`);
+  await reader.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(reader.getByText("Your subscription is confirmed.")).toBeVisible();
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+  expect((await oneClick()).status()).toBe(200);
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+  await reader.goto(oneClickLink); // An intentional new human choice through the original URL.
+  expect(status("one-click-reader@example.test")).toBe("subscribed");
+  await reader.getByRole("button", { name: "Unsubscribe", exact: true }).click();
+  await expect(reader.getByText("You have been unsubscribed.", { exact: true })).toBeVisible();
+  expect(status("one-click-reader@example.test")).toBe("unsubscribed");
+  await mailClient.dispose();
+  expect(status("button-reader@example.test")).toBe("subscribed");
+
+  // The confirmation page's button still works for a reader whose mail app has no button.
+  await reader.context().addCookies([{ name: "pt_theme", value: "light", url: base.origin }]);
+  await reader.setViewportSize({ width: 1280, height: 900 });
+  await reader.goto(link("button-reader@example.test"));
+  await reader.getByRole("button", { name: "Unsubscribe", exact: true }).click();
+  await expect(reader.getByText("You have been unsubscribed.", { exact: true })).toBeVisible();
+  await captureVariant(reader, "newsletters-unsubscribe-done-desktop-light-en");
+  expect(status("button-reader@example.test")).toBe("unsubscribed");
+  await visitor.close();
+
+  await page.goto(`/w/${workspace}/newsletters?tab=subscribers`);
+  await expect(page.getByText("one-click-reader@example.test", { exact: true })).toBeVisible();
+  const events = sql(`SELECT COUNT(*) FROM outbox_events WHERE stream_id = 'workspace:${workspace}'
+    AND payload->>'action' = 'subscriber_unsubscribed'`);
+  expect(events).toBe("3");
 });
 
 test("Newsletters screens render their own content on desktop and mobile in both themes and languages", async ({
@@ -1903,24 +2419,48 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(page.getByRole("status")).toContainText("confirmation email");
   await page.goto(`${newsletterPath}?publicationId=${newsletterPublicationId}&tab=drafts`);
   await page.getByRole("button", { name: /A new beginning/ }).click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Send issue" }).click();
-  await expect(page.getByRole("button", { name: /A new beginning/ })).toContainText("Queued");
+  // Sending starts with the server's review, and nothing goes out without the owner's confirmation.
+  await page.getByRole("button", { name: "Review and send" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Review before sending" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send now", exact: true })).toBeDisabled();
+  await page.goto(`${newsletterPath}?publicationId=${newsletterPublicationId}&tab=drafts`);
+  await expect(page.getByRole("button", { name: /A new beginning/ })).toContainText("Draft");
 
   await page.getByRole("link", { name: "Links", exact: true }).click();
   await page.getByRole("button", { name: "Create link" }).click();
-  await page.getByLabel("Short name").fill("Testing Link");
+  await page.getByLabel("Short name").fill("  Tésting---__  Línk  ");
+  await expect(page.getByText("Short link name: testing-link", { exact: true })).toBeVisible();
   await page.getByLabel("Destination URL").fill("https://example.com/hello");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("https://example.com/hello")).toBeVisible();
-  await page.getByRole("button", { name: "Create link" }).click();
-  await page.getByLabel("Short name").fill("Testing Link");
-  await page.getByLabel("Destination URL").fill("https://example.com/hello");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "This short name is already in use. Choose another.",
-  );
-  await page.getByRole("button", { name: "Close" }).click();
+  // The reliability slice's normalization and the brand's contrast roles must both survive the merge.
+  for (const [mode, label] of [["light", "Light"], ["dark", "Dark"]]) {
+    await page.getByRole("button", { name: "Change theme" }).click();
+    await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+    if (mode === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+    else await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect(page.locator('a[href$="/testing-link"]')).toBeVisible();
+    const linkContrast = await new AxeBuilder({ page })
+      .include('a[href$="/testing-link"]')
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(linkContrast.violations).toEqual([]);
+    await page.getByRole("button", { name: "Create link" }).click();
+    await page.getByLabel("Short name").fill("Testing Link");
+    await page.getByLabel("Destination URL").fill("https://example.com/hello");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const error = page.getByRole("dialog").getByRole("alert");
+    await expect(error).toHaveText("This short name is already in use. Choose another.");
+    const errorContrast = await new AxeBuilder({ page })
+      .include('[role="dialog"] [role="alert"]')
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(errorContrast.violations).toEqual([]);
+    await captureVariant(page, `brand-links-error-${mode}`);
+    await page.getByRole("button", { name: "Close" }).click();
+  }
+  await page.getByRole("button", { name: "Change theme" }).click();
+  await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
   const shortUrl = process.env.LINKS_PUBLIC_URL + "/testing-link";
   const response = await page.request.get(shortUrl, { maxRedirects: 0 });
   expect(response.status(), await response.text()).toBe(302);
@@ -2054,11 +2594,21 @@ test("product rail and contextual navigation switch products without changing wo
   const palette = await page
     .getByRole("button", { name: "Nuevo espacio de trabajo" })
     .evaluate((element) => {
-      const rgb = (value) =>
-        value
-          .match(/[\d.]+/g)
-          .slice(0, 3)
-          .map(Number);
+      // Computed CSS colors may be RGB, OKLCH or another supported color space.
+      // Rasterize each opaque color into a single sRGB pixel before applying WCAG luminance.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+      if (!context) throw new Error("Could not create an sRGB canvas for contrast verification.");
+      const rgb = (value) => {
+        if (!CSS.supports("color", value)) throw new Error("Unsupported computed color: " + value);
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = value;
+        context.fillRect(0, 0, 1, 1);
+        const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+        if (alpha !== 255) throw new Error("Expected an opaque color: " + value);
+        return [red, green, blue];
+      };
       const luminance = (value) => {
         const channels = rgb(value).map((channel) => {
           const normalized = channel / 255;

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import MediaLibrary, { type MediaFile } from '@/components/publishing/MediaLibrary.vue';
+import AccountSharing from '@/components/publishing/AccountSharing.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
 import PublishingPostPreview from '@/components/publishing/PublishingPostPreview.vue';
 import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import WorkspaceSharing from '@/components/publishing/WorkspaceSharing.vue';
 import type { TransferOverview } from '@/lib/publishing-transfers';
+import type { ChannelAccount, ShareRequest } from '@/lib/publishing-account-shares';
 import { CalendarDate } from '@internationalized/date';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
@@ -63,6 +65,8 @@ const props = defineProps<{
     posts: Entry[];
     media: MediaFile[];
     transfers: TransferOverview;
+    accounts: ChannelAccount[];
+    accountShares: ShareRequest[];
     network: 'linkedin' | 'threads';
     csrfToken: string;
     connected: boolean;
@@ -561,6 +565,13 @@ async function submit(action: string) {
         <MediaLibrary v-if="view === 'media'" :files="media" :path="mediaBase" :csrf="csrfToken" />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
             <PublishingPreferences :schedule="schedule" :workspace-id="activeWorkspace.id" :network="network" />
+            <AccountSharing
+                :accounts="accounts"
+                :requests="accountShares"
+                :workspace-id="activeWorkspace.id"
+                :csrf="csrfToken"
+                :owner="activeWorkspace.role === 'owner'"
+            />
             <WorkspaceSharing
                 :transfers="transfers"
                 :workspace-id="activeWorkspace.id"
@@ -780,7 +791,7 @@ async function submit(action: string) {
                                 class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
                                 :class="
                                     cn(
-                                        isToday(day) && 'font-bold text-primary',
+                                        isToday(day) && 'font-bold text-brand-red-text',
                                         !isToday(day) && isInCurrentMonth(day) && 'text-foreground',
                                         !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
                                     )
@@ -977,7 +988,7 @@ async function submit(action: string) {
                             :class="
                                 cn(
                                     'text-right text-xs text-muted-foreground',
-                                    text.over && 'font-medium text-destructive',
+                                    text.over && 'font-medium text-brand-destructive-text',
                                 )
                             "
                         >
@@ -1018,7 +1029,7 @@ async function submit(action: string) {
                 </div>
                 <footer class="grid gap-3 border-t p-4">
                     <p v-if="selected?.error" role="status" class="text-sm">{{ errorText(selected.error) }}</p>
-                    <p v-if="error" role="alert" class="text-sm font-medium text-destructive">{{ error }}</p>
+                    <p v-if="error" role="alert" class="text-sm font-medium text-brand-destructive-text">{{ error }}</p>
                     <template v-if="editable">
                         <p v-if="!canSend" class="text-sm text-muted-foreground">
                             {{

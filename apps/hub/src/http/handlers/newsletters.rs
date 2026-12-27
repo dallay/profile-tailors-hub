@@ -246,21 +246,47 @@ pub(crate) struct Token {
     token: String,
 }
 pub(crate) async fn unsubscribe_form(Params(token): Params<Token>) -> laravel::Result<Response> {
-    let expired = matches!(
-        newsletters::unsubscribe::open_link(&token.token),
-        Err(newsletters::unsubscribe::LinkState::Expired)
-    );
+    let (confirmation, expired) = newsletters::unsubscribe::confirmation_link(&token.token).await?;
     Ok(inertia::render(
         "NewsletterUnsubscribe",
-        props! {token=>token.token,csrfToken=>laravel::session::csrf_token()?,expired=>expired},
+        props! {token=>confirmation,csrfToken=>laravel::session::csrf_token()?,expired=>expired},
     )
     .into_response()
     .with_header("referrer-policy", "no-referrer")
     .with_header("cache-control", "no-store"))
 }
+/// The RFC 8058 body a mail client posts when the reader presses its unsubscribe button.
+#[laravel::input]
+struct OneClick {
+    #[serde(rename = "List-Unsubscribe")]
+    list_unsubscribe: Option<String>,
+}
+
 pub(crate) async fn unsubscribe(Params(token): Params<Token>, request: Request) -> laravel::Result<Response> {
-    let result = newsletters::unsubscribe::apply(&token.token).await;
-    feedback(&request, result, None, None, "unsubscribed")
+    let one_click = request
+        .parse::<OneClick>()
+        .is_ok_and(|body| body.list_unsubscribe.as_deref() == Some("One-Click"));
+    let result = newsletters::unsubscribe::apply(&token.token, one_click).await;
+    if one_click {
+        let message = match result? {
+            newsletters::unsubscribe::ApplyOutcome::Unsubscribed => "You have been unsubscribed.",
+            newsletters::unsubscribe::ApplyOutcome::Stale => "An earlier unsubscribe request was already superseded.",
+        };
+        return Ok(message
+            .into_response()
+            .with_header("referrer-policy", "no-referrer")
+            .with_header("cache-control", "no-store"));
+    }
+    feedback(
+        &request,
+        result.and_then(|outcome| match outcome {
+            newsletters::unsubscribe::ApplyOutcome::Unsubscribed => Ok(()),
+            newsletters::unsubscribe::ApplyOutcome::Stale => Err(laravel::abort(409)),
+        }),
+        None,
+        None,
+        "unsubscribed",
+    )
 }
 
 pub(crate) async fn subscribe_form(

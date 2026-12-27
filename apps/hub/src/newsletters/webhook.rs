@@ -37,7 +37,7 @@ async fn suppress_address(tx: &mut Transaction<'_>, email: &str, outcome: &str) 
         .bind(email)
         .statement()
         .await?;
-    tx.query("UPDATE newsletter_deliveries d SET state='suppressed' FROM newsletter_subscribers s WHERE d.subscriber_id=s.id AND s.email=$1 AND d.state='pending'")
+    tx.query("UPDATE newsletter_deliveries d SET state='suppressed',pre_io_claim_ref=NULL FROM newsletter_subscribers s WHERE d.subscriber_id=s.id AND s.email=$1 AND d.state='pending'")
         .bind(email)
         .statement()
         .await?;
@@ -161,7 +161,7 @@ async fn apply_matched_delivery(
     let current: Option<String> = row.try_get("provider_outcome")?;
     let outcome_advanced = outcome_rank(current.as_deref().unwrap_or("")) < event.outcome.rank();
     if outcome_advanced {
-        tx.query("UPDATE newsletter_deliveries SET provider_message_id=$1,provider_outcome=$2,state=$3 WHERE campaign_id=$4 AND subscriber_id=$5")
+        tx.query("UPDATE newsletter_deliveries SET provider_message_id=$1,provider_outcome=$2,state=$3,pre_io_claim_ref=NULL WHERE campaign_id=$4 AND subscriber_id=$5")
             .bind(&event.message_id).bind(outcome).bind(event.outcome.state()).bind(campaign).bind(subscriber).statement().await?;
         if let Some(reference) = stored_reference.as_deref() {
             update_correlation(tx, reference, &event.message_id, outcome).await?;

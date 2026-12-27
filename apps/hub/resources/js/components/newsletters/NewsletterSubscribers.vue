@@ -52,7 +52,7 @@ function unsubscribe(id: string) {
                 :disabled="busy"
                 class="rounded-md border bg-background p-2"
         /></label>
-        <p v-if="subscriberForm.errors.email" role="alert" class="text-sm text-destructive">
+        <p v-if="subscriberForm.errors.email" role="alert" class="text-sm text-brand-destructive-text">
             {{ subscriberForm.errors.email }}
         </p>
         <label class="grid gap-1 text-sm"
@@ -65,7 +65,7 @@ function unsubscribe(id: string) {
                 class="rounded-md border bg-background p-2"
                 :placeholder="t('How and when was consent given?', '¿Cómo y cuándo dio su consentimiento?')"
         /></label>
-        <p v-if="subscriberForm.errors.consent_source" role="alert" class="text-sm text-destructive">
+        <p v-if="subscriberForm.errors.consent_source" role="alert" class="text-sm text-brand-destructive-text">
             {{ subscriberForm.errors.consent_source }}
         </p>
         <label class="flex items-start gap-2 text-sm"
@@ -76,7 +76,7 @@ function unsubscribe(id: string) {
                 )
             }}</label
         >
-        <p v-if="subscriberForm.errors.confirmed" role="alert" class="text-sm text-destructive">
+        <p v-if="subscriberForm.errors.confirmed" role="alert" class="text-sm text-brand-destructive-text">
             {{ subscriberForm.errors.confirmed }}
         </p>
         <Button type="submit" :disabled="busy" class="w-fit">{{ t('Add subscriber', 'Añadir suscriptor') }}</Button>
@@ -122,7 +122,7 @@ function unsubscribe(id: string) {
             v-if="subscribers.previous_page_url"
             :href="subscribers.previous_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
         >
             {{ t('Previous subscribers', 'Suscriptores anteriores') }}
         </Link>
@@ -131,7 +131,7 @@ function unsubscribe(id: string) {
             v-if="subscribers.next_page_url"
             :href="subscribers.next_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
         >
             {{ t('More subscribers', 'Más suscriptores') }}
         </Link>

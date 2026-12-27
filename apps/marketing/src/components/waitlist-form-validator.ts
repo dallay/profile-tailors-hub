@@ -1,14 +1,17 @@
-// src/components/waitlist-form-validator.ts
-// Client-side email validation mirroring the backend EmailAddress VO rules.
-// Reference regex lives in shared/lead-capture/common.
-// Anchored with start-of-string and mutually-exclusive character classes — no catastrophic backtracking.
-// Sonar S8786 flagged this but the pattern is safe: each [^\s@]+ excludes whitespace and @ while allowing
-// dots and other characters, so no overlapping alternatives exist.
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
+// Client-side email validation mirrors the backend EmailAddress grammar.
 export function isValidEmail(value: string): boolean {
   const trimmed = value.trim();
-  if (trimmed.length === 0) return false;
-  if (trimmed.length > 320) return false;
-  return EMAIL_REGEX.test(trimmed);
+  if (trimmed.length === 0 || trimmed.length > 320 || /\s/.test(trimmed)) {
+    return false;
+  }
+
+  const at = trimmed.indexOf("@");
+  if (at <= 0 || at !== trimmed.lastIndexOf("@")) {
+    return false;
+  }
+
+  const domain = trimmed.slice(at + 1);
+  // Match a dot with at least one character on either side, without backtracking.
+  const interiorDot = domain.indexOf(".", 1);
+  return interiorDot !== -1 && interiorDot < domain.length - 1;
 }

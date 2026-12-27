@@ -66,7 +66,7 @@ async fn unsubscribe_links_expire_after_a_year(app: Application) -> laravel::Res
     let (workspace, subscriber) =
         workspace_with_subscriber(&app, "Unsubscribe link expiry", "year@example.test").await?;
 
-    let token = unsubscribe::link_token(workspace, subscriber)?;
+    let token = unsubscribe::link_token(workspace, subscriber, 0)?;
     let claims = token_claims(&token)?;
     let expires_at = claims["expires_at"].as_i64().expect("the link carries an expiry");
     let now = laravel::now().timestamp().as_second();
@@ -103,7 +103,7 @@ async fn expired_unsubscribe_links_are_rejected_and_reported(app: Application) -
 async fn fresh_unsubscribe_links_still_unsubscribe_the_contact(app: Application) -> laravel::Result<()> {
     let (workspace, subscriber) =
         workspace_with_subscriber(&app, "Fresh unsubscribe link", "fresh@example.test").await?;
-    let token = unsubscribe::link_token(workspace, subscriber)?;
+    let token = unsubscribe::link_token(workspace, subscriber, 0)?;
 
     app.get(urls::newsletter_unsubscribe_form(&token)?)
         .await

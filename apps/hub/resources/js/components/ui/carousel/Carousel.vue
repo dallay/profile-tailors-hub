@@ -23,6 +23,8 @@ defineExpose({
 });
 
 function onKeyDown(event: KeyboardEvent) {
+    if (event.target !== event.currentTarget) return;
+
     const prevKey = props.orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
     const nextKey = props.orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
 

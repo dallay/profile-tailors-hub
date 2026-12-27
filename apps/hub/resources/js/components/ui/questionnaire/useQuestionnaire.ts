@@ -132,7 +132,7 @@ export function hasInputValue(value: unknown) {
 
 export function getShortcutKeys(shortcuts: QuestionnaireShortcutMode | null) {
     if (shortcuts === 'letters') {
-        return Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index));
+        return Array.from({ length: 26 }, (_, index) => String.fromCodePoint(65 + index));
     }
 
     if (shortcuts === 'numbers') {

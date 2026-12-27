@@ -22,7 +22,8 @@ function newsletterSources() {
 test('input group addon supports keyboard activation', () => {
     const addon = source('../../resources/js/components/ui/input-group/InputGroupAddon.vue');
 
-    assert.match(addon, /tabindex="0"/);
+    assert.match(addon, /:tabindex="props\.decorative \? undefined : 0"/);
+    assert.match(addon, /:aria-hidden="props\.decorative \? true : undefined"/);
     assert.match(addon, /@keydown\.enter\.space=/);
 });
 
@@ -183,9 +184,16 @@ test('newsletter actions clear errors from every form after success', () => {
         return newsletters.slice(start, end === -1 ? newsletters.length : end);
     }
 
-    for (const name of ['saveCampaign', 'saveSubscriber', 'send']) {
+    for (const name of ['saveCampaign', 'saveSubscriber']) {
         assert.match(action(name), /onSuccess:[\s\S]*?clearErrors\(\)/);
     }
+});
+
+test('the send review announces a refused confirmation', () => {
+    const review = source('../../resources/js/pages/NewsletterCampaignReview.vue');
+
+    assert.match(review, /errors\.review/);
+    assert.match(review, /<p v-if="sendError" role="alert"/);
 });
 
 test('platform admin exposes delivery health as unavailable without blocking other sections', () => {

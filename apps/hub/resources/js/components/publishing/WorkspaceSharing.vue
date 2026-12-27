@@ -219,7 +219,11 @@ const undo = () =>
                 </FieldSet>
                 <div v-if="preview" class="grid gap-2 rounded-lg border p-3 text-sm" aria-live="polite">
                     <p>{{ t('Moves: ', 'Se mueven: ') + words(movedSummary(preview)) }}</p>
-                    <ul v-if="preview.blockers.length" role="alert" class="grid list-disc gap-1 ps-5 text-destructive">
+                    <ul
+                        v-if="preview.blockers.length"
+                        role="alert"
+                        class="grid list-disc gap-1 ps-5 text-brand-destructive-text"
+                    >
                         <li v-for="item in preview.blockers" :key="item.code">{{ blocker(item) }}</li>
                     </ul>
                     <p v-if="preview.connections + preview.schedules > 0" class="text-muted-foreground">
@@ -251,7 +255,7 @@ const undo = () =>
                 </div>
             </div>
 
-            <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
+            <p v-if="message" role="alert" class="text-sm text-brand-destructive-text">{{ message }}</p>
 
             <ItemGroup
                 v-if="transfers.requests.length"
@@ -315,7 +319,7 @@ const undo = () =>
                         v-for="item in undoing.preview.blockers"
                         :key="item.code"
                         role="alert"
-                        class="text-destructive"
+                        class="text-brand-destructive-text"
                         >{{ blocker(item) }}</span
                     >
                 </AlertDialogDescription>

@@ -22,7 +22,7 @@ export const en = {
     joinShort: "Join",
   },
   hero: {
-    headline: "Plan content.\nKeep your voice.",
+    headline: "Tailored content.\nEverywhere it matters.",
     sub: "Plan LinkedIn and Threads, newsletters, media, and links in one place.",
     subCompact: "Posts, newsletters, media, and links in one week.",
     status: "JavaScript is required for the interactive preview and waitlist. The calendar remains a static sample.",

@@ -78,14 +78,14 @@ function referralUrl(subscriber: Subscriber) {
             v-if="subscribers.previous_page_url"
             :href="subscribers.previous_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
             >{{ t('Previous', 'Anterior') }}</Link
         >
         <Link
             v-if="subscribers.next_page_url"
             :href="subscribers.next_page_url"
             preserve-state
-            class="ml-auto text-primary underline"
+            class="ml-auto text-brand-red-text underline"
             >{{ t('More', 'Más') }}</Link
         >
     </nav>

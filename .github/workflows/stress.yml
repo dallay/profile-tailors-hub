@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
     isolated:
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 20
         env:
             STRESS_PROFILE: ${{ inputs.profile || 'smoke' }}
@@ -28,10 +28,11 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
+                  rust-version: "1.99.0"
                   components: ""
             - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
-                  node-version: "26"
+                  node-version-file: .node-version
                   pnpm-version: "12.30.1"
                   install-deps: "false"
             - run: pnpm install --frozen-lockfile
@@ -39,6 +40,11 @@ jobs:
             - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
               with:
                   k6-version: 2.4.0
+            - name: Verify PostgreSQL pull retry policy
+              run: python3 .github/scripts/test-pull-ci-postgres.py
+            - name: Pre-pull disposable PostgreSQL image
+              timeout-minutes: 8
+              run: bash .github/scripts/pull-ci-postgres.sh
             - name: Run isolated stress test
               run: |
                 rm -f -- "$RUNNER_TEMP/stress-metrics.json"

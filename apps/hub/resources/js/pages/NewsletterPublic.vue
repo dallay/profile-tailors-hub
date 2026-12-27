@@ -62,7 +62,7 @@ function submit() {
                         :disabled="form.processing"
                         class="rounded-md border bg-background p-2"
                 /></label>
-                <p v-if="form.errors.email" role="alert" class="text-sm text-destructive">
+                <p v-if="form.errors.email" role="alert" class="text-sm text-brand-destructive-text">
                     {{ form.errors.email }}
                 </p>
                 <label class="flex gap-2"

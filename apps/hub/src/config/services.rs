@@ -91,3 +91,10 @@ pub struct Metrics {
     #[env("METRICS_BEARER_TOKEN")]
     pub token: Option<String>,
 }
+
+/// Stop advertising new RFC 8058 links without disabling the endpoint or old links.
+#[derive(Clone, Section)]
+pub struct NewsletterOneClick {
+    #[env("NEWSLETTER_ONE_CLICK_ENABLED", default = true)]
+    pub enabled: bool,
+}

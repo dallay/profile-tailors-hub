@@ -12,7 +12,13 @@ pub(crate) struct Publication {
     pub description: String,
     pub accent_color: String,
     pub public_enabled: bool,
+    /// The language its issues are written in, declared by their email HTML; none until an owner
+    /// chooses one.
+    pub language: Option<String>,
 }
+
+/// The languages a publication can declare, matching the app's own locales.
+const LANGUAGES: [&str; 2] = ["en", "es"];
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -26,11 +32,14 @@ pub(crate) struct NewPublication {
 pub(crate) struct AppearanceInput {
     #[validate(required, max_length(120))]
     name: String,
+    /// Optional, like the column's empty default: the framework turns an empty field into null.
     #[validate(max_length(500))]
-    description: String,
+    description: Option<String>,
     #[validate(required, max_length(7))]
     accent_color: String,
     public_enabled: bool,
+    /// Empty or missing means no language.
+    language: Option<String>,
 }
 
 pub(crate) async fn select(
@@ -39,7 +48,7 @@ pub(crate) async fn select(
     requested: Option<uuid::Uuid>,
 ) -> laravel::Result<(Vec<Publication>, Publication)> {
     let mut publications = tx
-        .query("SELECT id,name,description,accent_color,public_enabled FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id")
+        .query("SELECT id,name,description,accent_color,public_enabled,language FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id")
         .bind(workspace)
         .select_as::<Publication>()
         .await?;
@@ -54,7 +63,7 @@ pub(crate) async fn select(
         .statement()
         .await?;
         publications = tx
-            .query("SELECT id,name,description,accent_color,public_enabled FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id")
+            .query("SELECT id,name,description,accent_color,public_enabled,language FROM newsletter_publications WHERE workspace_id=$1 ORDER BY id")
             .bind(workspace)
             .select_as::<Publication>()
             .await?;
@@ -85,7 +94,7 @@ pub(crate) async fn find(
 ) -> laravel::Result<Option<Publication>> {
     let row = tx
         .query(
-            "SELECT id,name,description,accent_color,public_enabled FROM newsletter_publications
+            "SELECT id,name,description,accent_color,public_enabled,language FROM newsletter_publications
              WHERE workspace_id=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY id LIMIT 1",
         )
         .bind(workspace)
@@ -100,6 +109,7 @@ pub(crate) async fn find(
             description: row.try_get("description")?,
             accent_color: row.try_get("accent_color")?,
             public_enabled: row.try_get("public_enabled")?,
+            language: row.try_get("language")?,
         })),
         (None, None) => Ok(None),
     }
@@ -112,7 +122,7 @@ pub(crate) async fn update_appearance(
     input: AppearanceInput,
 ) -> laravel::Result<()> {
     let name = input.name.trim().to_owned();
-    let description = input.description.trim().to_owned();
+    let description = input.description.unwrap_or_default().trim().to_owned();
     let accent = input.accent_color.trim();
     if name.is_empty() || name.chars().any(char::is_control) {
         invalid!(name => "Enter a valid publication name.");
@@ -121,10 +131,20 @@ pub(crate) async fn update_appearance(
         invalid!(accent_color => "Enter a six-digit hexadecimal color.");
     }
     let accent = accent.to_ascii_lowercase();
+    let language = input
+        .language
+        .map(|language| language.trim().to_owned())
+        .filter(|language| !language.is_empty());
+    if language
+        .as_deref()
+        .is_some_and(|language| !LANGUAGES.contains(&language))
+    {
+        invalid!(language => "Choose English or Spanish, or no language.");
+    }
     laravel::db::transaction(async move |tx| {
         super::authorize_owner(tx, workspace, user).await?;
         tx.query(
-            "UPDATE newsletter_publications SET name=$1,description=$2,accent_color=$3,public_enabled=$4,updated_at=$5
+            "UPDATE newsletter_publications SET name=$1,description=$2,accent_color=$3,public_enabled=$4,updated_at=$5,language=$8
              WHERE id=$6 AND workspace_id=$7 RETURNING id",
         )
         .bind(name)
@@ -134,6 +154,7 @@ pub(crate) async fn update_appearance(
         .bind(laravel::now().timestamp().as_second())
         .bind(publication)
         .bind(workspace)
+        .bind(language)
         .select_one()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
@@ -162,7 +183,7 @@ pub(crate) async fn archive(
 > {
     laravel::db::transaction(async move |tx| {
         let publication = tx
-            .query("SELECT id,name,description,accent_color,public_enabled FROM newsletter_publications WHERE id=$1")
+            .query("SELECT id,name,description,accent_color,public_enabled,language FROM newsletter_publications WHERE id=$1")
             .bind(publication)
             .select_as::<Publication>()
             .await?

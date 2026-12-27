@@ -1,15 +1,17 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    newsletter_archive, newsletter_campaigns, newsletter_domain_verifications, newsletter_domains,
-    newsletter_publication_appearance, newsletter_publications, newsletter_recommendations, newsletter_resend_accounts,
-    newsletter_segments, newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_templates,
-    newsletters, platform, publishing, publishing_schedule, publishing_transfer_undos, publishing_transfers, welcome,
-    workspaces,
+    newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns, newsletter_domain_verifications,
+    newsletter_domains, newsletter_publication_appearance, newsletter_publications, newsletter_recommendations,
+    newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
+    newsletter_sequences, newsletter_templates, newsletters, platform, publishing, publishing_account_share_requests,
+    publishing_account_shares, publishing_accounts, publishing_schedule, publishing_transfer_undos,
+    publishing_transfers, welcome, workspaces,
 };
+use crate::http::middleware::throttle_unsubscribe;
 
 pub mod urls {
     use crate::http::handlers::{newsletter_campaigns, newsletters, platform, workspaces};
@@ -89,7 +91,10 @@ pub fn routes(route: &mut Router) {
     route.get("/newsletters/unsubscribe/{token}", newsletters::unsubscribe_form);
     route
         .post("/newsletters/unsubscribe/{token}", newsletters::unsubscribe)
-        .middleware(Throttle::per_minute(20).bucket("newsletter-unsubscribe"));
+        // Mail clients post RFC 8058 one-click requests without a session; the link's sealed
+        // token is what authorizes the change.
+        .without_middleware::<PreventRequestForgery>()
+        .middleware(throttle_unsubscribe);
     route.get("/register", auth::show_register);
     route.get("/delivery/images/{grant}", media::fetch);
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -211,6 +216,10 @@ pub fn routes(route: &mut Router) {
             );
             route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
             route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
+            route.get(
+                "/w/{workspace}/newsletters/campaigns/{id}/review",
+                newsletter_campaign_reviews::show,
+            );
             route.post("/w/{workspace}/newsletters/campaigns/{id}", newsletters::update);
             route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
             route.get("/w/{workspace}/publishing", publishing::index);
@@ -218,6 +227,30 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/publishing/schedule", publishing_schedule::store);
             route.post("/w/{workspace}/publishing/connect", publishing::connect);
             route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}",
+                publishing_accounts::update,
+            );
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}/delete",
+                publishing_accounts::destroy,
+            );
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}/shares",
+                publishing_account_shares::store,
+            );
+            route.get(
+                "/w/{workspace}/publishing/account-shares",
+                publishing_account_share_requests::index,
+            );
+            route.post(
+                "/w/{workspace}/publishing/account-shares/{request}",
+                publishing_account_share_requests::update,
+            );
+            route.post(
+                "/w/{workspace}/publishing/account-shares/{request}/delete",
+                publishing_account_share_requests::destroy,
+            );
             route.get("/w/{workspace}/publishing/transfers", publishing_transfers::index);
             route.post("/w/{workspace}/publishing/transfers", publishing_transfers::store);
             route.post(

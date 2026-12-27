@@ -157,7 +157,7 @@ async fn newsletter_referrals_count_only_subscribers_who_confirm_their_address(
     .equals("subscribers.data.0.referral_count", 0);
 
     let captured = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let token = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))

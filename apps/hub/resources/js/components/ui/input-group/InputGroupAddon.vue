@@ -7,6 +7,8 @@ import { inputGroupAddonVariants } from '.';
 const props = withDefaults(
     defineProps<{
         align?: InputGroupVariants['align'];
+        /** Only use for decorative content with no interactive descendants. */
+        decorative?: boolean;
         class?: HTMLAttributes['class'];
     }>(),
     {
@@ -29,7 +31,7 @@ function handleInputGroupAddonClick(e: MouseEvent) {
 
 function handleInputGroupAddonKeydown(e: KeyboardEvent) {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button')) return;
+    if (props.decorative || target?.closest('button')) return;
     e.preventDefault();
     focusInput(e.currentTarget);
 }
@@ -37,8 +39,9 @@ function handleInputGroupAddonKeydown(e: KeyboardEvent) {
 
 <template>
     <div
-        role="group"
-        tabindex="0"
+        :role="props.decorative ? undefined : 'group'"
+        :tabindex="props.decorative ? undefined : 0"
+        :aria-hidden="props.decorative ? true : undefined"
         data-slot="input-group-addon"
         :data-align="props.align"
         :class="cn(inputGroupAddonVariants({ align: props.align }), props.class)"

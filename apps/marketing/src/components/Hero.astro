@@ -12,26 +12,26 @@ const { locale } = Astro.props;
 const t = useTranslations(locale);
 ---
 
-<section class="px-4 pb-10 pt-8 sm:px-6 sm:pb-16 sm:pt-10 max-[374px]:pt-3">
+<section class="px-4 pb-10 pt-8 sm:px-6 sm:pb-16 sm:pt-10 max-[374px]:pt-2">
   <div
     data-idea-demo
-    class="marketing-hero-panel mx-auto max-w-6xl rounded-3xl p-4 sm:p-8 lg:p-10 max-[374px]:p-3"
+    class="marketing-hero-panel mx-auto max-w-6xl rounded-3xl p-4 sm:p-8 lg:p-10 max-[374px]:p-2.5"
   >
     <div class="mx-auto max-w-3xl text-center">
       <h1
-        class="mx-auto mb-5 max-w-[20ch] whitespace-pre-line font-display text-[clamp(2rem,8.5vw,4.25rem)] font-medium leading-[0.98] tracking-[-0.04em] text-text-display text-balance max-[374px]:mb-3 max-[374px]:text-[1.875rem]"
+        class="mx-auto mb-5 max-w-[20ch] whitespace-pre-line font-display text-[clamp(2rem,8.5vw,4.25rem)] font-medium leading-[0.98] tracking-[-0.04em] text-text-display text-balance max-[374px]:mb-2 max-[374px]:text-[1.75rem]"
       >
         {t.hero.headline}
       </h1>
 
-      <p class="mx-auto mb-4 max-w-2xl font-display text-base leading-relaxed text-text-secondary sm:text-lg max-[374px]:mb-3 max-[374px]:text-sm">
+      <p class="mx-auto mb-4 max-w-2xl font-display text-base leading-relaxed text-text-secondary sm:text-lg max-[374px]:mb-2 max-[374px]:text-sm">
         <span class="max-[374px]:hidden">{t.hero.sub}</span>
         <span class="hidden max-[374px]:inline">{t.hero.subCompact}</span>
       </p>
 
       <a
         href="#waitlist"
-        class="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-medium text-bg-primary transition-opacity duration-200 hover:opacity-90"
+        class="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-medium text-brand-on-primary transition-opacity duration-200 hover:shadow-sm"
       >
         {t.nav.join}
       </a>
@@ -84,7 +84,7 @@ const t = useTranslations(locale);
           />
           <button
             type="submit"
-            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-accent px-3 font-display text-sm font-medium text-bg-primary transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5"
+            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-accent px-3 font-display text-sm font-medium text-brand-on-primary transition-opacity hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5"
           >
             <span class="sm:hidden">{t.hero.ideaActionShort}</span>
             <span class="hidden sm:inline">{t.hero.ideaAction}</span>
@@ -107,6 +107,8 @@ const t = useTranslations(locale);
     </div>
 
     <div class="mx-auto mt-7 max-w-6xl sm:mt-10">
+      <img src="/brand/stitch-flow-light.svg" alt="" width="420" height="56" class="mx-auto mb-4 h-auto max-h-14 w-full max-w-sm dark:hidden" />
+      <img src="/brand/stitch-flow-dark.svg" alt="" width="420" height="56" class="mx-auto mb-4 hidden h-auto max-h-14 w-full max-w-sm dark:block" />
       <WorkspacePreview
         variant="calendar"
         caption={t.hero.previewCaption}

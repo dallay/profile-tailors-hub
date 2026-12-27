@@ -29,6 +29,15 @@ the main data, HTTP, and event contracts.
 - [Newsletter structured content](architecture/newsletter-structured-content.md) — the versioned
   block document for issue bodies, its storage beside the plain-text body, the server renderer and
   the rollback.
+- [Newsletter send review and confirmation](architecture/newsletter-send-confirmation.md) — the
+  server review of a draft before sending, the checks rerun at confirmation, and the snapshot of
+  revision, audience rule, recipient count and sender that delivery uses.
+- [Newsletter publication language](architecture/newsletter-publication-language.md) — the
+  language a publication's issues declare in their email HTML, set by owners, and the removal of
+  the temporary SonarCloud setting.
+- [Newsletter one-click unsubscribe](architecture/newsletter-one-click-unsubscribe.md) — RFC 8058
+  headers, the session-free POST, refusals, repeats, the per-reader rate limit and what remains
+  unverified (DKIM coverage).
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 
@@ -43,6 +52,8 @@ the main data, HTTP, and event contracts.
 
 - [Local Compose infrastructure](../infra/README.md) — PostgreSQL, Mailpit, social-provider WireMock,
   and Grafana/Loki/Prometheus monitoring.
+- [Threat model](threat-model.md) — repository trust boundaries, security controls, abuse cases, and
+  production checks.
 - Start with the [operator checklist](architecture/pt-hub-readiness.md#operator-checklist-before-production)
   before hosting; the architecture guide documents current provider, worker, scheduler, and public
   redirect-process behavior.

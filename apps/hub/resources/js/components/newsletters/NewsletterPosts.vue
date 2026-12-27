@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
@@ -10,7 +10,7 @@ import NewsletterBlockEditor from './NewsletterBlockEditor.vue';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
-const { campaignForm, sendForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
+const { campaignForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
 const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
 const composerId = useId();
 const showBlockProblems = ref(false);
@@ -104,26 +104,10 @@ async function saveCampaign() {
     );
 }
 
-// Sending to the subscriber list is an owner action; the server enforces it as well.
-function send(campaign: EditedCampaign) {
-    if (
-        busy.value ||
-        !window.confirm(
-            t(
-                'Send this campaign to all currently subscribed contacts?',
-                '¿Enviar esta campaña a todos los contactos suscritos actualmente?',
-            ),
-        )
-    )
-        return;
-    sendForm.revision = campaign.revision;
-    sendForm.post(mutationUrl(path + '/campaigns/' + campaign.id + '/send', 'issues'), {
-        ...requestOptions(),
-        onSuccess: () => {
-            editCampaign();
-            clearErrors();
-        },
-    });
+// Sending is an owner action that starts with the server's review; the server enforces both.
+function review(campaign: EditedCampaign) {
+    if (busy.value) return;
+    router.visit(`${path}/campaigns/${campaign.id}/review`);
 }
 </script>
 
@@ -139,7 +123,7 @@ function send(campaign: EditedCampaign) {
                 :disabled="busy"
                 class="rounded-md border bg-background p-2"
         /></label>
-        <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-destructive">
+        <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-brand-destructive-text">
             {{ campaignForm.errors.subject }}
         </p>
         <template v-if="campaignForm.format === 'text'">
@@ -153,7 +137,11 @@ function send(campaign: EditedCampaign) {
                     class="rounded-md border bg-background p-2"
                 />
             </label>
-            <p v-if="campaignBodyError || campaignForm.errors.body" role="alert" class="text-sm text-destructive">
+            <p
+                v-if="campaignBodyError || campaignForm.errors.body"
+                role="alert"
+                class="text-sm text-brand-destructive-text"
+            >
                 {{ campaignBodyError || campaignForm.errors.body }}
             </p>
             <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -181,7 +169,7 @@ function send(campaign: EditedCampaign) {
                 :show-problems="showBlockProblems"
             />
         </div>
-        <p v-if="documentError || sizeError" role="alert" class="text-sm text-destructive">
+        <p v-if="documentError || sizeError" role="alert" class="text-sm text-brand-destructive-text">
             {{ documentError || sizeError }}
         </p>
         <div class="flex gap-2">
@@ -193,8 +181,8 @@ function send(campaign: EditedCampaign) {
                 type="button"
                 variant="outline"
                 :disabled="busy || campaignHasUnsavedChanges"
-                @click="send(editing)"
-                >{{ t('Send issue', 'Enviar edición') }}</Button
+                @click="review(editing)"
+                >{{ t('Review and send', 'Revisar y enviar') }}</Button
             ><Button
                 v-if="editing || campaignHasUnsavedChanges"
                 type="button"
@@ -232,7 +220,7 @@ function send(campaign: EditedCampaign) {
             </button>
             <Link
                 :href="`${path}/campaigns/${campaign.id}`"
-                class="shrink-0 p-4 text-sm text-primary underline-offset-4 hover:underline aria-disabled:opacity-50"
+                class="shrink-0 p-4 text-sm text-brand-red-text underline-offset-4 hover:underline aria-disabled:opacity-50"
                 :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
                 :aria-disabled="busy"
                 :on-before="() => !busy"
@@ -251,7 +239,7 @@ function send(campaign: EditedCampaign) {
             v-if="campaigns.previous_page_url"
             :href="campaigns.previous_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
         >
             {{
                 tab === 'drafts'
@@ -264,7 +252,7 @@ function send(campaign: EditedCampaign) {
             v-if="campaigns.next_page_url"
             :href="campaigns.next_page_url"
             preserve-state
-            class="text-primary underline"
+            class="text-brand-red-text underline"
         >
             {{ tab === 'drafts' ? t('More drafts', 'Más borradores') : t('More issues', 'Más ediciones') }}
         </Link>

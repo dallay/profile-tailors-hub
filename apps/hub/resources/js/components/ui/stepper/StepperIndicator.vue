@@ -22,9 +22,9 @@ const forwarded = useForwardProps(delegatedProps);
                 // Disabled
                 'group-data-[disabled]:text-muted-foreground group-data-[disabled]:opacity-50',
                 // Active
-                'group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground',
+                'group-data-[state=active]:bg-primary group-data-[state=active]:text-brand-on-primary',
                 // Completed
-                'group-data-[state=completed]:bg-accent group-data-[state=completed]:text-accent-foreground',
+                'group-data-[state=completed]:bg-accent group-data-[state=completed]:text-brand-on-primary',
                 props.class,
             )
         "

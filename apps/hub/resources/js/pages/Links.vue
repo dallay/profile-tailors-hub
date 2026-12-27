@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { message, post, RequestError } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
+import { normalizeLinkSlug } from '@/lib/link-slug';
 
 type ShortLink = {
     id: string;
@@ -82,15 +83,7 @@ watch(
         defaultDomainChoice.value = String(id ?? '');
     },
 );
-const shortName = computed(() =>
-    slug.value
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, ''),
-);
+const shortName = computed(() => normalizeLinkSlug(slug.value));
 const path = '/w/' + props.activeWorkspace.id + '/links';
 function edit(link?: ShortLink) {
     selected.value = link;
@@ -308,7 +301,7 @@ async function savePreferences() {
             <p v-if="domainMessage" role="status" class="text-sm text-muted-foreground">
                 {{ domainMessage }}
             </p>
-            <p v-if="domainError" role="alert" class="text-sm text-destructive">{{ domainError }}</p>
+            <p v-if="domainError" role="alert" class="text-sm text-brand-destructive-text">{{ domainError }}</p>
             <Empty v-if="!domains.length">
                 <EmptyHeader>
                     <EmptyTitle>{{ t('No custom domains yet', 'Todavía no hay dominios personalizados') }}</EmptyTitle>
@@ -399,7 +392,7 @@ async function savePreferences() {
                             class="rounded-md border bg-background p-2 text-sm"
                         />
                     </label>
-                    <p v-if="domainError" role="alert" class="text-sm text-destructive">{{ domainError }}</p>
+                    <p v-if="domainError" role="alert" class="text-sm text-brand-destructive-text">{{ domainError }}</p>
                     <Button type="button" :disabled="domainBusy || !domainName.trim()" @click="createDomain">
                         {{ t('Create TXT challenge', 'Crear challenge TXT') }}
                     </Button>
@@ -418,7 +411,7 @@ async function savePreferences() {
                     t('New collection', 'Nueva colección')
                 }}</Button>
             </header>
-            <p v-if="collectionError" role="alert" class="text-sm text-destructive">
+            <p v-if="collectionError" role="alert" class="text-sm text-brand-destructive-text">
                 {{ collectionError }}
             </p>
             <p
@@ -482,7 +475,7 @@ async function savePreferences() {
                             class="rounded-md border bg-background p-2"
                         />
                     </label>
-                    <p v-if="collectionError" role="alert" class="text-sm text-destructive">
+                    <p v-if="collectionError" role="alert" class="text-sm text-brand-destructive-text">
                         {{ collectionError }}
                     </p>
                     <Button
@@ -656,7 +649,7 @@ async function savePreferences() {
                             :href="address(link)"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="font-medium text-primary underline"
+                            class="font-medium text-brand-red-text underline"
                             >{{ address(link) }}</a
                         ><span v-else class="font-medium">{{ link.slug }}</span>
                         <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
@@ -754,7 +747,7 @@ async function savePreferences() {
                             >{{ t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')
                             }}<input v-model="expiry" type="datetime-local" class="rounded-md border bg-background p-2"
                         /></label>
-                        <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+                        <p v-if="error" role="alert" class="text-sm text-brand-destructive-text">{{ error }}</p>
                         <div class="flex gap-2">
                             <Button type="submit" :disabled="busy">{{ t('Save', 'Guardar') }}</Button
                             ><Button

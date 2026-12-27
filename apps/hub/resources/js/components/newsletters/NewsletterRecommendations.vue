@@ -71,7 +71,7 @@ function deleteRecommendation(id: string) {
                         :href="recommendation.url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="break-all text-primary underline"
+                        class="break-all text-brand-red-text underline"
                     >
                         {{ recommendation.url }}
                     </a>
@@ -161,7 +161,7 @@ function deleteRecommendation(id: string) {
                     />
                     <FieldError v-if="errors.description" :errors="[errors.description]" />
                 </Field>
-                <p v-if="errors.newsletter" role="alert" class="text-sm text-destructive">
+                <p v-if="errors.newsletter" role="alert" class="text-sm text-brand-destructive-text">
                     {{ errors.newsletter }}
                 </p>
                 <Button type="submit" :disabled="processing">{{

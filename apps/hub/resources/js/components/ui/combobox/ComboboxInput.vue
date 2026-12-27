@@ -27,7 +27,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 <template>
     <InputGroup class="w-auto">
-        <InputGroupAddon>
+        <InputGroupAddon decorative>
             <SearchIcon class="size-4 shrink-0 opacity-50" />
         </InputGroupAddon>
         <ComboboxInput

@@ -17,6 +17,10 @@ const notice = computed(() => (typeof page.flash?.status === 'string' ? page.fla
     <main class="flex min-h-svh items-center justify-center bg-muted/40 p-4 sm:p-8">
         <Card class="w-full max-w-sm">
             <CardHeader>
+                <div class="mb-2 flex items-center gap-2 font-semibold">
+                    <img :src="'/brand/isotype.svg'" alt="" width="28" height="28" />
+                    <span>Profile Tailors</span>
+                </div>
                 <CardTitle>
                     <h1 class="text-xl">{{ title }}</h1>
                 </CardTitle>

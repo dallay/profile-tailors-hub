@@ -89,7 +89,7 @@ export default defineConfig({
   },
 
   server: {
-    port: process.env.PORT ? parseInt(process.env.PORT) : 9892,
+    port: process.env.PORT ? Number.parseInt(process.env.PORT) : 9892,
     host: process.env.HOST || "localhost",
   },
 

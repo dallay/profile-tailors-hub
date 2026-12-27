@@ -1,14 +1,14 @@
 //! Slice P0-3 (`docs/architecture/newsletter-structured-content.md`): an issue body can be a
 //! versioned block document, while every plain-text body keeps working byte for byte.
 
-use app::{
-    models::User,
-    newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage},
-};
+use app::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 use laravel::{
-    db::{self, col, values},
+    db::{self, col},
     testing::prelude::*,
 };
+
+mod newsletter_support;
+use newsletter_support::{fixture, refused_rollback, review_and_send, subscribe};
 
 #[path = "../database/migrations/2026_12_26_000000_newsletter_structured_content.rs"]
 mod structured_content_migration;
@@ -17,57 +17,6 @@ const ROLLBACK: &str = include_str!("../database/rollbacks/newsletter_structured
 const MIGRATION: &str = "2026_12_26_000000_newsletter_structured_content";
 /// The rollback is for this migration only; inside the abandoned transaction, forget later ones.
 const FORGET_LATER: &str = "DELETE FROM migrations WHERE migration > '2026_12_26_000000_newsletter_structured_content'";
-
-struct Fixture {
-    owner: User,
-    member: User,
-    workspace: uuid::Uuid,
-    main: uuid::Uuid,
-    second: uuid::Uuid,
-}
-
-async fn fixture(app: &Application, name: &str) -> laravel::Result<Fixture> {
-    let owner = User::factory().create().await?;
-    app.post("/workspaces")
-        .acting_as(&owner)
-        .json(json!({ "name": name }))
-        .await
-        .assert_ok();
-    let workspace = db::table("workspaces")
-        .filter(col("name").eq(name))
-        .value::<uuid::Uuid>("id")
-        .await?
-        .expect("workspace");
-    let member = User::factory().create().await?;
-    db::table("workspace_memberships")
-        .insert(values! { workspace_id: workspace, user_id: member.id, role: "member" })
-        .await?;
-    for publication in ["Main letter", "Second letter"] {
-        app.post(format!("/w/{workspace}/newsletters/publications"))
-            .acting_as(&owner)
-            .header("X-Inertia", "true")
-            .form([("name", publication)])
-            .await
-            .assert_redirect();
-    }
-    let publication = async |name: &str| -> laravel::Result<uuid::Uuid> {
-        Ok(db::table("newsletter_publications")
-            .filter(col("workspace_id").eq(workspace))
-            .filter(col("name").eq(name))
-            .value::<uuid::Uuid>("id")
-            .await?
-            .expect("publication"))
-    };
-    let main = publication("Main letter").await?;
-    let second = publication("Second letter").await?;
-    Ok(Fixture {
-        owner,
-        member,
-        workspace,
-        main,
-        second,
-    })
-}
 
 async fn campaign_titled(workspace: uuid::Uuid, subject: &str) -> laravel::Result<Option<uuid::Uuid>> {
     db::table("newsletter_campaigns")
@@ -287,25 +236,9 @@ async fn plain_text_bodies_stay_byte_identical_and_deliver_as_before(app: Applic
         .await
         .assert_redirect();
     let blocks = campaign_titled(workspace, "Block letter").await?.expect("saved");
-    app.post(format!("/w/{workspace}/newsletters/subscribers?publicationId={main}"))
-        .acting_as(&f.owner)
-        .header("X-Inertia", "true")
-        .form([
-            ("email", "reader@example.test"),
-            ("consent_source", "Synthetic signup"),
-            ("confirmed", "true"),
-        ])
-        .await
-        .assert_redirect();
-    for (campaign, revision) in [(id, "2"), (blocks, "1")] {
-        app.post(format!(
-            "/w/{workspace}/newsletters/campaigns/{campaign}/send?publicationId={main}"
-        ))
-        .acting_as(&f.owner)
-        .header("X-Inertia", "true")
-        .form([("revision", revision)])
-        .await
-        .assert_redirect();
+    subscribe(&app, &f.owner, workspace, main, "reader@example.test").await;
+    for (campaign, revision) in [(id, 2), (blocks, 1)] {
+        review_and_send(&app, &f.owner, workspace, main, campaign, revision).await;
     }
     let mailer = RecordingMailer::default();
     while app::newsletters::delivery::deliver_one_with(&mailer).await? {}
@@ -486,23 +419,17 @@ async fn block_issues_stay_inside_their_workspace_publication_and_roles(app: App
         .assert_not_found();
     assert_eq!(stored(id).await?.2, Some(letter()), "nobody outside changed it");
 
-    // Only an owner sends it.
+    // Only an owner sends it, to a publication with a reader (an empty audience is a blocker).
+    subscribe(&app, &f.owner, workspace, f.main, "reader@example.test").await;
     app.post(format!(
         "/w/{workspace}/newsletters/campaigns/{id}/send?publicationId={}",
         f.main
     ))
     .acting_as(&f.member)
-    .json(json!({ "revision": 1 }))
+    .json(json!({ "revision": 1, "review": "none", "acknowledged": true }))
     .await
     .assert_forbidden();
-    app.post(format!(
-        "/w/{workspace}/newsletters/campaigns/{id}/send?publicationId={}",
-        f.main
-    ))
-    .acting_as(&f.owner)
-    .json(json!({ "revision": 1 }))
-    .await
-    .assert_redirect();
+    review_and_send(&app, &f.owner, workspace, f.main, id, 1).await;
     // A queued block issue is no longer editable.
     app.post(format!(
         "/w/{workspace}/newsletters/campaigns/{id}?publicationId={}",
@@ -517,18 +444,8 @@ async fn block_issues_stay_inside_their_workspace_publication_and_roles(app: App
 
 /// Runs `prepare` and the rollback in one transaction that is abandoned either way, and returns
 /// the database's message.
-async fn refused_rollback(prepare: &'static str) -> String {
-    let outcome = db::transaction(async move |tx| {
-        tx.query(FORGET_LATER).statement().await?;
-        if !prepare.is_empty() {
-            tx.query(prepare).statement().await?;
-        }
-        tx.query(ROLLBACK).statement().await?;
-        Err::<(), _>(laravel::Error::msg("the rollback ran"))
-    })
-    .await;
-    let error = outcome.expect_err("abandoned").to_string();
-    error.split(" (Connection:").next().unwrap_or_default().to_owned()
+async fn refused(prepare: &'static str) -> String {
+    refused_rollback(FORGET_LATER, ROLLBACK, prepare).await
 }
 
 #[laravel::test]
@@ -590,19 +507,17 @@ async fn the_rollback_refuses_to_drop_a_block_document(app: Application) -> lara
         .json(json!({ "subject": "Structured", "format": "blocks", "document": letter() }))
         .await
         .assert_redirect();
-    let error = refused_rollback("").await;
+    let error = refused("").await;
     assert!(error.contains("block documents"), "{error}");
     Ok(())
 }
 
 #[laravel::test]
 async fn the_rollback_refuses_after_a_later_migration_or_when_not_recorded(_app: Application) -> laravel::Result<()> {
-    let later =
-        refused_rollback("INSERT INTO migrations(migration,batch) VALUES('2026_12_27_000000_later_step',999)").await;
+    let later = refused("INSERT INTO migrations(migration,batch) VALUES('2026_12_27_000000_later_step',999)").await;
     assert!(later.contains("later migration"), "{later}");
     let missing =
-        refused_rollback("DELETE FROM migrations WHERE migration='2026_12_26_000000_newsletter_structured_content'")
-            .await;
+        refused("DELETE FROM migrations WHERE migration='2026_12_26_000000_newsletter_structured_content'").await;
     assert!(missing.contains("not recorded"), "{missing}");
     Ok(())
 }

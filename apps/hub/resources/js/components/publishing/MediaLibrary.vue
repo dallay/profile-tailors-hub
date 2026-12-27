@@ -107,7 +107,7 @@ async function remove(file: MediaFile) {
                 ><ImagePlus data-icon="inline-start" />{{ t('Upload image', 'Subir imagen') }}</Button
             >
         </div>
-        <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
+        <p v-if="message" role="alert" class="text-sm text-brand-destructive-text">{{ message }}</p>
         <Empty v-if="!files.length">
             <EmptyHeader>
                 <EmptyTitle>{{ t('No images yet', 'Todavía no hay imágenes') }}</EmptyTitle>

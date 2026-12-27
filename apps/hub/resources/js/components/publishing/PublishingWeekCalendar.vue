@@ -221,7 +221,7 @@ onUnmounted(() => clearInterval(clockTimer));
                     :aria-current="isToday(date) ? 'date' : undefined"
                     :class="
                         cn(
-                            isToday(date) && 'border-b-2 border-b-primary bg-muted/40 text-primary',
+                            isToday(date) && 'border-b-2 border-b-primary bg-muted/40 text-brand-red-text',
                             !isToday(date) && 'text-muted-foreground',
                         )
                     "

@@ -19,9 +19,17 @@ test('newsletter page hides owner-only actions from members', () => {
     assert.deepEqual(parse(posts).errors, []);
     assert.deepEqual(parse(subscribers).errors, []);
 
-    const send = buttonContaining('send(editing)');
-    assert.ok(send, 'expected a send campaign button');
-    assert.match(send, /v-if="isOwner/);
+    const review = buttonContaining('review(editing)');
+    assert.ok(review, 'expected a review and send button');
+    assert.match(review, /v-if="isOwner/);
+
+    // The send control itself lives on the review page, inside the owner-only part.
+    const reviewPage = read('../../resources/js/pages/NewsletterCampaignReview.vue');
+    assert.deepEqual(parse(reviewPage).errors, []);
+    const ownerPart = reviewPage.match(/<CardContent v-if="isOwner"[\s\S]*?<\/CardContent>/);
+    assert.ok(ownerPart, 'expected an owner-only send section');
+    assert.match(ownerPart[0], /@click="send"/);
+    assert.equal(reviewPage.match(/@click="send"/g).length, 1, 'no send control outside it');
 
     const unsubscribe = buttonContaining('unsubscribe(subscriber.id)');
     assert.ok(unsubscribe, 'expected a record unsubscribe button');

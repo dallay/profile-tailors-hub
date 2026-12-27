@@ -51,7 +51,8 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
 
 ## Commands
 
-- Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
+- Run tests with a disposable PostgreSQL `TEST_DATABASE_URL`: `just test-rust` or `make test-rust`
+  (targeted run: `sh scripts/test-rust.sh cargo test posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`,
   `laravel migrate`) from `apps/hub`, or `pnpm hub <command>` from the workspace root
 - Lint Rust: `cargo clippy --all-targets`
@@ -89,6 +90,15 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs,
   listeners, and scheduled logic directly in their own test files. Verify changes with real tests
   rather than throwaway scripts, and do not test framework behavior itself.
+
+## Database and architecture review gate
+
+Before submitting changes to schemas, data access, authorization, workers or architecture, follow the
+[database and architecture quality gate](../CONTRIBUTING.md#database-and-architecture-quality-gate).
+Correct verified regressions before further feature work in the affected bounded context. Run the
+applicable real PostgreSQL, negative and concurrency tests; show measured query and rollout evidence
+where applicable, and justify the simplest appropriate design. Ask an independent reviewer or the
+repository owner to evaluate the evidence; do not self-approve or treat green CI alone as proof.
 
 ## Skills
 

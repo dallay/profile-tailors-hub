@@ -73,7 +73,9 @@ test('Publishing refreshes and submits the current delivery target', async () =>
 
     const reloads = [];
     publishingDeliveryTarget.refreshPublishingData((options) => reloads.push(options));
-    assert.deepEqual(reloads, [{ only: ['posts', 'connected', 'driver', 'deliveryTarget', 'media'] }]);
+    assert.deepEqual(reloads, [
+        { only: ['posts', 'connected', 'driver', 'deliveryTarget', 'media', 'accounts', 'accountShares'] },
+    ]);
 
     const requests = [];
     let deliveryTarget = 'wiremock';

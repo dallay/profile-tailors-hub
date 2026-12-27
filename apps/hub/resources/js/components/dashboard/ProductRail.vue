@@ -39,9 +39,9 @@ function isActive(item: ProductRailItem) {
         <Link
             href="/"
             :aria-label="t('PT Profile Tailors', 'PT Profile Tailors')"
-            class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
+            class="flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-            PT
+            <img :src="'/brand/app-icon.svg'" alt="" width="40" height="40" class="size-10" />
         </Link>
         <nav :aria-label="t('Products', 'Productos')" class="flex shrink-0 items-center gap-1 md:mt-4 md:flex-col">
             <div v-for="item in products" :key="item.id" class="shrink-0">

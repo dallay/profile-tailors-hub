@@ -116,7 +116,7 @@ function statusLabel(value: string) {
                 >{{ tabLabel(item) }}</Button
             >
         </div>
-        <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+        <p v-if="error" role="alert" class="text-brand-destructive-text">{{ error }}</p>
         <div v-if="tab === 'waitlist'" class="divide-y rounded-lg border">
             <p v-if="!waitlist.length" class="p-6 text-muted-foreground">
                 {{ t('No waitlist entries yet.', 'Todavía no hay solicitudes.') }}

@@ -78,7 +78,8 @@ pub(crate) fn accept(value: serde_json::Value, subject: &str) -> Result<Rendered
         return Err(Refusal::Invalid);
     }
     let text = document.text();
-    if text.len() > MAX_BYTES || document.html(subject).len() > MAX_BYTES {
+    // `und` is the longest language tag the HTML can declare, so this bound holds for any language.
+    if text.len() > MAX_BYTES || document.html(subject, None).len() > MAX_BYTES {
         return Err(Refusal::TooLarge);
     }
     Ok(Rendered {
@@ -133,11 +134,15 @@ impl Document {
         self.blocks.iter().map(Block::text).collect::<Vec<_>>().join("\n\n")
     }
 
-    /// Email HTML: one table row per block, inline styles only, and every text escaped.
-    pub(crate) fn html(&self, subject: &str) -> String {
+    /// Email HTML: one table row per block, inline styles only, and every text escaped. It
+    /// declares the publication's language, or `und` (undetermined) when it has none.
+    pub(crate) fn html(&self, subject: &str, language: Option<&str>) -> String {
         let rows: String = self.blocks.iter().map(Block::html).collect();
+        let language = language
+            .filter(|language| ["en", "es"].contains(language))
+            .unwrap_or("und");
         format!(
-            "<!DOCTYPE html><html lang=\"und\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title></head>\
+            "<!DOCTYPE html><html lang=\"{language}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title></head>\
 <body style=\"margin:0;padding:0;background-color:#f4f4f5;\">\
 <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f4f4f5;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\
 <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;\">{rows}</table>\
@@ -318,24 +323,39 @@ mod tests {
     #[test]
     fn the_email_html_matches_its_golden_file() {
         assert_eq!(
-            letter().html("Synthetic <weekly> notes"),
+            letter().html("Synthetic <weekly> notes", Some("en")),
             LETTER_HTML.trim_end_matches('\n')
         );
     }
 
     #[test]
-    fn the_email_html_declares_a_language_and_avoids_deprecated_css() {
-        let html = letter().html("Subject");
-        assert!(
-            html.starts_with("<!DOCTYPE html><html lang=\"und\">"),
-            "screen readers need a language"
+    fn the_email_html_declares_the_publication_language_or_undetermined() {
+        let declared = |language| {
+            letter()
+                .html("Subject", language)
+                .split_once("<head>")
+                .map(|(start, _)| start.to_owned())
+        };
+        assert_eq!(
+            declared(Some("es")).as_deref(),
+            Some("<!DOCTYPE html><html lang=\"es\">")
         );
-        assert!(!html.contains("word-break:break-word"));
+        assert_eq!(
+            declared(Some("en")).as_deref(),
+            Some("<!DOCTYPE html><html lang=\"en\">")
+        );
+        // No language chosen, or a value the HTML must not carry, declares `und`.
+        assert_eq!(declared(None).as_deref(), Some("<!DOCTYPE html><html lang=\"und\">"));
+        assert_eq!(
+            declared(Some("\"><script>")).as_deref(),
+            Some("<!DOCTYPE html><html lang=\"und\">")
+        );
+        assert!(!letter().html("Subject", None).contains("word-break:break-word"));
     }
 
     #[test]
     fn the_email_html_carries_no_active_content() {
-        let html = letter().html("Subject");
+        let html = letter().html("Subject", None);
         for forbidden in [
             "<script",
             "<iframe",

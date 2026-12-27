@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
-const props = defineProps<{ token: string; csrfToken: string; expired: boolean }>();
+const props = defineProps<{ token: string | null; csrfToken: string; expired: boolean }>();
 const page = usePage();
 const form = useForm({});
 const feedback = computed(() => {
@@ -12,6 +12,7 @@ const feedback = computed(() => {
 });
 
 function unsubscribe() {
+    if (!props.token) return;
     form.post('/newsletters/unsubscribe/' + encodeURIComponent(props.token), {
         headers: { 'X-CSRF-TOKEN': props.csrfToken },
     });
@@ -25,9 +26,15 @@ function unsubscribe() {
         <p v-else-if="expired">
             This link has expired. Contact the newsletter owner to stop receiving this newsletter.
         </p>
+        <p v-else-if="!token">
+            This confirmation is no longer available. Open the link in your email again, or contact the newsletter
+            owner.
+        </p>
         <template v-else>
             <p>Confirm that you no longer want to receive this newsletter.</p>
-            <p v-if="form.hasErrors" role="alert">The link could not be used. Contact the newsletter owner for help.</p>
+            <p v-if="form.hasErrors" role="alert">
+                The link could not be used. Open the link in your email again, or contact the newsletter owner.
+            </p>
             <form @submit.prevent="unsubscribe">
                 <Button class="w-fit" :disabled="form.processing" type="submit">Unsubscribe</Button>
             </form>
