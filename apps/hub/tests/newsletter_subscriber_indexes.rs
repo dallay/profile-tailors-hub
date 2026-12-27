@@ -1,32 +1,276 @@
 //! The subscriber read paths must retain their dedicated B-tree indexes on a migrated database.
-use laravel::{db, testing::prelude::*};
+use std::time::Duration;
+
+use laravel::{db, db::Transaction, testing::prelude::*};
+use tokio_postgres::{Client, NoTls, error::SqlState};
+
+#[path = "../database/migrations/2026_12_30_010000_newsletter_subscriber_indexes.rs"]
+mod subscriber_indexes_migration;
+
+/// Every external test connection is bounded so a lock regression fails instead of hanging.
+const SESSION_TIMEOUTS: &str = "SET lock_timeout='2s'; SET statement_timeout='20s'";
+/// The pooled connections of the disposable app get the same bound through the URL.
+const POOL_TIMEOUTS: &str = "-c lock_timeout=10s -c statement_timeout=20s";
+const RUNNER_DEADLINE: Duration = Duration::from_secs(120);
+const FIXTURE: &str = "
+    WITH space AS (INSERT INTO workspaces(name) VALUES ('Index lock') RETURNING id),
+    publication AS (
+        INSERT INTO newsletter_publications(workspace_id,name,created_at,updated_at)
+        SELECT id,'Index lock letter',1,1 FROM space RETURNING id,workspace_id
+    )
+    INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at)
+    SELECT workspace_id,id,'index-lock@example.test','fixture',1 FROM publication RETURNING id::text";
+
+fn failure(error: impl std::fmt::Display) -> laravel::Error {
+    laravel::Error::msg(error.to_string())
+}
+
+async fn assert_email_index(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    let email = tx
+        .query("SELECT pg_get_indexdef(i.indexrelid,1,true) AS first_key FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am a ON a.oid=c.relam WHERE i.indexrelid=to_regclass('newsletter_subscribers_email_idx') AND i.indrelid='newsletter_subscribers'::regclass AND i.indisvalid AND i.indisready AND NOT i.indisunique AND i.indnatts=1 AND i.indnkeyatts=1 AND i.indpred IS NULL AND a.amname='btree'")
+        .select_one()
+        .await?
+        .expect("a valid nonunique global email index");
+    assert_eq!(email.try_get::<String>("first_key")?, "email");
+    Ok(())
+}
+
+async fn assert_referrer_index(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    let referrals = tx
+        .query("SELECT pg_get_indexdef(i.indexrelid,1,true) AS first_key,pg_get_indexdef(i.indexrelid,2,true) AS second_key,pg_get_expr(i.indpred,i.indrelid) AS predicate FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am a ON a.oid=c.relam WHERE i.indexrelid=to_regclass('newsletter_subscribers_referrer_idx') AND i.indrelid='newsletter_subscribers'::regclass AND i.indisvalid AND i.indisready AND NOT i.indisunique AND i.indnatts=2 AND i.indnkeyatts=2 AND a.amname='btree'")
+        .select_one()
+        .await?
+        .expect("a valid nonunique publication/referrer index");
+    assert_eq!(referrals.try_get::<String>("first_key")?, "publication_id");
+    assert_eq!(referrals.try_get::<String>("second_key")?, "referred_by");
+    assert_eq!(referrals.try_get::<String>("predicate")?, "(referred_by IS NOT NULL)");
+    Ok(())
+}
 
 #[laravel::test]
 async fn global_suppression_has_a_dedicated_email_index(_app: Application) -> laravel::Result<()> {
-    db::transaction(async move |tx| {
-        let email = tx
-            .query("SELECT pg_get_indexdef(i.indexrelid,1,true) AS first_key FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am a ON a.oid=c.relam WHERE i.indexrelid=to_regclass('newsletter_subscribers_email_idx') AND i.indrelid='newsletter_subscribers'::regclass AND i.indisvalid AND i.indisready AND NOT i.indisunique AND i.indnkeyatts=1 AND i.indpred IS NULL AND a.amname='btree'")
-            .select_one()
-            .await?
-            .expect("a valid nonunique global email index");
-        assert_eq!(email.try_get::<String>("first_key")?, "email");
-        Ok(())
-    }).await
+    db::transaction(async move |tx| assert_email_index(tx).await).await
 }
 
 #[laravel::test]
 async fn referral_counts_have_a_publication_referrer_index_without_status_write_amplification(
     _app: Application,
 ) -> laravel::Result<()> {
-    db::transaction(async move |tx| {
-        let referrals = tx
-            .query("SELECT pg_get_indexdef(i.indexrelid,1,true) AS first_key,pg_get_indexdef(i.indexrelid,2,true) AS second_key,pg_get_expr(i.indpred,i.indrelid) AS predicate FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am a ON a.oid=c.relam WHERE i.indexrelid=to_regclass('newsletter_subscribers_referrer_idx') AND i.indrelid='newsletter_subscribers'::regclass AND i.indisvalid AND i.indisready AND NOT i.indisunique AND i.indnkeyatts=2 AND a.amname='btree'")
-            .select_one()
-            .await?
-            .expect("a valid nonunique publication/referrer index");
-        assert_eq!(referrals.try_get::<String>("first_key")?, "publication_id");
-        assert_eq!(referrals.try_get::<String>("second_key")?, "referred_by");
-        assert_eq!(referrals.try_get::<String>("predicate")?, "(referred_by IS NOT NULL)");
-        Ok(())
-    }).await
+    db::transaction(async move |tx| assert_referrer_index(tx).await).await
+}
+
+async fn session(url: &str) -> laravel::Result<Client> {
+    let (client, connection) = tokio_postgres::connect(url, NoTls).await.map_err(failure)?;
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    client.batch_execute(SESSION_TIMEOUTS).await.map_err(failure)?;
+    Ok(client)
+}
+
+/// The two indexes and the count of every index on the table, as seen by a committed session.
+async fn index_state(inspector: &Client) -> laravel::Result<(bool, bool, i64)> {
+    let row = inspector
+        .query_one(
+            "SELECT to_regclass('newsletter_subscribers_email_idx') IS NOT NULL,
+                    to_regclass('newsletter_subscribers_referrer_idx') IS NOT NULL,
+                    (SELECT count(*) FROM pg_index WHERE indrelid='newsletter_subscribers'::regclass)",
+            &[],
+        )
+        .await
+        .map_err(failure)?;
+    Ok((row.get(0), row.get(1), row.get(2)))
+}
+
+/// Run the real migration in a committed transaction of an app on the disposable database.
+async fn migrate_once(app: &Application) -> laravel::Result<()> {
+    app.scope(async || db::transaction(async move |tx| subscriber_indexes_migration::migrate(tx).await).await)
+        .await
+}
+
+async fn lock_timeout_then_success(app: &Application, url: &str) -> laravel::Result<()> {
+    app.command("migrate --force").await.assert_successful();
+    let pooled = app
+        .scope(async || {
+            db::transaction(async move |tx| {
+                let row = tx
+                    .query("SELECT current_setting('lock_timeout') AS lock, current_setting('statement_timeout') AS statement")
+                    .select_one()
+                    .await?
+                    .expect("settings");
+                Ok((row.try_get::<String>("lock")?, row.try_get::<String>("statement")?))
+            })
+            .await
+        })
+        .await?;
+    assert_eq!(
+        pooled,
+        ("10s".to_owned(), "20s".to_owned()),
+        "pooled connections are bounded"
+    );
+
+    let inspector = session(url).await?;
+    let blocker = session(url).await?;
+    let subscriber: String = inspector.query_one(FIXTURE, &[]).await.map_err(failure)?.get(0);
+    // Committed pre-migration state: the table exists without the two indexes.
+    inspector
+        .batch_execute("DROP INDEX newsletter_subscribers_email_idx, newsletter_subscribers_referrer_idx")
+        .await
+        .map_err(failure)?;
+    let (_, _, baseline) = index_state(&inspector).await?;
+    assert_eq!(index_state(&inspector).await?, (false, false, baseline));
+
+    // The blocker writes the committed subscriber row and keeps its transaction open.
+    let blocker_pid: i32 = blocker
+        .query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .map_err(failure)?
+        .get(0);
+    blocker.batch_execute("BEGIN").await.map_err(failure)?;
+    let locked = blocker
+        .execute(
+            "UPDATE newsletter_subscribers SET email=email WHERE id=$1::text::uuid",
+            &[&subscriber],
+        )
+        .await
+        .map_err(failure)?;
+    assert_eq!(locked, 1);
+
+    // Barrier: prove the blocker holds the intended relation and row locks before migrating.
+    let relation_lock: bool = inspector
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid=$1 AND relation='newsletter_subscribers'::regclass AND mode='RowExclusiveLock' AND granted)",
+            &[&blocker_pid],
+        )
+        .await
+        .map_err(failure)?
+        .get(0);
+    assert!(
+        relation_lock,
+        "the blocker holds ROW EXCLUSIVE on newsletter_subscribers"
+    );
+    match inspector
+        .batch_execute(&format!(
+            "SELECT 1 FROM newsletter_subscribers WHERE id='{subscriber}' FOR UPDATE NOWAIT"
+        ))
+        .await
+    {
+        Err(error) if error.code() == Some(&SqlState::LOCK_NOT_AVAILABLE) => {}
+        other => {
+            return Err(failure(format!(
+                "the blocker does not hold the subscriber row: {other:?}"
+            )));
+        }
+    }
+
+    let started = std::time::Instant::now();
+    let blocked = migrate_once(app).await;
+    // The migration's own 5s lock timeout must fire, well before the pool's 10s fallback.
+    let waited = started.elapsed();
+    assert!(
+        waited >= Duration::from_secs(4) && waited < Duration::from_secs(8),
+        "waited {waited:?}"
+    );
+    let error = blocked.expect_err("the held write blocks the index build");
+    let code = match error.downcast_ref::<db::DatabaseError>() {
+        Some(db::DatabaseError::Database(server)) => server.code.clone(),
+        _ => None,
+    };
+    assert_eq!(
+        code.as_deref(),
+        Some(SqlState::LOCK_NOT_AVAILABLE.code()),
+        "SQLSTATE 55P03 while the blocker is held: {error:?}"
+    );
+    assert_eq!(
+        index_state(&inspector).await?,
+        (false, false, baseline),
+        "no partial index change"
+    );
+
+    blocker.batch_execute("ROLLBACK").await.map_err(failure)?;
+    migrate_once(app).await?;
+    assert_eq!(index_state(&inspector).await?, (true, true, baseline + 2));
+    app.scope(async || {
+        db::transaction(async move |tx| {
+            assert_email_index(tx).await?;
+            assert_referrer_index(tx).await
+        })
+        .await
+    })
+    .await
+}
+
+/// Cross-session locks need committed rows, which the rollback-only harness transaction cannot
+/// provide. Use a disposable database, migrated by a second app, and always drop it.
+#[laravel::test]
+async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes(
+    app: Application,
+) -> laravel::Result<()> {
+    let leased = db::query!("SELECT current_database()")
+        .scalar::<String>()
+        .await?
+        .expect("a database");
+    let urls = app.config().section::<app::config::services::TestDatabaseUrls>();
+    let source = urls
+        .database_url
+        .as_deref()
+        .ok_or_else(|| failure("test database URL is missing"))?;
+    let mut url = url::Url::parse(source).map_err(failure)?;
+    url.set_path(&format!("/{leased}"));
+    let admin = session(url.as_str()).await?;
+    let mut bytes = [0_u8; 8];
+    getrandom::fill(&mut bytes).map_err(failure)?;
+    let name = format!(
+        "newsletter_index_lock_{}",
+        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    );
+    admin
+        .batch_execute(&format!("CREATE DATABASE {name}"))
+        .await
+        .map_err(failure)?;
+    url.set_path(&format!("/{name}"));
+    let plain = url.to_string();
+    url.query_pairs_mut().append_pair("options", POOL_TIMEOUTS);
+    let pooled = url.to_string();
+
+    let outcome = tokio::spawn(async move {
+        let disposable = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .replace_env(laravel::config::Env::default())
+            .with_envs([
+                ("APP_ENV", "testing"),
+                ("APP_DEBUG", "true"),
+                ("APP_KEY", "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+                ("DB_CONNECTION", "postgres"),
+                ("DATABASE_URL", pooled.as_str()),
+                ("DB_WRITE_URL", pooled.as_str()),
+                ("DB_READ_HOSTS", pooled.as_str()),
+                ("LARAVEL_CLOUD", "false"),
+                ("MAIL_MAILER", "log"),
+                ("QUEUE_CONNECTION", "sync"),
+                ("CACHE_STORE", "memory"),
+                ("SESSION_DRIVER", "memory"),
+                ("BROADCAST_CONNECTION", "discard"),
+                ("FEATURE_STORE", "memory"),
+                ("OTEL_SDK_DISABLED", "true"),
+                ("PUBLISHING_DRIVER", "simulated"),
+                ("THREADS_DRIVER", "simulated"),
+                ("REGISTRATION_OPEN", "false"),
+                ("SEARCH_ENGINE", "database"),
+                ("SMS_SENDER", "log"),
+                ("INERTIA_SSR", "false"),
+                ("WORKFLOW_STORE", "memory"),
+            ])
+            .create();
+        tokio::time::timeout(RUNNER_DEADLINE, lock_timeout_then_success(&disposable, &plain))
+            .await
+            .map_err(|_| failure("the index lock test exceeded its runner deadline"))?
+    })
+    .await;
+    // Cleanup runs on success, failure or panic; FORCE ends any session the test left open.
+    admin
+        .batch_execute(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .await
+        .map_err(failure)?;
+    outcome.map_err(failure)?
 }
