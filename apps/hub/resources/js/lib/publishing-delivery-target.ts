@@ -2,7 +2,20 @@ type DeliveryTarget = 'live' | 'wiremock' | 'simulated' | null;
 type PublishingRequest = Record<string, string | number | null>;
 
 export function refreshPublishingData(reload: (options: { only: string[] }) => void) {
-    reload({ only: ['posts', 'connected', 'driver', 'deliveryTarget', 'accounts', 'accountShares'] });
+    reload({
+        only: [
+            'posts',
+            'nextCursor',
+            'postCounts',
+            'calendar',
+            'heldSlots',
+            'connected',
+            'driver',
+            'deliveryTarget',
+            'accounts',
+            'accountShares',
+        ],
+    });
 }
 
 export function submitPublishingRequest<T>(

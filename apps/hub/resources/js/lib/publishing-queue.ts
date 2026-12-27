@@ -5,8 +5,14 @@ export type QueueDay<Post extends QueuedPost> = { day: string; items: QueueItem<
 
 // A posting slot that already holds one of the reader's posts is shown as that post, never as an
 // open slot. Teammates' shared posts are listed too, but they are sent from their author's own
-// queue, so they never take the reader's slots.
-export function queueDays<Post extends QueuedPost>(posts: Post[], slots: number[], zone: string): QueueDay<Post>[] {
+// queue, so they never take the reader's slots. `held` are the slots the server knows are taken,
+// also by posts beyond the page that is shown.
+export function queueDays<Post extends QueuedPost>(
+    posts: Post[],
+    slots: number[],
+    zone: string,
+    held: readonly number[] = [],
+): QueueDay<Post>[] {
     const items: QueueItem<Post>[] = posts.flatMap((post) =>
         post.due_at === null
             ? []
@@ -17,7 +23,7 @@ export function queueDays<Post extends QueuedPost>(posts: Post[], slots: number[
                   },
               ],
     );
-    const taken = new Set(items.filter((item) => item.post?.mine).map((item) => item.at));
+    const taken = new Set([...held, ...items.filter((item) => item.post?.mine).map((item) => item.at)]);
     for (const at of slots) if (!taken.has(at)) items.push({ at });
     items.sort((left, right) => left.at - right.at);
 

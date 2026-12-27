@@ -257,6 +257,39 @@ Removing a member keeps today's rule for their private rows (deleted with the me
 their shared drafts, re-attributed for display only. Accounts the member connected are disconnected
 and their pending deliveries cancelled, because the credential leaves with the person.
 
+## Bounded post reads (2026-12-27)
+
+A corrective step from the database audit. It adds no ownership rule.
+
+Before this change, the Social page loaded every post of a workspace channel into its props.
+Lists, tab counts, insights, the queue's free slot and the calendar were all filtered from that
+array in the browser. The page now reads one bounded window per request:
+
+- **Lists:** a keyset page of 50, newest first, after an opaque cursor.
+    - "All posts" and "Ideas" page by post id.
+    - Drafts, Sent and Needs attention page through the delivery state.
+    - Needs attention merges one index range per state.
+- **Queue:** pending posts, earliest first, after a `(due_at, id)` cursor.
+- **Calendar:** the dated posts of the visible days. The browser computes the days' local
+  midnights, so a daylight saving day keeps all of its hours.
+    - The server ranks posts within each local day: a month cell gets three, a week column 50.
+    - The page also gets each day's exact total and the number of undated drafts.
+- **Counts:** one grouped query over the reader's visible rows of the channel. This is O(n) in
+  that workspace channel and never touches other tenants. A maintained counter was rejected,
+  because every delivery update would contend on one hot row per workspace.
+- **Held slots:** computed by the allocator's own occupancy query, so the page never promises a
+  slot that Queue would refuse.
+
+`publications` gains `workspace_id` and `network`, immutable copies of its post's columns. They are
+guarded by a composite foreign key to `posts(workspace_id, network, id)` and filled by an insert
+trigger, so a previous release keeps writing deliveries during a rollback. Without them, a page of
+one tenant's queue or attention list sorted or skipped every tenant's rows in that state. Partial
+indexes serve the pending, dated and ideas reads.
+
+Every page query starts from one workspace's index range, then looks up its partner row by primary
+key. `OFFSET 0` fences stop the planner from replacing that with a merge join over a whole primary
+key.
+
 ## Live delivery safety and revocation
 
 The worker re-checks authorization when it claims a delivery, inside the same transaction that locks

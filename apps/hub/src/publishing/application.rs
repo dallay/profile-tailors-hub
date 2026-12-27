@@ -4,6 +4,7 @@ use super::{
     accounts::{self, Account, Lock, Profile},
     domain::{Changed, capability, transition},
     infrastructure::{self, driver},
+    listing::{self, Calendar, Counts, Window},
     now,
     schedule::{self, Input as ScheduleInput, QUEUE_HORIZON_DAYS, Schedule},
 };
@@ -41,6 +42,11 @@ pub(crate) struct Edit {
 /// What the posts page shows for one channel.
 pub(crate) struct Page {
     pub posts: Vec<Entry>,
+    pub next_cursor: Option<String>,
+    pub counts: Counts,
+    pub calendar: Option<Calendar>,
+    /// Upcoming slots of the reader's own queue that a pending post already holds.
+    pub held_slots: Vec<i64>,
     pub connected: bool,
     pub schedule: Schedule,
     pub target: Option<&'static str>,
@@ -81,10 +87,19 @@ pub(crate) struct Entry {
     can_cancel: bool,
 }
 
+impl Listed {
+    pub(super) fn id(&self) -> uuid::Uuid {
+        self.id
+    }
+    pub(super) fn due_at(&self) -> Option<i64> {
+        self.due_at
+    }
+}
+
 impl Entry {
     /// `shared` says whether the reader may publish through a shared account on this channel: the
     /// only way a teammate's post goes out.
-    fn new(access: Access, actor: uuid::Uuid, post: Listed, shared: bool) -> Self {
+    pub(super) fn new(access: Access, actor: uuid::Uuid, post: Listed, shared: bool) -> Self {
         let row = Row::stored(post.created_by, &post.visibility);
         let mine = post.created_by == actor;
         Self {
@@ -144,7 +159,7 @@ impl Author {
         }
     }
 
-    pub async fn read(self) -> laravel::Result<Page> {
+    pub async fn read(self, window: Window) -> laravel::Result<Page> {
         db::transaction(async move |tx| {
             let access = access::authorize_read(tx, self).await?;
             let target = infrastructure::delivery_target(self.threads);
@@ -155,25 +170,18 @@ impl Author {
             let schedule = schedule::read(tx, self.own_schedule(), false).await?;
             let accounts = accounts::visible(tx, access, self.user, self.workspace).await?;
             let shared = accounts.iter().any(|account| account.shared_for(self.network()));
-            let posts = tx
-                .query(
-                    // The actor reads rows shared with the workspace and their own private ones.
-                    "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-                     p.visibility,p.created_by,d.scheduled_by,u.name AS author
-             FROM posts p JOIN publications d ON d.post_id=p.id JOIN users u ON u.id=p.created_by
-             WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND p.network=$3
-             ORDER BY p.id DESC",
-                )
-                .bind(self.workspace)
-                .bind(self.user)
-                .bind(self.network())
-                .select_as::<Listed>()
-                .await?
-                .into_iter()
-                .map(|post| Entry::new(access, self.user, post, shared))
-                .collect();
+            // The slots Queue would skip, from the allocator's own occupancy query.
+            let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
+                Some(account) => Self::occupied_slots(tx, (&account, self.workspace), now(), None).await?,
+                None => Vec::new(),
+            };
+            let read = listing::read(tx, access, self, &window, shared).await?;
             Ok(Page {
-                posts,
+                posts: read.posts,
+                next_cursor: read.next_cursor,
+                counts: read.counts,
+                calendar: read.calendar,
+                held_slots,
                 connected,
                 schedule,
                 target,

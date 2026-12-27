@@ -19,6 +19,8 @@ type QueueEntry = {
 const props = defineProps<{
     entries: QueueEntry[];
     slots: number[];
+    /** Slots the server reports as taken, also by posts on other pages. */
+    held?: number[];
     zone: string;
     scheduleEnabled: boolean;
     preferencesHref: string;
@@ -27,7 +29,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ create: [local: string]; edit: [entryId: string] }>();
 
-const days = computed(() => queueDays(props.entries, props.slots, props.zone));
+const days = computed(() => queueDays(props.entries, props.slots, props.zone, props.held));
 const today = computed(() => wallTime(Date.now() / 1000, props.zone).slice(0, 10));
 const locale = computed(() => t('en-US', 'es-ES'));
 

@@ -41,3 +41,12 @@ test("a teammate's shared post is listed but leaves the reader's slot open", () 
 test('queue is empty without posts or slots', () => {
     assert.deepEqual(queueDays([], [], 'UTC'), []);
 });
+
+test('a slot the server says is held stays closed even when its post is on another page', () => {
+    const slots = [at('2027-01-04T09:00:00Z'), at('2027-01-05T09:00:00Z')];
+    const days = queueDays([], slots, 'UTC', [slots[0]]);
+    assert.deepEqual(
+        days.flatMap((day) => day.items.map((item) => item.at)),
+        [slots[1]],
+    );
+});

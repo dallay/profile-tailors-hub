@@ -246,11 +246,17 @@ async fn a_members_request_waits_for_an_owner_and_approval_shares_the_rows(app: 
         assert_eq!(visibility("posts", id).await?, "workspace");
     }
     assert_eq!(visibility("media_files", rows.image).await?, "workspace");
+    // The two posts in the post list and the idea in its own list.
     app.get(format!("/w/{}/publishing", team.workspace))
         .acting_as(&team.owner)
         .await
         .assert_inertia()
-        .has_count("posts", 3);
+        .has_count("posts", 2);
+    app.get(format!("/w/{}/publishing?view=ideas", team.workspace))
+        .acting_as(&team.owner)
+        .await
+        .assert_inertia()
+        .has_count("posts", 1);
     app.assert_database_count("social_transfers", 4).await;
     app.assert_database_has(
         "social_transfers",

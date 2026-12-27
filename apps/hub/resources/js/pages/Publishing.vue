@@ -29,11 +29,11 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { post, RequestError } from '@/lib/workspace-requests';
-import { dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
+import { calendarWindow, dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
 import { deliveryError } from '@/lib/publishing-errors';
-import { listTabViews, postList, postListTabs, type ListView } from '@/lib/publishing-lists';
+import { listTabViews, postList, postListTabs, type ListView, type PostCounts } from '@/lib/publishing-lists';
 import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -62,7 +62,12 @@ type Entry = {
 type CalendarMode = Extract<PublishingView, 'list' | 'week' | 'month'>;
 const props = defineProps<{
     activeWorkspace: { id: string; name: string; role: string };
+    /** One window of posts: a page of the current list, or the calendar's visible days. */
     posts: Entry[];
+    nextCursor: string | null;
+    postCounts: PostCounts;
+    calendar: { days: { day: string; total: number }[]; undated: number } | null;
+    heldSlots: number[];
     transfers: TransferOverview;
     accounts: ChannelAccount[];
     accountShares: ShareRequest[];
@@ -105,26 +110,26 @@ const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
-// Mirrors the server: Queue takes the earliest listed slot that no other pending post of the
-// reader holds. Teammates' shared posts go out from their own author's queue.
+// The server reports which upcoming slots of the reader's queue are taken, with the allocator's
+// own query; the post being edited may keep its own slot.
 const nextFreeSlot = computed(() =>
     props.upcomingSlots.find(
         (at) =>
-            !props.posts.some(
-                (post) =>
-                    post.mine &&
-                    post.id !== selected.value?.id &&
-                    post.due_at === at &&
-                    ['scheduled', 'queued', 'publishing'].includes(post.state),
-            ),
+            !props.heldSlots.includes(at) ||
+            (selected.value?.due_at === at && ['scheduled', 'queued', 'publishing'].includes(selected.value.state)),
     ),
 );
 watch(
     () => page.url,
     (url) => {
         view.value = publishingViewFromUrl(url);
+        // Another list, channel or a reload without a cursor starts again at the first page.
+        if (!queryValue(url, 'after')) pageCursors.value = [];
     },
 );
+function queryValue(url: string, key: string): string | null {
+    return new URL(url, 'http://localhost').searchParams.get(key);
+}
 const listView = computed<ListView>(
     () =>
         (['ideas', 'drafts', 'queue', 'published', 'attention'] as const).find(
@@ -132,7 +137,26 @@ const listView = computed<ListView>(
         ) ?? 'list',
 );
 const entries = computed(() => postList(props.posts, listView.value));
-const listTabs = computed(() => postListTabs(props.posts));
+const listTabs = computed(() => postListTabs(props.postCounts));
+// Cursors of the pages after the first, so Previous can step back without loading every page.
+const pageCursors = ref<string[]>(queryValue(page.url, 'after') ? [queryValue(page.url, 'after') as string] : []);
+const pageNumber = computed(() => pageCursors.value.length + 1);
+function showPage(after: string | undefined) {
+    const url = new URL(page.url, 'http://localhost');
+    if (after) url.searchParams.set('after', after);
+    else url.searchParams.delete('after');
+    router.get(url.pathname + url.search, {}, { preserveState: true, preserveScroll: true });
+}
+function nextPage() {
+    if (!props.nextCursor || busy.value) return;
+    pageCursors.value = [...pageCursors.value, props.nextCursor];
+    showPage(props.nextCursor);
+}
+function previousPage() {
+    if (!pageCursors.value.length || busy.value) return;
+    pageCursors.value = pageCursors.value.slice(0, -1);
+    showPage(pageCursors.value.at(-1));
+}
 const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
 function listTabClass(tab: (typeof listTabViews)[number]) {
     const variant = view.value === tab ? 'outline' : 'ghost';
@@ -148,46 +172,45 @@ function listTabLabel(tab: (typeof listTabViews)[number]) {
     };
     return labels[tab];
 }
-const localPosts = computed(() => props.posts.filter((post) => !post.idea));
-const hasLocalMetrics = computed(() => localPosts.value.some((post) => post.state !== 'mocked'));
+const hasLocalMetrics = computed(() => props.postCounts.measured > 0);
 const insightsMetrics = computed(() => [
     {
         label: t('Posts in queue', 'Publicaciones en cola'),
-        value: localPosts.value.filter((post) => ['queued', 'scheduled', 'publishing'].includes(post.state)).length,
+        value: props.postCounts.queue,
     },
     {
         label: t('Published posts', 'Publicaciones enviadas'),
-        value: localPosts.value.filter((post) => post.state === 'published').length,
+        value: props.postCounts.published,
     },
     {
         label: t('Drafts', 'Borradores'),
-        value: localPosts.value.filter((post) => post.state === 'draft').length,
+        value: props.postCounts.drafts,
     },
 ]);
 const reportRows = computed(() => [
     {
         label: t('Drafts', 'Borradores'),
-        value: localPosts.value.filter((post) => post.state === 'draft').length,
+        value: props.postCounts.drafts,
     },
     {
         label: t('Scheduled', 'Programadas'),
-        value: localPosts.value.filter((post) => post.state === 'scheduled').length,
+        value: props.postCounts.scheduled,
     },
     {
         label: t('Queued', 'En cola'),
-        value: localPosts.value.filter((post) => ['queued', 'publishing'].includes(post.state)).length,
+        value: props.postCounts.queued,
     },
     {
         label: t('Published', 'Publicadas'),
-        value: localPosts.value.filter((post) => post.state === 'published').length,
+        value: props.postCounts.published,
     },
     {
         label: t('Failed', 'Fallidas'),
-        value: localPosts.value.filter((post) => post.state === 'failed').length,
+        value: props.postCounts.failed,
     },
     {
         label: t('Uncertain', 'Por revisar'),
-        value: localPosts.value.filter((post) => post.state === 'uncertain').length,
+        value: props.postCounts.uncertain,
     },
 ]);
 const connectionStatus = computed(() =>
@@ -303,7 +326,45 @@ const calendar = computed(() => {
     for (const dayEntries of days.values()) dayEntries.sort((left, right) => (left.due_at ?? 0) - (right.due_at ?? 0));
     return days;
 });
-const hasVisibleCalendarEntries = computed(() => dates.value.some((date) => calendar.value.has(date.toString())));
+const dayTotals = computed(() => new Map((props.calendar?.days ?? []).map((day) => [day.day, day.total])));
+const hasVisibleCalendarEntries = computed(() => dates.value.some((date) => dayTotals.value.has(date.toString())));
+// Days whose posts the week view could not all list; the page names them and how many it left out.
+const partialDays = computed(() =>
+    dates.value.flatMap((date) => {
+        const total = dayTotals.value.get(date.toString()) ?? 0;
+        const shown = calendar.value.get(date.toString())?.length ?? 0;
+        return total > shown ? [{ date, total, shown }] : [];
+    }),
+);
+// The calendar asks the server for exactly the visible days, in the reader's own time zone.
+const calendarLoading = ref(false);
+watch(
+    () =>
+        view.value === 'week' || view.value === 'month'
+            ? { ...calendarWindow(dates.value, zone.value), zone: zone.value }
+            : null,
+    (window) => {
+        if (!window || typeof document === 'undefined') return;
+        const url = new URL(page.url, 'http://localhost');
+        const wanted = { from: String(window.from), to: String(window.to), zone: window.zone };
+        if (Object.entries(wanted).every(([key, value]) => url.searchParams.get(key) === value)) return;
+        for (const [key, value] of Object.entries(wanted)) url.searchParams.set(key, value);
+        url.searchParams.delete('after');
+        router.get(
+            url.pathname + url.search,
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                only: ['posts', 'calendar', 'postCounts', 'heldSlots', 'nextCursor'],
+                onStart: () => (calendarLoading.value = true),
+                onFinish: () => (calendarLoading.value = false),
+            },
+        );
+    },
+    { immediate: true },
+);
 function move(n: number) {
     cursor.value = movePlannerDate(cursor.value, view.value === 'month' ? 'month' : 'week', n);
 }
@@ -314,8 +375,10 @@ function createAtLocalTime(value: string) {
 // A month cell lists this many posts; the rest open in the week view.
 const monthDayLimit = 3;
 const undated = computed(() => undatedDrafts(props.posts));
+const undatedTotal = computed(() => props.calendar?.undated ?? undated.value.length);
 function previewOf(day: CalendarDate) {
-    return dayPreview(calendar.value.get(day.toString()) ?? [], monthDayLimit);
+    const key = day.toString();
+    return dayPreview(calendar.value.get(key) ?? [], monthDayLimit, dayTotals.value.get(key));
 }
 function showWeekOf(day: CalendarDate) {
     cursor.value = day;
@@ -401,12 +464,7 @@ function refresh() {
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
     timer = setInterval(() => {
-        if (
-            !open.value &&
-            !document.hidden &&
-            props.posts.some((p) => ['scheduled', 'queued', 'publishing'].includes(p.state))
-        )
-            refresh();
+        if (!open.value && !document.hidden && props.postCounts.queue > 0) refresh();
     }, 15000);
 });
 onUnmounted(() => clearInterval(timer));
@@ -767,10 +825,27 @@ async function submit(action: string) {
             v-else-if="view === 'week' || view === 'month'"
             class="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_16rem]"
         >
-            <div class="min-w-0">
-                <p v-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
+            <div class="min-w-0" :aria-busy="calendarLoading">
+                <p v-if="calendarLoading" class="mb-2 text-sm text-muted-foreground" role="status">
+                    {{ t('Loading this period…', 'Cargando este período…') }}
+                </p>
+                <p v-else-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
                     {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
                 </p>
+                <ul
+                    v-if="view === 'week' && partialDays.length"
+                    class="mb-2 grid gap-1 text-sm text-muted-foreground"
+                    :aria-label="t('Days not fully listed', 'Días no listados del todo')"
+                >
+                    <li v-for="day in partialDays" :key="day.date.toString()">
+                        {{
+                            t(
+                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: showing the first ${day.shown} of ${day.total} posts. The Queue lists all of them.`,
+                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: se muestran las primeras ${day.shown} de ${day.total} publicaciones. La cola las muestra todas.`,
+                            )
+                        }}
+                    </li>
+                </ul>
                 <PublishingWeekCalendar
                     v-if="view === 'week'"
                     :dates="dates"
@@ -858,9 +933,9 @@ async function submit(action: string) {
             <aside class="grid content-start gap-2" :aria-label="t('Drafts without a date', 'Borradores sin fecha')">
                 <h2 class="text-sm font-semibold">
                     {{ t('Drafts without a date', 'Borradores sin fecha') }}
-                    <span class="font-normal text-muted-foreground tabular-nums">{{ undated.length }}</span>
+                    <span class="font-normal text-muted-foreground tabular-nums">{{ undatedTotal }}</span>
                 </h2>
-                <p v-if="!undated.length" class="text-sm text-muted-foreground">
+                <p v-if="!undatedTotal" class="text-sm text-muted-foreground">
                     {{
                         t(
                             'Every draft has a time. New drafts without one appear here.',
@@ -868,7 +943,15 @@ async function submit(action: string) {
                         )
                     }}
                 </p>
-                <ul v-else class="grid max-h-[28rem] gap-1 overflow-y-auto">
+                <p v-else-if="undatedTotal > undated.length" class="text-xs text-muted-foreground">
+                    {{
+                        t(
+                            `The newest ${undated.length} are listed; Drafts has all ${undatedTotal}.`,
+                            `Se listan los ${undated.length} más recientes; Borradores tiene los ${undatedTotal}.`,
+                        )
+                    }}
+                </p>
+                <ul v-if="undated.length" class="grid max-h-[28rem] gap-1 overflow-y-auto">
                     <li v-for="entry in undated" :key="entry.id">
                         <button
                             type="button"
@@ -885,7 +968,8 @@ async function submit(action: string) {
         <PublishingQueue
             v-else-if="view === 'queue'"
             :entries="entries"
-            :slots="upcomingSlots"
+            :slots="pageCursors.length ? [] : upcomingSlots"
+            :held="heldSlots"
             :zone="zone"
             :schedule-enabled="schedule.enabled && schedule.slots.length > 0"
             :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${network}`"
@@ -931,6 +1015,24 @@ async function submit(action: string) {
                 </EmptyHeader>
             </Empty>
         </div>
+        <nav
+            v-if="
+                ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'].includes(view) &&
+                (pageCursors.length || nextCursor)
+            "
+            class="flex flex-wrap items-center justify-end gap-2"
+            :aria-label="t('Post pages', 'Páginas de publicaciones')"
+        >
+            <Button size="sm" variant="outline" :disabled="busy || !pageCursors.length" @click="previousPage">{{
+                t('Previous page', 'Página anterior')
+            }}</Button>
+            <span class="text-sm text-muted-foreground tabular-nums" aria-live="polite"
+                >{{ t('Page', 'Página') }} {{ pageNumber }}</span
+            >
+            <Button size="sm" variant="outline" :disabled="busy || !nextCursor" @click="nextPage">{{
+                t('Next page', 'Página siguiente')
+            }}</Button>
+        </nav>
         <Dialog v-model:open="open"
             ><DialogContent class="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-5xl">
                 <DialogHeader class="border-b p-4 pr-12"

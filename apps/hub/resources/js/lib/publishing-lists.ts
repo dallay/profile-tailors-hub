@@ -27,9 +27,31 @@ export function postList<T extends Listed>(posts: readonly T[], view: ListView):
 /** Tabs shown above the post lists, in display order. */
 export const listTabViews = ['queue', 'drafts', 'published', 'attention', 'list'] as const;
 
-export function postListTabs(posts: readonly Listed[]): {
+/** Exact counts the server keeps for the whole channel; the page holds only one window of posts. */
+export type PostCounts = {
+    ideas: number;
+    drafts: number;
+    queue: number;
+    published: number;
+    attention: number;
+    all: number;
+    scheduled: number;
+    queued: number;
+    failed: number;
+    uncertain: number;
+    measured: number;
+};
+
+export function postListTabs(counts: PostCounts): {
     view: (typeof listTabViews)[number];
     count: number;
 }[] {
-    return listTabViews.map((view) => ({ view, count: postList(posts, view).length }));
+    const of = {
+        queue: counts.queue,
+        drafts: counts.drafts,
+        published: counts.published,
+        attention: counts.attention,
+        list: counts.all,
+    };
+    return listTabViews.map((view) => ({ view, count: of[view] }));
 }

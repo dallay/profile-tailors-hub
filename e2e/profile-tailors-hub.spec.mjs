@@ -1125,6 +1125,125 @@ test.describe("Social month calendar", () => {
   });
 });
 
+test.describe("Social long channels", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("lists page by cursor with exact counts, and the calendar counts dense days without loading them", async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const ownerContext = await browser.newContext();
+    const memberContext = await browser.newContext();
+    const outsiderContext = await browser.newContext();
+    try {
+      const owner = await ownerContext.newPage();
+      const member = await memberContext.newPage();
+      const outsider = await outsiderContext.newPage();
+      const { workspace } = await startSocial(owner, { name: "Long Owner", email: "long-owner@example.test" });
+      await enroll(member, { name: "Long Member", email: "long-member@example.test" });
+      await enroll(outsider, { name: "Long Outsider", email: "long-outsider@example.test" });
+      sql(`INSERT INTO workspace_memberships(workspace_id, user_id, role)
+           SELECT '${workspace}', id, 'member' FROM users WHERE email = 'long-member@example.test'`);
+      const author = `(SELECT id FROM users WHERE email = 'long-owner@example.test')`;
+      // 106 shared undated drafts, 3 of the owner's private legacy failures and 60 posts on one day.
+      const insert = (key, count, visibility) =>
+        sql(`INSERT INTO posts(workspace_id,user_id,request_key,body,network,visibility,created_by)
+             SELECT '${workspace}', ${author}, '${key}'||g, 'Long ${key} '||lpad(g::text,3,'0'), 'linkedin', '${visibility}', ${author}
+             FROM generate_series(1,${count}) g`);
+      insert("draft-", 106, "workspace");
+      insert("private-", 3, "private");
+      insert("dense-", 60, "workspace");
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() + 2);
+      day.setUTCHours(6, 0, 0, 0);
+      const dense = day.getTime() / 1000;
+      sql(`INSERT INTO publications(post_id,state,due_at,zone)
+           SELECT id,
+                  CASE WHEN request_key LIKE 'private-%' THEN 'failed' WHEN request_key LIKE 'dense-%' THEN 'scheduled' ELSE 'draft' END,
+                  CASE WHEN request_key LIKE 'dense-%' THEN ${dense} + (row_number() OVER (PARTITION BY request_key LIKE 'dense-%' ORDER BY id))::bigint * 600 END,
+                  'UTC'
+           FROM posts WHERE workspace_id = '${workspace}'`);
+
+      // The owner pages through the drafts: three pages, exact tab counts, never the whole list.
+      const drafts = `/w/${workspace}/publishing?view=drafts&network=linkedin`;
+      const lists = (page, english) => page.getByRole("navigation", { name: english ? "Post lists" : "Listas de publicaciones" });
+      const tab = (page, english, en, es) =>
+        lists(page, english).getByRole("link", { name: new RegExp(`^${english ? en : es} \\d+$`) });
+      const rows = (page) => page.getByRole("button", { name: /^Long draft-/ });
+      const pages = (page, english) => page.getByRole("navigation", { name: english ? "Post pages" : "Páginas de publicaciones" });
+      let english = await showVariant(owner, socialVariants[0], drafts);
+      await expect(tab(owner, english, "Drafts", "Borradores")).toHaveText(/106$/);
+      await expect(tab(owner, english, "Needs attention", "Por revisar")).toHaveText(/3$/);
+      await expect(rows(owner)).toHaveCount(50);
+      await expect(rows(owner).first()).toContainText("Long draft- 106");
+      await expect(pages(owner, english)).toContainText("Page 1");
+      await expect(pages(owner, english).getByRole("button", { name: "Previous page" })).toBeDisabled();
+      const pagesA11y = await new AxeBuilder({ page: owner }).include('nav[aria-label="Post pages"]').analyze();
+      expect(pagesA11y.violations).toEqual([]);
+      await captureVariant(owner, "social-long-list-page-1-desktop-light-en");
+      const next = pages(owner, english).getByRole("button", { name: "Next page" });
+      await next.focus();
+      await owner.keyboard.press("Enter");
+      await expect(owner).toHaveURL(/after=/);
+      await expect(rows(owner).first()).toContainText("Long draft- 056");
+      await expect(pages(owner, english)).toContainText("Page 2");
+      await next.click();
+      await expect(rows(owner)).toHaveCount(6);
+      await expect(rows(owner).last()).toContainText("Long draft- 001");
+      await expect(next).toBeDisabled();
+      await pages(owner, english).getByRole("button", { name: "Previous page" }).click();
+      await expect(rows(owner).first()).toContainText("Long draft- 056");
+      // A reload keeps the page; another list starts again at the first page.
+      await tab(owner, english, "All posts", "Todas").click();
+      await expect(owner).not.toHaveURL(/after=/);
+      await expect(tab(owner, english, "All posts", "Todas")).toHaveText(/169$/);
+      await expect(owner.getByRole("button", { name: /^Long / })).toHaveCount(50);
+
+      // The member sees the shared rows and counts, never the owner's private failures.
+      english = await showVariant(member, socialVariants[1], drafts);
+      await expect(tab(member, english, "Drafts", "Borradores")).toHaveText(/106$/);
+      await expect(tab(member, english, "Needs attention", "Por revisar")).toHaveText(/0$/);
+      await expect(member.getByRole("button", { name: /^Long private-/ })).toHaveCount(0);
+      await captureVariant(member, "social-long-list-member-desktop-dark-es");
+      // Someone from another workspace reaches neither the page nor its posts.
+      const response = await outsider.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
+      expect(response?.status()).toBe(404);
+
+      // The month shows three posts of the dense day and counts the other 57 exactly.
+      for (const variant of [socialVariants[2], socialVariants[0]]) {
+        english = await showVariant(owner, variant, `/w/${workspace}/publishing?view=month&network=linkedin`);
+        if (day.getUTCMonth() !== new Date().getUTCMonth()) {
+          await owner.getByRole("button", { name: english ? "Next" : "Siguiente" }).click();
+        }
+        await expect(owner.getByRole("button", { name: /Long dense-/ })).toHaveCount(3);
+        await expect(
+          owner.getByRole("button", { name: english ? /^57 more posts on .*; open the week$/ : /^57 publicaciones más el .*; abrir la semana$/ }),
+        ).toBeVisible();
+        const undated = owner.getByRole("complementary", { name: english ? "Drafts without a date" : "Borradores sin fecha" });
+        await expect(undated.getByRole("heading")).toContainText("106");
+        await expect(undated.getByRole("button")).toHaveCount(50);
+        await expect(undated).toContainText(english ? "Drafts has all 106" : "Borradores tiene los 106");
+        expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await captureVariant(owner, `social-long-month-${variant.name}`);
+      }
+      // The week lists the first 50 of the dense day and says how many it left out.
+      await owner.getByRole("button", { name: /^57 more posts on .*; open the week$/ }).click();
+      await expect(owner.getByText(/showing the first 50 of 60 posts\. The Queue lists all of them\./)).toBeVisible();
+      // Checks what this page adds; the week grid's own post chips are reviewed separately.
+      const a11y = await new AxeBuilder({ page: owner })
+        .include('[aria-label="Days not fully listed"]')
+        .include('aside[aria-label="Drafts without a date"]')
+        .analyze();
+      expect(a11y.violations).toEqual([]);
+      await captureVariant(owner, "social-long-week-desktop-light-en");
+    } finally {
+      await outsiderContext.close();
+      await memberContext.close();
+      await ownerContext.close();
+    }
+  });
+});
+
 test("Social Ideas, Drafts, and Media Library show their own workspace content", async ({
   page,
 }) => {
