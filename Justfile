@@ -138,11 +138,11 @@ types-check:
 
 # Run Rust and frontend tests.
 test:
-    cargo test --workspace && pnpm test
+    sh scripts/test-rust.sh cargo test --workspace && pnpm test
 
 # Run the Cargo workspace tests.
 test-rust:
-    cargo test --workspace
+    sh scripts/test-rust.sh cargo test --workspace
 
 # Run frontend unit tests.
 test-frontend:

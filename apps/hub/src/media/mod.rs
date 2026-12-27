@@ -147,7 +147,7 @@ pub(crate) async fn list(
     selected: Option<uuid::Uuid>,
 ) -> laravel::Result<Page> {
     db::transaction(async move |tx| {
-        let access = access::authorize(tx, author, Action::View).await?;
+        let access = access::authorize_read(tx, author).await?;
         // Bound the file rows before their metadata joins. The per-file LIMIT 1 uses the existing
         // attached_images index instead of hashing every post just to mark a small page as in use.
         let mut files = tx

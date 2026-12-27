@@ -110,6 +110,65 @@ to be verified at the moment of sending: a domain that lost verification fails t
 today. Issues without `confirmed_at` keep today's behavior and read the live publication sender:
 welcome sequence emails, and issues queued before this change.
 
+### Delivery-time authorization (security follow-up)
+
+Claiming a delivery reserves one attempt and captures its consent generation and sender. It is not
+permission to contact the provider: a reader may unsubscribe after that claim commits.
+The dispatcher takes a second transaction immediately before invoking its mailer. This transaction
+revalidates the exact campaign, subscriber, attempt and provider reference, queued campaign and
+active workspace/publication, original generation and subscribed status, both suppression scopes,
+verified sender snapshot, and active automation/run when applicable. It records a correlation and
+refreshes the send lease only when authorized. **The commit of this transaction is the final
+pre-I/O authorization boundary.** A revocation committed before it prevents provider invocation.
+A revocation after it cannot recall an in-flight message; receipt processing and uncertainty
+reconciliation still apply. No database lock is held during the provider call.
+
+The gate acquires the per-address advisory lock without waiting, then locks the exact delivery,
+campaign, subscriber and workspace rows using `SKIP LOCKED`; automation runs and sequences are
+locked the same way. The address lock serializes suppression and public consent writers; the
+subscriber lock serializes other consent mutations, and workspace locks serialize owner-authorized
+sender, domain and sequence changes. Nonblocking locks avoid the inversion with an owner who
+already holds the workspace before acquiring the address or a sequence worker holding its run.
+A fresh read after acquiring the locks checks the actual authorization state. A skipped row is
+contention, not a missing or revoked record: the exact claim is checked separately before retry.
+
+The gate tries up to 50 times with 100 ms between attempts (about five seconds of sleeping plus
+query latency), and limits relation-level lock waits to 250 ms. A paused valid automation returns
+to pending without consuming an attempt. Persistent contention returns the still-owned, known-unsent
+claim to pending with a 30-second delay so the dispatcher does not immediately spin on it, without
+charging the provider retry budget. A later claim must authorize again. A replaced, finalized or
+expired claim is not overwritten. If the delivery row itself remains locked at release, report the
+error and never invoke the mailer. The gate never retries provider I/O.
+Correlations from previous provider attempts remain intact even if a later claim is refused.
+
+The nullable `pre_io_claim_ref` records an explicit, exact claim that has not crossed final
+provider authorization. It is one internal marker on the existing delivery row (deleted with that
+row), not a new identity or tenant relationship. The existing unique `provider_ref` index owns
+reference uniqueness; no separate foreign key, uniqueness constraint or index is needed for the
+marker. A mismatched marker must remain representable during mixed-version rollout, so the exact
+match is enforced at recovery and authorization, not by a restrictive migration CHECK.
+A new allowed claim sets it to its unique provider reference; the final
+gate clears it in the same commit that inserts the correlation and refreshes the 300-second lease.
+All known-no-send, terminal and receipt transitions clear the marker. Expired `sending` rows are
+processed in batches of at most 100 with `FOR UPDATE SKIP LOCKED` and a fresh exact-claim CAS.
+Only a matching non-null marker, positive attempt count and absence of any current correlation,
+provider receipt/outcome or reconciliation evidence permit returning to pending: restore the
+attempt budget, clear the reference and lease, and delay 30 seconds before a freshly authorized
+claim. Losing the row to another claimant invalidates the old in-memory authorization. Otherwise
+mark expired claims `uncertain` as before; no already-uncertain claim is automatically replayed.
+A gate that commits first refreshed its lease; a crash after the gate remains uncertain even
+if the actual transport invocation never started. Absence of a correlation alone proves nothing.
+
+The additive migration has a five-second lock acquisition timeout, introduces no default or
+backfill, and leaves historical claims unmarked. The predecessor final-gate binary does not set a matching
+marker for its new unique references and may conservatively expire pre-gate claims as uncertain. Deploy
+only the new worker version after the migration, draining in-flight old workers and pausing claim
+creation during cutover; never run an old sweeper for recovery availability. Roll forward and keep
+the additive column. If reverting to the predecessor final-gate binary becomes necessary, its
+sweeper is conservative but loses known-unsent recovery; never restore a pre-authorization binary.
+Restores must preserve a transaction-consistent database snapshot across delivery and correlation
+records; partial restores or manual edits do not establish known-no-send provenance.
+
 ### 5. Storage and rollback
 
 The new columns sit on `newsletter_campaigns`, with a check that a confirmed row has its
