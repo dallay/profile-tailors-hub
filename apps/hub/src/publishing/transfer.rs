@@ -278,7 +278,7 @@ async fn lock_request(
 /// author's private row is named.
 pub(crate) async fn overview(actor: Author) -> laravel::Result<Overview> {
     db::transaction(async move |tx| {
-        let access = access::authorize(tx, actor, Action::View).await?;
+        let access = access::authorize_read(tx, actor).await?;
         let all = Kinds {
             posts: true,
             ideas: true,
