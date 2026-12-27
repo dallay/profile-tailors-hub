@@ -11,7 +11,13 @@ mod subscriber_indexes_migration;
 const SESSION_TIMEOUTS: &str = "SET lock_timeout='2s'; SET statement_timeout='20s'";
 /// The pooled connections of the disposable app get the same bound through the URL.
 const POOL_TIMEOUTS: &str = "-c lock_timeout=10s -c statement_timeout=20s";
+/// Covers everything after the harness lease: admin connection, CREATE DATABASE, the disposable
+/// app and the lock scenario. Cleanup has its own deadline and connection.
 const RUNNER_DEADLINE: Duration = Duration::from_secs(120);
+const CONNECT_DEADLINE: Duration = Duration::from_secs(10);
+const CLEANUP_DEADLINE: Duration = Duration::from_secs(30);
+/// Synthetic `application_name` labels identify each role in `pg_stat_activity`.
+const LABEL: &str = "pt-index-lock";
 const FIXTURE: &str = "
     WITH space AS (INSERT INTO workspaces(name) VALUES ('Index lock') RETURNING id),
     publication AS (
@@ -59,8 +65,16 @@ async fn referral_counts_have_a_publication_referrer_index_without_status_write_
     db::transaction(async move |tx| assert_referrer_index(tx).await).await
 }
 
-async fn session(url: &str) -> laravel::Result<Client> {
-    let (client, connection) = tokio_postgres::connect(url, NoTls).await.map_err(failure)?;
+/// A labelled, bounded external session: connection attempts, locks and statements all time out.
+async fn session(url: &str, role: &str) -> laravel::Result<Client> {
+    let mut url = url::Url::parse(url).map_err(failure)?;
+    url.query_pairs_mut()
+        .append_pair("application_name", &format!("{LABEL}-{role}"))
+        .append_pair("connect_timeout", "5");
+    let (client, connection) = tokio::time::timeout(CONNECT_DEADLINE, tokio_postgres::connect(url.as_str(), NoTls))
+        .await
+        .map_err(|_| failure(format!("{role} connection exceeded its deadline")))?
+        .map_err(failure)?;
     tokio::spawn(async move {
         let _ = connection.await;
     });
@@ -94,23 +108,27 @@ async fn lock_timeout_then_success(app: &Application, url: &str) -> laravel::Res
         .scope(async || {
             db::transaction(async move |tx| {
                 let row = tx
-                    .query("SELECT current_setting('lock_timeout') AS lock, current_setting('statement_timeout') AS statement")
+                    .query("SELECT current_setting('application_name') AS label, current_setting('lock_timeout') AS lock, current_setting('statement_timeout') AS statement")
                     .select_one()
                     .await?
                     .expect("settings");
-                Ok((row.try_get::<String>("lock")?, row.try_get::<String>("statement")?))
+                Ok((
+                    row.try_get::<String>("label")?,
+                    row.try_get::<String>("lock")?,
+                    row.try_get::<String>("statement")?,
+                ))
             })
             .await
         })
         .await?;
     assert_eq!(
         pooled,
-        ("10s".to_owned(), "20s".to_owned()),
-        "pooled connections are bounded"
+        (format!("{LABEL}-app"), "10s".to_owned(), "20s".to_owned()),
+        "pooled connections are labelled and bounded"
     );
 
-    let inspector = session(url).await?;
-    let blocker = session(url).await?;
+    let inspector = session(url, "inspector").await?;
+    let blocker = session(url, "blocker").await?;
     let subscriber: String = inspector.query_one(FIXTURE, &[]).await.map_err(failure)?.get(0);
     // Committed pre-migration state: the table exists without the two indexes.
     inspector
@@ -121,11 +139,6 @@ async fn lock_timeout_then_success(app: &Application, url: &str) -> laravel::Res
     assert_eq!(index_state(&inspector).await?, (false, false, baseline));
 
     // The blocker writes the committed subscriber row and keeps its transaction open.
-    let blocker_pid: i32 = blocker
-        .query_one("SELECT pg_backend_pid()", &[])
-        .await
-        .map_err(failure)?
-        .get(0);
     blocker.batch_execute("BEGIN").await.map_err(failure)?;
     let locked = blocker
         .execute(
@@ -139,8 +152,8 @@ async fn lock_timeout_then_success(app: &Application, url: &str) -> laravel::Res
     // Barrier: prove the blocker holds the intended relation and row locks before migrating.
     let relation_lock: bool = inspector
         .query_one(
-            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid=$1 AND relation='newsletter_subscribers'::regclass AND mode='RowExclusiveLock' AND granted)",
-            &[&blocker_pid],
+            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid WHERE a.application_name=$1 AND a.datname=current_database() AND l.relation='newsletter_subscribers'::regclass AND l.mode='RowExclusiveLock' AND l.granted)",
+            &[&format!("{LABEL}-blocker")],
         )
         .await
         .map_err(failure)?
@@ -200,6 +213,65 @@ async fn lock_timeout_then_success(app: &Application, url: &str) -> laravel::Res
     .await
 }
 
+/// Create and migrate a disposable database, then run the lock scenario against it.
+async fn run_disposable(base: String, name: String) -> laravel::Result<()> {
+    let admin = session(&base, "admin").await?;
+    admin
+        .batch_execute(&format!("CREATE DATABASE {name}"))
+        .await
+        .map_err(failure)?;
+    let mut url = url::Url::parse(&base).map_err(failure)?;
+    url.set_path(&format!("/{name}"));
+    let plain = url.to_string();
+    url.query_pairs_mut()
+        .append_pair("application_name", &format!("{LABEL}-app"))
+        .append_pair("connect_timeout", "5")
+        .append_pair("options", POOL_TIMEOUTS);
+    let pooled = url.to_string();
+    let disposable = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .replace_env(laravel::config::Env::default())
+        .with_envs([
+            ("APP_ENV", "testing"),
+            ("APP_DEBUG", "true"),
+            ("APP_KEY", "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+            ("DB_CONNECTION", "postgres"),
+            ("DATABASE_URL", pooled.as_str()),
+            ("DB_WRITE_URL", pooled.as_str()),
+            ("DB_READ_HOSTS", pooled.as_str()),
+            ("LARAVEL_CLOUD", "false"),
+            ("MAIL_MAILER", "log"),
+            ("QUEUE_CONNECTION", "sync"),
+            ("CACHE_STORE", "memory"),
+            ("SESSION_DRIVER", "memory"),
+            ("BROADCAST_CONNECTION", "discard"),
+            ("FEATURE_STORE", "memory"),
+            ("OTEL_SDK_DISABLED", "true"),
+            ("PUBLISHING_DRIVER", "simulated"),
+            ("THREADS_DRIVER", "simulated"),
+            ("REGISTRATION_OPEN", "false"),
+            ("SEARCH_ENGINE", "database"),
+            ("SMS_SENDER", "log"),
+            ("INERTIA_SSR", "false"),
+            ("WORKFLOW_STORE", "memory"),
+        ])
+        .create();
+    lock_timeout_then_success(&disposable, &plain).await
+}
+
+/// Drop the disposable database through a new connection, independently bounded.
+async fn drop_disposable(base: &str, name: &str) -> laravel::Result<()> {
+    tokio::time::timeout(CLEANUP_DEADLINE, async {
+        let cleanup = session(base, "cleanup").await?;
+        cleanup
+            .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+            .await
+            .map_err(failure)
+    })
+    .await
+    .map_err(|_| failure("dropping the disposable database exceeded its deadline"))?
+}
+
 /// Cross-session locks need committed rows, which the rollback-only harness transaction cannot
 /// provide. Use a disposable database, migrated by a second app, and always drop it.
 #[laravel::test]
@@ -215,62 +287,29 @@ async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes
         .database_url
         .as_deref()
         .ok_or_else(|| failure("test database URL is missing"))?;
-    let mut url = url::Url::parse(source).map_err(failure)?;
-    url.set_path(&format!("/{leased}"));
-    let admin = session(url.as_str()).await?;
+    let mut base = url::Url::parse(source).map_err(failure)?;
+    base.set_path(&format!("/{leased}"));
+    let base = base.to_string();
     let mut bytes = [0_u8; 8];
     getrandom::fill(&mut bytes).map_err(failure)?;
     let name = format!(
         "newsletter_index_lock_{}",
         bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
     );
-    admin
-        .batch_execute(&format!("CREATE DATABASE {name}"))
-        .await
-        .map_err(failure)?;
-    url.set_path(&format!("/{name}"));
-    let plain = url.to_string();
-    url.query_pairs_mut().append_pair("options", POOL_TIMEOUTS);
-    let pooled = url.to_string();
 
-    let outcome = tokio::spawn(async move {
-        let disposable = app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .replace_env(laravel::config::Env::default())
-            .with_envs([
-                ("APP_ENV", "testing"),
-                ("APP_DEBUG", "true"),
-                ("APP_KEY", "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
-                ("DB_CONNECTION", "postgres"),
-                ("DATABASE_URL", pooled.as_str()),
-                ("DB_WRITE_URL", pooled.as_str()),
-                ("DB_READ_HOSTS", pooled.as_str()),
-                ("LARAVEL_CLOUD", "false"),
-                ("MAIL_MAILER", "log"),
-                ("QUEUE_CONNECTION", "sync"),
-                ("CACHE_STORE", "memory"),
-                ("SESSION_DRIVER", "memory"),
-                ("BROADCAST_CONNECTION", "discard"),
-                ("FEATURE_STORE", "memory"),
-                ("OTEL_SDK_DISABLED", "true"),
-                ("PUBLISHING_DRIVER", "simulated"),
-                ("THREADS_DRIVER", "simulated"),
-                ("REGISTRATION_OPEN", "false"),
-                ("SEARCH_ENGINE", "database"),
-                ("SMS_SENDER", "log"),
-                ("INERTIA_SSR", "false"),
-                ("WORKFLOW_STORE", "memory"),
-            ])
-            .create();
-        tokio::time::timeout(RUNNER_DEADLINE, lock_timeout_then_success(&disposable, &plain))
-            .await
-            .map_err(|_| failure("the index lock test exceeded its runner deadline"))?
-    })
-    .await;
-    // Cleanup runs on success, failure or panic; FORCE ends any session the test left open.
-    admin
-        .batch_execute(&format!("DROP DATABASE {name} WITH (FORCE)"))
-        .await
-        .map_err(failure)?;
-    outcome.map_err(failure)?
+    // A spawned task turns a panic into an error, and can be aborted when the deadline expires.
+    let mut runner = tokio::spawn(run_disposable(base.clone(), name.clone()));
+    let outcome = match tokio::time::timeout(RUNNER_DEADLINE, &mut runner).await {
+        Ok(joined) => joined.map_err(failure).and_then(|result| result),
+        Err(_) => {
+            runner.abort();
+            Err(failure("the index lock test exceeded its runner deadline"))
+        }
+    };
+    // Cleanup runs on success, failure, panic or deadline; FORCE ends any session left open.
+    let cleanup = drop_disposable(&base, &name).await;
+    match (outcome, cleanup) {
+        (Err(error), Err(cleanup)) => Err(failure(format!("{error}; cleanup also failed: {cleanup}"))),
+        (outcome, cleanup) => outcome.and(cleanup),
+    }
 }
