@@ -218,16 +218,36 @@ fn answer(decision: Decision) -> laravel::Result<()> {
     }
 }
 
-/// Locks the workspace and the actor's membership, and returns the permission when `action` is
-/// allowed there. Archived workspaces and non-members get `None`.
+enum WorkspaceLock {
+    Read,
+    Write,
+}
+
+/// Locks the workspace and the actor's membership exclusively, and returns the permission when
+/// `action` is allowed there. Archived workspaces and non-members get `None`.
 pub(crate) async fn lookup(tx: &mut Transaction<'_>, actor: Author, action: Action) -> laravel::Result<Option<Access>> {
-    // Workspace mutations take the same locks first, so a check cannot straddle a membership
-    // removal, an archive or a deletion.
+    lookup_locked(tx, actor, action, WorkspaceLock::Write).await
+}
+
+async fn lookup_locked(
+    tx: &mut Transaction<'_>,
+    actor: Author,
+    action: Action,
+    lock: WorkspaceLock,
+) -> laravel::Result<Option<Access>> {
+    // Workspace mutations take the exclusive locks first. A shared lock lets readers coexist,
+    // while membership removal, archive and other writes still wait for the read transaction.
     let role = tx
-        .query(
-            "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
-             WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m",
-        )
+        .query(match lock {
+            WorkspaceLock::Read => {
+                "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
+             WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR SHARE OF w,m"
+            }
+            WorkspaceLock::Write => {
+                "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
+             WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m"
+            }
+        })
         .bind(actor.workspace)
         .bind(actor.user)
         .scalar::<String>()
@@ -337,6 +357,15 @@ pub(crate) async fn is_member(
         .scalar::<bool>()
         .await?;
     Ok(member == Some(true))
+}
+
+/// Authorizes a read-only transaction. Both locks remain held through the tenant reads, so
+/// membership removal or workspace archival cannot straddle them. Never use this for a path
+/// that later writes, even when its required permission is `Action::View` (e.g. saving a schedule).
+pub(crate) async fn authorize_read(tx: &mut Transaction<'_>, actor: Author) -> laravel::Result<Access> {
+    lookup_locked(tx, actor, Action::View, WorkspaceLock::Read)
+        .await?
+        .ok_or_else(|| laravel::abort(404))
 }
 
 /// Like [`lookup`], answering 404 when the action is not allowed.
@@ -569,5 +598,179 @@ mod tests {
         assert_eq!(Visibility::stored("workspace"), Visibility::Workspace);
         assert_eq!(Visibility::stored("private"), Visibility::Private);
         assert_eq!(Visibility::stored("public"), Visibility::Private);
+    }
+}
+
+#[cfg(test)]
+mod read_lock_tests {
+    //! Real PostgreSQL row-lock tests. The external connection commits only disposable fixtures so
+    //! the app's rollback-only test transaction and the concurrent connection can see the same rows.
+    use crate::publishing::{access, account_shares, application::Author, transfer};
+    use laravel::{db, testing::prelude::*};
+    use tokio_postgres::{Client, NoTls, error::SqlState};
+
+    const FIXTURE: &str = "
+    WITH people AS (
+        INSERT INTO users(name,email,password) VALUES
+            ('Read owner','read-lock-owner@example.test','unused'),
+            ('Read member','read-lock-member@example.test','unused'),
+            ('Read outsider','read-lock-outsider@example.test','unused') RETURNING id,email
+    ), spaces AS (
+        INSERT INTO workspaces(name) VALUES ('Read lock A'),('Read lock B') RETURNING id,name
+    ), memberships AS (
+        INSERT INTO workspace_memberships(workspace_id,user_id,role)
+        SELECT spaces.id,people.id,CASE WHEN email='read-lock-member@example.test' THEN 'member' ELSE 'owner' END
+        FROM spaces CROSS JOIN people
+        WHERE (spaces.name='Read lock A' AND email<>'read-lock-outsider@example.test')
+           OR (spaces.name='Read lock B' AND email='read-lock-outsider@example.test')
+    ) SELECT
+        (SELECT id::text FROM spaces WHERE name='Read lock A'),
+        (SELECT id::text FROM people WHERE email='read-lock-member@example.test'),
+        (SELECT id::text FROM people WHERE email='read-lock-outsider@example.test')";
+    const CLEANUP: &str = "DELETE FROM workspaces WHERE name IN ('Read lock A','Read lock B');
+    DELETE FROM users WHERE email IN ('read-lock-owner@example.test','read-lock-member@example.test','read-lock-outsider@example.test')";
+
+    fn failure(error: impl std::fmt::Display) -> laravel::Error {
+        laravel::Error::msg(error.to_string())
+    }
+
+    async fn session(app: &Application) -> laravel::Result<Client> {
+        let name = db::query!("SELECT current_database()")
+            .scalar::<String>()
+            .await?
+            .expect("test database");
+        let urls = app.config().section::<crate::config::services::TestDatabaseUrls>();
+        let mut url = url::Url::parse(urls.database_url.as_ref().expect("test database URL")).map_err(failure)?;
+        url.set_path(&format!("/{name}"));
+        let (client, connection) = tokio_postgres::connect(url.as_str(), NoTls).await.map_err(failure)?;
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        Ok(client)
+    }
+
+    async fn check_page_reads(author: Author) -> laravel::Result<()> {
+        // These are all the authorization-taking reads in handlers::publishing::index.
+        author.read().await?;
+        crate::media::list(author).await?;
+        transfer::overview(author).await?;
+        account_shares::list(author).await?;
+        Ok(())
+    }
+
+    fn hidden<T>(result: laravel::Result<T>) -> laravel::Result<()> {
+        match result {
+            Err(error) if error.status().as_u16() == 404 => Ok(()),
+            Err(error) => Err(error),
+            Ok(_) => Err(laravel::Error::msg("unauthorized workspace read succeeded")),
+        }
+    }
+
+    async fn check_hidden(author: Author) -> laravel::Result<()> {
+        hidden(author.read().await)?;
+        hidden(crate::media::list(author).await)?;
+        hidden(transfer::overview(author).await)?;
+        hidden(account_shares::list(author).await)
+    }
+
+    async fn check_lock(reader: &Client, sql: &str) -> laravel::Result<()> {
+        match reader.batch_execute(sql).await {
+            Err(error) if error.code() == Some(&SqlState::LOCK_NOT_AVAILABLE) => Ok(()),
+            Err(error) => Err(failure(error)),
+            Ok(()) => Err(laravel::Error::msg("read did not hold the expected row lock")),
+        }
+    }
+
+    async fn concurrent_reads(reader: &Client, author: Author, outsider: Author) -> laravel::Result<()> {
+        // A real owner reader already holds the workspace and owner membership share locks.
+        reader
+            .batch_execute(
+                "BEGIN; SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
+        JOIN users u ON u.id=m.user_id WHERE w.name='Read lock A' AND u.email='read-lock-owner@example.test'
+        FOR SHARE OF w,m",
+            )
+            .await
+            .map_err(failure)?;
+        // A member's read must coexist with it. A lock timeout gives a bounded RED failure instead of hanging.
+        db::query!("SET LOCAL lock_timeout='500ms'").statement().await?;
+        check_page_reads(author).await?;
+        // A write path that merely requires View (e.g. save_schedule) must still request the
+        // exclusive lock. The already-held reader lock conflicts with it.
+        let write =
+            db::transaction(async |tx| access::authorize(tx, author, access::Action::View).await.map(drop)).await;
+        match write {
+            Err(error) if error.to_string().contains("lock timeout") => {}
+            Err(error) => return Err(error),
+            Ok(()) => {
+                return Err(laravel::Error::msg(
+                    "write authorization did not request the exclusive lock",
+                ));
+            }
+        }
+        // End the external reader. The app's transaction must still hold the workspace and member locks.
+        reader.batch_execute("COMMIT").await.map_err(failure)?;
+        check_lock(
+            reader,
+            "SELECT id FROM workspaces WHERE name='Read lock A' FOR UPDATE NOWAIT",
+        )
+        .await?;
+        check_lock(
+            reader,
+            "SELECT m.user_id FROM workspace_memberships m JOIN users u ON u.id=m.user_id
+        WHERE u.email='read-lock-member@example.test' FOR UPDATE OF m NOWAIT",
+        )
+        .await?;
+        // Different tenants can still mutate, and nonmembers cannot read this tenant.
+        reader
+            .batch_execute("SELECT id FROM workspaces WHERE name='Read lock B' FOR UPDATE NOWAIT")
+            .await
+            .map_err(failure)?;
+        check_hidden(outsider).await
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn social_page_readers_share_locks_without_weakening_revocation(app: Application) -> laravel::Result<()> {
+        let reader = session(&app).await?;
+        reader
+            .batch_execute("SET lock_timeout='500ms'")
+            .await
+            .map_err(failure)?;
+        let fixture = reader.query_one(FIXTURE, &[]).await.map_err(failure)?;
+        let as_uuid = |index| uuid::Uuid::parse_str(&fixture.get::<_, String>(index)).expect("fixture id");
+        let author = Author {
+            workspace: as_uuid(0usize),
+            user: as_uuid(1usize),
+            threads: false,
+        };
+        let outsider = Author {
+            user: as_uuid(2usize),
+            ..author
+        };
+
+        // Use Laravel's nested transaction (savepoint) and deliberately roll it back to release
+        // the app's row locks before the external connection removes its committed fixture.
+        let mut outcome = None;
+        let rollback: laravel::Result<()> = db::transaction(async |_tx| {
+            outcome = Some(concurrent_reads(&reader, author, outsider).await);
+            Err(laravel::Error::msg("release test read locks"))
+        })
+        .await;
+        reader.batch_execute("ROLLBACK").await.map_err(failure)?;
+        let outcome =
+            outcome.ok_or_else(|| laravel::Error::msg(format!("read transaction did not run: {rollback:?}")))?;
+
+        // Revocation committed before the next read must deny access; then restore membership and
+        // archive the workspace, which must also deny access. Restore only in this test fixture.
+        let revocation = async {
+        reader.batch_execute("DELETE FROM workspace_memberships WHERE user_id=(SELECT id FROM users WHERE email='read-lock-member@example.test')").await.map_err(failure)?;
+        check_hidden(author).await?;
+        reader.batch_execute("INSERT INTO workspace_memberships(workspace_id,user_id,role)
+            SELECT w.id,u.id,'member' FROM workspaces w CROSS JOIN users u WHERE w.name='Read lock A' AND u.email='read-lock-member@example.test';
+            UPDATE workspaces SET archived_at=1 WHERE name='Read lock A'").await.map_err(failure)?;
+        check_hidden(author).await
+    }.await;
+        reader.batch_execute(CLEANUP).await.map_err(failure)?;
+        outcome?;
+        revocation
     }
 }
