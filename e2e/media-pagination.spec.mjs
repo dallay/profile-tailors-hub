@@ -20,6 +20,27 @@ async function screenshot(page, name) {
   }
 }
 
+async function retryFailedPageNavigation(page, endpoint, direction, failRequest) {
+  let failOnce = true;
+  const handler = async (route) => {
+    if (failOnce && route.request().method() === "GET") {
+      failOnce = false;
+      return failRequest(route);
+    }
+    await route.continue();
+  };
+  await page.route(endpoint, handler);
+  try {
+    await page.getByRole("button", { name: direction, exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Could not load images");
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
+  } finally {
+    await page.unroute(endpoint, handler);
+  }
+}
+
 test("Media library pages and restores a selected older image", async ({ page }) => {
   test.setTimeout(60_000);
   await enroll(page, { name: "Media pagination", email: "media-pagination@example.test" });
@@ -44,38 +65,13 @@ test("Media library pages and restores a selected older image", async ({ page })
   await screenshot(page, "media-library-first-page");
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
   const endpoint = new RegExp(`/w/${workspace}/media(?:\\?|$)`);
-  let failNext = true;
-  await page.route(endpoint, async (route) => {
-    if (failNext && route.request().method() === "GET") {
-      failNext = false;
-      return route.fulfill({ status: 500, body: "synthetic failure" });
-    }
-    await route.continue();
-  });
-  await page.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Could not load images");
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
-  await page.unroute(endpoint);
+  await retryFailedPageNavigation(page, endpoint, "Next page", (route) =>
+    route.fulfill({ status: 500, body: "synthetic failure" }));
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(6);
   await expect(page.getByRole("button", { name: oldest, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
-  let failPrevious = true;
-  await page.route(endpoint, async (route) => {
-    if (failPrevious && route.request().method() === "GET") {
-      failPrevious = false;
-      return route.abort("failed");
-    }
-    await route.continue();
-  });
-  await page.getByRole("button", { name: "Previous page", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Could not load images");
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
-  await page.unroute(endpoint);
+  await retryFailedPageNavigation(page, endpoint, "Previous page", (route) => route.abort("failed"));
 
   await page.getByRole("button", { name: "New post", exact: true }).click();
   const editor = page.getByRole("dialog");
