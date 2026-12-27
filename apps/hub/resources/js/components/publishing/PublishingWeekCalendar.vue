@@ -5,6 +5,7 @@ import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 type CalendarEntry = {
     id: string;
@@ -212,7 +213,9 @@ onUnmounted(() => clearInterval(clockTimer));
                 class="sticky top-0 z-30 grid border-b bg-background"
                 :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
             >
-                <div role="columnheader" class="sticky left-0 z-40 border-r bg-background" />
+                <div role="columnheader" class="sticky left-0 z-40 border-r bg-background">
+                    <span class="sr-only">{{ t('Time', 'Hora') }}</span>
+                </div>
                 <div
                     v-for="date in dates"
                     :key="date.toString()"
@@ -242,7 +245,8 @@ onUnmounted(() => clearInterval(clockTimer));
                     role="rowheader"
                     class="sticky left-0 z-20 border-r bg-background pr-1 pt-1 text-right text-xs text-muted-foreground"
                 >
-                    {{ hour % 2 === 0 ? formatHour(hour) : '' }}
+                    <span v-if="hour % 2 === 0">{{ formatHour(hour) }}</span>
+                    <span v-else class="sr-only">{{ formatHour(hour) }}</span>
                 </div>
                 <div
                     v-for="date in dates"
@@ -278,22 +282,25 @@ onUnmounted(() => clearInterval(clockTimer));
                         v-for="entry in visibleEntries(date, hour)"
                         :key="entry.id"
                         type="button"
-                        class="relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted"
-                        :aria-label="`${formatDate(date, { dateStyle: 'full' })}, ${formatEntryTime(entry)}, ${networkName}, ${stateLabel(entry.state)}: ${entry.body}`"
+                        class="relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         @click.stop="emit('edit', entry.id)"
                     >
+                        <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
                         <span class="flex min-w-0 items-center gap-1 text-muted-foreground">
-                            <span class="shrink-0 rounded bg-primary/10 px-1 text-[10px]">{{ networkName }}</span>
+                            <span class="shrink-0 rounded bg-primary/10 px-1 text-[10px] text-foreground">{{
+                                networkName
+                            }}</span>
                             <span class="truncate">{{ formatEntryTime(entry) }}</span>
                         </span>
                         <span class="line-clamp-2 font-medium leading-4 text-foreground">
                             {{ stateLabel(entry.state) }} · {{ entry.body }}
                         </span>
                     </button>
-                    <button
+                    <Button
                         v-if="hiddenEntryCount(date, hour)"
-                        type="button"
-                        class="relative z-10 mx-1 rounded px-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        variant="ghost"
+                        size="xs"
+                        class="relative z-10 mx-1 text-muted-foreground"
                         :aria-expanded="isExpanded(date, hour)"
                         @click.stop="toggleSlot(date, hour)"
                     >
@@ -302,7 +309,7 @@ onUnmounted(() => clearInterval(clockTimer));
                             +{{ hiddenEntryCount(date, hour) }}
                             {{ t('more scheduled posts', 'publicaciones programadas más') }}
                         </template>
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>

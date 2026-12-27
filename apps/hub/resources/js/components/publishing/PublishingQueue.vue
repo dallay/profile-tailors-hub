@@ -4,7 +4,7 @@ import { Clock3, Plus, Send } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { queueDays } from '@/lib/publishing-queue';
+import { type Hold, queueDays } from '@/lib/publishing-queue';
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 
@@ -20,7 +20,7 @@ const props = defineProps<{
     entries: QueueEntry[];
     slots: number[];
     /** Slots the server reports as taken, also by posts on other pages. */
-    held?: number[];
+    held?: Hold[];
     zone: string;
     scheduleEnabled: boolean;
     preferencesHref: string;

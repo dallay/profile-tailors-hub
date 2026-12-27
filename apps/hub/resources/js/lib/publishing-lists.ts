@@ -55,3 +55,23 @@ export function postListTabs(counts: PostCounts): {
     };
     return listTabViews.map((view) => ({ view, count: of[view] }));
 }
+
+/** The cursors of the pages before and including the current one, read from a page URL. */
+export function pageTrail(url: string): string[] {
+    const params = new URL(url, 'http://localhost').searchParams;
+    const after = params.get('after');
+    if (!after) return [];
+    const earlier = (params.get('trail') ?? '').split(',').filter(Boolean);
+    return [...earlier, after];
+}
+
+/** The page URL that shows the page after the last of `cursors`, or the first page without any. */
+export function pageUrl(url: string, cursors: readonly string[]): string {
+    const parsed = new URL(url, 'http://localhost');
+    const after = cursors.at(-1);
+    if (after) parsed.searchParams.set('after', after);
+    else parsed.searchParams.delete('after');
+    if (cursors.length > 1) parsed.searchParams.set('trail', cursors.slice(0, -1).join(','));
+    else parsed.searchParams.delete('trail');
+    return parsed.pathname + parsed.search;
+}

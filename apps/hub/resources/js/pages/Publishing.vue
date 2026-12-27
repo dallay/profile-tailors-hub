@@ -13,6 +13,10 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { computed, ref, shallowRef, onUnmounted, onMounted, watch } from 'vue';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { Pagination, PaginationContent, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { Badge } from '@/components/ui/badge';
 import {
     AlertDialog,
@@ -33,7 +37,16 @@ import { calendarWindow, dayPreview, movePlannerDate, plannerDates, undatedDraft
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
 import { deliveryError } from '@/lib/publishing-errors';
-import { listTabViews, postList, postListTabs, type ListView, type PostCounts } from '@/lib/publishing-lists';
+import { nextFreeSlot as queueSlotAfter, type Hold } from '@/lib/publishing-queue';
+import {
+    listTabViews,
+    pageTrail,
+    pageUrl,
+    postList,
+    postListTabs,
+    type ListView,
+    type PostCounts,
+} from '@/lib/publishing-lists';
 import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -67,7 +80,7 @@ const props = defineProps<{
     nextCursor: string | null;
     postCounts: PostCounts;
     calendar: { days: { day: string; total: number }[]; undated: number } | null;
-    heldSlots: number[];
+    heldSlots: Hold[];
     transfers: TransferOverview;
     accounts: ChannelAccount[];
     accountShares: ShareRequest[];
@@ -112,19 +125,11 @@ const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
 // The server reports which upcoming slots of the reader's queue are taken, with the allocator's
 // own query; the post being edited may keep its own slot.
-const nextFreeSlot = computed(() =>
-    props.upcomingSlots.find(
-        (at) =>
-            !props.heldSlots.includes(at) ||
-            (selected.value?.due_at === at && ['scheduled', 'queued', 'publishing'].includes(selected.value.state)),
-    ),
-);
+const nextFreeSlot = computed(() => queueSlotAfter(props.upcomingSlots, props.heldSlots, selected.value?.id));
 watch(
     () => page.url,
     (url) => {
         view.value = publishingViewFromUrl(url);
-        // Another list, channel or a reload without a cursor starts again at the first page.
-        if (!queryValue(url, 'after')) pageCursors.value = [];
     },
 );
 function queryValue(url: string, key: string): string | null {
@@ -138,24 +143,44 @@ const listView = computed<ListView>(
 );
 const entries = computed(() => postList(props.posts, listView.value));
 const listTabs = computed(() => postListTabs(props.postCounts));
-// Cursors of the pages after the first, so Previous can step back without loading every page.
-const pageCursors = ref<string[]>(queryValue(page.url, 'after') ? [queryValue(page.url, 'after') as string] : []);
+// The cursors of every page after the first live in the URL (`after`, and the earlier ones in
+// `trail`), so a reload, a shared link and the browser's back button all keep the page and its
+// way back. Another list or channel has a URL without them and starts at the first page.
+const pageCursors = computed(() => pageTrail(page.url));
 const pageNumber = computed(() => pageCursors.value.length + 1);
-function showPage(after: string | undefined) {
-    const url = new URL(page.url, 'http://localhost');
-    if (after) url.searchParams.set('after', after);
-    else url.searchParams.delete('after');
-    router.get(url.pathname + url.search, {}, { preserveState: true, preserveScroll: true });
+const pageSize = 50;
+// The exact number of posts in the list shown, so the pager can say how many pages there are.
+const listTotal = computed(() => {
+    const counts = props.postCounts;
+    const totals: Record<ListView, number> = {
+        ideas: counts.ideas,
+        drafts: counts.drafts,
+        queue: counts.queue,
+        published: counts.published,
+        attention: counts.attention,
+        list: counts.all,
+    };
+    return totals[listView.value];
+});
+// The cursor decides whether another page exists; the count only says how many more there are.
+const pageCount = computed(() =>
+    props.nextCursor ? Math.max(pageNumber.value + 1, Math.ceil(listTotal.value / pageSize)) : pageNumber.value,
+);
+const paging = ref(false);
+function showPage(cursors: string[]) {
+    if (paging.value) return;
+    paging.value = true;
+    router.get(
+        pageUrl(page.url, cursors),
+        {},
+        { preserveState: true, preserveScroll: true, onFinish: () => (paging.value = false) },
+    );
 }
 function nextPage() {
-    if (!props.nextCursor || busy.value) return;
-    pageCursors.value = [...pageCursors.value, props.nextCursor];
-    showPage(props.nextCursor);
+    if (props.nextCursor) showPage([...pageCursors.value, props.nextCursor]);
 }
 function previousPage() {
-    if (!pageCursors.value.length || busy.value) return;
-    pageCursors.value = pageCursors.value.slice(0, -1);
-    showPage(pageCursors.value.at(-1));
+    if (pageCursors.value.length) showPage(pageCursors.value.slice(0, -1));
 }
 const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
 function listTabClass(tab: (typeof listTabViews)[number]) {
@@ -336,20 +361,26 @@ const partialDays = computed(() =>
         return total > shown ? [{ date, total, shown }] : [];
     }),
 );
-// The calendar asks the server for exactly the visible days, in the reader's own time zone.
+// The calendar asks the server for exactly the visible days, in the reader's own time zone. It
+// also watches the URL, so a link or a back step that drops the window loads it again, and a
+// newer request cancels an older one that has not answered yet.
 const calendarLoading = ref(false);
+let calendarRequest: { cancel: () => void } | undefined;
 watch(
     () =>
         view.value === 'week' || view.value === 'month'
-            ? { ...calendarWindow(dates.value, zone.value), zone: zone.value }
+            ? { ...calendarWindow(dates.value, zone.value), zone: zone.value, url: page.url }
             : null,
     (window) => {
         if (!window || typeof document === 'undefined') return;
-        const url = new URL(page.url, 'http://localhost');
+        const url = new URL(window.url, 'http://localhost');
         const wanted = { from: String(window.from), to: String(window.to), zone: window.zone };
         if (Object.entries(wanted).every(([key, value]) => url.searchParams.get(key) === value)) return;
         for (const [key, value] of Object.entries(wanted)) url.searchParams.set(key, value);
         url.searchParams.delete('after');
+        url.searchParams.delete('trail');
+        calendarRequest?.cancel();
+        let mine: { cancel: () => void } | undefined;
         router.get(
             url.pathname + url.search,
             {},
@@ -358,8 +389,14 @@ watch(
                 preserveScroll: true,
                 replace: true,
                 only: ['posts', 'calendar', 'postCounts', 'heldSlots', 'nextCursor'],
+                onCancelToken: (token) => (calendarRequest = mine = token),
                 onStart: () => (calendarLoading.value = true),
-                onFinish: () => (calendarLoading.value = false),
+                onFinish: () => {
+                    // A cancelled request finishes after its replacement started; leave that one be.
+                    if (calendarRequest !== mine) return;
+                    calendarLoading.value = false;
+                    calendarRequest = undefined;
+                },
             },
         );
     },
@@ -388,9 +425,14 @@ function goToday() {
     cursor.value = todayDate.value;
 }
 function setView(next: PublishingView) {
+    // A calendar view asks for its window in the same visit, so switching never shows it empty.
+    const window =
+        next === 'week' || next === 'month'
+            ? { ...calendarWindow(plannerDates(cursor.value, next), zone.value), zone: zone.value }
+            : {};
     router.get(
         '/w/' + props.activeWorkspace.id + '/publishing',
-        { view: next, network: props.network },
+        { view: next, network: props.network, ...window },
         { preserveState: true, preserveScroll: true },
     );
 }
@@ -616,13 +658,9 @@ async function submit(action: string) {
                         >{{ label(mode) }}</Button
                     >
                 </div>
-                <select
-                    v-model="zone"
-                    class="h-9 max-w-full rounded-md border bg-background px-3 text-sm"
-                    :aria-label="t('Time zone', 'Zona horaria')"
-                >
-                    <option v-for="item in zones" :key="item">{{ item }}</option>
-                </select>
+                <NativeSelect v-model="zone" class="max-w-full" :aria-label="t('Time zone', 'Zona horaria')">
+                    <NativeSelectOption v-for="item in zones" :key="item" :value="item">{{ item }}</NativeSelectOption>
+                </NativeSelect>
             </div>
         </div>
         <MediaLibrary
@@ -840,10 +878,18 @@ async function submit(action: string) {
                     <li v-for="day in partialDays" :key="day.date.toString()">
                         {{
                             t(
-                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: showing the first ${day.shown} of ${day.total} posts. The Queue lists all of them.`,
-                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: se muestran las primeras ${day.shown} de ${day.total} publicaciones. La cola las muestra todas.`,
+                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: showing the first ${day.shown} of ${day.total} posts.`,
+                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: se muestran las primeras ${day.shown} de ${day.total} publicaciones.`,
                             )
                         }}
+                    </li>
+                    <li>
+                        <Button variant="link" size="sm" class="h-auto p-0" @click="setView('list')">{{
+                            t(
+                                'Open All posts to see every post, page by page',
+                                'Abrir Todas para ver cada publicación, página a página',
+                            )
+                        }}</Button>
                     </li>
                 </ul>
                 <PublishingWeekCalendar
@@ -866,15 +912,20 @@ async function submit(action: string) {
                             {{ weekday }}
                         </div>
                     </div>
-                    <div class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
+                    <div
+                        class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border"
+                        role="region"
+                        :aria-label="t('Monthly publishing calendar', 'Calendario mensual de publicaciones')"
+                    >
                         <div
                             v-for="day in dates"
                             :key="day.toString()"
                             class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-24 sm:p-2"
                         >
-                            <button
-                                type="button"
-                                class="w-fit rounded px-1 text-left text-xs hover:bg-muted sm:text-sm"
+                            <Button
+                                variant="ghost"
+                                size="xs"
+                                class="h-auto w-fit justify-start px-1 text-left font-normal sm:text-sm"
                                 :class="
                                     cn(
                                         isToday(day) && 'font-bold text-brand-red-text',
@@ -883,49 +934,51 @@ async function submit(action: string) {
                                     )
                                 "
                                 :aria-current="isToday(day) ? 'date' : undefined"
-                                :aria-label="formatCalendarDate(day, { dateStyle: 'full' })"
                                 @click="editor(undefined, day.toString())"
                             >
-                                {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' }) }}
-                            </button>
+                                {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' })
+                                }}<span class="sr-only">, {{ formatCalendarDate(day, { dateStyle: 'full' }) }}</span>
+                            </Button>
                             <button
                                 v-for="entry in previewOf(day).shown"
                                 :key="entry.id"
                                 type="button"
-                                class="block w-full min-w-0 overflow-hidden rounded bg-primary/10 px-1 py-1 text-left text-xs"
-                                :aria-label="`${formatCalendarDate(day, { dateStyle: 'full' })}, ${wallTime(entry.due_at!, zone).slice(11)}, ${label(entry.state)}: ${entry.body}`"
+                                class="block w-full min-w-0 overflow-hidden rounded bg-primary/10 px-1 py-1 text-left text-xs text-foreground hover:bg-primary/15 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                                 @click="editor(entry)"
                             >
+                                <span class="sr-only">{{ formatCalendarDate(day, { dateStyle: 'full' }) }}, </span>
                                 <span class="block truncate"
                                     >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
                                 >
                                 <span class="block truncate text-foreground">{{ entry.body }}</span>
                             </button>
-                            <button
+                            <Button
                                 v-if="previewOf(day).more"
-                                type="button"
-                                class="w-fit rounded px-1 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                                :aria-label="
-                                    t(
-                                        `${previewOf(day).more} more posts on ${formatCalendarDate(day, { dateStyle: 'full' })}; open the week`,
-                                        `${previewOf(day).more} publicaciones más el ${formatCalendarDate(day, { dateStyle: 'full' })}; abrir la semana`,
-                                    )
-                                "
+                                variant="ghost"
+                                size="xs"
+                                class="w-fit justify-start px-1 text-muted-foreground"
                                 @click="showWeekOf(day)"
                             >
-                                {{ t('+{n} more', '+{n} más').replace('{n}', String(previewOf(day).more)) }}
-                            </button>
-                            <button
-                                type="button"
-                                class="mt-auto inline-flex size-6 items-center justify-center self-start rounded text-muted-foreground hover:bg-muted"
+                                {{ t('+{n} more', '+{n} más').replace('{n}', String(previewOf(day).more))
+                                }}<span class="sr-only">{{
+                                    t(
+                                        ` posts on ${formatCalendarDate(day, { dateStyle: 'full' })}; open the week`,
+                                        ` publicaciones el ${formatCalendarDate(day, { dateStyle: 'full' })}; abrir la semana`,
+                                    )
+                                }}</span>
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                class="mt-auto self-start text-muted-foreground"
                                 :aria-label="
                                     t('Create draft for ', 'Crear borrador para ') +
                                     formatCalendarDate(day, { dateStyle: 'full' })
                                 "
                                 @click="editor(undefined, day.toString())"
                             >
-                                <Plus class="size-4" />
-                            </button>
+                                <Plus />
+                            </Button>
                         </div>
                     </div>
                 </template>
@@ -950,6 +1003,9 @@ async function submit(action: string) {
                             `Se listan los ${undated.length} más recientes; Borradores tiene los ${undatedTotal}.`,
                         )
                     }}
+                    <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="setView('drafts')">{{
+                        t('Open Drafts', 'Abrir Borradores')
+                    }}</Button>
                 </p>
                 <ul v-if="undated.length" class="grid max-h-[28rem] gap-1 overflow-y-auto">
                     <li v-for="entry in undated" :key="entry.id">
@@ -1023,15 +1079,26 @@ async function submit(action: string) {
             class="flex flex-wrap items-center justify-end gap-2"
             :aria-label="t('Post pages', 'Páginas de publicaciones')"
         >
-            <Button size="sm" variant="outline" :disabled="busy || !pageCursors.length" @click="previousPage">{{
-                t('Previous page', 'Página anterior')
-            }}</Button>
-            <span class="text-sm text-muted-foreground tabular-nums" aria-live="polite"
-                >{{ t('Page', 'Página') }} {{ pageNumber }}</span
+            <Pagination
+                :page="pageNumber"
+                :total="pageCount * pageSize"
+                :items-per-page="pageSize"
+                :disabled="busy || paging"
+                class="mx-0 w-auto justify-end"
+                @update:page="(target: number) => (target > pageNumber ? nextPage() : previousPage())"
             >
-            <Button size="sm" variant="outline" :disabled="busy || !nextCursor" @click="nextPage">{{
-                t('Next page', 'Página siguiente')
-            }}</Button>
+                <PaginationContent>
+                    <PaginationPrevious size="sm">
+                        <ChevronLeft data-icon="inline-start" />{{ t('Previous page', 'Página anterior') }}
+                    </PaginationPrevious>
+                    <span class="px-2 text-sm text-muted-foreground tabular-nums" aria-live="polite">{{
+                        t(`Page ${pageNumber} of ${pageCount}`, `Página ${pageNumber} de ${pageCount}`)
+                    }}</span>
+                    <PaginationNext size="sm">
+                        {{ t('Next page', 'Página siguiente') }}<ChevronRight data-icon="inline-end" />
+                    </PaginationNext>
+                </PaginationContent>
+            </Pagination>
         </nav>
         <Dialog v-model:open="open"
             ><DialogContent class="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-5xl">
@@ -1085,14 +1152,14 @@ async function submit(action: string) {
                 </div>
                 <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
                     <div :class="cn('grid content-start gap-4 p-4', composerPanel !== 'edit' && 'hidden lg:grid')">
-                        <textarea
+                        <Textarea
                             v-model="body"
                             rows="7"
                             :readonly="!editable"
                             :aria-label="t('Post text', 'Texto')"
                             :aria-invalid="text.over || undefined"
                             aria-describedby="post-text-count"
-                            class="w-full rounded-lg border p-3"
+                            class="min-h-40"
                             :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
                         />
                         <div
@@ -1119,7 +1186,7 @@ async function submit(action: string) {
                         <template v-if="editable">
                             <label v-if="canSend" class="grid min-w-0 gap-2 text-sm"
                                 >{{ t('Schedule for', 'Programar para')
-                                }}<input v-model="local" type="datetime-local" class="min-w-0 rounded-md border p-2"
+                                }}<Input v-model="local" type="datetime-local" class="min-w-0"
                             /></label>
                             <MediaLibrary
                                 :path="mediaBase"

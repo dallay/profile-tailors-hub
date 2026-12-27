@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { queueDays } = await import('../../resources/js/lib/publishing-queue.ts');
+const { nextFreeSlot, queueDays } = await import('../../resources/js/lib/publishing-queue.ts');
 
 const at = (value) => Date.parse(value) / 1000;
 
@@ -44,9 +44,26 @@ test('queue is empty without posts or slots', () => {
 
 test('a slot the server says is held stays closed even when its post is on another page', () => {
     const slots = [at('2027-01-04T09:00:00Z'), at('2027-01-05T09:00:00Z')];
-    const days = queueDays([], slots, 'UTC', [slots[0]]);
+    const days = queueDays([], slots, 'UTC', [{ at: slots[0], post: null }]);
     assert.deepEqual(
         days.flatMap((day) => day.items.map((item) => item.at)),
         [slots[1]],
     );
+});
+
+test('every hold on a slot counts, and an edited post sets aside only its own hold', () => {
+    const [first, second] = [at('2027-01-04T09:00:00Z'), at('2027-01-05T09:00:00Z')];
+    const twins = [
+        { at: first, post: 'a' },
+        { at: first, post: 'b' },
+    ];
+    assert.equal(nextFreeSlot([first, second], twins), second);
+    // Editing one of two posts that share a slot still leaves the other one there.
+    assert.equal(nextFreeSlot([first, second], twins, 'a'), second);
+    // A post holding a slot alone may keep it while it is edited.
+    assert.equal(nextFreeSlot([first, second], [{ at: first, post: 'a' }], 'a'), first);
+    // A hidden post's hold cannot be set aside by any edit.
+    assert.equal(nextFreeSlot([first, second], [{ at: first, post: null }], 'a'), second);
+    // A post the reader is not editing never frees anything.
+    assert.equal(nextFreeSlot([first], [{ at: first, post: 'a' }], 'z'), undefined);
 });

@@ -1131,7 +1131,7 @@ test.describe("Social long channels", () => {
   test("lists page by cursor with exact counts, and the calendar counts dense days without loading them", async ({
     browser,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
     const ownerContext = await browser.newContext();
     const memberContext = await browser.newContext();
     const outsiderContext = await browser.newContext();
@@ -1145,7 +1145,8 @@ test.describe("Social long channels", () => {
       sql(`INSERT INTO workspace_memberships(workspace_id, user_id, role)
            SELECT '${workspace}', id, 'member' FROM users WHERE email = 'long-member@example.test'`);
       const author = `(SELECT id FROM users WHERE email = 'long-owner@example.test')`;
-      // 106 shared undated drafts, 3 of the owner's private legacy failures and 60 posts on one day.
+      // 106 shared undated drafts, 3 of the owner's private legacy failures, 60 posts on one day
+      // (one of them already sent) and one post just after midnight on Madrid's 2027 DST day.
       const insert = (key, count, visibility) =>
         sql(`INSERT INTO posts(workspace_id,user_id,request_key,body,network,visibility,created_by)
              SELECT '${workspace}', ${author}, '${key}'||g, 'Long ${key} '||lpad(g::text,3,'0'), 'linkedin', '${visibility}', ${author}
@@ -1153,50 +1154,87 @@ test.describe("Social long channels", () => {
       insert("draft-", 106, "workspace");
       insert("private-", 3, "private");
       insert("dense-", 60, "workspace");
+      insert("dst-", 1, "workspace");
       const day = new Date();
       day.setUTCDate(day.getUTCDate() + 2);
       day.setUTCHours(6, 0, 0, 0);
       const dense = day.getTime() / 1000;
+      const dst = Date.UTC(2027, 2, 27, 23, 30) / 1000; // 00:30 on Sunday 28 March in Madrid
       sql(`INSERT INTO publications(post_id,state,due_at,zone)
            SELECT id,
-                  CASE WHEN request_key LIKE 'private-%' THEN 'failed' WHEN request_key LIKE 'dense-%' THEN 'scheduled' ELSE 'draft' END,
-                  CASE WHEN request_key LIKE 'dense-%' THEN ${dense} + (row_number() OVER (PARTITION BY request_key LIKE 'dense-%' ORDER BY id))::bigint * 600 END,
+                  CASE WHEN request_key LIKE 'private-%' THEN 'failed' WHEN request_key = 'dense-60' THEN 'published'
+                       WHEN request_key LIKE 'dense-%' OR request_key LIKE 'dst-%' THEN 'scheduled' ELSE 'draft' END,
+                  CASE WHEN request_key LIKE 'dense-%' THEN ${dense} + (row_number() OVER (PARTITION BY request_key LIKE 'dense-%' ORDER BY id))::bigint * 600
+                       WHEN request_key LIKE 'dst-%' THEN ${dst} END,
                   'UTC'
            FROM posts WHERE workspace_id = '${workspace}'`);
 
-      // The owner pages through the drafts: three pages, exact tab counts, never the whole list.
       const drafts = `/w/${workspace}/publishing?view=drafts&network=linkedin`;
       const lists = (page, english) => page.getByRole("navigation", { name: english ? "Post lists" : "Listas de publicaciones" });
       const tab = (page, english, en, es) =>
         lists(page, english).getByRole("link", { name: new RegExp(`^${english ? en : es} \\d+$`) });
       const rows = (page) => page.getByRole("button", { name: /^Long draft-/ });
       const pages = (page, english) => page.getByRole("navigation", { name: english ? "Post pages" : "Páginas de publicaciones" });
+      const previous = (page) => pages(page, true).getByRole("button", { name: "Previous page" });
+      const next = (page) => pages(page, true).getByRole("button", { name: "Next page" });
+
+      // The owner pages through the drafts: three pages, exact tab counts, never the whole list.
       let english = await showVariant(owner, socialVariants[0], drafts);
       await expect(tab(owner, english, "Drafts", "Borradores")).toHaveText(/106$/);
       await expect(tab(owner, english, "Needs attention", "Por revisar")).toHaveText(/3$/);
       await expect(rows(owner)).toHaveCount(50);
       await expect(rows(owner).first()).toContainText("Long draft- 106");
-      await expect(pages(owner, english)).toContainText("Page 1");
-      await expect(pages(owner, english).getByRole("button", { name: "Previous page" })).toBeDisabled();
-      const pagesA11y = await new AxeBuilder({ page: owner }).include('nav[aria-label="Post pages"]').analyze();
-      expect(pagesA11y.violations).toEqual([]);
-      await captureVariant(owner, "social-long-list-page-1-desktop-light-en");
-      const next = pages(owner, english).getByRole("button", { name: "Next page" });
-      await next.focus();
+      await expect(pages(owner, english)).toContainText("Page 1 of 3");
+      await expect(previous(owner)).toBeDisabled();
+      expect((await new AxeBuilder({ page: owner }).include('nav[aria-label="Post pages"]').analyze()).violations).toEqual([]);
+      await next(owner).focus();
       await owner.keyboard.press("Enter");
       await expect(owner).toHaveURL(/after=/);
       await expect(rows(owner).first()).toContainText("Long draft- 056");
-      await expect(pages(owner, english)).toContainText("Page 2");
-      await next.click();
+      await expect(pages(owner, english)).toContainText("Page 2 of 3");
+
+      // A failed request keeps the page and its way back, and the same button then works.
+      await owner.route(/[?&]after=.*trail=/, (route) => route.abort());
+      await next(owner).click();
+      await expect(next(owner)).toBeEnabled();
+      await expect(pages(owner, english)).toContainText("Page 2 of 3");
+      await expect(owner).not.toHaveURL(/trail=/);
+      await owner.unroute(/[?&]after=.*trail=/);
+      // A double click while the page loads moves one page, not two.
+      await owner.route(/[?&]after=.*trail=/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        await route.continue();
+      });
+      await next(owner).dblclick();
       await expect(rows(owner)).toHaveCount(6);
       await expect(rows(owner).last()).toContainText("Long draft- 001");
-      await expect(next).toBeDisabled();
-      await pages(owner, english).getByRole("button", { name: "Previous page" }).click();
+      await expect(pages(owner, english)).toContainText("Page 3 of 3");
+      await expect(next(owner)).toBeDisabled();
+      await owner.unroute(/[?&]after=.*trail=/);
+      const third = owner.url();
+      expect(new URL(third).searchParams.get("trail")?.split(",")).toHaveLength(1);
+
+      // A reload, the browser's back button and a shared link all keep the page and its way back.
+      await owner.reload();
+      await expect(pages(owner, english)).toContainText("Page 3 of 3");
+      await previous(owner).click();
+      await expect(pages(owner, english)).toContainText("Page 2 of 3");
       await expect(rows(owner).first()).toContainText("Long draft- 056");
-      // A reload keeps the page; another list starts again at the first page.
+      await owner.goBack();
+      await expect(pages(owner, english)).toContainText("Page 3 of 3");
+      const shared = await ownerContext.newPage();
+      await shared.goto(third);
+      await expect(pages(shared, true)).toContainText("Page 3 of 3");
+      await previous(shared).click();
+      await expect(rows(shared).first()).toContainText("Long draft- 056");
+      await previous(shared).click();
+      await expect(rows(shared).first()).toContainText("Long draft- 106");
+      await expect(pages(shared, true)).toContainText("Page 1 of 3");
+      await shared.close();
+      // Another list starts again at its first page.
       await tab(owner, english, "All posts", "Todas").click();
       await expect(owner).not.toHaveURL(/after=/);
-      await expect(tab(owner, english, "All posts", "Todas")).toHaveText(/169$/);
+      await expect(tab(owner, english, "All posts", "Todas")).toHaveText(/170$/);
       await expect(owner.getByRole("button", { name: /^Long / })).toHaveCount(50);
 
       // The member sees the shared rows and counts, never the owner's private failures.
@@ -1209,33 +1247,72 @@ test.describe("Social long channels", () => {
       const response = await outsider.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
       expect(response?.status()).toBe(404);
 
-      // The month shows three posts of the dense day and counts the other 57 exactly.
-      for (const variant of [socialVariants[2], socialVariants[0]]) {
+      for (const variant of socialVariants) {
+        english = await showVariant(owner, variant, drafts);
+        await expect(rows(owner)).toHaveCount(50);
+        await captureVariant(owner, `social-long-list-${variant.name}`);
+
+        // The month shows three posts of the dense day and counts the other 57 exactly.
         english = await showVariant(owner, variant, `/w/${workspace}/publishing?view=month&network=linkedin`);
         if (day.getUTCMonth() !== new Date().getUTCMonth()) {
           await owner.getByRole("button", { name: english ? "Next" : "Siguiente" }).click();
         }
         await expect(owner.getByRole("button", { name: /Long dense-/ })).toHaveCount(3);
-        await expect(
-          owner.getByRole("button", { name: english ? /^57 more posts on .*; open the week$/ : /^57 publicaciones más el .*; abrir la semana$/ }),
-        ).toBeVisible();
+        const more = owner.getByRole("button", {
+          name: english ? /^\+57 more posts on .*; open the week$/ : /^\+57 más publicaciones el .*; abrir la semana$/,
+        });
+        await expect(more).toBeVisible();
         const undated = owner.getByRole("complementary", { name: english ? "Drafts without a date" : "Borradores sin fecha" });
         await expect(undated.getByRole("heading")).toContainText("106");
-        await expect(undated.getByRole("button")).toHaveCount(50);
+        await expect(undated.getByRole("button", { name: /^(Open draft|Abrir borrador): / })).toHaveCount(50);
         await expect(undated).toContainText(english ? "Drafts has all 106" : "Borradores tiene los 106");
         expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        const month = owner.getByRole("region", { name: english ? "Monthly publishing calendar" : "Calendario mensual de publicaciones" });
+        await month.evaluate((element) => element.setAttribute("data-axe", "month"));
+        expect((await new AxeBuilder({ page: owner }).include('[data-axe="month"]').analyze()).violations).toEqual([]);
         await captureVariant(owner, `social-long-month-${variant.name}`);
+
+        // The week lists the first 50 of the dense day, says how many it left out, and links to
+        // the list that holds every post, sent ones included.
+        await more.click();
+        await expect(
+          owner.getByText(english ? /showing the first 50 of 60 posts\.$/ : /se muestran las primeras 50 de 60 publicaciones\.$/),
+        ).toBeVisible();
+        const week = owner.getByRole("region", { name: english ? "Weekly publishing calendar" : "Calendario semanal de publicaciones" });
+        // Each hour shows a few posts and folds the rest behind "+N more".
+        await expect(week.getByRole("button", { name: /Long dense-/ }).first()).toBeVisible();
+        await week.evaluate((element) => element.setAttribute("data-axe", "week"));
+        expect((await new AxeBuilder({ page: owner }).include('[data-axe="week"]').analyze()).violations).toEqual([]);
+        await captureVariant(owner, `social-long-week-${variant.name}`);
       }
-      // The week lists the first 50 of the dense day and says how many it left out.
-      await owner.getByRole("button", { name: /^57 more posts on .*; open the week$/ }).click();
-      await expect(owner.getByText(/showing the first 50 of 60 posts\. The Queue lists all of them\./)).toBeVisible();
-      // Checks what this page adds; the week grid's own post chips are reviewed separately.
-      const a11y = await new AxeBuilder({ page: owner })
-        .include('[aria-label="Days not fully listed"]')
-        .include('aside[aria-label="Drafts without a date"]')
-        .analyze();
-      expect(a11y.violations).toEqual([]);
-      await captureVariant(owner, "social-long-week-desktop-light-en");
+
+      // Switching between week and month, or following the sidebar link that names no window,
+      // never leaves the calendar empty.
+      await showVariant(owner, socialVariants[0], `/w/${workspace}/publishing?view=month&network=linkedin`);
+      if (day.getUTCMonth() !== new Date().getUTCMonth()) await owner.getByRole("button", { name: "Next" }).click();
+      await owner.getByRole("button", { name: /^\+57 more posts on/ }).click();
+      await expect(owner.getByRole("button", { name: /Long dense-/ }).first()).toBeVisible();
+      await owner.getByRole("navigation", { name: "Product navigation" }).getByRole("link", { name: "Calendar", exact: true }).click();
+      await expect(owner).toHaveURL(/from=\d+&to=\d+/);
+      await expect(owner.getByRole("button", { name: /Long dense-/ }).first()).toBeVisible();
+      await owner.getByRole("button", { name: "Month", exact: true }).click();
+      if (day.getUTCMonth() !== new Date().getUTCMonth()) await owner.getByRole("button", { name: "Next" }).click();
+      await expect(owner.getByRole("button", { name: /Long dense-/ })).toHaveCount(3);
+      await owner.getByRole("button", { name: /^\+57 more posts on/ }).click();
+      await owner.getByRole("button", { name: "Open All posts to see every post, page by page" }).click();
+      await expect(owner).toHaveURL(/view=list/);
+      await expect(tab(owner, true, "All posts", "Todas")).toHaveText(/170$/);
+
+      // In Madrid, a post at 00:30 on the night the clocks go forward sits on Sunday 28 March,
+      // not on the Saturday it is in UTC.
+      await showVariant(owner, socialVariants[0], `/w/${workspace}/publishing?view=month&network=linkedin`);
+      await owner.getByRole("combobox", { name: "Time zone" }).selectOption("Europe/Madrid");
+      while (!(await owner.getByTestId("calendar-period").innerText()).includes("March 2027")) {
+        await owner.getByRole("button", { name: "Next" }).click();
+      }
+      await expect(owner.getByRole("button", { name: /^Sunday, March 28, 2027, 00:30 .*Long dst- 001/ })).toBeVisible();
+      await owner.getByRole("combobox", { name: "Time zone" }).selectOption("UTC");
+      await expect(owner.getByRole("button", { name: /^Saturday, March 27, 2027, 23:30 .*Long dst- 001/ })).toBeVisible();
     } finally {
       await outsiderContext.close();
       await memberContext.close();
