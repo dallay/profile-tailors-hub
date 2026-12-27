@@ -1166,7 +1166,7 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
         assert!(app::newsletters::infrastructure::deliver_one().await?);
         let row = db::transaction(async move |tx| {
             Ok(tx
-                .query("SELECT state,attempts,retry_at FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2")
+                .query("SELECT state,attempts,retry_at,pre_io_claim_ref FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2")
                 .bind(campaign)
                 .bind(subscriber)
                 .select_one()
@@ -1179,6 +1179,7 @@ async fn rate_limited_delivery_respects_retry_after_and_stops_after_five_attempt
             if attempt < 5 { "pending" } else { "failed" }
         );
         assert_eq!(row.try_get::<i32>("attempts")?, attempt);
+        assert_eq!(row.try_get::<Option<String>>("pre_io_claim_ref")?, None);
         if attempt < 5 {
             let retry_at: i64 = row.try_get("retry_at")?;
             let expected_at = laravel::now().timestamp().as_second() + delay;
@@ -1700,6 +1701,9 @@ enum PreIoChange {
     PriorAttemptSuppressed,
     MissingAutomation,
     PostGate,
+    ExpiredBeforeGate,
+    SweepBatch,
+    SweepEvidence,
 }
 
 async fn final_delivery_barrier(app: &Application, change: PreIoChange) -> laravel::Result<()> {
@@ -1772,9 +1776,40 @@ async fn final_delivery_barrier(app: &Application, change: PreIoChange) -> larav
     run.map_err(|e| laravel::Error::msg(e.to_string()))?
 }
 
+/// Hold a lock on the same committed fixture through an independent connection.
+async fn locked_committed_test_session(app: &Application, statement: &str) -> laravel::Result<tokio_postgres::Client> {
+    let database = db::query!("SELECT current_database()")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    let url = session_url(
+        app.config().section::<app::config::services::TestDatabaseUrls>(),
+        &database,
+    )?;
+    let locker = direct_postgres_connection(url.as_str()).await?;
+    locker
+        .batch_execute(statement)
+        .await
+        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    Ok(locker)
+}
+
 async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange) -> laravel::Result<()> {
     let campaign = queue_test_campaign(app).await?;
+    if matches!(change, PreIoChange::SweepBatch | PreIoChange::SweepEvidence) {
+        return exercise_stale_sweep(app, campaign, change).await;
+    }
+    if matches!(change, PreIoChange::ExpiredBeforeGate) {
+        app.freeze_time();
+    }
     if matches!(change, PreIoChange::PostGate) {
+        app.freeze_time();
+        let initial_lease = laravel::now().timestamp().as_second();
+        let locker = locked_committed_test_session(
+            app,
+            "BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:injected@example.test',0))",
+        )
+        .await?;
         let gate = std::sync::Arc::new(DispatchGate {
             started: tokio::sync::Notify::new(),
             release: tokio::sync::Notify::new(),
@@ -1783,10 +1818,66 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
         let mailer = BlockingDispatchMailer(std::sync::Arc::clone(&gate));
         let delivery = app::newsletters::delivery::deliver_one_with(&mailer);
         tokio::pin!(delivery);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            tokio::select! {
+                _ = &mut delivery => return Err(laravel::Error::msg("delivery returned before lease refresh barrier")),
+                _ = tokio::time::sleep(std::time::Duration::from_millis(10)) => {}
+            }
+            let row = locker
+                .query_one(
+                    "SELECT state,pre_io_claim_ref=provider_ref AS marked FROM newsletter_deliveries",
+                    &[],
+                )
+                .await
+                .map_err(|e| laravel::Error::msg(e.to_string()))?;
+            if row.get::<_, String>(0) == "sending" {
+                assert_eq!(row.get::<_, Option<bool>>(1), Some(true));
+                break;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "claim did not commit");
+        }
+        // The gate wins the row lock after the initial lease would have expired, then
+        // atomically refreshes that lease. A subsequent sweep must observe the fresh lease.
+        app.travel(301.seconds());
+        let refreshed_lease = laravel::now().timestamp().as_second();
+        assert!(refreshed_lease - initial_lease > 300);
+        locker
+            .batch_execute("COMMIT")
+            .await
+            .map_err(|e| laravel::Error::msg(e.to_string()))?;
         tokio::select! {
             _ = &mut delivery => return Err(laravel::Error::msg("delivery returned before entering transport")),
             signal = tokio::time::timeout(std::time::Duration::from_secs(5),gate.started.notified()) => signal.map_err(|_| laravel::Error::msg("transport did not start"))?,
         }
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"state":"sending","pre_io_claim_ref":null,"attempts":1}),
+        )
+        .await;
+        assert_eq!(db::table("newsletter_delivery_correlations").count().await?, 1);
+        assert_eq!(
+            db::query!("SELECT claimed_at FROM newsletter_deliveries")
+                .scalar::<i64>()
+                .await?,
+            Some(refreshed_lease)
+        );
+        app::newsletters::delivery::dispatch_with(&ImmediateDispatchMailer(std::sync::Arc::clone(&gate))).await?;
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"state":"sending","pre_io_claim_ref":null,"attempts":1}),
+        )
+        .await;
+        assert_eq!(gate.sends.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // A post-gate provider attempt is uncertain on expiry, not a known no-send retry.
+        app.travel(301.seconds());
+        app::newsletters::delivery::dispatch_with(&ImmediateDispatchMailer(std::sync::Arc::clone(&gate))).await?;
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"state":"uncertain","attempts":1}),
+        )
+        .await;
+        assert_eq!(gate.sends.load(std::sync::atomic::Ordering::SeqCst), 1);
         // Both the address and subscriber locks must be available while the fake provider is
         // awaiting its receipt. A revocation after final authorization cannot recall that send.
         tokio::time::timeout(
@@ -1918,6 +2009,43 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
         );
     }
     assert!(mailer.messages.lock().unwrap().is_empty());
+    if matches!(change, PreIoChange::ExpiredBeforeGate) {
+        // Claim is committed, gate is blocked on the independently held address lock.
+        // Sweep wins the expired row; the original in-memory claim must never send.
+        app.travel(301.seconds());
+        app::newsletters::delivery::dispatch_with(&mailer).await?;
+        app.assert_database_has("newsletter_deliveries", json!({"campaign_id":campaign,"state":"pending","attempts":0,"provider_ref":null,"pre_io_claim_ref":null,"claimed_at":null})).await;
+        assert!(mailer.messages.lock().unwrap().is_empty());
+        assert_eq!(db::table("newsletter_delivery_correlations").count().await?, 0);
+        locker
+            .batch_execute("COMMIT")
+            .await
+            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), &mut dispatch)
+                .await
+                .map_err(|_| laravel::Error::msg("expired claimant did not stop"))??
+        );
+        assert!(mailer.messages.lock().unwrap().is_empty());
+        // Retry delay and fresh authorization are mandatory.
+        assert!(!app::newsletters::delivery::deliver_one_with(&mailer).await?);
+        db::transaction(async move |tx| {
+            tx.query("UPDATE newsletter_subscribers SET status='unsubscribed',unsubscribed_at=1")
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .await?;
+        app.travel(31.seconds());
+        app::newsletters::delivery::dispatch_with(&mailer).await?;
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"state":"suppressed","pre_io_claim_ref":null}),
+        )
+        .await;
+        assert!(mailer.messages.lock().unwrap().is_empty());
+        return Ok(());
+    }
     if matches!(
         change,
         PreIoChange::RowContention | PreIoChange::PersistentRowContention
@@ -1953,7 +2081,7 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
             app::newsletters::delivery::dispatch_with(&mailer).await?;
             app.assert_database_has(
                 "newsletter_deliveries",
-                json!({"campaign_id":campaign,"state":"uncertain"}),
+                json!({"campaign_id":campaign,"state":"pending","attempts":0,"provider_ref":null,"pre_io_claim_ref":null,"claimed_at":null}),
             )
             .await;
             assert!(mailer.messages.lock().unwrap().is_empty());
@@ -2016,7 +2144,12 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
         PreIoChange::InvalidSender => ("UPDATE newsletter_domains SET status='failed'", "failed"),
         PreIoChange::Archive => ("UPDATE workspaces SET archived_at=1", "suppressed"),
         PreIoChange::Contention => ("SELECT 1", "pending"),
-        PreIoChange::RowContention | PreIoChange::PersistentRowContention | PreIoChange::PostGate => unreachable!(),
+        PreIoChange::RowContention
+        | PreIoChange::PersistentRowContention
+        | PreIoChange::PostGate
+        | PreIoChange::ExpiredBeforeGate
+        | PreIoChange::SweepBatch
+        | PreIoChange::SweepEvidence => unreachable!(),
     };
     if matches!(change, PreIoChange::Contention) {
         assert!(
@@ -2069,6 +2202,13 @@ async fn exercise_final_delivery_barrier(app: &Application, change: PreIoChange)
         u64::from(old_reference.is_some()),
         "only earlier provider attempts may have correlations"
     );
+    if !matches!(change, PreIoChange::ReplaceClaim) {
+        app.assert_database_has(
+            "newsletter_deliveries",
+            json!({"campaign_id":campaign,"pre_io_claim_ref":null}),
+        )
+        .await;
+    }
     if let Some(old_reference) = old_reference {
         app.assert_database_has(
             "newsletter_delivery_correlations",
@@ -2223,4 +2363,118 @@ async fn pre_gate_suppression_keeps_prior_attempt_correlation(app: Application) 
 #[laravel::test]
 async fn missing_automation_is_not_a_contended_or_paused_run(app: Application) -> laravel::Result<()> {
     final_delivery_barrier(&app, PreIoChange::MissingAutomation).await
+}
+
+// A fresh committed database is used for sweep tests, including independently locked rows.
+async fn exercise_stale_sweep(app: &Application, campaign: uuid::Uuid, change: PreIoChange) -> laravel::Result<()> {
+    app.freeze_time();
+    let now = laravel::now().timestamp().as_second();
+    let count: i64 = if matches!(change, PreIoChange::SweepBatch) {
+        101
+    } else {
+        6
+    };
+    db::transaction(async move |tx| {
+        tx.query("INSERT INTO newsletter_subscribers(workspace_id,publication_id,email,consent_source,consented_at,status) SELECT c.workspace_id,c.publication_id,'sweep-'||n||'@example.test','fixture',1,'subscribed' FROM newsletter_campaigns c CROSS JOIN generate_series(1,$2::BIGINT) n WHERE c.id=$1").bind(campaign).bind(count).statement().await?;
+        tx.query("INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,publication_id) SELECT c.id,s.id,c.publication_id FROM newsletter_campaigns c JOIN newsletter_subscribers s ON s.publication_id=c.publication_id WHERE c.id=$1 AND s.email LIKE 'sweep-%'").bind(campaign).statement().await?;
+        tx.query("UPDATE newsletter_deliveries SET state='sending',claimed_at=$1,attempts=1,provider_ref=s.email,pre_io_claim_ref=s.email FROM newsletter_subscribers s WHERE subscriber_id=s.id").bind(now-301).statement().await?;
+        Ok(())
+    }).await?;
+    let mailer = RecordingMailer::default();
+    if matches!(change, PreIoChange::SweepBatch) {
+        let locker = locked_committed_test_session(
+            app,
+            "BEGIN; SELECT 1 FROM newsletter_deliveries WHERE provider_ref='injected@example.test' FOR UPDATE",
+        )
+        .await?;
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            app::newsletters::delivery::dispatch_with(&mailer),
+        )
+        .await
+        .map_err(|_| laravel::Error::msg("sweep waited on locked row"))??;
+        assert_eq!(db::query!("SELECT COUNT(*) FROM newsletter_deliveries WHERE state='pending' AND attempts=0 AND provider_ref IS NULL AND pre_io_claim_ref IS NULL AND claimed_at IS NULL").scalar::<i64>().await?,Some(100));
+        assert_eq!(
+            db::query!("SELECT COUNT(*) FROM newsletter_deliveries WHERE state='sending'")
+                .scalar::<i64>()
+                .await?,
+            Some(2)
+        );
+        locker
+            .batch_execute("COMMIT")
+            .await
+            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+        app::newsletters::delivery::dispatch_with(&mailer).await?;
+        assert_eq!(db::query!("SELECT COUNT(*) FROM newsletter_deliveries WHERE state='pending' AND attempts=0 AND provider_ref IS NULL AND pre_io_claim_ref IS NULL AND claimed_at IS NULL").scalar::<i64>().await?,Some(102));
+    } else {
+        // Explicit marker must match exact ref and never override provider or reconciliation evidence.
+        db::transaction(async move |tx| {
+            for sql in [
+                "UPDATE newsletter_deliveries SET pre_io_claim_ref=NULL WHERE provider_ref='sweep-1@example.test'", // legacy writer
+                "UPDATE newsletter_deliveries SET pre_io_claim_ref='older-ref' WHERE provider_ref='sweep-2@example.test'", // mixed/old writer
+                "INSERT INTO newsletter_delivery_correlations(provider_ref,recipient_encrypted) VALUES('sweep-3@example.test','synthetic')", // conflicting gate witness
+                "UPDATE newsletter_deliveries SET provider_message_id='synthetic-receipt' WHERE provider_ref='sweep-4@example.test'", // provider evidence
+                "UPDATE newsletter_deliveries SET reconciliation_checked_at=1 WHERE provider_ref='sweep-5@example.test'", // prior reconciliation evidence
+                "UPDATE newsletter_deliveries SET state='uncertain' WHERE provider_ref='sweep-6@example.test'", // never auto retry existing uncertain
+            ] {
+                tx.query(sql).statement().await?;
+            }
+            Ok(())
+        })
+        .await?;
+        app::newsletters::delivery::dispatch_with(&mailer).await?;
+        assert_eq!(db::query!("SELECT COUNT(*) FROM newsletter_deliveries WHERE state='pending' AND attempts=0 AND provider_ref IS NULL AND pre_io_claim_ref IS NULL AND claimed_at IS NULL").scalar::<i64>().await?,Some(1));
+        assert_eq!(db::query!("SELECT COUNT(*) FROM newsletter_deliveries WHERE state='uncertain' AND attempts=1 AND provider_ref IS NOT NULL").scalar::<i64>().await?,Some(6));
+        assert_eq!(db::table("newsletter_delivery_correlations").count().await?, 1);
+        app.assert_database_has("newsletter_deliveries", json!({"provider_ref":"sweep-6@example.test","pre_io_claim_ref":"sweep-6@example.test","state":"uncertain"})).await;
+    }
+    assert!(mailer.messages.lock().unwrap().is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn expired_before_gate_requeues_and_invalidates_original_claim(app: Application) -> laravel::Result<()> {
+    final_delivery_barrier(&app, PreIoChange::ExpiredBeforeGate).await
+}
+
+#[laravel::test]
+async fn stale_sweep_is_bounded_and_skips_independently_locked_rows(app: Application) -> laravel::Result<()> {
+    final_delivery_barrier(&app, PreIoChange::SweepBatch).await
+}
+
+#[laravel::test]
+async fn stale_sweep_requires_explicit_matching_marker_and_no_provider_evidence(
+    app: Application,
+) -> laravel::Result<()> {
+    final_delivery_barrier(&app, PreIoChange::SweepEvidence).await
+}
+
+#[path = "../database/migrations/2026_12_30_050000_newsletter_pre_io_claim_marker.rs"]
+mod pre_io_marker_migration;
+
+#[laravel::test]
+async fn pre_io_marker_migration_never_backfills_legacy_claims(app: Application) -> laravel::Result<()> {
+    let campaign = queue_test_campaign(&app).await?;
+    db::transaction(async move |tx| {
+        tx.query("ALTER TABLE newsletter_deliveries DROP COLUMN pre_io_claim_ref")
+            .statement()
+            .await?;
+        tx.query(
+            "UPDATE newsletter_deliveries SET state='sending',provider_ref='legacy-claim',attempts=1,claimed_at=1",
+        )
+        .statement()
+        .await?;
+        pre_io_marker_migration::migrate(tx).await?;
+        let row = tx
+            .query("SELECT pre_io_claim_ref,provider_ref,state FROM newsletter_deliveries WHERE campaign_id=$1")
+            .bind(campaign)
+            .select_one()
+            .await?
+            .unwrap();
+        assert_eq!(row.try_get::<Option<String>>("pre_io_claim_ref")?, None);
+        assert_eq!(row.try_get::<String>("provider_ref")?, "legacy-claim");
+        assert_eq!(row.try_get::<String>("state")?, "sending");
+        Ok(())
+    })
+    .await
 }

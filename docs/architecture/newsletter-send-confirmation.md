@@ -138,9 +138,36 @@ to pending without consuming an attempt. Persistent contention returns the still
 claim to pending with a 30-second delay so the dispatcher does not immediately spin on it, without
 charging the provider retry budget. A later claim must authorize again. A replaced, finalized or
 expired claim is not overwritten. If the delivery row itself remains locked at release, report the
-error and never invoke the mailer; existing lease expiry retains conservative uncertainty rather
-than inventing a delivery result or retrying without ownership. The gate never retries provider I/O.
+error and never invoke the mailer. The gate never retries provider I/O.
 Correlations from previous provider attempts remain intact even if a later claim is refused.
+
+The nullable `pre_io_claim_ref` records an explicit, exact claim that has not crossed final
+provider authorization. It is one internal marker on the existing delivery row (deleted with that
+row), not a new identity or tenant relationship. The existing unique `provider_ref` index owns
+reference uniqueness; no separate foreign key, uniqueness constraint or index is needed for the
+marker. A mismatched marker must remain representable during mixed-version rollout, so the exact
+match is enforced at recovery and authorization, not by a restrictive migration CHECK.
+A new allowed claim sets it to its unique provider reference; the final
+gate clears it in the same commit that inserts the correlation and refreshes the 300-second lease.
+All known-no-send, terminal and receipt transitions clear the marker. Expired `sending` rows are
+processed in batches of at most 100 with `FOR UPDATE SKIP LOCKED` and a fresh exact-claim CAS.
+Only a matching non-null marker, positive attempt count and absence of any current correlation,
+provider receipt/outcome or reconciliation evidence permit returning to pending: restore the
+attempt budget, clear the reference and lease, and delay 30 seconds before a freshly authorized
+claim. Losing the row to another claimant invalidates the old in-memory authorization. Otherwise
+mark expired claims `uncertain` as before; no already-uncertain claim is automatically replayed.
+A gate that commits first refreshed its lease; a crash after the gate remains uncertain even
+if the actual transport invocation never started. Absence of a correlation alone proves nothing.
+
+The additive migration has a five-second lock acquisition timeout, introduces no default or
+backfill, and leaves historical claims unmarked. The predecessor final-gate binary does not set a matching
+marker for its new unique references and may conservatively expire pre-gate claims as uncertain. Deploy
+only the new worker version after the migration, draining in-flight old workers and pausing claim
+creation during cutover; never run an old sweeper for recovery availability. Roll forward and keep
+the additive column. If reverting to the predecessor final-gate binary becomes necessary, its
+sweeper is conservative but loses known-unsent recovery; never restore a pre-authorization binary.
+Restores must preserve a transaction-consistent database snapshot across delivery and correlation
+records; partial restores or manual edits do not establish known-no-send provenance.
 
 ### 5. Storage and rollback
 
