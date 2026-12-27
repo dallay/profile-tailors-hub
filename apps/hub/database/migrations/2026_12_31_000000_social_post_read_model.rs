@@ -24,6 +24,15 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         "ALTER TABLE publications ALTER COLUMN workspace_id SET NOT NULL, ALTER COLUMN network SET NOT NULL",
         "ALTER TABLE publications ADD CONSTRAINT publications_post_tenant
          FOREIGN KEY (workspace_id, network, post_id) REFERENCES posts(workspace_id, network, id) ON DELETE CASCADE",
+        // Pending deliveries always carry their time, so the queue's (due_at, id) cursor is total.
+        "ALTER TABLE publications ADD CONSTRAINT publications_pending_due
+         CHECK (state NOT IN ('scheduled','queued','publishing') OR due_at IS NOT NULL)",
+        // A delivery may name only an account of its own workspace and network. Disconnecting the
+        // account still clears just the reference.
+        "ALTER TABLE social_accounts ADD CONSTRAINT social_accounts_tenant_id UNIQUE (workspace_id, provider, id)",
+        "ALTER TABLE publications ADD CONSTRAINT publications_account_tenant
+         FOREIGN KEY (workspace_id, network, account_id) REFERENCES social_accounts(workspace_id, provider, id)
+         ON DELETE SET NULL (account_id)",
         // The Ideas list: without it the planner walks the primary key across every tenant's newer
         // posts to find a tenant's few ideas.
         "CREATE INDEX posts_tenant_ideas ON posts(workspace_id, network, id) WHERE idea",

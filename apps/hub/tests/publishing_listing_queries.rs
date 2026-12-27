@@ -25,8 +25,9 @@ async fn seed(workspace: uuid::Uuid, author: uuid::Uuid, count: i64) -> laravel:
         .await?;
         tx.query(
             "INSERT INTO publications(post_id,state,due_at,zone)
-             SELECT id,'scheduled',2000000000+(row_number() OVER (ORDER BY id))::bigint*60,'UTC'
-             FROM posts WHERE workspace_id=$1",
+             SELECT id, (ARRAY['scheduled','failed','uncertain','published'])[1 + n % 4],
+                    2000000000 + n * 21600, 'UTC'
+             FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM posts WHERE workspace_id=$1) numbered",
         )
         .bind(workspace)
         .statement()
@@ -46,7 +47,7 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
     let owner = User::factory().create().await?;
     let small = create_workspace(&app, &owner, "Few").await?;
     let large = create_workspace(&app, &owner, "Many").await?;
-    seed(small, owner.id, 3).await?;
+    seed(small, owner.id, 7).await?;
     seed(large, owner.id, 400).await?;
 
     let views = [
@@ -57,19 +58,28 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
     ];
     for view in views {
         let mut counts = Vec::new();
+        let mut shown = Vec::new();
         for workspace in [small, large] {
             statements.store(0, Ordering::SeqCst);
-            app.get(format!("/w/{workspace}/publishing?network=linkedin&{view}"))
+            let response = app
+                .get(format!("/w/{workspace}/publishing?network=linkedin&{view}"))
                 .acting_as(&owner)
-                .await
-                .assert_ok();
+                .await;
             counts.push(statements.load(Ordering::SeqCst));
+            let inertia = response.assert_inertia();
+            shown.push(inertia.prop("posts").expect("posts").as_array().expect("posts").len());
         }
+        // Otherwise a query per post would run the same number of times in both workspaces.
+        assert!(
+            shown[0] > 0 && shown[0] < shown[1],
+            "{view}: the workspaces show different nonzero numbers of posts, got {shown:?}"
+        );
         assert_eq!(
             counts[0], counts[1],
-            "{view}: 3 posts and 400 posts run the same statements"
+            "{view}: {} and {} posts run the same statements",
+            shown[0], shown[1]
         );
-        println!("{view}: {} statements", counts[0]);
+        println!("{view}: {} statements for {shown:?} posts", counts[0]);
     }
     Ok(())
 }

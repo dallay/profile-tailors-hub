@@ -39,14 +39,22 @@ pub(crate) struct Edit {
     account: Option<uuid::Uuid>,
 }
 
+/// A pending post holding a queue slot. The post is named only when the reader may see it, so
+/// the composer can exempt the post being edited from its own hold.
+#[derive(Serialize, FromRow)]
+pub(crate) struct Hold {
+    at: i64,
+    post: Option<uuid::Uuid>,
+}
+
 /// What the posts page shows for one channel.
 pub(crate) struct Page {
     pub posts: Vec<Entry>,
     pub next_cursor: Option<String>,
     pub counts: Counts,
     pub calendar: Option<Calendar>,
-    /// Upcoming slots of the reader's own queue that a pending post already holds.
-    pub held_slots: Vec<i64>,
+    /// One entry per pending post holding a candidate slot of the reader's own queue.
+    pub held_slots: Vec<Hold>,
     pub connected: bool,
     pub schedule: Schedule,
     pub target: Option<&'static str>,
@@ -170,10 +178,14 @@ impl Author {
             let schedule = schedule::read(tx, self.own_schedule(), false).await?;
             let accounts = accounts::visible(tx, access, self.user, self.workspace).await?;
             let shared = accounts.iter().any(|account| account.shared_for(self.network()));
-            // The slots Queue would skip, from the allocator's own occupancy query.
+            // The slots Queue would skip, from the allocator's own occupancy query, limited to the
+            // slots the page offers.
+            let slots = schedule.upcoming_slots(now(), QUEUE_HORIZON_DAYS);
             let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
-                Some(account) => Self::occupied_slots(tx, (&account, self.workspace), now(), None).await?,
-                None => Vec::new(),
+                Some(account) if !slots.is_empty() => {
+                    Self::holds(tx, (&account, self.workspace), &slots, None, self.user).await?
+                }
+                _ => Vec::new(),
             };
             let read = listing::read(tx, access, self, &window, shared).await?;
             Ok(Page {
@@ -264,27 +276,35 @@ impl Author {
     /// The slots of `account` that a pending post already holds, whoever wrote it. A post queued
     /// by code from before accounts holds no account, and holds a slot of the private account the
     /// worker would send it through.
-    async fn occupied_slots(
+    /// The pending posts of an account's queue at exactly the given slot instants, one row per post.
+    /// A legacy post queued before accounts existed counts for its author's private account.
+    async fn holds(
         tx: &mut Transaction<'_>,
         (account, account_workspace): (&Account, uuid::Uuid),
-        after: i64,
+        slots: &[i64],
         except: Option<uuid::Uuid>,
-    ) -> laravel::Result<Vec<i64>> {
+        reader: uuid::Uuid,
+    ) -> laravel::Result<Vec<Hold>> {
         tx.query(
-            "SELECT d.due_at FROM publications d JOIN posts p ON p.id=d.post_id
-             WHERE (d.account_id=$1 OR ($4 AND d.account_id IS NULL AND p.workspace_id=$8 AND p.user_id=$5
-                    AND p.network=$6 AND d.subject=$7))
-             AND d.state IN ('scheduled','queued','publishing') AND d.due_at>$2 AND d.post_id IS DISTINCT FROM $3",
+            "SELECT d.due_at AS at,
+                    CASE WHEN p.visibility='workspace' OR p.created_by=$9 THEN d.post_id END AS post
+             FROM publications d JOIN posts p ON p.id=d.post_id
+             WHERE d.workspace_id=$8 AND d.network=$6
+             AND (d.account_id=$1 OR ($4 AND d.account_id IS NULL AND p.user_id=$5 AND d.subject=$7))
+             AND d.state IN ('scheduled','queued','publishing') AND d.due_at = ANY(ARRAY(SELECT jsonb_array_elements_text($2::text::jsonb)::bigint))
+             AND d.post_id IS DISTINCT FROM $3
+             ORDER BY d.due_at, d.post_id",
         )
         .bind(account.id)
-        .bind(after)
+        .bind(slots.to_vec())
         .bind(except)
         .bind(account.grant.visibility == Visibility::Private)
         .bind(account.grant.connector)
         .bind(&account.provider)
         .bind(&account.subject)
         .bind(account_workspace)
-        .select_as::<i64>()
+        .bind(reader)
+        .select_as::<Hold>()
         .await
     }
 
@@ -498,7 +518,12 @@ impl Author {
                     return Err(laravel::abort(409));
                 }
                 let held = account.as_ref().ok_or_else(|| laravel::abort(409))?;
-                let taken = Self::occupied_slots(tx, (held, self.workspace), now, Some(id)).await?;
+                let slots = schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS);
+                let taken: Vec<i64> = Self::holds(tx, (held, self.workspace), &slots, Some(id), self.user)
+                    .await?
+                    .into_iter()
+                    .map(|hold| hold.at)
+                    .collect();
                 let Some(slot) = schedule.first_free_slot(now, &taken) else {
                     invalid!(due => "No free posting slot in the next 14 days.");
                 };

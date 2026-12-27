@@ -58,8 +58,9 @@ impl Channel {
 pub(crate) struct Listing {
     view: Option<String>,
     after: Option<String>,
-    from: Option<i64>,
-    to: Option<i64>,
+    // Text, so a malformed bound reaches the parser and gets a 422 instead of reading as absent.
+    from: Option<String>,
+    to: Option<String>,
     zone: Option<String>,
 }
 
@@ -73,7 +74,7 @@ pub(crate) async fn index(
     let window = Window::parse(
         listing.view.as_deref(),
         listing.after.as_deref(),
-        (listing.from, listing.to, listing.zone.as_deref()),
+        (listing.from.as_deref(), listing.to.as_deref(), listing.zone.as_deref()),
     )?;
     let spaces = laravel_adapter::list(user.id).await?;
     let active = spaces

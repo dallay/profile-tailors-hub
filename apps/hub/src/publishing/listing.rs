@@ -55,7 +55,7 @@ impl Window {
     pub(crate) fn parse(
         view: Option<&str>,
         after: Option<&str>,
-        window: (Option<i64>, Option<i64>, Option<&str>),
+        window: (Option<&str>, Option<&str>, Option<&str>),
     ) -> laravel::Result<Self> {
         let invalid = || laravel::abort(422);
         let list = |view| -> laravel::Result<Self> {
@@ -81,7 +81,11 @@ impl Window {
             Some(view @ ("week" | "month")) => match window {
                 (Some(from), Some(to), Some(zone)) => {
                     let known = jiff::tz::TimeZone::get(zone).is_ok_and(|zone| zone.iana_name().is_some());
-                    if !known || to <= from || to - from > MAX_WINDOW {
+                    let (Some(from), Some(to)) = (instant(from), instant(to)) else {
+                        return Err(invalid());
+                    };
+                    let span = to.checked_sub(from);
+                    if !known || !span.is_some_and(|span| (1..=MAX_WINDOW).contains(&span)) {
                         return Err(invalid());
                     }
                     let per_day = if view == "month" { MONTH_PER_DAY } else { WEEK_PER_DAY };
@@ -98,6 +102,12 @@ impl Window {
             Some(_) => Ok(Self::Counts),
         }
     }
+}
+
+/// A Unix second the calendar can name: digits only, inside the range a date can be written in.
+fn instant(value: &str) -> Option<i64> {
+    let second = value.parse::<i64>().ok()?;
+    jiff::Timestamp::from_second(second).ok().map(|_| second)
 }
 
 fn parse_id(value: &str) -> Option<uuid::Uuid> {

@@ -375,7 +375,7 @@ async fn held_slots_are_the_slots_queue_would_skip(app: Application) -> laravel:
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .equals("heldSlots", json!([first]))
+        .equals("heldSlots.0.at", json!(first))
         .equals("postCounts.queue", 1);
     Ok(())
 }
@@ -401,5 +401,218 @@ async fn a_delivery_keeps_its_posts_tenant(app: Application) -> laravel::Result<
         .await;
         assert!(moved.is_err(), "{column} cannot drift from the post");
     }
+    // A pending delivery without a time would break the queue cursor, so it cannot exist.
+    for state in ["scheduled", "queued", "publishing"] {
+        let undated: laravel::Result<()> = db::transaction(async move |tx| {
+            tx.query("UPDATE publications SET state=$2, due_at=NULL WHERE workspace_id=$1")
+                .bind(workspace)
+                .bind(state)
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .await;
+        assert!(undated.is_err(), "a {state} delivery needs a time");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn malformed_or_extreme_calendar_bounds_are_rejected(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Bounds").await?;
+    for bad in [
+        "from=bad&to=86400&zone=UTC",
+        "from=0&to=1.5&zone=UTC",
+        "from=&to=86400&zone=UTC",
+        "from=0x10&to=86400&zone=UTC",
+        "zone=UTC",
+        "to=86400",
+        "from=-9223372036854775808&to=9223372036854775807&zone=UTC",
+        "from=9223372036854775806&to=9223372036854775807&zone=UTC",
+        "from=-9223372036854775808&to=-9223372036854775807&zone=UTC",
+        "from=86400&to=0&zone=UTC",
+        "from=0&to=3801601&zone=UTC",
+        "from=0&to=86400&zone=",
+        "from=0&to=86400&zone=Etc/Nowhere",
+    ] {
+        for view in ["week", "month"] {
+            app.get(page(workspace, &format!("view={view}&{bad}")))
+                .acting_as(&owner)
+                .await
+                .assert_status(422);
+        }
+    }
+    // The narrowest and the widest window a month can ask for are both fine.
+    for good in ["from=0&to=1&zone=UTC", "from=0&to=3801600&zone=America/Sao_Paulo"] {
+        app.get(page(workspace, &format!("view=month&{good}")))
+            .acting_as(&owner)
+            .await
+            .assert_ok();
+    }
+    Ok(())
+}
+
+async fn connect_with_schedule(app: &Application, workspace: uuid::Uuid, user: &User) -> uuid::Uuid {
+    app.post(format!("/w/{workspace}/publishing/connect?network=linkedin"))
+        .acting_as(user)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    app.post(format!("/w/{workspace}/publishing/schedule?network=linkedin"))
+        .acting_as(user)
+        .form([
+            ("time_zone", "UTC"),
+            ("enabled", "true"),
+            ("slots[0][weekday]", "1"),
+            ("slots[0][local_time]", "09:00"),
+            ("slots[1][weekday]", "4"),
+            ("slots[1][local_time]", "09:00"),
+        ])
+        .await
+        .assert_redirect();
+    db::table("social_accounts")
+        .filter(col("workspace_id").eq(workspace))
+        .filter(col("connected_by").eq(user.id))
+        .value::<uuid::Uuid>("id")
+        .await
+        .expect("query")
+        .expect("an account")
+}
+
+/// Pending posts by `author` at `due`, sent through `account` (or legacy, with no account).
+async fn hold(workspace: uuid::Uuid, author: &User, key: &str, count: i64, due: i64, account: Option<uuid::Uuid>) {
+    seed(
+        workspace,
+        author,
+        key,
+        count,
+        false,
+        "scheduled",
+        Some((due, 0)),
+        "workspace",
+    )
+    .await
+    .expect("seed");
+    db::transaction(async move |tx| {
+        tx.query("UPDATE publications d SET account_id=$3 FROM posts p WHERE p.id=d.post_id AND p.workspace_id=$1 AND p.request_key LIKE $2||'%'")
+            .bind(workspace)
+            .bind(key.to_owned())
+            .bind(account)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await
+    .expect("bind account");
+}
+
+async fn held(app: &Application, workspace: uuid::Uuid, user: &User) -> (Vec<i64>, Value) {
+    let response = app.get(page(workspace, "view=queue")).acting_as(user).await;
+    let inertia = response.assert_inertia();
+    let slots = inertia
+        .prop("upcomingSlots")
+        .expect("slots")
+        .as_array()
+        .expect("slots")
+        .iter()
+        .map(|slot| slot.as_i64().unwrap())
+        .collect();
+    (slots, inertia.prop("heldSlots").expect("heldSlots").clone())
+}
+
+#[laravel::test]
+async fn every_pending_post_on_a_slot_is_one_hold_and_only_its_own_account_counts(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let member = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Holds").await?;
+    add_member(workspace, &member).await?;
+    let account = connect_with_schedule(&app, workspace, &owner).await;
+    let other = connect_with_schedule(&app, workspace, &member).await;
+    let (slots, before) = held(&app, workspace, &owner).await;
+    assert_eq!(before, json!([]));
+    let (first, second) = (slots[0], slots[1]);
+
+    // Two posts on the owner's account at the first slot are two holds, each named.
+    hold(workspace, &owner, "twin-", 2, first, Some(account)).await;
+    // The member's own account at the same instant, a time between slots, and posts far beyond
+    // the horizon are not the owner's slots.
+    hold(workspace, &member, "elsewhere-", 1, first, Some(other)).await;
+    hold(workspace, &owner, "between-", 1, first + 60, Some(account)).await;
+    hold(workspace, &owner, "far-", 300, first + 400 * 86_400, Some(account)).await;
+    // A legacy post queued before accounts existed still holds its author's slot.
+    hold(workspace, &owner, "legacy-", 1, second, None).await;
+    db::transaction(async move |tx| {
+        tx.query("UPDATE publications d SET subject=a.provider_account_id FROM social_accounts a, posts p WHERE a.id=$1 AND p.id=d.post_id AND p.request_key LIKE 'legacy-%'")
+            .bind(account)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+
+    let (_, holds) = held(&app, workspace, &owner).await;
+    let holds = holds.as_array().expect("holds");
+    assert_eq!(holds.len(), 3, "{holds:?}");
+    assert_eq!(holds.iter().filter(|hold| hold["at"] == first).count(), 2);
+    assert!(
+        holds.iter().all(|hold| hold["post"].is_string()),
+        "the owner sees their own posts"
+    );
+    assert_eq!(holds[2]["at"], second);
+
+    // The member's page shows only the member's queue.
+    let (_, theirs) = held(&app, workspace, &member).await;
+    assert_eq!(theirs.as_array().expect("holds").len(), 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_delivery_cannot_name_another_tenants_account(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Home").await?;
+    let foreign = create_workspace(&app, &owner, "Foreign").await?;
+    let account = connect_with_schedule(&app, workspace, &owner).await;
+    let (slots, _) = held(&app, workspace, &owner).await;
+
+    // A post of another workspace that names this workspace's account is refused outright, so its
+    // time can never show up as a hold here.
+    seed(
+        foreign,
+        &owner,
+        "foreign-",
+        1,
+        false,
+        "scheduled",
+        Some((slots[0], 0)),
+        "workspace",
+    )
+    .await?;
+    let named: laravel::Result<()> = db::transaction(async move |tx| {
+        tx.query("UPDATE publications SET account_id=$2 WHERE workspace_id=$1")
+            .bind(foreign)
+            .bind(account)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await;
+    assert!(named.is_err(), "the account belongs to another workspace");
+    let (_, holds) = held(&app, workspace, &owner).await;
+    assert_eq!(holds, json!([]));
+
+    // Disconnecting still clears only the account reference of the account's own deliveries.
+    hold(workspace, &owner, "mine-", 1, slots[0], Some(account)).await;
+    db::table("social_accounts")
+        .filter(col("id").eq(account))
+        .delete()
+        .await?;
+    app.assert_database_has(
+        "publications",
+        json!({"workspace_id": workspace, "network": "linkedin", "account_id": null}),
+    )
+    .await;
     Ok(())
 }
