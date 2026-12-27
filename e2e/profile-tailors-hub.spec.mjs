@@ -2049,11 +2049,12 @@ test("Newsletters unsubscribe a reader with one mail-client POST and never from 
   // sending it. Read only the current synthetic row, not any real mailbox or credentials.
   const readerId = subscriber("one-click-reader@example.test");
   expect(/^[0-9a-f-]{36}$/.test(readerId)).toBe(true);
-  const confirmation = sql(`SELECT json_build_object('token',m.token_encrypted,'digest',m.confirmation_digest,'state',m.send_state)
+  const readConfirmation = () => sql(`SELECT json_build_object('token',m.token_encrypted,'digest',m.confirmation_digest,'state',m.send_state)
     FROM newsletter_confirmation_messages m JOIN newsletter_subscribers s ON s.id=m.subscriber_id
     WHERE s.workspace_id='${workspace}' AND s.id='${readerId}' AND s.email='one-click-reader@example.test'
       AND s.status='pending' AND m.confirmation_digest=s.confirmation_digest`);
-  const message = JSON.parse(confirmation);
+  await expect.poll(() => JSON.parse(readConfirmation()).state, { timeout: 15_000 }).toBe("failed");
+  const message = JSON.parse(readConfirmation());
   expect(message.state).toBe("failed");
   await reader.goto(`/newsletters/confirm/${smokeConfirmationToken(message.token, message.digest)}`);
   await reader.getByRole("button", { name: "Confirm", exact: true }).click();
