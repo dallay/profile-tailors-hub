@@ -303,7 +303,14 @@ async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes
         Ok(joined) => joined.map_err(failure).and_then(|result| result),
         Err(_) => {
             runner.abort();
-            Err(failure("the index lock test exceeded its runner deadline"))
+            // Wait for the cancelled task to release its clients before cleanup.
+            if tokio::time::timeout(CONNECT_DEADLINE, &mut runner).await.is_err() {
+                Err(failure(
+                    "the index lock test exceeded its runner and cancellation deadlines",
+                ))
+            } else {
+                Err(failure("the index lock test exceeded its runner deadline"))
+            }
         }
     };
     // Cleanup runs on success, failure, panic or deadline; FORCE ends any session left open.

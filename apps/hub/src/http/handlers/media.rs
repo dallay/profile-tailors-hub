@@ -8,6 +8,36 @@ use laravel::{
 };
 use serde::Deserialize;
 
+#[laravel::query]
+pub(crate) struct ListQuery {
+    after: Option<String>,
+    selected: Option<String>,
+}
+
+fn file_id(value: Option<String>) -> laravel::Result<Option<uuid::Uuid>> {
+    value
+        .map(|value| {
+            let id = uuid::Uuid::parse_str(&value).map_err(|_| laravel::abort(422))?;
+            if id.get_version_num() == 7 {
+                Ok(id)
+            } else {
+                Err(laravel::abort(422))
+            }
+        })
+        .transpose()
+}
+
+pub(crate) async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(scope): Params<Scope>,
+    Query(query): Query<ListQuery>,
+) -> laravel::Result<Response> {
+    let page = media::list(scope.author(&user), file_id(query.after)?, file_id(query.selected)?).await?;
+    Ok(Json(page)
+        .into_response()
+        .with_header("cache-control", "private, no-store"))
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub(crate) struct Upload {

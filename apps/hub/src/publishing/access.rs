@@ -652,7 +652,7 @@ mod read_lock_tests {
     async fn check_page_reads(author: Author) -> laravel::Result<()> {
         // These are all the authorization-taking reads in handlers::publishing::index.
         author.read().await?;
-        crate::media::list(author).await?;
+        crate::media::list(author, None, None).await?;
         transfer::overview(author).await?;
         account_shares::list(author).await?;
         Ok(())
@@ -668,7 +668,7 @@ mod read_lock_tests {
 
     async fn check_hidden(author: Author) -> laravel::Result<()> {
         hidden(author.read().await)?;
-        hidden(crate::media::list(author).await)?;
+        hidden(crate::media::list(author, None, None).await)?;
         hidden(transfer::overview(author).await)?;
         hidden(account_shares::list(author).await)
     }
