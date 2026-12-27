@@ -135,7 +135,7 @@ async fn public_subscription_uses_an_inertia_redirect(app: Application) -> larav
         .await
         .assert_redirect();
 
-    mail.assert_queued_to::<laravel::mail::Message>("visitor@example.test");
+    mail.assert_sent_to::<laravel::mail::Message>("visitor@example.test");
     app.assert_database_has(
         "newsletter_subscribers",
         json!({"email":"visitor@example.test","status":"pending"}),
@@ -412,13 +412,13 @@ async fn public_confirmation_and_unsubscribe_are_explicit_and_scoped(app: Applic
         .form([("email", "visitor@example.test"), ("consent", "true")])
         .await
         .assert_redirect();
-    mail.assert_queued_to::<laravel::mail::Message>("visitor@example.test");
+    mail.assert_sent_to::<laravel::mail::Message>("visitor@example.test");
     let subscriber = db::table("newsletter_subscribers").filter(col("workspace_id").eq(workspace));
     let id = subscriber.clone().value::<uuid::Uuid>("id").await?.unwrap();
     app.assert_database_has("newsletter_subscribers", json!({"id":id,"status":"pending"}))
         .await;
     let captured = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let token = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))
@@ -608,7 +608,7 @@ async fn public_signup_after_suppression_release_clears_the_local_delivery_block
         .await
         .assert_redirect();
     let first_token = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let token = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))
@@ -623,7 +623,7 @@ async fn public_signup_after_suppression_release_clears_the_local_delivery_block
         }
     });
     let token = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let candidate = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))
@@ -838,7 +838,7 @@ async fn global_provider_suppression_rejects_an_existing_confirmation_token(app:
         .await?
         .unwrap();
     let captured = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let token = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))

@@ -544,7 +544,7 @@ async fn request_new_consent(app: &Application, workspace: uuid::Uuid, publicati
     .await
     .assert_redirect();
     let captured = std::sync::Mutex::new(String::new());
-    mail.assert_queued_where::<laravel::mail::Message>(|queued| {
+    mail.assert_sent_where::<laravel::mail::Message>(|queued| {
         let token = queued
             .text()
             .and_then(|text| text.split("/newsletters/confirm/").nth(1))
