@@ -81,7 +81,10 @@ impl Window {
             Some(view @ ("week" | "month")) => match window {
                 (Some(from), Some(to), Some(zone)) => {
                     let known = jiff::tz::TimeZone::get(zone).is_ok_and(|zone| zone.iana_name().is_some());
-                    if !known || to <= from || to - from > MAX_WINDOW {
+                    let valid_span = to
+                        .checked_sub(from)
+                        .is_some_and(|span| (1..=MAX_WINDOW).contains(&span));
+                    if !known || !valid_span {
                         return Err(invalid());
                     }
                     let per_day = if view == "month" { MONTH_PER_DAY } else { WEEK_PER_DAY };

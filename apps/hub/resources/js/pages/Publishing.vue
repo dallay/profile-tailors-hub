@@ -108,7 +108,7 @@ const selected = ref<Entry>();
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
-const view = ref(publishingViewFromUrl(page.url));
+const view = computed(() => publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
 // The server reports which upcoming slots of the reader's queue are taken, with the allocator's
 // own query; the post being edited may keep its own slot.
@@ -119,17 +119,6 @@ const nextFreeSlot = computed(() =>
             (selected.value?.due_at === at && ['scheduled', 'queued', 'publishing'].includes(selected.value.state)),
     ),
 );
-watch(
-    () => page.url,
-    (url) => {
-        view.value = publishingViewFromUrl(url);
-        // Another list, channel or a reload without a cursor starts again at the first page.
-        if (!queryValue(url, 'after')) pageCursors.value = [];
-    },
-);
-function queryValue(url: string, key: string): string | null {
-    return new URL(url, 'http://localhost').searchParams.get(key);
-}
 const listView = computed<ListView>(
     () =>
         (['ideas', 'drafts', 'queue', 'published', 'attention'] as const).find(
@@ -138,24 +127,71 @@ const listView = computed<ListView>(
 );
 const entries = computed(() => postList(props.posts, listView.value));
 const listTabs = computed(() => postListTabs(props.postCounts));
-// Cursors of the pages after the first, so Previous can step back without loading every page.
-const pageCursors = ref<string[]>(queryValue(page.url, 'after') ? [queryValue(page.url, 'after') as string] : []);
-const pageNumber = computed(() => pageCursors.value.length + 1);
-function showPage(after: string | undefined) {
-    const url = new URL(page.url, 'http://localhost');
-    if (after) url.searchParams.set('after', after);
+// Keep the path through each list in this tab. A null cursor denotes its first page.
+type PageCursor = string | null;
+const pageUrl = computed(() => new URL(page.url, 'http://localhost'));
+const paginationKey = computed(() => `publishing:pages:${pageUrl.value.pathname}:${props.network}:${view.value}`);
+const cursorHistory = ref<PageCursor[]>([]);
+const paginationPending = ref(false);
+
+onMounted(() => {
+    watch(
+        paginationKey,
+        (key) => {
+            cursorHistory.value = [];
+            try {
+                const stored: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+                if (Array.isArray(stored) && stored.every((cursor) => cursor === null || typeof cursor === 'string')) {
+                    cursorHistory.value = stored;
+                }
+            } catch {
+                // Pagination still works in memory when storage is unavailable.
+            }
+        },
+        { immediate: true, flush: 'sync' },
+    );
+});
+
+const after = computed(() => pageUrl.value.searchParams.get('after'));
+const pageCursors = computed(() => {
+    const index = cursorHistory.value.indexOf(after.value);
+    return index < 0 ? [after.value] : cursorHistory.value.slice(0, index + 1);
+});
+const pageNumber = computed(() => (pageCursors.value[0] === null ? pageCursors.value.length : null));
+
+function showPage(cursors: PageCursor[], remember: boolean) {
+    if (busy.value || paginationPending.value) return;
+    const target = cursors.at(-1) ?? null;
+    const key = paginationKey.value;
+    const url = new URL(pageUrl.value);
+    if (target) url.searchParams.set('after', target);
     else url.searchParams.delete('after');
-    router.get(url.pathname + url.search, {}, { preserveState: true, preserveScroll: true });
+
+    router.get(
+        url.pathname + url.search,
+        {},
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => (paginationPending.value = true),
+            onSuccess: () => {
+                if (!remember || paginationKey.value !== key || after.value !== target) return;
+                cursorHistory.value = cursors;
+                try {
+                    sessionStorage.setItem(key, JSON.stringify(cursors));
+                } catch {
+                    // The current page can still step back using the in-memory history.
+                }
+            },
+            onFinish: () => (paginationPending.value = false),
+        },
+    );
 }
 function nextPage() {
-    if (!props.nextCursor || busy.value) return;
-    pageCursors.value = [...pageCursors.value, props.nextCursor];
-    showPage(props.nextCursor);
+    if (props.nextCursor) showPage([...pageCursors.value, props.nextCursor], true);
 }
 function previousPage() {
-    if (!pageCursors.value.length || busy.value) return;
-    pageCursors.value = pageCursors.value.slice(0, -1);
-    showPage(pageCursors.value.at(-1));
+    if (after.value) showPage(pageCursors.value.slice(0, -1), false);
 }
 const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
 function listTabClass(tab: (typeof listTabViews)[number]) {
@@ -339,13 +375,16 @@ const partialDays = computed(() =>
 // The calendar asks the server for exactly the visible days, in the reader's own time zone.
 const calendarLoading = ref(false);
 watch(
-    () =>
-        view.value === 'week' || view.value === 'month'
-            ? { ...calendarWindow(dates.value, zone.value), zone: zone.value }
-            : null,
-    (window) => {
+    [
+        () =>
+            view.value === 'week' || view.value === 'month'
+                ? { ...calendarWindow(dates.value, zone.value), zone: zone.value }
+                : null,
+        () => page.url,
+    ],
+    ([window, pageUrl]) => {
         if (!window || typeof document === 'undefined') return;
-        const url = new URL(page.url, 'http://localhost');
+        const url = new URL(pageUrl, 'http://localhost');
         const wanted = { from: String(window.from), to: String(window.to), zone: window.zone };
         if (Object.entries(wanted).every(([key, value]) => url.searchParams.get(key) === value)) return;
         for (const [key, value] of Object.entries(wanted)) url.searchParams.set(key, value);
@@ -840,8 +879,8 @@ async function submit(action: string) {
                     <li v-for="day in partialDays" :key="day.date.toString()">
                         {{
                             t(
-                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: showing the first ${day.shown} of ${day.total} posts. The Queue lists all of them.`,
-                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: se muestran las primeras ${day.shown} de ${day.total} publicaciones. La cola las muestra todas.`,
+                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: showing the first ${day.shown} of ${day.total} posts. See All posts for the full list.`,
+                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: se muestran las primeras ${day.shown} de ${day.total} publicaciones. Consulta Todas para ver la lista completa.`,
                             )
                         }}
                     </li>
@@ -1017,21 +1056,24 @@ async function submit(action: string) {
         </div>
         <nav
             v-if="
-                ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'].includes(view) &&
-                (pageCursors.length || nextCursor)
+                ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'].includes(view) && (after || nextCursor)
             "
             class="flex flex-wrap items-center justify-end gap-2"
             :aria-label="t('Post pages', 'Páginas de publicaciones')"
         >
-            <Button size="sm" variant="outline" :disabled="busy || !pageCursors.length" @click="previousPage">{{
+            <Button size="sm" variant="outline" :disabled="busy || paginationPending || !after" @click="previousPage">{{
                 t('Previous page', 'Página anterior')
             }}</Button>
-            <span class="text-sm text-muted-foreground tabular-nums" aria-live="polite"
+            <span v-if="pageNumber !== null" class="text-sm text-muted-foreground tabular-nums" aria-live="polite"
                 >{{ t('Page', 'Página') }} {{ pageNumber }}</span
             >
-            <Button size="sm" variant="outline" :disabled="busy || !nextCursor" @click="nextPage">{{
-                t('Next page', 'Página siguiente')
-            }}</Button>
+            <Button
+                size="sm"
+                variant="outline"
+                :disabled="busy || paginationPending || !nextCursor"
+                @click="nextPage"
+                >{{ t('Next page', 'Página siguiente') }}</Button
+            >
         </nav>
         <Dialog v-model:open="open"
             ><DialogContent class="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-5xl">

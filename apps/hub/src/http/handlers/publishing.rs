@@ -58,9 +58,26 @@ impl Channel {
 pub(crate) struct Listing {
     view: Option<String>,
     after: Option<String>,
-    from: Option<i64>,
-    to: Option<i64>,
-    zone: Option<String>,
+}
+
+impl Listing {
+    fn window(&self, request: &Request) -> laravel::Result<Window> {
+        let view = self.view.as_deref();
+        let (mut from, mut to, mut zone) = (None, None, None);
+        if matches!(view, Some("week" | "month")) {
+            // The typed query extractor drops invalid or blank optional values.
+            let query = request.uri().query().unwrap_or_default();
+            for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+                match key.as_ref() {
+                    "from" => from = Some(value.parse().map_err(|_| laravel::abort(422))?),
+                    "to" => to = Some(value.parse().map_err(|_| laravel::abort(422))?),
+                    "zone" => zone = Some(value),
+                    _ => {}
+                }
+            }
+        }
+        Window::parse(view, self.after.as_deref(), (from, to, zone.as_deref()))
+    }
 }
 
 pub(crate) async fn index(
@@ -69,12 +86,9 @@ pub(crate) async fn index(
     Query(channel): Query<Channel>,
     Query(listing): Query<Listing>,
     session: Session,
+    request: Request,
 ) -> laravel::Result<Response> {
-    let window = Window::parse(
-        listing.view.as_deref(),
-        listing.after.as_deref(),
-        (listing.from, listing.to, listing.zone.as_deref()),
-    )?;
+    let window = listing.window(&request)?;
     let spaces = laravel_adapter::list(user.id).await?;
     let active = spaces
         .iter()

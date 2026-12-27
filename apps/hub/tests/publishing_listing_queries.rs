@@ -25,8 +25,11 @@ async fn seed(workspace: uuid::Uuid, author: uuid::Uuid, count: i64) -> laravel:
         .await?;
         tx.query(
             "INSERT INTO publications(post_id,state,due_at,zone)
-             SELECT id,'scheduled',2000000000+(row_number() OVER (ORDER BY id))::bigint*60,'UTC'
-             FROM posts WHERE workspace_id=$1",
+             SELECT id, CASE WHEN ordinal % 2 = 0 THEN 'failed' ELSE 'scheduled' END,
+                    2000000000 + (ordinal % 28) * 86400 + ordinal, 'UTC'
+             FROM (
+                 SELECT id, row_number() OVER (ORDER BY id) AS ordinal FROM posts WHERE workspace_id=$1
+             ) p",
         )
         .bind(workspace)
         .statement()
@@ -57,17 +60,25 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
     ];
     for view in views {
         let mut counts = Vec::new();
+        let mut returned = Vec::new();
         for workspace in [small, large] {
             statements.store(0, Ordering::SeqCst);
-            app.get(format!("/w/{workspace}/publishing?network=linkedin&{view}"))
+            let response = app
+                .get(format!("/w/{workspace}/publishing?network=linkedin&{view}"))
                 .acting_as(&owner)
-                .await
-                .assert_ok();
+                .await;
             counts.push(statements.load(Ordering::SeqCst));
+            response.assert_ok();
+            let inertia = response.assert_inertia();
+            returned.push(inertia.prop("posts").and_then(|posts| posts.as_array()).unwrap().len());
         }
+        assert!(
+            returned[0] > 0 && returned[0] < returned[1],
+            "{view}: returned {returned:?} posts"
+        );
         assert_eq!(
             counts[0], counts[1],
-            "{view}: 3 posts and 400 posts run the same statements"
+            "{view}: different result sizes run the same statements"
         );
         println!("{view}: {} statements", counts[0]);
     }
