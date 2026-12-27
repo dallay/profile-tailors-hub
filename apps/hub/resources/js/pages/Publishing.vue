@@ -80,6 +80,11 @@ const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaId = ref<string>();
 const mediaRefresh = ref(0);
+// An in-flight media mutation can complete after the composer unmounts. Only invalidate
+// the current workspace, while keeping picker selection local to the originating component.
+function invalidateMedia(path: string) {
+    if (path === mediaBase.value) mediaRefresh.value++;
+}
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 const busy = ref(false),
@@ -567,7 +572,7 @@ async function submit(action: string) {
             :path="mediaBase"
             :csrf="csrfToken"
             :refresh="mediaRefresh"
-            @changed="mediaRefresh++"
+            :invalidate="invalidateMedia"
         />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
             <PublishingPreferences :schedule="schedule" :workspace-id="activeWorkspace.id" :network="network" />
@@ -1017,7 +1022,7 @@ async function submit(action: string) {
                             <MediaLibrary
                                 :path="mediaBase"
                                 :refresh="mediaRefresh"
-                                @changed="mediaRefresh++"
+                                :invalidate="invalidateMedia"
                                 :csrf="csrfToken"
                                 picker
                                 :selected="mediaId"

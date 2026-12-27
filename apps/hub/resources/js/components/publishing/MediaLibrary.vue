@@ -22,10 +22,11 @@ const props = defineProps<{
     path: string;
     refresh: number;
     csrf: string;
+    invalidate: (path: string) => void;
     picker?: boolean;
     selected?: string;
 }>();
-const emit = defineEmits<{ choose: [id: string]; changed: [] }>();
+const emit = defineEmits<{ choose: [id: string] }>();
 const busy = ref(false),
     message = ref('');
 const input = ref<HTMLInputElement>();
@@ -33,6 +34,7 @@ const uploadInputId = useId();
 const emptyPage = (): MediaPage => ({ files: [], next_cursor: null, selected: null });
 const page = ref<MediaPage>(emptyPage());
 const cursors = ref<(string | null)[]>([null]);
+const retryCursors = ref<(string | null)[]>([null]);
 const loading = ref(false);
 const loaded = ref(false);
 const listError = ref('');
@@ -57,6 +59,7 @@ async function load(stack: (string | null)[], reset = false) {
     const controller = new AbortController();
     const path = props.path;
     request = controller;
+    retryCursors.value = stack;
     if (reset) {
         // Do not display another workspace's data while its replacement request is pending.
         page.value = emptyPage();
@@ -81,6 +84,7 @@ async function load(stack: (string | null)[], reset = false) {
             if (response.status === 403 || response.status === 404) {
                 page.value = emptyPage();
                 cursors.value = [null];
+                retryCursors.value = [null];
                 loaded.value = false;
             }
             throw new Error();
@@ -132,6 +136,7 @@ async function upload() {
     busy.value = true;
     message.value = '';
     const path = props.path;
+    const invalidate = props.invalidate;
     try {
         if (file.size > 5 * 1024 * 1024) throw new Error();
         const data = new FormData();
@@ -143,10 +148,8 @@ async function upload() {
         });
         if (!response.ok) throw new Error();
         const { id } = await response.json();
-        if (mounted && props.path === path) {
-            if (props.picker) emit('choose', id);
-            emit('changed');
-        }
+        if (mounted && props.path === path && props.picker) emit('choose', id);
+        invalidate(path);
     } catch {
         if (!mounted || props.path !== path) return;
         message.value = t(
@@ -162,9 +165,10 @@ async function remove(file: MediaFile) {
     busy.value = true;
     message.value = '';
     const path = props.path;
+    const invalidate = props.invalidate;
     try {
         await post(path + '/' + file.id + '/delete', {}, props.csrf);
-        if (mounted && props.path === path) emit('changed');
+        invalidate(path);
     } catch {
         if (!mounted || props.path !== path) return;
         message.value = t(
@@ -211,7 +215,7 @@ async function remove(file: MediaFile) {
             class="flex flex-wrap items-center gap-2 text-sm text-brand-destructive-text"
         >
             {{ listError }}
-            <Button size="sm" variant="outline" :disabled="loading" @click="load(cursors)">{{
+            <Button size="sm" variant="outline" :disabled="loading" @click="load(retryCursors)">{{
                 t('Retry', 'Reintentar')
             }}</Button>
         </div>

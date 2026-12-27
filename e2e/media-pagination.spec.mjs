@@ -43,14 +43,39 @@ test("Media library pages and restores a selected older image", async ({ page })
   await expect(page.getByRole("button", { name: "asset-105.png", exact: true })).toBeVisible();
   await screenshot(page, "media-library-first-page");
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
+  const endpoint = new RegExp(`/w/${workspace}/media(?:\\?|$)`);
+  let failNext = true;
+  await page.route(endpoint, async (route) => {
+    if (failNext && route.request().method() === "GET") {
+      failNext = false;
+      return route.fulfill({ status: 500, body: "synthetic failure" });
+    }
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Could not load images");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
+  await page.unroute(endpoint);
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(6);
   await expect(page.getByRole("button", { name: oldest, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
+  let failPrevious = true;
+  await page.route(endpoint, async (route) => {
+    if (failPrevious && route.request().method() === "GET") {
+      failPrevious = false;
+      return route.abort("failed");
+    }
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Previous page", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Could not load images");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest)\.png$/ })).toHaveCount(50);
+  await page.unroute(endpoint);
 
   await page.getByRole("button", { name: "New post", exact: true }).click();
   const editor = page.getByRole("dialog");
@@ -88,5 +113,43 @@ test("Media library pages and restores a selected older image", async ({ page })
   await page.getByRole("button", { name: "Página siguiente", exact: true }).click();
   await expect(page.getByRole("button", { name: /^(asset-\d{3}|newest|new-selection)\.png$/ })).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("No se pudieron cargar las imágenes. Inténtalo de nuevo.");
-  await expect(page.getByRole("button", { name: "Reintentar", exact: true })).toBeVisible();
+  const retry = page.getByRole("button", { name: "Reintentar", exact: true });
+  await expect(retry).toBeVisible();
+  const retried = page.waitForRequest((request) => endpoint.test(request.url()) && request.method() === "GET");
+  await retry.click();
+  expect(new URL((await retried).url()).searchParams.has("after")).toBe(false);
+  await expect(page.getByRole("alert")).toContainText("No se pudieron cargar las imágenes");
+});
+
+test("Media library refreshes after a closed picker upload", async ({ page }) => {
+  await enroll(page, { name: "Media upload lifetime", email: "media-upload-lifetime@example.test" });
+  const social = await page.getByRole("navigation", { name: "Products" }).getByRole("link", { name: "Social", exact: true }).getAttribute("href");
+  const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(social ?? "")?.[1];
+  expect(workspace).toBeDefined();
+  await page.goto(`/w/${workspace}/publishing?view=media&network=linkedin`);
+  await expect(page.getByText("No images yet", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  const editor = page.getByRole("dialog");
+  const endpoint = new RegExp(`/w/${workspace}/media(?:\\?|$)`);
+  let finish;
+  const responseGate = new Promise((resolve) => { finish = resolve; });
+  let uploaded = false;
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const response = await route.fetch();
+    uploaded = response.ok();
+    await responseGate;
+    await route.fulfill({ response });
+  });
+  try {
+    await editor.locator('input[type="file"]').setInputFiles({ name: "late-upload.png", mimeType: "image/png", buffer: await page.screenshot() });
+    await expect.poll(() => uploaded).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+    finish();
+    await expect(page.getByRole("button", { name: "late-upload.png", exact: true })).toBeVisible();
+  } finally {
+    finish();
+    await page.unroute(endpoint);
+  }
 });
