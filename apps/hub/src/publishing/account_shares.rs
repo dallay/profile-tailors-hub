@@ -114,7 +114,7 @@ pub(crate) async fn ask(
 /// The requests the reader may see: every one for an owner, their own for a member.
 pub(crate) async fn list(actor: Author) -> laravel::Result<Vec<Listed>> {
     db::transaction(async move |tx| {
-        let access = access::authorize(tx, actor, Action::View).await?;
+        let access = access::authorize_read(tx, actor).await?;
         let rows = tx
             .query(
                 "SELECT r.id,r.account_id,a.provider,a.display_name,u.name,r.requested_by,r.status,

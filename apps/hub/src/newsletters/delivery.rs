@@ -1,10 +1,12 @@
-use laravel::db::{self, Transaction};
+use laravel::db::{self, FromRow, Transaction};
 
 use super::ports::{DeliveryMode, MailError, Mailer, OutboundMessage};
 
 const MAX_DELIVERY_ATTEMPTS: i32 = 5;
 const BASE_RETRY_SECONDS: i64 = 30;
 const MAX_BACKOFF_SECONDS: i64 = 3600;
+const STALE_CLAIM_SECONDS: i64 = 300;
+const STALE_SWEEP_BATCH: i64 = 100;
 // About five seconds of row/address-contention waiting (excluding DB round-trip time).
 // Do not consume the existing five-attempt provider retry budget on local contention.
 const FINAL_GATE_ATTEMPTS: usize = 50;
@@ -32,7 +34,7 @@ enum FinalGate {
 async fn defer_unsent(tx: &mut Transaction<'_>, claim: &Claim, retry_at: Option<i64>) -> laravel::Result<()> {
     tx.query("SET LOCAL lock_timeout='250ms'").statement().await?;
     // The final bounded release must not itself block on an independently locked delivery row.
-    let locked = tx.query("SELECT 1 FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2 AND provider_ref=$3 AND attempts=$4 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL FOR UPDATE SKIP LOCKED")
+    let locked = tx.query("SELECT 1 FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2 AND provider_ref=$3 AND pre_io_claim_ref=$3 AND attempts=$4 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL FOR UPDATE SKIP LOCKED")
         .bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).select_one().await?;
     if locked.is_none() {
         if still_owned(tx, claim).await? {
@@ -42,18 +44,18 @@ async fn defer_unsent(tx: &mut Transaction<'_>, claim: &Claim, retry_at: Option<
         }
         return Ok(());
     }
-    tx.query("UPDATE newsletter_deliveries SET state='pending',attempts=attempts-1,claimed_at=NULL,provider_ref=NULL,retry_at=$1 WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND attempts=$5 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
+    tx.query("UPDATE newsletter_deliveries SET state='pending',attempts=attempts-1,claimed_at=NULL,provider_ref=NULL,pre_io_claim_ref=NULL,retry_at=$1 WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND pre_io_claim_ref=$4 AND attempts=$5 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
         .bind(retry_at).bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).statement().await?;
     Ok(())
 }
 
 async fn still_owned(tx: &mut Transaction<'_>, claim: &Claim) -> laravel::Result<bool> {
-    Ok(tx.query("SELECT 1 FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2 AND provider_ref=$3 AND attempts=$4 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
+    Ok(tx.query("SELECT 1 FROM newsletter_deliveries WHERE campaign_id=$1 AND subscriber_id=$2 AND provider_ref=$3 AND pre_io_claim_ref=$3 AND attempts=$4 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
         .bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).select_one().await?.is_some())
 }
 
 async fn stop_unsent(tx: &mut Transaction<'_>, claim: &Claim, state: &str) -> laravel::Result<FinalGate> {
-    tx.query("UPDATE newsletter_deliveries SET state=$1 WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND attempts=$5 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
+    tx.query("UPDATE newsletter_deliveries SET state=$1,pre_io_claim_ref=NULL WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND pre_io_claim_ref=$4 AND attempts=$5 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
         .bind(state).bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).statement().await?;
     Ok(FinalGate::Stop)
 }
@@ -72,7 +74,7 @@ async fn final_gate(tx: &mut Transaction<'_>, claim: &Claim) -> laravel::Result<
     if !address_locked {
         return Ok(FinalGate::Contended);
     }
-    let locked = tx.query("SELECT 1 FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id WHERE d.campaign_id=$1 AND d.subscriber_id=$2 AND d.provider_ref=$3 AND d.attempts=$4 AND d.state='sending' AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL FOR UPDATE OF d,c,s,w SKIP LOCKED")
+    let locked = tx.query("SELECT 1 FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id WHERE d.campaign_id=$1 AND d.subscriber_id=$2 AND d.provider_ref=$3 AND d.pre_io_claim_ref=$3 AND d.attempts=$4 AND d.state='sending' AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL FOR UPDATE OF d,c,s,w SKIP LOCKED")
         .bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).select_one().await?;
     if locked.is_none() {
         // A skipped row is not a revoked consent. Retry outside the transaction if the same
@@ -156,7 +158,7 @@ async fn final_gate(tx: &mut Transaction<'_>, claim: &Claim) -> laravel::Result<
         .bind(&claim.recipient_encrypted)
         .statement()
         .await?;
-    let leased = tx.query("UPDATE newsletter_deliveries SET claimed_at=$1 WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND attempts=$5 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
+    let leased = tx.query("UPDATE newsletter_deliveries SET claimed_at=$1,pre_io_claim_ref=NULL WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND pre_io_claim_ref=$4 AND attempts=$5 AND state='sending' AND provider_outcome IS NULL AND provider_message_id IS NULL")
         .bind(laravel::now().timestamp().as_second()).bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).statement().await?.rows_affected();
     if leased != 1 {
         return Err(laravel::Error::msg(
@@ -192,16 +194,57 @@ fn retry_delay_seconds(attempt: i32, retry_after_seconds: Option<i64>) -> i64 {
     retry_after_seconds.unwrap_or_default().max(backoff)
 }
 
-pub async fn dispatch_with(mailer: &impl Mailer) -> laravel::Result<()> {
-    let now = laravel::now().timestamp().as_second();
+#[derive(FromRow, serde::Serialize)]
+struct ExpiredClaim {
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+    provider_ref: Option<String>,
+    pre_io_claim_ref: Option<String>,
+    claimed_at: i64,
+    attempts: i32,
+}
+
+async fn sweep_expired_claims(now: i64) -> laravel::Result<()> {
+    let cutoff = now.saturating_sub(STALE_CLAIM_SECONDS);
     db::transaction(async move |tx| {
-        tx.query("UPDATE newsletter_deliveries SET state='uncertain' WHERE state='sending' AND claimed_at<$1")
-            .bind(now - 300)
-            .statement()
-            .await?;
+        tx.query("SET LOCAL lock_timeout='250ms'").statement().await?;
+        // Bound both row locks and work; an independently locked claim can wait for the next sweep.
+        let locked: Vec<ExpiredClaim> = tx.query("SELECT campaign_id,subscriber_id,provider_ref,pre_io_claim_ref,claimed_at,attempts FROM newsletter_deliveries WHERE state='sending' AND claimed_at<$1 ORDER BY campaign_id,subscriber_id LIMIT $2 FOR UPDATE SKIP LOCKED")
+            .bind(cutoff).bind(STALE_SWEEP_BATCH).select_as().await?;
+        if locked.is_empty() {
+            return Ok(());
+        }
+        // Fresh snapshot under the same row locks: proof must be explicitly bound to this exact
+        // attempt, never inferred from an absent correlation alone. A gate that won the lock
+        // first refreshed the lease and cleared the marker atomically with its correlation.
+        let candidates = serde_json::to_string(&locked).map_err(laravel::Error::from)?;
+        tx.query("WITH locked AS (
+            SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,provider_ref text,pre_io_claim_ref text,claimed_at bigint,attempts integer)
+        ), expired AS MATERIALIZED (
+            SELECT d.campaign_id,d.subscriber_id,
+                (d.provider_ref IS NOT NULL AND d.pre_io_claim_ref IS NOT NULL AND d.pre_io_claim_ref=d.provider_ref AND d.attempts>0
+                 AND d.provider_message_id IS NULL AND d.provider_outcome IS NULL
+                 AND d.reconciliation_cursor IS NULL AND d.reconciliation_cursor_history='' AND d.reconciliation_match IS NULL
+                 AND NOT d.reconciliation_ambiguous AND NOT d.reconciliation_complete AND d.reconciliation_checked_at IS NULL
+                 AND NOT EXISTS(SELECT 1 FROM newsletter_delivery_correlations c WHERE c.provider_ref=d.provider_ref)) AS unsent
+            FROM newsletter_deliveries d JOIN locked l ON d.campaign_id=l.campaign_id AND d.subscriber_id=l.subscriber_id
+            WHERE d.state='sending' AND d.claimed_at<$2 AND d.claimed_at=l.claimed_at AND d.attempts=l.attempts
+              AND d.provider_ref IS NOT DISTINCT FROM l.provider_ref AND d.pre_io_claim_ref IS NOT DISTINCT FROM l.pre_io_claim_ref
+        )
+        UPDATE newsletter_deliveries d SET state=CASE WHEN e.unsent THEN 'pending' ELSE 'uncertain' END,
+            attempts=CASE WHEN e.unsent THEN d.attempts-1 ELSE d.attempts END,
+            provider_ref=CASE WHEN e.unsent THEN NULL ELSE d.provider_ref END,
+            claimed_at=CASE WHEN e.unsent THEN NULL ELSE d.claimed_at END,
+            retry_at=CASE WHEN e.unsent THEN $3 ELSE d.retry_at END,
+            pre_io_claim_ref=NULL
+        FROM expired e WHERE d.campaign_id=e.campaign_id AND d.subscriber_id=e.subscriber_id")
+            .bind(candidates).bind(cutoff).bind(now.saturating_add(BASE_RETRY_SECONDS)).statement().await?;
         Ok(())
-    })
-    .await?;
+    }).await
+}
+
+pub async fn dispatch_with(mailer: &impl Mailer) -> laravel::Result<()> {
+    sweep_expired_claims(laravel::now().timestamp().as_second()).await?;
     for _ in 0..100 {
         if !deliver_one_with(mailer).await? {
             break;
@@ -282,7 +325,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
                 consent_generation: row.try_get("consent_generation")?, sender_domain: row.try_get("sender_domain_id")?,
                 recipient_encrypted: laravel::crypt::encrypt(email)?, message })
         }).transpose()?;
-        tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5,attempts=$6,retry_at=NULL WHERE campaign_id=$3 AND subscriber_id=$4")
+        tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5,attempts=$6,retry_at=NULL,pre_io_claim_ref=CASE WHEN $1='sending' THEN $5 ELSE NULL END WHERE campaign_id=$3 AND subscriber_id=$4")
             .bind(if allowed { "sending" } else if subscriber_allowed { "failed" } else { "suppressed" })
             .bind(now)
             .bind(campaign)
@@ -317,7 +360,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
     match mailer.deliver(message, DeliveryMode::Immediate).await {
         Ok(receipt) => {
             db::transaction(async move |tx| {
-                tx.query("UPDATE newsletter_deliveries SET state='sent',provider_message_id=COALESCE(provider_message_id,$1) WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND state IN ('sending','uncertain') AND provider_outcome IS NULL")
+                tx.query("UPDATE newsletter_deliveries SET state='sent',provider_message_id=COALESCE(provider_message_id,$1),pre_io_claim_ref=NULL WHERE campaign_id=$2 AND subscriber_id=$3 AND provider_ref=$4 AND state IN ('sending','uncertain') AND provider_outcome IS NULL")
                     .bind(receipt.provider_message_id)
                     .bind(campaign)
                     .bind(subscriber)
@@ -344,7 +387,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
                 MailError::RateLimited { .. } => ("failed", None),
             };
             db::transaction(async move |tx| {
-                tx.query("UPDATE newsletter_deliveries SET state=$1,retry_at=$2 WHERE campaign_id=$3 AND subscriber_id=$4 AND provider_ref=$5 AND state IN ('sending','uncertain') AND provider_outcome IS NULL")
+                tx.query("UPDATE newsletter_deliveries SET state=$1,retry_at=$2,pre_io_claim_ref=NULL WHERE campaign_id=$3 AND subscriber_id=$4 AND provider_ref=$5 AND state IN ('sending','uncertain') AND provider_outcome IS NULL")
                     .bind(state)
                     .bind(retry_at)
                     .bind(campaign)
