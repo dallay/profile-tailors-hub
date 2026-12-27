@@ -215,7 +215,7 @@ async fn lock_timeout_then_success(app: &Application, url: &str) -> laravel::Res
 
 /// Create and migrate a disposable database, then run the lock scenario against it.
 async fn run_disposable(base: String, name: String) -> laravel::Result<()> {
-    let admin = session(&base, "admin").await?;
+    let admin = session(&base, &admin_role(&name)).await?;
     admin
         .batch_execute(&format!("CREATE DATABASE {name}"))
         .await
@@ -263,6 +263,31 @@ async fn run_disposable(base: String, name: String) -> laravel::Result<()> {
 async fn drop_disposable(base: &str, name: &str) -> laravel::Result<()> {
     tokio::time::timeout(CLEANUP_DEADLINE, async {
         let cleanup = session(base, "cleanup").await?;
+        // Aborting a client future does not necessarily stop a server-side CREATE DATABASE.
+        // Quiesce only this randomly labelled fixture's admin, in the same leased database
+        // and under the same test role. Never terminate by a shared prefix or user alone.
+        let label = format!("{LABEL}-{}", admin_role(name));
+        cleanup
+            .query(
+                "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity
+             WHERE application_name=$1 AND datname=current_database() AND usename=current_user
+               AND backend_type='client backend' AND pid<>pg_backend_pid()",
+                &[&label],
+            )
+            .await
+            .map_err(failure)?;
+        let remaining: bool = cleanup
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name=$1
+             AND datname=current_database() AND usename=current_user AND backend_type='client backend')",
+                &[&label],
+            )
+            .await
+            .map_err(failure)?
+            .get(0);
+        if remaining {
+            return Err(failure("the fixture admin backend did not exit before cleanup"));
+        }
         cleanup
             .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
             .await
@@ -272,12 +297,12 @@ async fn drop_disposable(base: &str, name: &str) -> laravel::Result<()> {
     .map_err(|_| failure("dropping the disposable database exceeded its deadline"))?
 }
 
-/// Cross-session locks need committed rows, which the rollback-only harness transaction cannot
-/// provide. Use a disposable database, migrated by a second app, and always drop it.
-#[laravel::test]
-async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes(
-    app: Application,
-) -> laravel::Result<()> {
+/// A unique admin label binds cleanup to this fixture, not another parallel test.
+fn admin_role(name: &str) -> String {
+    format!("admin-{name}")
+}
+
+async fn disposable_identity(app: &Application) -> laravel::Result<(String, String)> {
     let leased = db::query!("SELECT current_database()")
         .scalar::<String>()
         .await?
@@ -296,6 +321,16 @@ async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes
         "newsletter_index_lock_{}",
         bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
     );
+    Ok((base, name))
+}
+
+/// Cross-session locks need committed rows, which the rollback-only harness transaction cannot
+/// provide. Use a disposable database, migrated by a second app, and always drop it.
+#[laravel::test]
+async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes(
+    app: Application,
+) -> laravel::Result<()> {
+    let (base, name) = disposable_identity(&app).await?;
 
     // A spawned task turns a panic into an error, and can be aborted when the deadline expires.
     let mut runner = tokio::spawn(run_disposable(base.clone(), name.clone()));
@@ -319,4 +354,48 @@ async fn a_held_subscriber_write_times_the_migration_out_without_partial_indexes
         (Err(error), Err(cleanup)) => Err(failure(format!("{error}; cleanup also failed: {cleanup}"))),
         (outcome, cleanup) => outcome.and(cleanup),
     }
+}
+
+/// Check that cleanup waits for the fixture's own server-side work, while preserving another
+/// connection with a similar label. A sleeping statement models work outliving its client task.
+#[laravel::test]
+async fn cleanup_quiesces_only_the_owned_admin_backend(app: Application) -> laravel::Result<()> {
+    let (base, name) = disposable_identity(&app).await?;
+    let admin = session(&base, &admin_role(&name)).await?;
+    let other = session(&base, &format!("{}-x", admin_role(&name))).await?;
+    let label = format!("{LABEL}-{}", admin_role(&name));
+    let scenario = async {
+        admin.batch_execute(&format!("CREATE DATABASE {name}")).await.map_err(failure)?;
+        let worker = tokio::spawn(async move { admin.simple_query("SELECT pg_sleep(20)").await });
+        let ready = tokio::time::timeout(CONNECT_DEADLINE, async {
+            loop {
+                let active: bool = other.query_one(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND datname=current_database() AND usename=current_user AND state='active')",
+                    &[&label],
+                ).await.map_err(failure)?.get(0);
+                if active { return Ok::<(), laravel::Error>(()); }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        }).await;
+        worker.abort();
+        let _ = tokio::time::timeout(CONNECT_DEADLINE, worker).await
+            .map_err(|_| failure("the fixture admin task did not cancel"))?;
+        ready.map_err(|_| failure("admin statement did not become active"))?
+    }.await;
+    let cleanup = drop_disposable(&base, &name).await;
+    match (scenario, cleanup) {
+        (Err(error), Err(cleanup)) => return Err(failure(format!("{error}; cleanup also failed: {cleanup}"))),
+        (scenario, cleanup) => scenario.and(cleanup)?,
+    }
+    let row = other.query_one(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND datname=current_database() AND usename=current_user), EXISTS (SELECT 1 FROM pg_database WHERE datname=$2)",
+        &[&label, &name],
+    ).await.map_err(failure)?;
+    assert!(
+        !row.get::<_, bool>(0),
+        "owned admin backend must have exited before cleanup returns"
+    );
+    assert!(!row.get::<_, bool>(1), "disposable database must be gone");
+    // Querying through the other labelled session above also proves it was not terminated.
+    Ok(())
 }
