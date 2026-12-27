@@ -230,12 +230,25 @@ async fn a_revoked_confirmation_must_not_reach_transport_when_the_queue_worker_r
                     Ok(campaign)
                 }).await?;
                 assert!(app::newsletters::infrastructure::dispatch_monitored().await.is_err());
-                committed.assert_database_has("newsletter_deliveries", json!({"campaign_id":campaign,"state":"pending","attempts":0})).await;
+                // Campaign claims commit before their final transport authorization. A
+                // failed correlation write must leave this attempt fenced, without I/O.
+                let unsent_claim = json!({"campaign_id":campaign,"state":"sending","attempts":1,"provider_message_id":null,"provider_outcome":null});
+                committed.assert_database_has("newsletter_deliveries", unsent_claim.clone()).await;
                 assert_eq!(*captured.lock().unwrap(), ["allowed@example.test", "fallback@example.test"]);
                 let failed = db::table("newsletter_dispatch_monitor").value::<i64>("last_failed_at").await?;
                 assert!(failed.is_some());
                 db::transaction(async move |tx| {
                     tx.query("ALTER TABLE campaign_correlations_unavailable RENAME TO newsletter_delivery_correlations").statement().await?;
+                    let correlated = tx.query("SELECT count(*) FROM newsletter_delivery_correlations c JOIN newsletter_deliveries d ON d.provider_ref=c.provider_ref WHERE d.campaign_id=$1").bind(campaign).scalar::<i64>().await?;
+                    assert_eq!(correlated, Some(0), "the failed gate committed no provider correlation");
+                    Ok(())
+                }).await?;
+                // A fresh dispatcher must not immediately resend the live, fenced claim,
+                // even once the correlation table is available again.
+                app::newsletters::infrastructure::dispatch().await?;
+                committed.assert_database_has("newsletter_deliveries", unsent_claim).await;
+                assert_eq!(*captured.lock().unwrap(), ["allowed@example.test", "fallback@example.test"]);
+                db::transaction(async move |tx| {
                     tx.query("DELETE FROM newsletter_campaigns WHERE id=$1").bind(campaign).statement().await?;
                     Ok(())
                 }).await?;
