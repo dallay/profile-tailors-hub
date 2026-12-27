@@ -166,6 +166,9 @@ async fn an_empty_publication_reports_zero_counts(app: Application) -> laravel::
     .equals("analytics.activeSubscribers", 0)
     .equals("analytics.sent", 0)
     .equals("analytics.pending", 0)
+    .equals("analytics.uncertain", 0)
+    .equals("analytics.failed", 0)
+    .equals("analytics.suppressed", 0)
     .equals("deliverability.bounced", 0)
     .equals("deliverability.complained", 0);
     Ok(())
