@@ -2719,7 +2719,7 @@ test("product rail and contextual navigation switch products without changing wo
   ).toBeVisible();
   await expect(domainDialog).toContainText("Domain name");
   await domainDialog.getByLabel("Domain name", { exact: true }).fill("go.example.test");
-  await domainDialog.getByRole("button", { name: "Create TXT challenge", exact: true }).click();
+  await domainDialog.getByRole("button", { name: "Generate TXT record", exact: true }).click();
   await expect(page.locator("main")).toContainText("go.example.test");
   await expect(
     page.getByText("_profiletailors-verification.go.example.test", { exact: true }),
