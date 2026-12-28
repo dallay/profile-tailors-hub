@@ -282,11 +282,11 @@ onUnmounted(() => clearInterval(clockTimer));
                         v-for="entry in visibleEntries(date, hour)"
                         :key="entry.id"
                         type="button"
-                        class="relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         @click.stop="emit('edit', entry.id)"
                     >
                         <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
-                        <span class="flex min-w-0 items-center gap-1 text-muted-foreground">
+                        <span class="flex min-w-0 items-center gap-1 text-muted-foreground group-hover:text-foreground">
                             <span class="shrink-0 rounded bg-primary/10 px-1 text-[10px] text-foreground">{{
                                 networkName
                             }}</span>

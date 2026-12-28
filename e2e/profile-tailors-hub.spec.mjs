@@ -1296,6 +1296,8 @@ test.describe("Social long channels", () => {
         const week = owner.getByRole("region", { name: english ? "Weekly publishing calendar" : "Calendario semanal de publicaciones" });
         // Each hour shows a few posts and folds the rest behind "+N more".
         await expect(week.getByRole("button", { name: /Long dense-/ }).first()).toBeVisible();
+        // Checked while a post is hovered, so its hover colours are checked too.
+        await week.getByRole("button", { name: /Long dense-/ }).first().hover();
         await week.evaluate((element) => element.setAttribute("data-axe", "week"));
         expect((await new AxeBuilder({ page: owner }).include('[data-axe="week"]').analyze()).violations).toEqual([]);
         await captureVariant(owner, `social-long-week-${variant.name}`);
