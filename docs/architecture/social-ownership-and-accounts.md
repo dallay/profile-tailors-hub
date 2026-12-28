@@ -277,8 +277,12 @@ array in the browser. The page now reads one bounded window per request:
 - **Counts:** one grouped query over the reader's visible rows of the channel. This is O(n) in
   that workspace channel and never touches other tenants. A maintained counter was rejected,
   because every delivery update would contend on one hot row per workspace.
-- **Held slots:** computed by the allocator's own occupancy query, so the page never promises a
-  slot that Queue would refuse.
+- **Held slots:** the allocator's own query, read only at the schedule's candidate instants in
+  the 14-day queue horizon. It returns one row per pending post, so a slot two posts share stays
+  held when one of them is edited. The composer sets aside only the edited post's own hold, and a
+  post is named only when the reader may see it.
+- **Pages:** the cursors of earlier pages live in the URL, so a reload, a shared link and the back
+  button keep the page and its way back.
 
 `publications` gains `workspace_id` and `network`, immutable copies of its post's columns. They are
 guarded by a composite foreign key to `posts(workspace_id, network, id)` and filled by an insert
@@ -289,6 +293,27 @@ indexes serve the pending, dated and ideas reads.
 Every page query starts from one workspace's index range, then looks up its partner row by primary
 key. `OFFSET 0` fences stop the planner from replacing that with a merge join over a whole primary
 key.
+
+Two constraints keep these reads honest:
+
+- **Account tenant:** a publication may name only an account of its own workspace and network,
+  through `(workspace_id, network, account_id)`. Disconnecting still clears only `account_id`.
+- **Pending time:** a pending delivery always has `due_at`, so the queue's `(due_at, id)` cursor
+  orders every row.
+
+The page's statements run in one `READ COMMITTED` transaction. Each one sees committed data, but
+the counts and the page may straddle a post that is written between them. The pager therefore
+trusts the cursor, not the count, to decide whether another page exists. Running every read at
+`REPEATABLE READ` was rejected: the authorization locks would then fail with serialization errors
+whenever a membership changes during a read.
+
+A rehearsal on PostgreSQL 19 with 322k synthetic publications compared this with a simpler design
+that joins through `posts` and indexes only that table:
+
+- **Lists:** a drafts request costs 16k buffers here against 146k.
+- **Calendar and counts:** the simpler design is cheaper (152k buffers against 207k for a month
+  request) because its hash join scans every tenant's posts. That cost grows with other
+  workspaces, while these reads grow only with the window and the reader's channel.
 
 ## Live delivery safety and revocation
 
