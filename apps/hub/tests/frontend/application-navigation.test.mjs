@@ -44,7 +44,7 @@ test('context navigation contains only supported product views', () => {
     const groups = navigation.contextNavigation('social', 42);
     assert.deepEqual(
         groups.map(({ id }) => id),
-        ['create', 'publish', 'engage', 'analyze', 'channels', 'settings'],
+        ['create', 'publish', 'analyze', 'channels', 'settings'],
     );
     const social = groups.flatMap((group) => group.items);
     assert.deepEqual(
@@ -57,8 +57,6 @@ test('context navigation contains only supported product views', () => {
             ['queue', '/w/42/publishing?view=queue'],
             ['published', '/w/42/publishing?view=published'],
             ['posts', '/w/42/publishing?view=list'],
-            ['community', '/w/42/publishing?view=community'],
-            ['inbox', '/w/42/publishing?view=inbox'],
             ['insights', '/w/42/publishing?view=insights'],
             ['reports', '/w/42/publishing?view=reports'],
             ['linkedin', '/w/42/publishing?network=linkedin'],
@@ -135,11 +133,6 @@ test('active product and contextual item follow route and supported query state'
         navigation.isContextItemActive('/w/42/publishing?view=published', itemFor('social', 'published')),
         true,
     );
-    assert.equal(
-        navigation.isContextItemActive('/w/42/publishing?view=community', itemFor('social', 'community')),
-        true,
-    );
-    assert.equal(navigation.isContextItemActive('/w/42/publishing?view=inbox', itemFor('social', 'inbox')), true);
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=insights', itemFor('social', 'insights')), true);
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=reports', itemFor('social', 'reports')), true);
     assert.equal(navigation.isContextItemActive('/w/42/publishing', itemFor('social', 'linkedin')), true);
@@ -223,8 +216,8 @@ test('product view state is parsed safely from the current URL', () => {
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=queue'), 'queue');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=published'), 'published');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=preferences'), 'preferences');
-    assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=community'), 'community');
-    assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=inbox'), 'inbox');
+    assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=community'), 'list');
+    assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=inbox'), 'list');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=insights'), 'insights');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=reports'), 'reports');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=unknown'), 'list');

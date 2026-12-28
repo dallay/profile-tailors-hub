@@ -210,14 +210,6 @@ export function contextNavigation(
                     ],
                 },
                 {
-                    id: 'engage',
-                    label: ['Engage', 'Participación'],
-                    items: [
-                        socialLink('community', ['Community', 'Comunidad'], 'community', 'users'),
-                        socialLink('inbox', ['Inbox', 'Bandeja de entrada'], 'inbox', 'message'),
-                    ],
-                },
-                {
                     id: 'analyze',
                     label: ['Analyze', 'Análisis'],
                     items: [
@@ -452,8 +444,6 @@ const publishingViews = [
     'published',
     'attention',
     'preferences',
-    'community',
-    'inbox',
     'insights',
     'reports',
 ] as const;

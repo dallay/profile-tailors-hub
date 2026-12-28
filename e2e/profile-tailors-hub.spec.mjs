@@ -792,7 +792,6 @@ test("workspace overview shows empty states, real drafts, quick actions, and the
     "href",
     `/w/${workspace}/publishing?network=linkedin`,
   );
-  await page.getByRole("button", { name: "Guided tour" }).click();
   await verifyWorkspaceTour(page);
 });
 
@@ -1434,20 +1433,16 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
     page.getByRole("button", { name: /Post queued by the configured schedule/ }),
   ).toBeVisible();
 
-  await productNavigation.getByRole("link", { name: "Community", exact: true }).click();
-  await expect(page).toHaveURL(/view=community/);
-  await expect(page.getByRole("heading", { name: "Community", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "No community activity", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Connected");
+  await expect(productNavigation.getByRole("link", { name: "Community", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(productNavigation.getByRole("link", { name: "Inbox", exact: true })).toHaveCount(0);
 
-  await productNavigation.getByRole("link", { name: "Inbox", exact: true }).click();
-  await expect(page).toHaveURL(/view=inbox/);
-  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "No conversations yet", exact: true }),
-  ).toBeVisible();
+  const publishingUrl = new URL(page.url());
+  await page.goto(`${publishingUrl.pathname}?view=community`);
+  await expect(page.getByRole("heading", { name: /^Posts on / })).toBeVisible();
+  await page.goto(`${publishingUrl.pathname}?view=inbox`);
+  await expect(page.getByRole("heading", { name: /^Posts on / })).toBeVisible();
 
   await productNavigation.getByRole("link", { name: "Insights", exact: true }).click();
   await expect(page).toHaveURL(/view=insights/);
@@ -1457,7 +1452,7 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   );
   await expect(
     page.getByRole("heading", { name: "Engagement data unavailable", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   await productNavigation.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(page).toHaveURL(/view=reports/);
@@ -2493,18 +2488,13 @@ test("product rail and contextual navigation switch products without changing wo
     "Personal workspace",
   );
   await expect(page.getByText("Total Revenue")).toHaveCount(0);
-  await page.getByRole("button", { name: "Explore sample dashboard" }).click();
-  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
-  await expect(page.getByText("Total Revenue", { exact: true })).toBeVisible();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Explore sample dashboard" })).toHaveCount(0);
   if (process.env.SAAS_SCREENSHOT_DIR)
     await page.screenshot({
       path: process.env.SAAS_SCREENSHOT_DIR + "/after-dashboard.png",
       fullPage: true,
       animations: "disabled",
     });
-  await page.getByRole("button", { name: "Back to workspace overview" }).click();
-  await expect(page.getByText("Total Revenue")).toHaveCount(0);
   await page.getByRole("link", { name: "Feedback", exact: true }).click();
   await expect(page.getByText("The Margindrop connection has not been configured.")).toBeVisible();
   await page.route("**/w/*/newsletters**", async (route) => {

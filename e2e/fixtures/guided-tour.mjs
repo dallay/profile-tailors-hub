@@ -5,6 +5,10 @@ export async function verifyWorkspaceTour(page) {
   const dialog = page.getByRole("dialog");
   const launcher = page.getByRole("button", { name: "Guided tour" });
 
+  await expect(launcher).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await launcher.click();
+
   await expect(dialog.getByRole("heading", { name: "Your workspace" })).toBeVisible();
   await expect(dialog).toContainText("1 of 3");
   if (process.env.SAAS_SCREENSHOT_DIR) {
