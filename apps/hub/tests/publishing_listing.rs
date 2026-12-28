@@ -569,6 +569,8 @@ async fn connect_with_schedule(app: &Application, workspace: uuid::Uuid, user: &
             ("slots[0][local_time]", "09:00"),
             ("slots[1][weekday]", "4"),
             ("slots[1][local_time]", "09:00"),
+            ("slots[2][weekday]", "6"),
+            ("slots[2][local_time]", "09:00"),
         ])
         .await
         .assert_redirect();
