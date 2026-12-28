@@ -36,7 +36,7 @@ pub(crate) struct Slot {
     pub local_time: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Schedule {
     pub enabled: bool,

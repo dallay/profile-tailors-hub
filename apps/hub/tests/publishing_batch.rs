@@ -1,0 +1,374 @@
+mod support;
+
+use app::{models::User, publishing::worker};
+use laravel::{
+    db::{self, col, values},
+    testing::prelude::*,
+};
+use support::create_workspace;
+
+async fn connect_channel(app: &Application, workspace: uuid::Uuid, user: &User, network: &str) {
+    app.post(format!("/w/{workspace}/publishing/connect?network={network}"))
+        .acting_as(user)
+        .json(json!({}))
+        .await
+        .assert_ok();
+}
+
+async fn save_schedule(app: &Application, workspace: uuid::Uuid, user: &User, network: &str) {
+    app.post(format!("/w/{workspace}/publishing/schedule?network={network}"))
+        .acting_as(user)
+        .form([
+            ("time_zone", "UTC"),
+            ("enabled", "true"),
+            ("slots[0][weekday]", "1"),
+            ("slots[0][local_time]", "09:00"),
+            ("slots[1][weekday]", "3"),
+            ("slots[1][local_time]", "14:00"),
+            ("slots[2][weekday]", "5"),
+            ("slots[2][local_time]", "17:00"),
+        ])
+        .await
+        .assert_redirect();
+}
+
+#[laravel::test]
+async fn index_exposes_metadata_for_all_supported_channels(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Channel Meta").await?;
+    connect_channel(&app, workspace, &owner, "linkedin").await;
+
+    let response = app
+        .get(format!("/w/{workspace}/publishing?network=all"))
+        .acting_as(&owner)
+        .await;
+    let inertia = response.assert_inertia();
+    assert_eq!(inertia.prop("network").unwrap(), &json!("all"));
+    let channels = inertia.prop("channels").expect("channels prop");
+    assert_eq!(channels["linkedin"]["connected"], json!(true));
+    assert_eq!(channels["linkedin"]["capabilities"]["maxCharacters"], json!(3000));
+    assert_eq!(channels["threads"]["connected"], json!(false));
+    assert_eq!(channels["threads"]["capabilities"]["maxCharacters"], json!(500));
+    Ok(())
+}
+
+#[laravel::test]
+async fn batch_creates_independent_posts_with_overrides_shared_media_and_allows_media_removal(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Batch Drafts").await?;
+
+    db::table("media_blobs")
+        .insert(values! {
+            workspace_id: workspace,
+            digest: "abc123",
+            content: vec![0x89_u8, 0x50, 0x4e, 0x47],
+            mime: "image/png",
+        })
+        .await?;
+    db::table("media_files")
+        .insert(values! {
+            workspace_id: workspace,
+            user_id: owner.id,
+            created_by: owner.id,
+            visibility: "workspace",
+            digest: "abc123",
+            name: "shared.png",
+        })
+        .await?;
+    let media_id = db::table("media_files")
+        .filter(col("workspace_id").eq(workspace))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .unwrap();
+
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+    let response = app
+        .post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "launch-announcement",
+            "action": "save",
+            "media_id": media_id,
+            "channels": [
+                { "network": "linkedin", "body": "Long form LinkedIn launch update" },
+                { "network": "threads", "body": "Short Threads launch update" }
+            ]
+        }))
+        .await;
+    response.assert_ok();
+    let payload: serde_json::Value = response.json();
+    let created = payload["posts"].as_array().expect("created posts array");
+    assert_eq!(created.len(), 2);
+
+    app.assert_database_count("posts", 2).await;
+    app.assert_database_count("publications", 2).await;
+    app.assert_database_has(
+        "posts",
+        json!({
+            "workspace_id": workspace,
+            "network": "linkedin",
+            "body": "Long form LinkedIn launch update",
+            "media_id": media_id,
+            "request_key": "launch-announcement:linkedin",
+            "idea": false,
+        }),
+    )
+    .await;
+    app.assert_database_has(
+        "posts",
+        json!({
+            "workspace_id": workspace,
+            "network": "threads",
+            "body": "Short Threads launch update",
+            "media_id": media_id,
+            "request_key": "launch-announcement:threads",
+            "idea": false,
+        }),
+    )
+    .await;
+
+    // Repeating the same batch request_key fails with 409 and does not create extra rows.
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "launch-announcement",
+            "action": "save",
+            "channels": [
+                { "network": "linkedin", "body": "Long form LinkedIn launch update" },
+                { "network": "threads", "body": "Short Threads launch update" }
+            ]
+        }))
+        .await
+        .assert_status(409);
+    app.assert_database_count("posts", 2).await;
+
+    // Editing one post to remove its image clears media_id without affecting the other channel's post.
+    let linkedin_id = db::table("posts")
+        .filter(col("request_key").eq("launch-announcement:linkedin"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .unwrap();
+    let linkedin_rev = db::table("posts")
+        .filter(col("id").eq(linkedin_id))
+        .value::<i64>("revision")
+        .await?
+        .unwrap();
+
+    app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(json!({
+            "action": "save",
+            "id": linkedin_id,
+            "revision": linkedin_rev,
+            "body": "Updated LinkedIn draft without image",
+            "media_id": null,
+        }))
+        .await
+        .assert_ok();
+
+    app.assert_database_has(
+        "posts",
+        json!({
+            "id": linkedin_id,
+            "body": "Updated LinkedIn draft without image",
+            "media_id": null,
+        }),
+    )
+    .await;
+    app.assert_database_has(
+        "posts",
+        json!({
+            "request_key": "launch-announcement:threads",
+            "media_id": media_id,
+        }),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn batch_rolls_back_completely_when_any_channel_fails_validation_or_connection(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Atomic Rollback").await?;
+    connect_channel(&app, workspace, &owner, "linkedin").await;
+
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+
+    // 1. LinkedIn valid (600 chars), Threads invalid (> 500 chars) -> 422 and 0 rows persisted.
+    let over_threads = "a".repeat(600);
+    let response = app
+        .post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "too-long-threads",
+            "action": "save",
+            "channels": [
+                { "network": "linkedin", "body": over_threads },
+                { "network": "threads", "body": over_threads }
+            ]
+        }))
+        .await;
+    response.assert_status(422);
+    let payload: serde_json::Value = response.json();
+    assert!(
+        payload["errors"]["threads"].is_array(),
+        "expected per-channel error for threads: {payload}"
+    );
+    app.assert_database_count("posts", 0).await;
+    app.assert_database_count("publications", 0).await;
+
+    // 2. LinkedIn connected, Threads disconnected -> publish/schedule fails with 409 and 0 rows persisted.
+    let due = laravel::now().timestamp().as_second() + 600;
+    let response = app
+        .post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "partial-connection",
+            "action": "schedule",
+            "due": due,
+            "zone": "UTC",
+            "channels": [
+                { "network": "linkedin", "body": "Ready on LinkedIn", "driver": "simulated", "expected_delivery_target": "simulated" },
+                { "network": "threads", "body": "Not connected on Threads", "driver": "simulated", "expected_delivery_target": "simulated" }
+            ]
+        }))
+        .await;
+    response.assert_status(409);
+    let payload: serde_json::Value = response.json();
+    assert!(
+        payload["errors"]["threads"].is_array(),
+        "expected per-channel connection error for threads: {payload}"
+    );
+    app.assert_database_count("posts", 0).await;
+    app.assert_database_count("publications", 0).await;
+
+    // 3. Duplicate channel in payload -> 422 and 0 rows persisted.
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "dup-channel",
+            "action": "idea",
+            "channels": [
+                { "network": "linkedin", "body": "First" },
+                { "network": "linkedin", "body": "Second" }
+            ]
+        }))
+        .await
+        .assert_status(422);
+    app.assert_database_count("posts", 0).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn batch_allocates_queue_slots_across_channels_and_rolls_back_when_one_has_no_slot(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Batch Queue").await?;
+    connect_channel(&app, workspace, &owner, "linkedin").await;
+    connect_channel(&app, workspace, &owner, "threads").await;
+    save_schedule(&app, workspace, &owner, "linkedin").await;
+
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+
+    // Threads has no schedule enabled yet -> queuing to both rolls back completely.
+    let response = app
+        .post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "queue-missing-threads-schedule",
+            "action": "queue",
+            "channels": [
+                { "network": "linkedin", "body": "Queued LinkedIn", "expected_delivery_target": "simulated" },
+                { "network": "threads", "body": "Queued Threads", "expected_delivery_target": "simulated" }
+            ]
+        }))
+        .await;
+    response.assert_status(409);
+    let payload: serde_json::Value = response.json();
+    assert!(payload["errors"]["threads"].is_array());
+    app.assert_database_count("posts", 0).await;
+    app.assert_database_count("publications", 0).await;
+
+    // Enable Threads schedule too -> queuing succeeds atomically for both channels.
+    save_schedule(&app, workspace, &owner, "threads").await;
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "queue-both",
+            "action": "queue",
+            "channels": [
+                { "network": "linkedin", "body": "Queued LinkedIn", "expected_delivery_target": "simulated" },
+                { "network": "threads", "body": "Queued Threads", "expected_delivery_target": "simulated" }
+            ]
+        }))
+        .await
+        .assert_ok();
+
+    app.assert_database_count("posts", 2).await;
+    app.assert_database_count("publications", 2).await;
+    for network in ["linkedin", "threads"] {
+        let post_id = db::table("posts")
+            .filter(col("request_key").eq(format!("queue-both:{network}")))
+            .value::<uuid::Uuid>("id")
+            .await?
+            .unwrap();
+        let state = db::table("publications")
+            .filter(col("post_id").eq(post_id))
+            .value::<String>("state")
+            .await?
+            .unwrap();
+        let due_at = db::table("publications")
+            .filter(col("post_id").eq(post_id))
+            .value::<Option<i64>>("due_at")
+            .await?
+            .flatten();
+        assert_eq!(state, "scheduled");
+        assert!(
+            due_at.is_some(),
+            "expected {network} publication to receive a queue slot"
+        );
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn batch_publish_dispatches_and_delivers_each_selected_channel(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Batch Publish").await?;
+    connect_channel(&app, workspace, &owner, "linkedin").await;
+    connect_channel(&app, workspace, &owner, "threads").await;
+
+    let long_key = "k".repeat(64);
+    let response = app
+        .post(format!("/w/{workspace}/publishing/posts/batch"))
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": long_key,
+            "action": "publish",
+            "channels": [
+                { "network": "linkedin", "body": "Live on LinkedIn", "driver": "simulated", "expected_delivery_target": "simulated" },
+                { "network": "threads", "body": "Live on Threads", "driver": "simulated", "expected_delivery_target": "simulated" }
+            ]
+        }))
+        .await;
+    response.assert_ok();
+    let payload: serde_json::Value = response.json();
+    let created = payload["posts"].as_array().expect("created posts");
+    assert_eq!(created.len(), 2);
+
+    for item in created {
+        let id = uuid::Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+        worker::process(id).await?;
+        app.assert_database_has(
+            "publications",
+            json!({"post_id": id, "state": "published", "external_id": format!("simulated:{id}")}),
+        )
+        .await;
+    }
+    Ok(())
+}

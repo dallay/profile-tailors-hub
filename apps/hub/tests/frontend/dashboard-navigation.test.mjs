@@ -86,6 +86,7 @@ test('Publishing refreshes and submits the current delivery target', async () =>
                 'deliveryTarget',
                 'accounts',
                 'accountShares',
+                'channels',
             ],
         },
     ]);
