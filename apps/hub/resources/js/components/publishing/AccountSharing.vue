@@ -61,7 +61,7 @@ function date(seconds: number) {
 }
 
 function reload() {
-    router.reload({ only: ['accounts', 'accountShares'] });
+    router.reload({ only: ['accounts', 'accountShares', 'channels'] });
 }
 
 /** Runs one action at a time; a failure says why, and a conflict reloads what changed. */

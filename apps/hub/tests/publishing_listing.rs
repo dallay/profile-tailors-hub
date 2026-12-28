@@ -737,3 +737,191 @@ async fn a_delivery_cannot_name_another_tenants_account(app: Application) -> lar
     .await;
     Ok(())
 }
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_network(
+    workspace: uuid::Uuid,
+    author: &User,
+    network: &str,
+    key: &str,
+    count: i64,
+    idea: bool,
+    state: &str,
+    due: Option<(i64, i64)>,
+    visibility: &str,
+) -> laravel::Result<()> {
+    let (network, key, state, visibility) = (
+        network.to_owned(),
+        key.to_owned(),
+        state.to_owned(),
+        visibility.to_owned(),
+    );
+    let author = author.id;
+    db::transaction(async move |tx| {
+        tx.query(
+            "INSERT INTO posts(workspace_id,user_id,request_key,body,idea,network,visibility,created_by)
+             SELECT $1,$2,$3||g,'Post '||$3||g,$4,$7,$5,$2 FROM generate_series(1,$6) g",
+        )
+        .bind(workspace)
+        .bind(author)
+        .bind(&key)
+        .bind(idea)
+        .bind(&visibility)
+        .bind(count)
+        .bind(&network)
+        .statement()
+        .await?;
+        tx.query(
+            "INSERT INTO publications(post_id,state,due_at,zone)
+             SELECT id,$3,$4+$5*(row_number() OVER (ORDER BY id))::bigint,'UTC'
+             FROM posts WHERE workspace_id=$1 AND request_key LIKE $2||'%'",
+        )
+        .bind(workspace)
+        .bind(&key)
+        .bind(&state)
+        .bind(due.map(|(first, _)| first))
+        .bind(due.map(|(_, step)| step).unwrap_or(0))
+        .statement()
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn all_channels_filter_merges_networks_across_list_queue_calendar_and_counts(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let member = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "All Channels").await?;
+    add_member(workspace, &member).await?;
+
+    // Seed drafts and ideas across both networks, plus a private row that members must not see.
+    seed_network(
+        workspace,
+        &owner,
+        "linkedin",
+        "li-draft-",
+        30,
+        false,
+        "draft",
+        None,
+        "workspace",
+    )
+    .await?;
+    seed_network(
+        workspace,
+        &owner,
+        "threads",
+        "th-draft-",
+        30,
+        false,
+        "draft",
+        None,
+        "workspace",
+    )
+    .await?;
+    seed_network(
+        workspace,
+        &owner,
+        "threads",
+        "th-idea-",
+        2,
+        true,
+        "draft",
+        None,
+        "workspace",
+    )
+    .await?;
+    seed_network(
+        workspace, &owner, "linkedin", "li-priv-", 3, false, "failed", None, "private",
+    )
+    .await?;
+
+    let base = laravel::now().timestamp().as_second() + 7_200;
+    seed_network(
+        workspace,
+        &owner,
+        "linkedin",
+        "li-sched-",
+        2,
+        false,
+        "scheduled",
+        Some((base, 3_600)),
+        "workspace",
+    )
+    .await?;
+    seed_network(
+        workspace,
+        &owner,
+        "threads",
+        "th-sched-",
+        2,
+        false,
+        "scheduled",
+        Some((base + 1_800, 3_600)),
+        "workspace",
+    )
+    .await?;
+
+    // List view merges both networks and paginates cleanly with keyset cursors.
+    let all_url = |q: &str| format!("/w/{workspace}/publishing?network=all&{q}");
+    let (first, cursor, counts) = read(&app, &owner, all_url("view=list")).await;
+    assert_eq!(first.len(), 50);
+    assert_eq!(counts["all"], 67);
+    assert_eq!(counts["drafts"], 60);
+    assert_eq!(counts["queue"], 4);
+    assert_eq!(counts["ideas"], 2);
+    assert_eq!(counts["attention"], 3);
+    assert!(
+        first
+            .iter()
+            .all(|p| matches!(p["network"].as_str(), Some("linkedin" | "threads")))
+    );
+
+    let cursor = cursor.as_str().expect("second page cursor").to_owned();
+    let (second, next_cursor, _) = read(&app, &owner, all_url(&format!("view=list&after={cursor}"))).await;
+    assert_eq!(second.len(), 17);
+    assert!(next_cursor.is_null());
+
+    // Queue view orders across networks by due_at ascending.
+    let (queue, _, _) = read(&app, &owner, all_url("view=queue")).await;
+    assert_eq!(queue.len(), 4);
+    let queue_networks: Vec<&str> = queue.iter().map(|p| p["network"].as_str().unwrap()).collect();
+    assert_eq!(queue_networks, vec!["linkedin", "threads", "linkedin", "threads"]);
+
+    // Week view returns scheduled posts from both networks inside the requested window.
+    let from = base - 3_600;
+    let to = base + 86_400;
+    let response = app
+        .get(all_url(&format!("view=week&from={from}&to={to}&zone=UTC")))
+        .acting_as(&owner)
+        .await;
+    let inertia = response.assert_inertia();
+    let week_posts = inertia.prop("posts").unwrap().as_array().unwrap();
+    let scheduled_in_week: Vec<&Value> = week_posts.iter().filter(|p| !p["due_at"].is_null()).collect();
+    assert_eq!(scheduled_in_week.len(), 4);
+    assert!(scheduled_in_week.iter().any(|p| p["network"] == "linkedin"));
+    assert!(scheduled_in_week.iter().any(|p| p["network"] == "threads"));
+
+    // Month view aggregates calendarDays across both networks.
+    let month_response = app
+        .get(all_url(&format!("view=month&from={from}&to={to}&zone=UTC")))
+        .acting_as(&owner)
+        .await;
+    let month_inertia = month_response.assert_inertia();
+    let total_month_count: i64 = month_inertia.prop("calendar").unwrap()["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|day| day["total"].as_i64().unwrap())
+        .sum();
+    assert_eq!(total_month_count, 4);
+
+    // Member sees workspace-visible rows across both networks, never the owner's private rows.
+    let (_, _, member_counts) = read(&app, &member, all_url("view=list")).await;
+    assert_eq!(member_counts["all"], 64);
+    assert_eq!(member_counts["attention"], 0);
+    Ok(())
+}

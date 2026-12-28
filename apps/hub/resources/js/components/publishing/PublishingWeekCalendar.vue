@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 
 type CalendarEntry = {
     id: string;
+    network?: 'linkedin' | 'threads';
     idea: boolean;
     body: string;
     state: string;
@@ -288,7 +289,7 @@ onUnmounted(() => clearInterval(clockTimer));
                         <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
                         <span class="flex min-w-0 items-center gap-1 text-muted-foreground group-hover:text-foreground">
                             <span class="shrink-0 rounded bg-primary/10 px-1 text-[10px] text-foreground">{{
-                                networkName
+                                entry.network ? (entry.network === 'threads' ? 'Threads' : 'LinkedIn') : networkName
                             }}</span>
                             <span class="truncate">{{ formatEntryTime(entry) }}</span>
                         </span>
