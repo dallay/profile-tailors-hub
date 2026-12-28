@@ -10,6 +10,7 @@ import { t } from '@/lib/locale';
 
 type QueueEntry = {
     id: string;
+    network?: 'linkedin' | 'threads';
     body: string;
     state: string;
     due_at: number | null;
@@ -85,11 +86,16 @@ const emptyActions = computed<EmptyStateAction[]>(() =>
                                 errorLabel(item.post.error)
                             }}</span>
                         </span>
-                        <Badge class="shrink-0" variant="secondary">
-                            <Clock3 v-if="item.post.state === 'scheduled'" aria-hidden="true" />
-                            <Send v-else aria-hidden="true" />
-                            {{ stateLabel(item.post.state) }}
-                        </Badge>
+                        <div class="flex shrink-0 items-center gap-1.5">
+                            <Badge v-if="item.post.network" variant="outline">
+                                {{ item.post.network === 'threads' ? 'Threads' : 'LinkedIn' }}
+                            </Badge>
+                            <Badge variant="secondary">
+                                <Clock3 v-if="item.post.state === 'scheduled'" aria-hidden="true" />
+                                <Send v-else aria-hidden="true" />
+                                {{ stateLabel(item.post.state) }}
+                            </Badge>
+                        </div>
                     </button>
                     <button
                         v-else
