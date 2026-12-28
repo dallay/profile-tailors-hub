@@ -329,6 +329,11 @@ async fn a_calendar_window_lists_a_few_posts_per_local_day_with_exact_totals(app
     assert_eq!(counts["scheduled"], 11);
 
     for bad in [
+        "from=bad",
+        "to=",
+        "zone=",
+        "to=9223372036854775808",
+        "from=-9223372036854775808&to=9223372036854775807&zone=UTC",
         "from=1806015600&zone=Europe/Madrid",
         "from=1806015600&to=1806616800&zone=Mars/Olympus",
         "from=1806015600&to=1806015600&zone=UTC",
