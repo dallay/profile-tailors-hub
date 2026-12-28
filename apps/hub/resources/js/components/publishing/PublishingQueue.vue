@@ -4,7 +4,7 @@ import { Clock3, Plus, Send } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { queueDays } from '@/lib/publishing-queue';
+import { type Hold, queueDays } from '@/lib/publishing-queue';
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 
@@ -19,6 +19,8 @@ type QueueEntry = {
 const props = defineProps<{
     entries: QueueEntry[];
     slots: number[];
+    /** Slots the server reports as taken, also by posts on other pages. */
+    held?: Hold[];
     zone: string;
     scheduleEnabled: boolean;
     preferencesHref: string;
@@ -27,7 +29,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ create: [local: string]; edit: [entryId: string] }>();
 
-const days = computed(() => queueDays(props.entries, props.slots, props.zone));
+const days = computed(() => queueDays(props.entries, props.slots, props.zone, props.held));
 const today = computed(() => wallTime(Date.now() / 1000, props.zone).slice(0, 10));
 const locale = computed(() => t('en-US', 'es-ES'));
 

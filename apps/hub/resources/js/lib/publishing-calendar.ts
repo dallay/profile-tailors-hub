@@ -23,9 +23,22 @@ export function hourForLocalTime(value: string) {
     return match ? Number(match[1]) : null;
 }
 
-/** Month cells show their first posts; the rest are counted and reached through the week view. */
-export function dayPreview<T>(posts: readonly T[], limit: number): { shown: T[]; more: number } {
-    return { shown: posts.slice(0, limit), more: Math.max(0, posts.length - limit) };
+/** Month cells show their first posts; the rest are counted and reached through the week view.
+ * `total` is the day's exact count from the server when the page holds only some of its posts. */
+export function dayPreview<T>(posts: readonly T[], limit: number, total = posts.length): { shown: T[]; more: number } {
+    const shown = posts.slice(0, limit);
+    return { shown, more: Math.max(0, total - shown.length) };
+}
+
+/** The instants a calendar shows: from the first day's local midnight to the midnight after the
+ * last day, in `zone`, so a day that gains or loses an hour keeps all of it. */
+export function calendarWindow(dates: readonly CalendarDate[], zone: string): { from: number; to: number } {
+    const first = dates[0];
+    const last = dates[dates.length - 1];
+    return {
+        from: Math.floor(first.toDate(zone).getTime() / 1000),
+        to: Math.floor(last.add({ days: 1 }).toDate(zone).getTime() / 1000),
+    };
 }
 
 /** Drafts with no time yet, which the calendar grid cannot place. Ideas stay on the Ideas board. */

@@ -32,12 +32,25 @@ test('each list holds the posts its view shows', () => {
     ]);
 });
 
-test('tabs count the same posts their lists show', () => {
-    assert.deepEqual(postListTabs(posts), [
+test('tabs show the counts the server keeps for the whole channel', () => {
+    const counts = {
+        ideas: 4,
+        drafts: 106,
+        queue: 3,
+        published: 9,
+        attention: 2,
+        all: 120,
+        scheduled: 1,
+        queued: 2,
+        failed: 1,
+        uncertain: 1,
+        measured: 120,
+    };
+    assert.deepEqual(postListTabs(counts), [
         { view: 'queue', count: 3 },
-        { view: 'drafts', count: 1 },
-        { view: 'published', count: 1 },
+        { view: 'drafts', count: 106 },
+        { view: 'published', count: 9 },
         { view: 'attention', count: 2 },
-        { view: 'list', count: 7 },
+        { view: 'list', count: 120 },
     ]);
 });

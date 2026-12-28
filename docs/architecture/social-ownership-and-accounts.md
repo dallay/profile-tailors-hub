@@ -257,6 +257,68 @@ Removing a member keeps today's rule for their private rows (deleted with the me
 their shared drafts, re-attributed for display only. Accounts the member connected are disconnected
 and their pending deliveries cancelled, because the credential leaves with the person.
 
+## Bounded post reads (2026-12-27)
+
+A corrective step from the database audit. It adds no ownership rule.
+
+Before this change, the Social page loaded every post of a workspace channel into its props.
+Lists, tab counts, insights, the queue's free slot and the calendar were all filtered from that
+array in the browser. The page now reads one bounded window per request:
+
+- **Lists:** a keyset page of 50, newest first, after an opaque cursor.
+    - "All posts" and "Ideas" page by post id.
+    - Drafts, Sent and Needs attention page through the delivery state.
+    - Needs attention merges one index range per state.
+- **Queue:** pending posts, earliest first, after a `(due_at, id)` cursor.
+- **Calendar:** the dated posts of the visible days. The browser computes the days' local
+  midnights, so a daylight saving day keeps all of its hours.
+    - The server ranks posts within each local day: a month cell gets three, a week column 50.
+    - The page also gets each day's exact total and the number of undated drafts.
+- **Counts:** one grouped query over the reader's visible rows of the channel. This is O(n) in
+  that workspace channel and never touches other tenants. A maintained counter was rejected,
+  because every delivery update would contend on one hot row per workspace.
+- **Held slots:** the allocator's own query, read only at the schedule's candidate instants in
+  the 14-day queue horizon. It returns one row per slot with the number of pending posts on it,
+  so the page carries at most the schedule's slot count. The post is named only when it holds the
+  slot alone and the reader may see it: that is the only case where editing it frees the slot, so
+  a slot two posts share stays held.
+- **Pages:** a page names one cursor, `after` or `before`. Each page query has a mirror that reads
+  the page before a cursor from the same index backwards, so a URL stays the same length however
+  deep the reader goes. A reload, a shared link and the back button show the same page. Stepping
+  back to the start shows the true first page. The pager shows how many posts the list holds, not
+  a page number, which would cost a count of every row before the cursor.
+
+`publications` gains `workspace_id` and `network`, immutable copies of its post's columns. They are
+guarded by a composite foreign key to `posts(workspace_id, network, id)` and filled by an insert
+trigger, so a previous release keeps writing deliveries during a rollback. Without them, a page of
+one tenant's queue or attention list sorted or skipped every tenant's rows in that state. Partial
+indexes serve the pending, dated and ideas reads.
+
+Every page query starts from one workspace's index range, then looks up its partner row by primary
+key. `OFFSET 0` fences stop the planner from replacing that with a merge join over a whole primary
+key.
+
+Two constraints keep these reads honest:
+
+- **Account tenant:** a publication may name only an account of its own workspace and network,
+  through `(workspace_id, network, account_id)`. Disconnecting still clears only `account_id`.
+- **Pending time:** a pending delivery always has `due_at`, so the queue's `(due_at, id)` cursor
+  orders every row.
+
+The page's statements run in one `READ COMMITTED` transaction. Each one sees committed data, but
+the counts and the page may straddle a post that is written between them. The pager therefore
+trusts the cursor, not the count, to decide whether another page exists. Running every read at
+`REPEATABLE READ` was rejected: the authorization locks would then fail with serialization errors
+whenever a membership changes during a read.
+
+A rehearsal on PostgreSQL 19 with 322k synthetic publications compared this with a simpler design
+that joins through `posts` and indexes only that table:
+
+- **Lists:** a drafts request costs 16k buffers here against 146k.
+- **Calendar and counts:** the simpler design is cheaper (152k buffers against 207k for a month
+  request) because its hash join scans every tenant's posts. That cost grows with other
+  workspaces, while these reads grow only with the window and the reader's channel.
+
 ## Live delivery safety and revocation
 
 The worker re-checks authorization when it claims a delivery, inside the same transaction that locks

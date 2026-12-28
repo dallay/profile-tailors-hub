@@ -412,15 +412,34 @@ async fn another_workspace_never_reaches_an_account(app: Application) -> laravel
         StatusCode::NOT_FOUND
     );
 
-    // A publication tampered to point at another workspace's account never goes out through it.
+    // A publication cannot even be tampered to point at another workspace's account: the
+    // database refuses it, so no worker can ever send through it.
     assert_eq!(
         send(&app, &team.outsider, team.elsewhere, post, "schedule", None).await?,
         StatusCode::OK
     );
-    db::table("publications")
+    let tampered = db::table("publications")
         .filter(col("post_id").eq(post))
         .update(values! { account_id: account })
-        .await?;
+        .await;
+    assert!(tampered.is_err(), "another workspace's account is refused");
+    app.assert_database_missing("publications", json!({"post_id":post,"account_id":account}))
+        .await;
+
+    // The worker does not rely on that key: a row that names the account anyway, as data written
+    // before the key existed could, still fails closed without a provider call.
+    db::transaction(async move |tx| {
+        tx.query("SET LOCAL session_replication_role = replica")
+            .statement()
+            .await?;
+        tx.query("UPDATE publications SET account_id=$2 WHERE post_id=$1")
+            .bind(post)
+            .bind(account)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
     app.travel(2.minutes());
     worker::process(post).await?;
     app.assert_database_has("publications", json!({"post_id":post,"state":"failed"}))

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { queueDays } = await import('../../resources/js/lib/publishing-queue.ts');
+const { nextFreeSlot, queueDays } = await import('../../resources/js/lib/publishing-queue.ts');
 
 const at = (value) => Date.parse(value) / 1000;
 
@@ -40,4 +40,30 @@ test("a teammate's shared post is listed but leaves the reader's slot open", () 
 
 test('queue is empty without posts or slots', () => {
     assert.deepEqual(queueDays([], [], 'UTC'), []);
+});
+
+test('a slot the server says is held stays closed even when its post is on another page', () => {
+    const slots = [at('2027-01-04T09:00:00Z'), at('2027-01-05T09:00:00Z')];
+    const days = queueDays([], slots, 'UTC', [{ at: slots[0], count: 1, post: null }]);
+    assert.deepEqual(
+        days.flatMap((day) => day.items.map((item) => item.at)),
+        [slots[1]],
+    );
+});
+
+test('a slot two posts hold stays taken, and an edited post frees only a slot it holds alone', () => {
+    const [first, second] = [at('2027-01-04T09:00:00Z'), at('2027-01-05T09:00:00Z')];
+    // The server sends one row per slot: two posts share the first slot, so neither is named.
+    const shared = [{ at: first, count: 2, post: null }];
+    assert.equal(nextFreeSlot([first, second], shared), second);
+    // Editing one of two posts that share a slot still leaves the other one there.
+    assert.equal(nextFreeSlot([first, second], shared, 'a'), second);
+    // A post holding a slot alone may keep it while it is edited.
+    assert.equal(nextFreeSlot([first, second], [{ at: first, count: 1, post: 'a' }], 'a'), first);
+    // A hidden post's hold cannot be set aside by any edit.
+    assert.equal(nextFreeSlot([first, second], [{ at: first, count: 1, post: null }], 'a'), second);
+    // A post the reader is not editing never frees anything.
+    assert.equal(nextFreeSlot([first], [{ at: first, count: 1, post: 'a' }], 'z'), undefined);
+    // However many posts share a slot, it is one row and still taken.
+    assert.equal(nextFreeSlot([first, second], [{ at: first, count: 500, post: null }], 'a'), second);
 });
