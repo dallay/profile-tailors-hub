@@ -61,10 +61,8 @@ export async function enroll(page, { name, email, invite, showTour = false }) {
   if (new URL(page.url()).pathname !== "/") await page.goto("/");
   if (showTour) return;
 
-  // Other journeys begin after the first-visit tour has been skipped.
-  const tour = page.getByRole("dialog", { name: "Your workspace" });
-  await tour.getByRole("button", { name: "Close tour" }).click();
-  await expect(tour).toHaveCount(0);
+  // The workspace tour is opt-in and does not block first-run navigation.
+  await expect(page.getByRole("dialog", { name: "Your workspace" })).toHaveCount(0);
   await page.goto("/workspaces");
   await expect(page.getByRole("row").filter({ hasText: "Personal workspace" })).toBeVisible();
 }
