@@ -1163,12 +1163,12 @@ async function submit(action: string) {
                             >
                                 <span class="sr-only">{{ formatCalendarDate(day, { dateStyle: 'full' }) }}, </span>
                                 <span class="flex min-w-0 items-center gap-1">
-                                    <span class="shrink-0 rounded bg-primary/15 px-1 text-[10px] font-medium">{{
-                                        channelDisplayName(entry.network)
-                                    }}</span>
                                     <span class="truncate"
                                         >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
                                     >
+                                    <span class="shrink-0 rounded bg-primary/15 px-1 text-[10px] font-medium">{{
+                                        channelDisplayName(entry.network)
+                                    }}</span>
                                 </span>
                                 <span class="block truncate text-foreground">{{ entry.body }}</span>
                             </button>
@@ -1503,19 +1503,22 @@ async function submit(action: string) {
                                         )
                                     "
                                 >
-                                    {{ channelDisplayName(evaluation.network) }}: {{ evaluation.status.count }} /
+                                    <template v-if="channelEvaluations.length > 1"
+                                        >{{ channelDisplayName(evaluation.network) }}: </template
+                                    >{{ evaluation.status.count }} /
                                     {{ evaluation.status.max }}
                                 </span>
                             </div>
                             <span v-if="overLimitEvaluations.length" class="font-medium text-brand-destructive-text">
                                 {{
                                     overLimitEvaluations
-                                        .map((item) =>
-                                            t(
-                                                `${item.status.count - item.status.max} over ${channelDisplayName(item.network)} limit`,
-                                                `${item.status.count - item.status.max} por encima del límite de ${channelDisplayName(item.network)}`,
-                                            ),
-                                        )
+                                        .map((item) => {
+                                            const over = item.status.count - item.status.max;
+                                            return t(
+                                                `${over} ${over === 1 ? 'character' : 'characters'} over the ${channelDisplayName(item.network)} limit`,
+                                                `${over} ${over === 1 ? 'carácter' : 'caracteres'} por encima del límite de ${channelDisplayName(item.network)}`,
+                                            );
+                                        })
                                         .join(' · ')
                                 }}
                             </span>

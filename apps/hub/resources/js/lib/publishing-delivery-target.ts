@@ -14,6 +14,7 @@ export function refreshPublishingData(reload: (options: { only: string[] }) => v
             'deliveryTarget',
             'accounts',
             'accountShares',
+            'channels',
         ],
     });
 }
