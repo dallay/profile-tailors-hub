@@ -60,6 +60,7 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
 - Typecheck frontend: `pnpm types:check`
 - Lint/format frontend: `pnpm check` / `pnpm check:fix`
 - Build frontend assets: `pnpm build` (or `pnpm build:ssr` for SSR)
+- Check dependency cooldown alignment: `python3 .github/scripts/check-dependency-cooldowns.py`
 
 ## Conventions
 
