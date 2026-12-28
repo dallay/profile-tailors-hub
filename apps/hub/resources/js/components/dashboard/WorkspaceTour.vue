@@ -1,12 +1,8 @@
-<script lang="ts">
-const shownOnThisPage = new Set<string>();
-</script>
-
 <script setup lang="ts">
 import { driver, type Driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { CircleHelp } from '@lucide/vue';
-import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 
@@ -42,37 +38,6 @@ const steps = [
     },
 ] as const;
 
-const storageKinds = ['localStorage', 'sessionStorage'] as const;
-
-function visitKey() {
-    return `profile-tailors.workspace-tour.v1:${props.accountId}`;
-}
-
-function alreadyOpened(key: string) {
-    return (
-        shownOnThisPage.has(key) ||
-        storageKinds.some((kind) => {
-            try {
-                return window[kind].getItem(key) === 'shown';
-            } catch {
-                return false;
-            }
-        })
-    );
-}
-
-function recordOpened(key: string) {
-    shownOnThisPage.add(key);
-    for (const kind of storageKinds) {
-        try {
-            window[kind].setItem(key, 'shown');
-            return;
-        } catch {
-            // The tour still works with a session-only marker if storage is blocked.
-        }
-    }
-}
-
 function constrainPopover({ wrapper }: PopoverDOM) {
     const { left, width } = wrapper.getBoundingClientRect();
     const margin = 12;
@@ -84,9 +49,8 @@ function constrainPopover({ wrapper }: PopoverDOM) {
     }
 }
 
-function startTour(automatic = false) {
-    const key = visitKey();
-    if (!mounted || !props.accountId || tour || (automatic && alreadyOpened(key))) return;
+function startTour() {
+    if (!mounted || !props.accountId || tour) return;
 
     const availableSteps = steps.flatMap(({ target, title, description }) => {
         const element = document.querySelector<HTMLElement>(`[data-workspace-tour="${target}"]`);
@@ -121,7 +85,6 @@ function startTour(automatic = false) {
             title.setAttribute('aria-level', '2');
             wrapper.setAttribute('role', 'dialog');
             wrapper.setAttribute('aria-modal', 'true');
-            if (!alreadyOpened(key)) recordOpened(key);
         },
         onPopoverPositioned: constrainPopover,
         onDestroyed: () => {
@@ -135,10 +98,8 @@ function startTour(automatic = false) {
     instance.drive();
 }
 
-onMounted(async () => {
+onMounted(() => {
     mounted = true;
-    await nextTick();
-    startTour(true);
 });
 
 onBeforeUnmount(() => {
