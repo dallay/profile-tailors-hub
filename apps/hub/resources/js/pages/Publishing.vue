@@ -371,11 +371,6 @@ const reportRows = computed(() => [
         value: props.postCounts.uncertain,
     },
 ]);
-const connectionStatus = computed(() =>
-    props.connected
-        ? t('Connected to ', 'Conectado a ') + networkName.value
-        : t('This channel is not connected.', 'Este canal no está conectado.'),
-);
 const pageTitle = computed(() => {
     switch (view.value) {
         case 'ideas':
@@ -392,10 +387,6 @@ const pageTitle = computed(() => {
             return t('Needs attention', 'Por revisar');
         case 'preferences':
             return t('Preferences', 'Preferencias');
-        case 'community':
-            return t('Community', 'Comunidad');
-        case 'inbox':
-            return t('Inbox', 'Bandeja de entrada');
         case 'insights':
             return t('Insights', 'Estadísticas');
         case 'reports':
@@ -901,75 +892,9 @@ async function submit(action: string) {
                 :owner="activeWorkspace.role === 'owner'"
             />
         </div>
-        <section v-else-if="view === 'community'" class="grid gap-4">
+        <section v-else-if="view === 'insights'" class="grid gap-4">
             <article>
                 <Card>
-                    <CardHeader>
-                        <CardTitle as="h2">{{ t('Community activity', 'Actividad de la comunidad') }}</CardTitle>
-                        <CardDescription>{{ t('Activity for ', 'Actividad para ') + networkName }}</CardDescription>
-                    </CardHeader>
-                    <CardContent class="grid gap-4">
-                        <p role="status" class="text-sm">
-                            <Badge :variant="connected ? 'secondary' : 'outline'">{{ connectionStatus }}</Badge>
-                        </p>
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyTitle as="h3">{{
-                                    t('No community activity', 'No hay actividad de comunidad')
-                                }}</EmptyTitle>
-                                <EmptyDescription>{{
-                                    connected
-                                        ? t(
-                                              'This connection does not provide comments or replies here.',
-                                              'Esta conexión no proporciona comentarios ni respuestas aquí.',
-                                          )
-                                        : t(
-                                              'Connect this channel to check for activity.',
-                                              'Conecta este canal para revisar su actividad.',
-                                          )
-                                }}</EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
-                    </CardContent>
-                </Card>
-            </article>
-        </section>
-        <section v-else-if="view === 'inbox'" class="grid gap-4">
-            <article>
-                <Card>
-                    <CardHeader>
-                        <CardTitle as="h2">{{ t('Conversations', 'Conversaciones') }}</CardTitle>
-                        <CardDescription>{{ t('Messages for ', 'Mensajes para ') + networkName }}</CardDescription>
-                    </CardHeader>
-                    <CardContent class="grid gap-4">
-                        <p role="status" class="text-sm">
-                            <Badge :variant="connected ? 'secondary' : 'outline'">{{ connectionStatus }}</Badge>
-                        </p>
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyTitle as="h3">{{
-                                    t('No conversations yet', 'Todavía no hay conversaciones')
-                                }}</EmptyTitle>
-                                <EmptyDescription>{{
-                                    connected
-                                        ? t(
-                                              'This connection does not provide inbox messages here.',
-                                              'Esta conexión no proporciona mensajes de bandeja aquí.',
-                                          )
-                                        : t(
-                                              'Connect this channel to check for messages.',
-                                              'Conecta este canal para revisar mensajes.',
-                                          )
-                                }}</EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
-                    </CardContent>
-                </Card>
-            </article>
-        </section>
-        <section v-else-if="view === 'insights'" class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
-            <article>
-                <Card class="h-full">
                     <CardHeader>
                         <CardTitle as="h2">{{ t('Publishing activity', 'Actividad de publicación') }}</CardTitle>
                         <CardDescription>{{
@@ -990,37 +915,12 @@ async function submit(action: string) {
                                 }}</EmptyDescription>
                             </EmptyHeader>
                         </Empty>
-                        <dl v-else class="grid gap-4 sm:grid-cols-2">
+                        <dl v-else class="grid gap-4 sm:grid-cols-3">
                             <div v-for="metric in insightsMetrics" :key="metric.label" class="rounded-md border p-3">
                                 <dt class="text-sm text-muted-foreground">{{ metric.label }}</dt>
                                 <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ metric.value }}</dd>
                             </div>
                         </dl>
-                    </CardContent>
-                </Card>
-            </article>
-            <article>
-                <Card class="h-full">
-                    <CardHeader>
-                        <CardTitle as="h2">{{ t('Engagement', 'Participación') }}</CardTitle>
-                        <CardDescription>{{
-                            t('External engagement results', 'Resultados de participación externa')
-                        }}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyTitle as="h3">{{
-                                    t('Engagement data unavailable', 'Datos de participación no disponibles')
-                                }}</EmptyTitle>
-                                <EmptyDescription>{{
-                                    t(
-                                        'This channel connection does not provide likes, comments, or reach data here.',
-                                        'Esta conexión no proporciona datos de reacciones, comentarios ni alcance aquí.',
-                                    )
-                                }}</EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
                     </CardContent>
                 </Card>
             </article>
