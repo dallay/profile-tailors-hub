@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useId } from 'vue';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from 'cn';
 
 const props = defineProps<{
     id?: string;

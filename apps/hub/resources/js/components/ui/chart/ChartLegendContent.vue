@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { computed, onMounted, ref } from 'vue';
 import { useChart } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

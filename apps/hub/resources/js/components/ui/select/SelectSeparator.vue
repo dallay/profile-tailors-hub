@@ -3,6 +3,7 @@ import type { SelectSeparatorProps } from 'reka-ui';
 import { SelectSeparator } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<SelectSeparatorProps & { class?: HTMLAttributes['class'] }>();
 

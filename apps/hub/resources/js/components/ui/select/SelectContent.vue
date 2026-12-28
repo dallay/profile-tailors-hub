@@ -4,6 +4,7 @@ import { SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } fro
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { SelectScrollDownButton, SelectScrollUpButton } from '.';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -23,6 +24,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <SelectPortal>
         <SelectContent
+            data-slot="select-content"
+            :data-align-trigger="position === 'item-aligned'"
+            v-bind="{ ...$attrs, ...forwarded }"
             :class="
                 cn(
                     'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 min-w-36 rounded-lg shadow-md ring-1 duration-100 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 cn-menu-translucent relative z-50 max-h-(--reka-select-content-available-height) origin-(--reka-select-content-transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:animate-none',
@@ -31,9 +35,6 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     props.class,
                 )
             "
-            :data-align-trigger="position === 'item-aligned'"
-            data-slot="select-content"
-            v-bind="{ ...$attrs, ...forwarded }"
         >
             <SelectScrollUpButton />
             <SelectViewport

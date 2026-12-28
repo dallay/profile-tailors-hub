@@ -3,6 +3,7 @@ import type { RangeCalendarHeaderProps } from 'reka-ui';
 import { RangeCalendarHeader, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<RangeCalendarHeaderProps & { class?: HTMLAttributes['class'] }>();
 

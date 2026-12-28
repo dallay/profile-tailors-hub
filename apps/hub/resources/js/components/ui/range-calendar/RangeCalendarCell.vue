@@ -3,6 +3,7 @@ import type { RangeCalendarCellProps } from 'reka-ui';
 import { RangeCalendarCell, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<RangeCalendarCellProps & { class?: HTMLAttributes['class'] }>();
 

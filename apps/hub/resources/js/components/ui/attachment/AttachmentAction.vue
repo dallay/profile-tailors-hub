@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '../button';
 import { Button } from '@/components/ui/button';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

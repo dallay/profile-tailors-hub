@@ -9,6 +9,7 @@ defineProps<{ status?: string }>();
 </script>
 <template>
     <AuthCard
+        :title="t('Reset your password', 'Restablece tu contraseña')"
         :description="
             t(
                 'Enter your email address to request a reset link.',
@@ -16,22 +17,21 @@ defineProps<{ status?: string }>();
             )
         "
         :status="status"
-        :title="t('Reset your password', 'Restablece tu contraseña')"
     >
-        <Form v-slot="{ errors, processing }" action="/forgot-password" class="grid gap-4" method="post">
+        <Form action="/forgot-password" method="post" v-slot="{ errors, processing }" class="grid gap-4">
             <AuthField
-                :error="errors.email"
-                :label="t('Email', 'Correo electrónico')"
-                autofill="email"
                 name="email"
+                :label="t('Email', 'Correo electrónico')"
                 type="email"
+                autofill="email"
+                :error="errors.email"
             />
-            <Button :disabled="processing" class="w-full" type="submit"
-                >{{ t('Send reset link', 'Enviar enlace') }}
-            </Button>
-            <Link class="text-sm font-medium underline underline-offset-4" href="/login"
-                >{{ t('Back to sign in', 'Volver al inicio de sesión') }}
-            </Link>
+            <Button type="submit" class="w-full" :disabled="processing">{{
+                t('Send reset link', 'Enviar enlace')
+            }}</Button>
+            <Link href="/login" class="text-sm font-medium underline underline-offset-4">{{
+                t('Back to sign in', 'Volver al inicio de sesión')
+            }}</Link>
         </Form>
     </AuthCard>
 </template>

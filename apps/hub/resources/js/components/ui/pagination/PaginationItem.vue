@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<
@@ -24,6 +25,8 @@ const delegatedProps = reactiveOmit(props, 'class', 'size', 'isActive');
 
 <template>
     <PaginationListItem
+        data-slot="pagination-item"
+        v-bind="delegatedProps"
         :class="
             cn(
                 buttonVariants({
@@ -33,8 +36,6 @@ const delegatedProps = reactiveOmit(props, 'class', 'size', 'isActive');
                 props.class,
             )
         "
-        data-slot="pagination-item"
-        v-bind="delegatedProps"
     >
         <slot />
     </PaginationListItem>

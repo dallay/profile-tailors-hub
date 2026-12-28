@@ -3,6 +3,7 @@ import type { MenubarContentProps } from 'reka-ui';
 import { MenubarContent, MenubarPortal, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -22,14 +23,14 @@ const forwardedProps = useForwardProps(delegatedProps);
 <template>
     <MenubarPortal>
         <MenubarContent
+            data-slot="menubar-content"
+            v-bind="{ ...$attrs, ...forwardedProps }"
             :class="
                 cn(
                     'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 min-w-36 rounded-lg p-1 shadow-md ring-1 duration-100 cn-menu-translucent z-50 origin-(--reka-menubar-content-transform-origin) overflow-hidden',
                     props.class,
                 )
             "
-            data-slot="menubar-content"
-            v-bind="{ ...$attrs, ...forwardedProps }"
         >
             <slot />
         </MenubarContent>

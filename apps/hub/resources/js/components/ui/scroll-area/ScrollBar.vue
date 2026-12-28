@@ -3,6 +3,7 @@ import type { ScrollAreaScrollbarProps } from 'reka-ui';
 import { ScrollAreaScrollbar, ScrollAreaThumb } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<ScrollAreaScrollbarProps & { class?: HTMLAttributes['class'] }>(), {
     orientation: 'vertical',
@@ -13,15 +14,15 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <ScrollAreaScrollbar
+        data-slot="scroll-area-scrollbar"
+        :data-orientation="orientation"
+        v-bind="delegatedProps"
         :class="
             cn(
                 'data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent flex touch-none p-px transition-colors select-none',
                 props.class,
             )
         "
-        :data-orientation="orientation"
-        data-slot="scroll-area-scrollbar"
-        v-bind="delegatedProps"
     >
         <ScrollAreaThumb class="rounded-full relative flex-1 bg-border" data-slot="scroll-area-thumb" />
     </ScrollAreaScrollbar>

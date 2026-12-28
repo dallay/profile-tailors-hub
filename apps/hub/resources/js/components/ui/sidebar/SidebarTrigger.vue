@@ -4,6 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { PanelLeftIcon } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { useSidebar } from './utils';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

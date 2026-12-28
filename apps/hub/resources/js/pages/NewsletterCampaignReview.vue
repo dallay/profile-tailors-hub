@@ -150,7 +150,7 @@ function send() {
 </script>
 
 <template>
-    <WorkspaceShell :section="t('Drafts', 'Borradores')" :title="t('Review before sending', 'Revisar antes de enviar')">
+    <WorkspaceShell :title="t('Review before sending', 'Revisar antes de enviar')" :section="t('Drafts', 'Borradores')">
         <Breadcrumb>
             <BreadcrumbList>
                 <BreadcrumbItem>
@@ -180,7 +180,7 @@ function send() {
         </header>
 
         <div class="grid max-w-3xl gap-4">
-            <section v-if="hasBlockers" aria-labelledby="newsletter-review-blockers" class="grid gap-2">
+            <section v-if="hasBlockers" class="grid gap-2" aria-labelledby="newsletter-review-blockers">
                 <h2
                     id="newsletter-review-blockers"
                     class="text-sm font-semibold tracking-wide text-amber-800 uppercase dark:text-amber-300"
@@ -196,17 +196,17 @@ function send() {
                     <AlertTitle>{{ titleOf(check) }}</AlertTitle>
                     <AlertDescription class="text-current">
                         <p>{{ detailOf(check) }}</p>
-                        <Link :href="listUrl(stepTabs[check.step])" class="font-medium underline underline-offset-4"
-                            >{{ t(...stepLabels[check.step]) }}
-                        </Link>
+                        <Link :href="listUrl(stepTabs[check.step])" class="font-medium underline underline-offset-4">{{
+                            t(...stepLabels[check.step])
+                        }}</Link>
                     </AlertDescription>
                 </Alert>
             </section>
 
             <section
                 v-if="review.recommendations.length"
-                aria-labelledby="newsletter-review-recommendations"
                 class="grid gap-2"
+                aria-labelledby="newsletter-review-recommendations"
             >
                 <h2
                     id="newsletter-review-recommendations"
@@ -223,9 +223,9 @@ function send() {
                     <AlertTitle>{{ titleOf(check) }}</AlertTitle>
                     <AlertDescription class="text-current">
                         <p>{{ detailOf(check) }}</p>
-                        <Link :href="listUrl(stepTabs[check.step])" class="font-medium underline underline-offset-4"
-                            >{{ t(...stepLabels[check.step]) }}
-                        </Link>
+                        <Link :href="listUrl(stepTabs[check.step])" class="font-medium underline underline-offset-4">{{
+                            t(...stepLabels[check.step])
+                        }}</Link>
                     </AlertDescription>
                 </Alert>
             </section>
@@ -233,14 +233,12 @@ function send() {
             <Card>
                 <CardHeader>
                     <CardTitle as="h2">{{ t('Summary', 'Resumen') }}</CardTitle>
-                    <CardDescription
-                        >{{
-                            t(
-                                'Computed by the server from the saved draft. It checks again when you confirm.',
-                                'Calculado por el servidor a partir del borrador guardado. Vuelve a comprobarlo al confirmar.',
-                            )
-                        }}
-                    </CardDescription>
+                    <CardDescription>{{
+                        t(
+                            'Computed by the server from the saved draft. It checks again when you confirm.',
+                            'Calculado por el servidor a partir del borrador guardado. Vuelve a comprobarlo al confirmar.',
+                        )
+                    }}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <dl class="grid gap-3 text-sm sm:grid-cols-2" data-testid="newsletter-review-summary">
@@ -294,25 +292,21 @@ function send() {
             <Card>
                 <CardHeader>
                     <CardTitle as="h2">{{ t('Send', 'Enviar') }}</CardTitle>
-                    <CardDescription v-if="!isOwner"
-                        >{{
-                            t(
-                                'Only a workspace owner can send. You can prepare the draft and share this review.',
-                                'Solo un propietario del espacio puede enviar. Puedes preparar el borrador y compartir esta revisión.',
-                            )
-                        }}
-                    </CardDescription>
-                    <CardDescription v-else-if="hasBlockers"
-                        >{{ t('Resolve the blockers above to send.', 'Resuelve los bloqueos de arriba para enviar.') }}
-                    </CardDescription>
-                    <CardDescription v-else
-                        >{{
-                            t(
-                                'Sending starts right away and can’t be undone.',
-                                'El envío empieza de inmediato y no se puede deshacer.',
-                            )
-                        }}
-                    </CardDescription>
+                    <CardDescription v-if="!isOwner">{{
+                        t(
+                            'Only a workspace owner can send. You can prepare the draft and share this review.',
+                            'Solo un propietario del espacio puede enviar. Puedes preparar el borrador y compartir esta revisión.',
+                        )
+                    }}</CardDescription>
+                    <CardDescription v-else-if="hasBlockers">{{
+                        t('Resolve the blockers above to send.', 'Resuelve los bloqueos de arriba para enviar.')
+                    }}</CardDescription>
+                    <CardDescription v-else>{{
+                        t(
+                            'Sending starts right away and can’t be undone.',
+                            'El envío empieza de inmediato y no se puede deshacer.',
+                        )
+                    }}</CardDescription>
                 </CardHeader>
                 <CardContent v-if="isOwner" class="grid gap-3">
                     <div class="flex items-start gap-2">
@@ -321,7 +315,7 @@ function send() {
                             v-model="understood"
                             :disabled="hasBlockers || form.processing"
                         />
-                        <Label class="leading-snug font-normal" for="newsletter-review-understood">
+                        <Label for="newsletter-review-understood" class="leading-snug font-normal">
                             {{
                                 t(
                                     `Send “${campaign.subject}” from ${senderLabel} to up to ${formatNumber(review.recipients)} recipients now.`,
@@ -330,11 +324,11 @@ function send() {
                             }}
                         </Label>
                     </div>
-                    <p v-if="sendError" class="text-sm text-brand-destructive-text" role="alert">{{ sendError }}</p>
+                    <p v-if="sendError" role="alert" class="text-sm text-brand-destructive-text">{{ sendError }}</p>
                     <div class="flex flex-wrap gap-2">
-                        <Button :disabled="!canSend" type="button" @click="send"
-                            >{{ t('Send now', 'Enviar ahora') }}
-                        </Button>
+                        <Button type="button" :disabled="!canSend" @click="send">{{
+                            t('Send now', 'Enviar ahora')
+                        }}</Button>
                         <Button as-child variant="outline">
                             <Link :href="detailUrl">{{ t('Back to the issue', 'Volver a la edición') }}</Link>
                         </Button>

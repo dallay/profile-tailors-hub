@@ -4,6 +4,7 @@ import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { BubbleReactionsVariants } from '.';
 import { bubbleReactionsVariants } from '.';
+import { cn } from 'cn';
 
 interface Props extends PrimitiveProps {
     side?: BubbleReactionsVariants['side'];

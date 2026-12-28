@@ -3,6 +3,7 @@ import type { NavigationMenuItemProps } from 'reka-ui';
 import { NavigationMenuItem } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<NavigationMenuItemProps & { class?: HTMLAttributes['class'] }>();
 

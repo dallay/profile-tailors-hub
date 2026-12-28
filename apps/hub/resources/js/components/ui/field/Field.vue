@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { FieldVariants } from '.';
 import { fieldVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'vue';
 import type { TabsListVariants } from '.';
 import { tabsListVariants } from '.';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

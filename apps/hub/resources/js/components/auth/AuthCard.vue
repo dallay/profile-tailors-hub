@@ -2,6 +2,7 @@
 import { Head, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { escapeHeadText } from '@/lib/head-text';
 
 const props = defineProps<{ title: string; description: string; status?: string }>();
 const page = usePage();

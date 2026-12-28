@@ -3,6 +3,7 @@ import type { ListboxContentProps } from 'reka-ui';
 import { ListboxContent, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<ListboxContentProps & { class?: HTMLAttributes['class'] }>();
 

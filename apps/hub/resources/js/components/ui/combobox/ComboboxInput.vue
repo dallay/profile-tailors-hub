@@ -6,6 +6,7 @@ import type { HTMLAttributes } from 'vue';
 import { SearchIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,

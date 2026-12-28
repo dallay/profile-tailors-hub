@@ -86,13 +86,13 @@ entity_name IN ARRAY ARRAY['workspace_id','personal_workspace_id','account_id'] 
 SELECT DISTINCT CASE WHEN entity_name = 'account_id' THEN 'users' ELSE 'workspaces' END,
                 (payload ->>entity_name) ::bigint
 FROM outbox_events
-WHERE jsonb_typeof(payload - > entity_name) = 'number' ON CONFLICT DO NOTHING;
+WHERE jsonb_typeof(payload->entity_name) = 'number' ON CONFLICT DO NOTHING;
 UPDATE outbox_events
 SET payload=jsonb_set(payload, ARRAY[entity_name],
                       to_jsonb(pg_temp.business_key(
                               CASE WHEN entity_name = 'account_id' THEN 'users' ELSE 'workspaces' END,
                               (payload ->>entity_name)::bigint)))
-WHERE jsonb_typeof(payload - > entity_name) = 'number';
+WHERE jsonb_typeof(payload->entity_name) = 'number';
 END LOOP;
 UPDATE outbox_events
 SET stream_id='workspace:' || (payload ->>'workspace_id')

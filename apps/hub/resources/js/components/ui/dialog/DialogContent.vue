@@ -7,6 +7,7 @@ import { XIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { Button } from '@/components/ui/button';
 import DialogOverlay from './DialogOverlay.vue';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -29,14 +30,14 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     <DialogPortal>
         <DialogOverlay />
         <DialogContent
+            data-slot="dialog-content"
+            v-bind="{ ...$attrs, ...forwarded }"
             :class="
                 cn(
                     'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm ring-1 duration-100 sm:max-w-sm fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none',
                     props.class,
                 )
             "
-            data-slot="dialog-content"
-            v-bind="{ ...$attrs, ...forwarded }"
         >
             <slot />
 

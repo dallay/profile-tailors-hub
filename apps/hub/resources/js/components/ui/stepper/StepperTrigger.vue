@@ -3,6 +3,7 @@ import type { StepperTriggerProps } from 'reka-ui';
 import { StepperTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<StepperTriggerProps & { class?: HTMLAttributes['class'] }>();
 
@@ -13,8 +14,8 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <StepperTrigger
-        :class="cn('p-1 flex flex-col items-center text-center gap-1 rounded-md', props.class)"
         v-bind="forwarded"
+        :class="cn('p-1 flex flex-col items-center text-center gap-1 rounded-md', props.class)"
     >
         <slot />
     </StepperTrigger>

@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { useForwardProps } from 'reka-ui';
+import { cn } from 'cn';
 
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();
 
@@ -12,14 +13,14 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <div
+        data-slot="input-otp-group"
+        v-bind="forwarded"
         :class="
             cn(
                 'has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40 has-aria-invalid:border-destructive rounded-lg has-aria-invalid:ring-3 flex items-center',
                 props.class,
             )
         "
-        data-slot="input-otp-group"
-        v-bind="forwarded"
     >
         <slot />
     </div>

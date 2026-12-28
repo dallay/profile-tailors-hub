@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'vue';
 import { provide } from 'vue';
 import { useId } from 'reka-ui';
 import { FORM_ITEM_INJECTION_KEY } from './injectionKeys';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

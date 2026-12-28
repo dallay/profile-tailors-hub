@@ -43,6 +43,11 @@ onMounted(() => {
 
 <template>
     <AuthCard
+        :title="
+            authenticated
+                ? t('Workspace invitation', 'Invitación al espacio')
+                : t('Create an account', 'Crear una cuenta')
+        "
         :description="
             t(
                 'Set up your account to start using your workspace.',
@@ -50,11 +55,6 @@ onMounted(() => {
             )
         "
         :status="status"
-        :title="
-            authenticated
-                ? t('Workspace invitation', 'Invitación al espacio')
-                : t('Create an account', 'Crear una cuenta')
-        "
     >
         <div v-if="authenticated" class="grid gap-3">
             <template v-if="inviteToken && verified">
@@ -66,56 +66,56 @@ onMounted(() => {
                         )
                     }}
                 </p>
-                <p v-if="joinError" class="text-sm text-brand-destructive-text" role="alert">{{ joinError }}</p>
-                <Button :disabled="joining" @click="acceptInvite"
-                    >{{ t('Accept invitation', 'Aceptar invitación') }}
-                </Button>
+                <p v-if="joinError" role="alert" class="text-sm text-brand-destructive-text">{{ joinError }}</p>
+                <Button :disabled="joining" @click="acceptInvite">{{
+                    t('Accept invitation', 'Aceptar invitación')
+                }}</Button>
             </template>
             <p v-else-if="inviteToken" class="text-sm text-muted-foreground">
-                <Link class="underline" href="/verify-email">{{ t('Verify your email', 'Verifica tu correo') }} </Link>
-                {{ t(', then reopen this invitation.', ', luego vuelve a abrir esta invitación.') }}
+                <Link href="/verify-email" class="underline">{{ t('Verify your email', 'Verifica tu correo') }}</Link
+                >{{ t(', then reopen this invitation.', ', luego vuelve a abrir esta invitación.') }}
             </p>
-            <Link v-else class="text-sm underline" href="/workspaces"
-                >{{ t('Back to workspaces', 'Volver a los espacios') }}
-            </Link>
+            <Link v-else href="/workspaces" class="text-sm underline">{{
+                t('Back to workspaces', 'Volver a los espacios')
+            }}</Link>
         </div>
         <Form
             v-else-if="initialized && (registrationOpen || inviteToken)"
-            v-slot="{ errors, processing }"
-            :reset-on-error="['password', 'password_confirmation']"
             action="/register"
-            class="grid gap-4"
             method="post"
+            :reset-on-error="['password', 'password_confirmation']"
+            v-slot="{ errors, processing }"
+            class="grid gap-4"
         >
-            <input v-if="inviteToken" :value="inviteToken" name="invite_token" type="hidden" />
-            <AuthField :error="errors.name" :label="t('Name', 'Nombre')" autofill="name" name="name" type="text" />
+            <input v-if="inviteToken" type="hidden" name="invite_token" :value="inviteToken" />
+            <AuthField name="name" :label="t('Name', 'Nombre')" type="text" autofill="name" :error="errors.name" />
             <AuthField
-                :error="errors.email"
-                :label="t('Email', 'Correo electrónico')"
-                :readonly="Boolean(inviteEmail)"
-                :value="inviteEmail"
-                autofill="email"
                 name="email"
+                :label="t('Email', 'Correo electrónico')"
                 type="email"
+                autofill="email"
+                :error="errors.email"
+                :value="inviteEmail"
+                :readonly="Boolean(inviteEmail)"
             />
             <AuthField
-                :error="errors.password"
-                :label="t('Password', 'Contraseña')"
-                autofill="new-password"
                 name="password"
+                :label="t('Password', 'Contraseña')"
                 type="password"
+                autofill="new-password"
+                :error="errors.password"
             />
             <AuthField
-                :error="errors.password_confirmation"
-                :label="t('Confirm password', 'Confirmar contraseña')"
-                autofill="new-password"
                 name="password_confirmation"
+                :label="t('Confirm password', 'Confirmar contraseña')"
                 type="password"
+                autofill="new-password"
+                :error="errors.password_confirmation"
             />
-            <p v-if="errors.form" class="text-sm text-brand-destructive-text" role="alert">{{ errors.form }}</p>
-            <Button :disabled="processing" class="w-full" type="submit"
-                >{{ processing ? t('Please wait…', 'Espera…') : t('Create an account', 'Crear una cuenta') }}
-            </Button>
+            <p v-if="errors.form" role="alert" class="text-sm text-brand-destructive-text">{{ errors.form }}</p>
+            <Button type="submit" class="w-full" :disabled="processing">{{
+                processing ? t('Please wait…', 'Espera…') : t('Create an account', 'Crear una cuenta')
+            }}</Button>
         </Form>
         <p v-else-if="initialized" class="text-sm text-muted-foreground">
             {{
@@ -127,9 +127,9 @@ onMounted(() => {
         </p>
         <p v-if="!authenticated" class="mt-4 text-center text-sm text-muted-foreground">
             {{ t('Already have an account?', '¿Ya tienes una cuenta?') }}
-            <Link class="font-medium text-foreground underline underline-offset-4" href="/login"
-                >{{ t('Sign in', 'Iniciar sesión') }}
-            </Link>
+            <Link href="/login" class="font-medium text-foreground underline underline-offset-4">{{
+                t('Sign in', 'Iniciar sesión')
+            }}</Link>
             <span v-if="inviteToken">{{
                 t(', then reopen this invitation.', ', luego vuelve a abrir esta invitación.')
             }}</span>

@@ -4,6 +4,7 @@ import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { computed, onBeforeUnmount, useId } from 'vue';
 import { injectQuestionnaireItemContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

@@ -3,6 +3,7 @@ import type { HTMLAttributes, VNode } from 'vue';
 import { Comment, Fragment, Text, useSlots } from 'vue';
 import { Primitive } from 'reka-ui';
 import CodeBlockLine from './CodeBlockLine.vue';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

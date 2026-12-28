@@ -6,6 +6,7 @@ import { computed } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button';
 import { injectQuestionnaireRootContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

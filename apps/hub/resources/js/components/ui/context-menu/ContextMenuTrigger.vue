@@ -3,6 +3,7 @@ import type { ContextMenuTriggerProps } from 'reka-ui';
 import { ContextMenuTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<ContextMenuTriggerProps & { class?: HTMLAttributes['class'] }>();
 

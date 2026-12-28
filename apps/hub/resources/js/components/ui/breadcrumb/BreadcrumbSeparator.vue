@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 
 import { ChevronRightIcon } from '@lucide/vue';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

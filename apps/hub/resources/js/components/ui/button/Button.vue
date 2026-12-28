@@ -4,6 +4,7 @@ import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '.';
 import { buttonVariants } from '.';
+import { cn } from 'cn';
 
 interface Props extends PrimitiveProps {
     variant?: ButtonVariants['variant'];

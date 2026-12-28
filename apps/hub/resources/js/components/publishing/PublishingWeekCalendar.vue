@@ -5,6 +5,7 @@ import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 type CalendarEntry = {
     id: string;

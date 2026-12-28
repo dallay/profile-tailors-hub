@@ -7,6 +7,7 @@ import ProductRail from '@/components/dashboard/ProductRail.vue';
 import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { t } from '@/lib/locale';
+import { escapeHeadText } from '@/lib/head-text';
 
 defineProps<{ title: string; section?: string }>();
 </script>

@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { InputGroupVariants } from '.';
 import { inputGroupAddonVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

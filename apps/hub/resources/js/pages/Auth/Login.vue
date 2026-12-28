@@ -10,6 +10,7 @@ defineProps<{ registrationOpen?: boolean; status?: string }>();
 
 <template>
     <AuthCard
+        :title="t('Sign in', 'Iniciar sesión')"
         :description="
             t(
                 'Enter your email and password to access your workspaces.',
@@ -17,42 +18,41 @@ defineProps<{ registrationOpen?: boolean; status?: string }>();
             )
         "
         :status="status"
-        :title="t('Sign in', 'Iniciar sesión')"
     >
         <Form
-            v-slot="{ errors, processing }"
-            :reset-on-error="['password']"
             action="/login"
-            class="grid gap-4"
             method="post"
+            :reset-on-error="['password']"
+            v-slot="{ errors, processing }"
+            class="grid gap-4"
         >
             <AuthField
-                :error="errors.email"
-                :label="t('Email', 'Correo electrónico')"
-                autofill="email"
                 name="email"
+                :label="t('Email', 'Correo electrónico')"
                 type="email"
+                autofill="email"
+                :error="errors.email"
             />
             <AuthField
-                :error="errors.password"
-                :label="t('Password', 'Contraseña')"
-                autofill="current-password"
                 name="password"
+                :label="t('Password', 'Contraseña')"
                 type="password"
+                autofill="current-password"
+                :error="errors.password"
             />
-            <p v-if="errors.form" class="text-sm text-brand-destructive-text" role="alert">{{ errors.form }}</p>
-            <Button :disabled="processing" class="w-full" type="submit"
-                >{{ processing ? t('Please wait…', 'Espera…') : t('Sign in', 'Iniciar sesión') }}
-            </Button>
-            <Link class="text-sm font-medium underline underline-offset-4" href="/forgot-password"
-                >{{ t('Forgot your password?', '¿Olvidaste tu contraseña?') }}
-            </Link>
+            <p v-if="errors.form" role="alert" class="text-sm text-brand-destructive-text">{{ errors.form }}</p>
+            <Button type="submit" class="w-full" :disabled="processing">{{
+                processing ? t('Please wait…', 'Espera…') : t('Sign in', 'Iniciar sesión')
+            }}</Button>
+            <Link href="/forgot-password" class="text-sm font-medium underline underline-offset-4">{{
+                t('Forgot your password?', '¿Olvidaste tu contraseña?')
+            }}</Link>
         </Form>
         <p v-if="registrationOpen" class="mt-4 text-center text-sm text-muted-foreground">
             {{ t('New here?', '¿Eres nuevo?') }}
-            <Link class="font-medium text-foreground underline underline-offset-4" href="/register"
-                >{{ t('Create an account', 'Crear una cuenta') }}
-            </Link>
+            <Link href="/register" class="font-medium text-foreground underline underline-offset-4">{{
+                t('Create an account', 'Crear una cuenta')
+            }}</Link>
         </p>
     </AuthCard>
 </template>

@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { CarouselEmits, CarouselProps, WithClassAsProps } from './interface';
 import { useProvideCarousel } from './useCarousel';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<CarouselProps & WithClassAsProps>(), {
     orientation: 'horizontal',

@@ -3,6 +3,7 @@ import type { DrawerTitleProps } from 'reka-ui';
 import { DrawerTitle } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<DrawerTitleProps & { class?: HTMLAttributes['class'] }>();
 

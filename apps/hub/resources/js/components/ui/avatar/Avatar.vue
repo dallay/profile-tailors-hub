@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'vue';
 import type { AvatarVariants } from '.';
 import { avatarVariants } from '.';
 import { AvatarRoot } from 'reka-ui';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

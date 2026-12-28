@@ -3,6 +3,7 @@ import type { PaginationListProps } from 'reka-ui';
 import { PaginationList } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<PaginationListProps & { class?: HTMLAttributes['class'] }>();
 

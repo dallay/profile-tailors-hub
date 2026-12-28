@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { t } from '@/lib/locale';
+import { cn } from '@/lib/utils';
 
 type DocumentStatus = 'Done' | 'In Process';
 

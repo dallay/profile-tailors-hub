@@ -5,6 +5,7 @@ import { DialogClose, DialogContent, DialogOverlay, DialogPortal, useForwardProp
 import type { HTMLAttributes } from 'vue';
 import { XIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,

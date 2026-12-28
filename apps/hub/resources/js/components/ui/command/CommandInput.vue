@@ -7,6 +7,7 @@ import { SearchIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
 import { useCommand } from '.';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -31,13 +32,13 @@ const { filterState } = useCommand();
             class="bg-input/30 border-input/30 h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!"
         >
             <ListboxFilter
+                v-bind="{ ...forwardedProps, ...$attrs }"
                 v-model="filterState.search"
+                data-slot="command-input"
+                auto-focus
                 :class="
                     cn('w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50', props.class)
                 "
-                auto-focus
-                data-slot="command-input"
-                v-bind="{ ...forwardedProps, ...$attrs }"
             />
             <InputGroupAddon decorative>
                 <SearchIcon class="size-4 shrink-0 opacity-50" />

@@ -6,6 +6,7 @@ import type { HTMLAttributes } from 'vue';
 import { ChevronDownIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { navigationMenuTriggerStyle } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<NavigationMenuTriggerProps & { class?: HTMLAttributes['class'] }>();
 

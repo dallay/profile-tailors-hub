@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { WithClassAsProps } from './interface';
 import { useCarousel } from './useCarousel';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,

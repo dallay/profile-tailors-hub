@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
+import { cn } from 'cn';
 
 interface Props extends PrimitiveProps {
     class?: HTMLAttributes['class'];

@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { AttachmentMediaVariants } from '.';
 import { attachmentMediaVariants } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

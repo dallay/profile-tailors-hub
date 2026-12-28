@@ -13,6 +13,7 @@ import {
     isTextEntryTarget,
     provideQuestionnaireItemContext,
 } from './useQuestionnaire';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -438,12 +439,13 @@ provideQuestionnaireItemContext({
 
 <template>
     <fieldset
+        v-bind="attrs"
         ref="itemElement"
+        data-slot="questionnaire-item"
         :aria-describedby="describedBy"
         :aria-invalid="invalid || undefined"
         :aria-keyshortcuts="keyShortcuts"
         :aria-labelledby="labelledBy"
-        :class="cn('flex flex-col gap-4 min-w-0 border-0 p-0 outline-none', props.class)"
         :data-active="active ? '' : undefined"
         :data-disabled="props.disabled ? '' : undefined"
         :data-invalid="invalid ? '' : undefined"
@@ -453,9 +455,8 @@ provideQuestionnaireItemContext({
         :disabled="props.disabled"
         :hidden="!active"
         :inert="!active"
-        data-slot="questionnaire-item"
         tabindex="-1"
-        v-bind="attrs"
+        :class="cn('flex flex-col gap-4 min-w-0 border-0 p-0 outline-none', props.class)"
     >
         <slot :active="active" :invalid="invalid" :status="status" />
     </fieldset>

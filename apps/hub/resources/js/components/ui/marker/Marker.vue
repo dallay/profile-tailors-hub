@@ -4,6 +4,7 @@ import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { MarkerVariants } from '.';
 import { markerVariants } from '.';
+import { cn } from 'cn';
 
 interface Props extends PrimitiveProps {
     variant?: MarkerVariants['variant'];

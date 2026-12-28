@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'vue';
 import type { ToggleVariants } from '.';
 import { toggleVariants } from '.';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

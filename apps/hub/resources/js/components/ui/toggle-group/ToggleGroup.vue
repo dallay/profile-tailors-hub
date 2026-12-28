@@ -6,6 +6,7 @@ import type { HTMLAttributes } from 'vue';
 import { provide } from 'vue';
 import type { toggleVariants } from '@/components/ui/toggle';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 type ToggleGroupVariants = VariantProps<typeof toggleVariants>;
 
@@ -38,20 +39,20 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <ToggleGroupRoot
         v-slot="slotProps"
+        data-slot="toggle-group"
+        :data-size="size"
+        :data-variant="variant"
+        :data-spacing="spacing"
+        :style="{
+            '--gap': spacing,
+        }"
+        v-bind="forwarded"
         :class="
             cn(
                 'rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] data-vertical:flex-col data-vertical:items-stretch',
                 props.class,
             )
         "
-        :data-size="size"
-        :data-spacing="spacing"
-        :data-variant="variant"
-        :style="{
-            '--gap': spacing,
-        }"
-        data-slot="toggle-group"
-        v-bind="forwarded"
     >
         <slot v-bind="slotProps" />
     </ToggleGroupRoot>

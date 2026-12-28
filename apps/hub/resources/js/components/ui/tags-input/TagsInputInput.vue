@@ -3,6 +3,7 @@ import type { TagsInputInputProps } from 'reka-ui';
 import { TagsInputInput, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<TagsInputInputProps & { class?: HTMLAttributes['class'] }>();
 
@@ -13,7 +14,7 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <TagsInputInput
-        :class="cn('text-sm min-h-5 focus:outline-none flex-1 bg-transparent px-1', props.class)"
         v-bind="forwardedProps"
+        :class="cn('text-sm min-h-5 focus:outline-none flex-1 bg-transparent px-1', props.class)"
     />
 </template>

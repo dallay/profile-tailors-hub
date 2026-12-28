@@ -4,6 +4,7 @@ import { NavigationMenuRoot, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import NavigationMenuViewport from './NavigationMenuViewport.vue';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

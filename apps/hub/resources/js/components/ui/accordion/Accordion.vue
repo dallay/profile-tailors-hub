@@ -3,6 +3,7 @@ import type { AccordionRootEmits, AccordionRootProps } from 'reka-ui';
 import { AccordionRoot, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<AccordionRootProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<AccordionRootEmits>();

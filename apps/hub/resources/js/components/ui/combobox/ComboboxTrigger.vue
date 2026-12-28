@@ -3,6 +3,7 @@ import type { ComboboxTriggerProps } from 'reka-ui';
 import { ComboboxTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<ComboboxTriggerProps & { class?: HTMLAttributes['class'] }>();
 
@@ -13,10 +14,10 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <ComboboxTrigger
-        :class="cn('[&_svg:not([class*=size-])]:size-4', props.class)"
         data-slot="combobox-trigger"
-        tabindex="0"
         v-bind="forwarded"
+        :class="cn('[&_svg:not([class*=size-])]:size-4', props.class)"
+        tabindex="0"
     >
         <slot />
     </ComboboxTrigger>

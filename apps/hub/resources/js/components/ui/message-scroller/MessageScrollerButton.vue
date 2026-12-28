@@ -6,6 +6,7 @@ import { useMessageScroller, useMessageScrollerScrollable } from './useMessageSc
 import type { ButtonVariants } from '@/components/ui/button';
 import { Button } from '@/components/ui/button';
 import { ArrowDownIcon } from '@lucide/vue';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

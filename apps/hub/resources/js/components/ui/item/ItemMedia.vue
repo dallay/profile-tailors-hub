@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { ItemMediaVariants } from '.';
 import { itemMediaVariants } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

@@ -4,6 +4,7 @@ import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { ItemVariants } from '.';
 import { itemVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

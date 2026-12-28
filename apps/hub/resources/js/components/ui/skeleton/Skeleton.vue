@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
+import { cn } from 'cn';
 
 interface SkeletonProps {
     class?: HTMLAttributes['class'];

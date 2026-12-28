@@ -12,6 +12,7 @@ import {
     isTextEntryTarget,
     provideQuestionnaireRootContext,
 } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

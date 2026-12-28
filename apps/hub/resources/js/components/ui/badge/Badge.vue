@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'vue';
 import type { BadgeVariants } from '.';
 import { badgeVariants } from '.';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<
     PrimitiveProps & {

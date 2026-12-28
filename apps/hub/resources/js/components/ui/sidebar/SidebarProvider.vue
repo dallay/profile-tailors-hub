@@ -12,6 +12,7 @@ import {
     SIDEBAR_WIDTH,
     SIDEBAR_WIDTH_ICON,
 } from './utils';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

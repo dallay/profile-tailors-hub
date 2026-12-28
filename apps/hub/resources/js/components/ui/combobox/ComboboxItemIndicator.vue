@@ -3,6 +3,7 @@ import type { ComboboxItemIndicatorProps } from 'reka-ui';
 import { ComboboxItemIndicator, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<ComboboxItemIndicatorProps & { class?: HTMLAttributes['class'] }>();
 

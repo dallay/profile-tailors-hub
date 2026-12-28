@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useId } from 'vue';
 import { useVModel } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<{
     id?: string;

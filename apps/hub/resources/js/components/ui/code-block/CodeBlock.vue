@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { CodeBlockVariants } from '.';
 import { codeBlockVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

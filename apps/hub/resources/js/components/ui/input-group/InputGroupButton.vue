@@ -2,6 +2,7 @@
 import type { InputGroupButtonProps } from '.';
 import { inputGroupButtonVariants } from '.';
 import { Button } from '@/components/ui/button';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<InputGroupButtonProps>(), {
     size: 'xs',

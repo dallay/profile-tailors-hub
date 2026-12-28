@@ -5,6 +5,7 @@ import { AccordionHeader, AccordionTrigger } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { ChevronDownIcon, ChevronUpIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<AccordionTriggerProps & { class?: HTMLAttributes['class'] }>();
 
@@ -14,14 +15,14 @@ const delegatedProps = reactiveOmit(props, 'class');
 <template>
     <AccordionHeader class="flex">
         <AccordionTrigger
+            data-slot="accordion-trigger"
+            v-bind="delegatedProps"
             :class="
                 cn(
                     'focus-visible:ring-ring/50 focus-visible:border-ring focus-visible:after:border-ring **:data-[slot=accordion-trigger-icon]:text-muted-foreground rounded-lg py-2.5 text-left text-sm font-medium hover:underline focus-visible:ring-3 **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4 group/accordion-trigger relative flex flex-1 items-start justify-between border border-transparent transition-all outline-none disabled:pointer-events-none disabled:opacity-50',
                     props.class,
                 )
             "
-            data-slot="accordion-trigger"
-            v-bind="delegatedProps"
         >
             <slot />
             <slot name="icon">

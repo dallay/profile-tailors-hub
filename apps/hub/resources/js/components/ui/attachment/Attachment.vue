@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { AttachmentVariants } from '.';
 import { attachmentVariants } from '.';
+import { cn } from 'cn';
 
 interface Props {
     size?: AttachmentVariants['size'];

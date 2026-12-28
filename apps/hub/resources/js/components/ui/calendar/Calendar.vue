@@ -22,6 +22,7 @@ import { createReusableTemplate, reactiveOmit, useVModel } from '@vueuse/core';
 import { createYear, createYearRange, toDate } from 'reka-ui/date';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { t } from '@/lib/locale';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<
@@ -143,15 +144,15 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
     <CalendarRoot
         v-slot="{ grid, weekDays, date }"
+        v-bind="forwarded"
         v-model:placeholder="placeholder"
+        data-slot="calendar"
         :class="
             cn(
                 'p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] group/calendar bg-background in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent',
                 props.class,
             )
         "
-        data-slot="calendar"
-        v-bind="forwarded"
     >
         <CalendarHeader class="pt-0">
             <slot :date="date" :month="ReuseMonthTemplate" :year="ReuseYearTemplate" name="calendar-heading">

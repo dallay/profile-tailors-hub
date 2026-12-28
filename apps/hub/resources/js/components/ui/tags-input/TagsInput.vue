@@ -3,6 +3,7 @@ import type { TagsInputRootEmits, TagsInputRootProps } from 'reka-ui';
 import { TagsInputRoot, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<TagsInputRootProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<TagsInputRootEmits>();
@@ -15,6 +16,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <TagsInputRoot
         v-slot="slotProps"
+        v-bind="forwarded"
         :class="
             cn(
                 'flex flex-wrap gap-2 items-center rounded-md border border-input bg-background px-2 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none',
@@ -23,7 +25,6 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                 props.class,
             )
         "
-        v-bind="forwarded"
     >
         <slot v-bind="slotProps" />
     </TagsInputRoot>

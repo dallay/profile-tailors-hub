@@ -3,6 +3,7 @@ import type { HTMLAttributes, VNode } from 'vue';
 import { Comment, Fragment, Text, useSlots } from 'vue';
 import type { CodeBlockLineVariants } from '.';
 import { codeBlockLineVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

@@ -10,8 +10,7 @@
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/manifest.webmanifest" rel="manifest">
 
-    <script
-            %} %} csp_nonce() endif ifnonce="{{ csp_nonce() }}" {% {%>
+    <script{% if csp_nonce() %} nonce="{{ csp_nonce() }}"{% endif %}>
         const root = document.documentElement
         let language
         let theme

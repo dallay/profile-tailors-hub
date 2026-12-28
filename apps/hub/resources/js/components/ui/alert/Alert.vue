@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { AlertVariants } from '.';
 import { alertVariants } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

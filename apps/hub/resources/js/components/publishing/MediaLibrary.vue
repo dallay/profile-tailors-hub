@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { t } from '@/lib/locale';
 import { post } from '@/lib/workspace-requests';
+import { cn } from '@/lib/utils';
 
 type MediaFile = {
     id: string;

@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'vue';
 import { reactive, ref, watch } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { provideCommandContext } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<ListboxRootProps & { class?: HTMLAttributes['class'] }>(), {
     modelValue: '',
@@ -80,14 +81,14 @@ provideCommandContext({
 
 <template>
     <ListboxRoot
+        data-slot="command"
+        v-bind="forwarded"
         :class="
             cn(
                 'bg-popover text-popover-foreground rounded-xl! p-1 flex size-full flex-col overflow-hidden',
                 props.class,
             )
         "
-        data-slot="command"
-        v-bind="forwarded"
     >
         <slot />
     </ListboxRoot>

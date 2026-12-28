@@ -4,6 +4,7 @@ import { RangeCalendarCellTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<RangeCalendarCellTriggerProps & { class?: HTMLAttributes['class'] }>(), {
     as: 'button',

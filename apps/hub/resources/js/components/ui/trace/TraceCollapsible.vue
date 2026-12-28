@@ -4,6 +4,7 @@ import { useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { Collapsible } from '@/components/ui/collapsible';
+import { cn } from 'cn';
 
 const props = defineProps<CollapsibleRootProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<CollapsibleRootEmits>();

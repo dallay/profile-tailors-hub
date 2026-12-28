@@ -2,6 +2,10 @@
 import type { ChartConfig } from '.';
 import { provideChartContext } from '.';
 import { useId } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
+import { cn } from 'cn';
+import { computed, toRefs } from 'vue';
+import ChartStyle from './ChartStyle.vue';
 </script>
 
 <script lang="ts" setup>

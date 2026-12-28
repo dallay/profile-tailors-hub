@@ -5,6 +5,7 @@ import { PaginationEllipsis } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { MoreHorizontalIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<PaginationEllipsisProps & { class?: HTMLAttributes['class'] }>();
 

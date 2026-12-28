@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { useMessageScrollerContext } from './useMessageScroller';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];

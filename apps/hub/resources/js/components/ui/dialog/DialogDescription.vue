@@ -3,6 +3,7 @@ import type { DialogDescriptionProps } from 'reka-ui';
 import { DialogDescription, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<DialogDescriptionProps & { class?: HTMLAttributes['class'] }>();
 
@@ -13,14 +14,14 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <DialogDescription
+        data-slot="dialog-description"
+        v-bind="forwardedProps"
         :class="
             cn(
                 'text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3',
                 props.class,
             )
         "
-        data-slot="dialog-description"
-        v-bind="forwardedProps"
     >
         <slot />
     </DialogDescription>

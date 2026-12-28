@@ -16,6 +16,7 @@ import {
     RangeCalendarNextButton,
     RangeCalendarPrevButton,
 } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<RangeCalendarRootProps & { class?: HTMLAttributes['class'] }>();
 

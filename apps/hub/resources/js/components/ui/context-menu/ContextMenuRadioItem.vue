@@ -5,6 +5,7 @@ import { ContextMenuItemIndicator, ContextMenuRadioItem, useForwardPropsEmits } 
 import type { HTMLAttributes } from 'vue';
 import { CheckIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<ContextMenuRadioItemProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<ContextMenuRadioItemEmits>();
@@ -16,14 +17,14 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 <template>
     <ContextMenuRadioItem
+        data-slot="context-menu-radio-item"
+        v-bind="forwarded"
         :class="
             cn(
                 'focus:bg-accent focus:text-brand-on-primary gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*=size-])]:size-4 relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
                 props.class,
             )
         "
-        data-slot="context-menu-radio-item"
-        v-bind="forwarded"
     >
         <span class="absolute right-2 pointer-events-none">
             <ContextMenuItemIndicator>

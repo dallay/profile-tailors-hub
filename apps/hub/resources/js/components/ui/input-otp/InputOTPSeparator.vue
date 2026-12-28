@@ -4,6 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { MinusIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { useForwardProps } from 'reka-ui';
+import { cn } from 'cn';
 
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();
 

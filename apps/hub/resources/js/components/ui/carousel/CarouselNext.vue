@@ -5,6 +5,7 @@ import type { ButtonVariants } from '@/components/ui/button';
 import { Button } from '@/components/ui/button';
 import { ChevronRightIcon } from '@lucide/vue';
 import { useCarousel } from './useCarousel';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

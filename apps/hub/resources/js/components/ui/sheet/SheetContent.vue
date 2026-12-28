@@ -7,6 +7,7 @@ import { XIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { Button } from '@/components/ui/button';
 import SheetOverlay from './SheetOverlay.vue';
+import { cn } from 'cn';
 
 interface SheetContentProps extends DialogContentProps {
     class?: HTMLAttributes['class'];

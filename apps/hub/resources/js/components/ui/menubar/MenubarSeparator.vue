@@ -3,6 +3,7 @@ import type { MenubarSeparatorProps } from 'reka-ui';
 import { MenubarSeparator, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
 
 const props = defineProps<MenubarSeparatorProps & { class?: HTMLAttributes['class'] }>();
 

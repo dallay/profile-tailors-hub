@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSidebar } from '@/components/ui/sidebar';
 import { productForUrl, type ProductRailItem, productRailItems } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
+import { cn } from 'cn';
 
 const page = usePage<{ activeWorkspace?: { id: string } | null }>();
 const { isMobile } = useSidebar();

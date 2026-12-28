@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'vue';
 import { computed } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { useCommand } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<PrimitiveProps & { class?: HTMLAttributes['class'] }>();
 

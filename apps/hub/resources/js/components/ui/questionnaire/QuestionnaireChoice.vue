@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 
 import { CheckIcon } from '@lucide/vue';
 import { getAnswerKeyShortcuts, injectQuestionnaireItemContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
