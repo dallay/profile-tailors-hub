@@ -308,7 +308,7 @@ function toggleErrors(jobId: string) {
             <CardDescription>
                 {{
                     t(
-                        'Preview changes first, confirm batch consent, and import in the background. Unsubscribed and suppressed addresses are never reactivated, and zero emails are sent.',
+                        'Preview changes first, confirm batch consent, and import in the background. Opted-out and suppressed addresses are never reactivated, and zero emails are sent.',
                         'Previsualiza los cambios primero, confirma el consentimiento del lote e importa en segundo plano. Las direcciones dadas de baja o suprimidas nunca se reactivan y no se envía ningún correo.',
                     )
                 }}
