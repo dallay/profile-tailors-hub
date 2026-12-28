@@ -278,11 +278,15 @@ array in the browser. The page now reads one bounded window per request:
   that workspace channel and never touches other tenants. A maintained counter was rejected,
   because every delivery update would contend on one hot row per workspace.
 - **Held slots:** the allocator's own query, read only at the schedule's candidate instants in
-  the 14-day queue horizon. It returns one row per pending post, so a slot two posts share stays
-  held when one of them is edited. The composer sets aside only the edited post's own hold, and a
-  post is named only when the reader may see it.
-- **Pages:** the cursors of earlier pages live in the URL, so a reload, a shared link and the back
-  button keep the page and its way back.
+  the 14-day queue horizon. It returns one row per slot with the number of pending posts on it,
+  so the page carries at most the schedule's slot count. The post is named only when it holds the
+  slot alone and the reader may see it: that is the only case where editing it frees the slot, so
+  a slot two posts share stays held.
+- **Pages:** a page names one cursor, `after` or `before`. Each page query has a mirror that reads
+  the page before a cursor from the same index backwards, so a URL stays the same length however
+  deep the reader goes. A reload, a shared link and the back button show the same page. Stepping
+  back to the start shows the true first page. The pager shows how many posts the list holds, not
+  a page number, which would cost a count of every row before the cursor.
 
 `publications` gains `workspace_id` and `network`, immutable copies of its post's columns. They are
 guarded by a composite foreign key to `posts(workspace_id, network, id)` and filled by an insert

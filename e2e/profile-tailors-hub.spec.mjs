@@ -1085,10 +1085,11 @@ test.describe("Social month calendar", () => {
       const english = await showVariant(page, variant, `/w/${workspace}/publishing?view=month&network=linkedin`);
       const busy = page.getByRole("button", { name: /Busy day post/ });
       await expect(busy).toHaveCount(3);
+      // The button's name starts with its visible text, so speech input can reach it.
       const more = page.getByRole("button", {
-        name: english ? /^2 more posts on .*; open the week$/ : /^2 publicaciones más el .*; abrir la semana$/,
+        name: english ? /^\+2 more posts on .*; open the week$/ : /^\+2 más publicaciones el .*; abrir la semana$/,
       });
-      await expect(more).toHaveText(english ? "+2 more" : "+2 más");
+      await expect(more).toContainText(english ? "+2 more" : "+2 más");
       const undated = page.getByRole("complementary", {
         name: english ? "Drafts without a date" : "Borradores sin fecha",
       });
@@ -1099,7 +1100,8 @@ test.describe("Social month calendar", () => {
       await captureVariant(page, `social-calendar-${variant.name}`);
 
       await more.click();
-      await expect(page).toHaveURL(/view=week&network=linkedin$/);
+      // The week opens with its window, so the calendar never waits for a second request.
+      await expect(page).toHaveURL(/view=week&network=linkedin&from=\d+&to=\d+&zone=/);
       await expect(busy).toHaveCount(2);
       const hourMore = page.getByRole("button", {
         name: english ? /^\+3 more scheduled posts$/ : /^\+3 publicaciones programadas más$/,
