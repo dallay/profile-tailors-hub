@@ -87,18 +87,25 @@ watch(
 const shortName = computed(() => normalizeLinkSlug(slug.value));
 const path = '/w/' + props.activeWorkspace.id + '/links';
 const domainEmptyActions = computed<EmptyStateAction[]>(() =>
-    isOwner.value ? [{ label: t('Add domain', 'Añadir dominio'), onClick: () => (domainDialog.value = true) }] : [],
+    isOwner.value
+        ? [
+              {
+                  label: t('Add custom domain', 'Añadir dominio personalizado'),
+                  onClick: () => (domainDialog.value = true),
+              },
+          ]
+        : [],
 );
 const collectionEmptyActions = computed<EmptyStateAction[]>(() =>
     isOwner.value
-        ? [{ label: t('New collection', 'Nueva colección'), onClick: () => (collectionDialog.value = true) }]
+        ? [{ label: t('Create a collection', 'Crear una colección'), onClick: () => (collectionDialog.value = true) }]
         : [],
 );
 const analyticsEmptyActions = computed<EmptyStateAction[]>(() => [
-    { label: t('Create link', 'Crear enlace'), href: `${path}?view=short-links` },
+    { label: t('Create a short link', 'Crear un enlace corto'), href: `${path}?view=short-links` },
 ]);
 const shortLinksEmptyActions = computed<EmptyStateAction[]>(() => [
-    { label: t('Create link', 'Crear enlace'), onClick: () => edit() },
+    { label: t('Create your first link', 'Crear primer enlace'), onClick: () => edit() },
 ]);
 function edit(link?: ShortLink) {
     selected.value = link;

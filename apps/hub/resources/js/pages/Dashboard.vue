@@ -160,7 +160,7 @@ const draftsEmptyActions = computed<EmptyStateAction[]>(() => [
 ]);
 const performanceEmptyActions = computed<EmptyStateAction[]>(() => [
     ...linkAction('create-link', 'Create a short link', 'Crear enlace corto'),
-    ...linkAction('new-social-post', 'Create social post', 'Crear publicación social'),
+    ...linkAction('new-social-post', 'Create a social post', 'Crear una publicación'),
 ]);
 function formatScheduledTime(timestamp: number, timeZone: string | null) {
     const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };

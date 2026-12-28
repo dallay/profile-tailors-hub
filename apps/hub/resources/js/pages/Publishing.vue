@@ -336,13 +336,19 @@ const emptyState = computed(() => {
 });
 const emptyListActions = computed<EmptyStateAction[]>(() => {
     if (view.value === 'attention') return [];
-    const actions: EmptyStateAction[] = [{ label: t('New post', 'Nueva publicación'), onClick: () => editor() }];
+    const primaryLabel =
+        view.value === 'ideas'
+            ? t('Save an idea', 'Guardar una idea')
+            : view.value === 'drafts'
+              ? t('Create a draft', 'Crear un borrador')
+              : t('Create a post', 'Crear una publicación');
+    const actions: EmptyStateAction[] = [{ label: primaryLabel, onClick: () => editor() }];
     if (!props.connected && props.driver !== 'disabled') {
         actions.push({
             label:
                 props.driver === 'simulated'
-                    ? t('Connect simulator', 'Conectar simulador')
-                    : t('Connect profile', 'Conectar perfil'),
+                    ? t('Set up simulator', 'Configurar simulador')
+                    : t('Connect a profile', 'Conectar un perfil'),
             onClick: () => void submit('connect'),
             disabled: busy.value,
         });

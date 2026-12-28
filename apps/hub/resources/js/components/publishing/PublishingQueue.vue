@@ -48,7 +48,7 @@ function time(at: number) {
 
 const emptyActions = computed<EmptyStateAction[]>(() =>
     props.scheduleEnabled
-        ? [{ label: t('New post', 'Nueva publicación'), onClick: () => emit('create', '') }]
+        ? [{ label: t('Create a post', 'Crear una publicación'), onClick: () => emit('create', '') }]
         : [{ label: t('Configure posting times', 'Configurar horarios'), href: props.preferencesHref }],
 );
 </script>
