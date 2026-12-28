@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
+import { escapeHeadText } from '@/lib/head-text';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
 import { t } from '@/lib/locale';
 const props = defineProps<{
@@ -40,11 +41,17 @@ function submit() {
 }
 </script>
 <template>
-    <Head
-        :title="
-            mode === 'subscribe' ? t('Subscribe', 'Suscribirse') : t('Confirm subscription', 'Confirmar suscripción')
-        "
-    />
+    <Head>
+        <title>
+            {{
+                escapeHeadText(
+                    mode === 'subscribe'
+                        ? t('Subscribe', 'Suscribirse')
+                        : t('Confirm subscription', 'Confirmar suscripción'),
+                )
+            }}
+        </title>
+    </Head>
     <main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
         <h1 class="text-2xl font-semibold">
             {{

@@ -526,3 +526,47 @@ test('detector::imports_locale', () => {
     assert.equal(importsLocale("// import { t } from '@/lib/locale';"), false);
     assert.equal(importsLocale("import { Button } from '@/components/ui/button';"), false);
 });
+
+function headWithoutTitle(source) {
+    const templateMatch = source.match(/<template\b[^>]*>([\s\S]*)<\/template>/i);
+    if (!templateMatch) {
+        return false;
+    }
+    const template = templateMatch[1].replace(/<!--[\s\S]*?-->/g, '');
+    if (!/<Head(?:\s|>|\/)/i.test(template)) {
+        return false;
+    }
+    const pairedHeadPattern = /<Head(?:\s[^>]*)?>([\s\S]*?)<\/Head>/gi;
+    let foundPaired = false;
+    let match;
+    while ((match = pairedHeadPattern.exec(template)) !== null) {
+        foundPaired = true;
+        if (!/<title(?:\s[^>]*)?>[\s\S]*?<\/title>/i.test(match[1])) {
+            return true;
+        }
+    }
+    const withoutPaired = template.replace(pairedHeadPattern, '');
+    return !foundPaired || /<Head(?:\s[^>]*)?\/>/i.test(withoutPaired);
+}
+
+test('conventions::head_tags_include_title', () => {
+    const violations = [];
+    for (const file of appVueFiles()) {
+        if (headWithoutTitle(read(file))) {
+            violations.push(relative(root, join(root, file)));
+        }
+    }
+
+    assert.deepEqual(
+        violations,
+        [],
+        'Inertia <Head> tags must include an explicit <title> child element instead of self-closing <Head :title="..." />.',
+    );
+});
+
+test('detector::head_without_title', () => {
+    assert.equal(headWithoutTitle('<template><Head :title="title" /></template>'), true);
+    assert.equal(headWithoutTitle('<template><Head><meta name="x" /></Head></template>'), true);
+    assert.equal(headWithoutTitle('<template><Head><title>Page</title></Head></template>'), false);
+    assert.equal(headWithoutTitle('<template><main>No head</main></template>'), false);
+});

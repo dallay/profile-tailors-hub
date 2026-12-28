@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
+import { escapeHeadText } from '@/lib/head-text';
 import { t } from '@/lib/locale';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
 const props = defineProps<{ token: string | null; csrfToken: string; expired: boolean }>();
@@ -22,7 +23,9 @@ function unsubscribe() {
 }
 </script>
 <template>
-    <Head :title="t('Unsubscribe', 'Cancelar suscripción')" />
+    <Head>
+        <title>{{ escapeHeadText(t('Unsubscribe', 'Cancelar suscripción')) }}</title>
+    </Head>
     <main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
         <h1 class="text-2xl font-semibold">
             {{ t('Unsubscribe from this newsletter', 'Cancelar la suscripción a este boletín') }}
