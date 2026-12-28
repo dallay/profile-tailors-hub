@@ -9,7 +9,8 @@ keys before issuing domain events. SQL inserts can use the database default and
 
 Relationships such as deliveries and social connections retain composite keys. Queue
 rows, the outbox dispatch cursor and the activity deduplication key retain internal numeric
-identifiers. The dashboard receives a UUIDv7 activity ID. Provider IDs, short slugs, referral codes and secret tokens have separate
+identifiers. The dashboard receives a UUIDv7 activity ID. Provider IDs, short slugs, referral codes and secret tokens
+have separate
 contracts. A UUID reveals its approximate generation time and grants no permissions.
 Preserve membership checks on every protected operation.
 

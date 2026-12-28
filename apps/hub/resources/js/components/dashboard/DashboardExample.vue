@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 // Dashboard-01 example retained separately from the live workspace overview.
 import { TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
 import DashboardChart from '@/components/dashboard/DashboardChart.vue';
@@ -81,8 +81,8 @@ const metrics = [
                     </CardTitle>
                     <CardAction>
                         <Badge variant="outline">
-                            <TrendingDownIcon v-if="metric.direction === 'down'" class="size-3" aria-hidden="true" />
-                            <TrendingUpIcon v-else class="size-3" aria-hidden="true" />
+                            <TrendingDownIcon v-if="metric.direction === 'down'" aria-hidden="true" class="size-3" />
+                            <TrendingUpIcon v-else aria-hidden="true" class="size-3" />
                             {{ metric.change }}
                         </Badge>
                     </CardAction>
@@ -92,10 +92,10 @@ const metrics = [
                         <span class="min-w-0 flex-1">{{ label(metric.detail) }}</span>
                         <TrendingDownIcon
                             v-if="metric.direction === 'down'"
-                            class="mt-0.5 size-4 shrink-0"
                             aria-hidden="true"
+                            class="mt-0.5 size-4 shrink-0"
                         />
-                        <TrendingUpIcon v-else class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                        <TrendingUpIcon v-else aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
                     </div>
                     <div class="text-muted-foreground">{{ label(metric.note) }}</div>
                 </CardFooter>

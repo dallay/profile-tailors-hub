@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { computed, onBeforeUnmount, useId } from 'vue';
 import { injectQuestionnaireItemContext } from './useQuestionnaire';
 
@@ -33,13 +32,13 @@ onBeforeUnmount(unregisterError);
 <template>
     <Primitive
         :id="errorId"
-        data-slot="questionnaire-error"
         :as="props.as"
         :as-child="props.asChild"
+        :class="cn('mt-2 text-sm text-brand-destructive-text', props.class)"
         :data-invalid="item.invalid.value ? '' : undefined"
         :hidden="!item.invalid.value"
         :role="item.invalid.value ? 'alert' : undefined"
-        :class="cn('mt-2 text-sm text-brand-destructive-text', props.class)"
+        data-slot="questionnaire-error"
     >
         <slot :invalid="item.invalid.value">
             {{ fallback }}

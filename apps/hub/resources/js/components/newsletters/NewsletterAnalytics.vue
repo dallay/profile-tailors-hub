@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { toRefs } from 'vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -25,18 +25,22 @@ const { analytics } = toRefs(useNewsletterWorkspace().props);
     <Empty v-if="analytics.subscribers === 0 && analytics.sent === 0 && analytics.pending === 0">
         <EmptyHeader>
             <EmptyTitle>{{ t('No analytics yet', 'Todavía no hay analítica') }}</EmptyTitle>
-            <EmptyDescription>{{
-                t(
-                    'Subscriber and delivery results will appear when this publication has activity.',
-                    'Los resultados aparecerán cuando esta publicación tenga actividad.',
-                )
-            }}</EmptyDescription>
+            <EmptyDescription
+                >{{
+                    t(
+                        'Subscriber and delivery results will appear when this publication has activity.',
+                        'Los resultados aparecerán cuando esta publicación tenga actividad.',
+                    )
+                }}
+            </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-3">
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Subscribers', 'Suscriptores') }}</CardTitle></CardHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Subscribers', 'Suscriptores') }}</CardTitle>
+                </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ analytics.subscribers }}
@@ -45,8 +49,10 @@ const { analytics } = toRefs(useNewsletterWorkspace().props);
             </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Active subscribers', 'Suscriptores activos') }}</CardTitle></CardHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Active subscribers', 'Suscriptores activos') }}</CardTitle>
+                </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ analytics.activeSubscribers }}
@@ -55,14 +61,18 @@ const { analytics } = toRefs(useNewsletterWorkspace().props);
             </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Sent deliveries', 'Entregas enviadas') }}</CardTitle></CardHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Sent deliveries', 'Entregas enviadas') }}</CardTitle>
+                </CardHeader>
                 <CardContent><p class="text-3xl font-semibold tabular-nums">{{ analytics.sent }}</p></CardContent>
             </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Pending', 'Pendientes') }}</CardTitle></CardHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Pending', 'Pendientes') }}</CardTitle>
+                </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ analytics.pending }}
@@ -71,8 +81,10 @@ const { analytics } = toRefs(useNewsletterWorkspace().props);
             </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Uncertain', 'Inciertas') }}</CardTitle></CardHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Uncertain', 'Inciertas') }}</CardTitle>
+                </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ analytics.uncertain }}
@@ -81,8 +93,10 @@ const { analytics } = toRefs(useNewsletterWorkspace().props);
             </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Failed', 'Fallidas') }}</CardTitle></CardHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Failed', 'Fallidas') }}</CardTitle>
+                </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ analytics.failed }}

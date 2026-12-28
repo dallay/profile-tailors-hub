@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
@@ -77,7 +77,7 @@ const deliveryRows = computed(() => {
 </script>
 
 <template>
-    <WorkspaceShell :title="campaign.subject" :section="listLabel">
+    <WorkspaceShell :section="listLabel" :title="campaign.subject">
         <Breadcrumb>
             <BreadcrumbList>
                 <BreadcrumbItem>
@@ -113,18 +113,22 @@ const deliveryRows = computed(() => {
             <Card>
                 <CardHeader>
                     <CardTitle as="h2">{{ t('Delivery', 'Entrega') }}</CardTitle>
-                    <CardDescription v-if="isDraft">{{
-                        t(
-                            'Not sent. Delivery counts appear once an owner sends the issue.',
-                            'Sin enviar. Los recuentos de entrega aparecen cuando un propietario envía la edición.',
-                        )
-                    }}</CardDescription>
-                    <CardDescription v-else>{{
-                        t(
-                            'Uncertain deliveries got no clear answer from the mailer and are never resent automatically.',
-                            'Las entregas inciertas no recibieron una respuesta clara del transporte y nunca se reenvían automáticamente.',
-                        )
-                    }}</CardDescription>
+                    <CardDescription v-if="isDraft"
+                        >{{
+                            t(
+                                'Not sent. Delivery counts appear once an owner sends the issue.',
+                                'Sin enviar. Los recuentos de entrega aparecen cuando un propietario envía la edición.',
+                            )
+                        }}
+                    </CardDescription>
+                    <CardDescription v-else
+                        >{{
+                            t(
+                                'Uncertain deliveries got no clear answer from the mailer and are never resent automatically.',
+                                'Las entregas inciertas no recibieron una respuesta clara del transporte y nunca se reenvían automáticamente.',
+                            )
+                        }}
+                    </CardDescription>
                 </CardHeader>
                 <CardContent v-if="!isDraft">
                     <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -139,20 +143,22 @@ const deliveryRows = computed(() => {
             <Card v-if="campaign.confirmation">
                 <CardHeader>
                     <CardTitle as="h2">{{ t('Send confirmation', 'Confirmación de envío') }}</CardTitle>
-                    <CardDescription>{{
-                        t(
-                            'What the owner confirmed. The issue goes out from this sender even if the publication sender changes later.',
-                            'Lo que confirmó el propietario. La edición sale de este remitente aunque el remitente de la publicación cambie después.',
-                        )
-                    }}</CardDescription>
+                    <CardDescription
+                        >{{
+                            t(
+                                'What the owner confirmed. The issue goes out from this sender even if the publication sender changes later.',
+                                'Lo que confirmó el propietario. La edición sale de este remitente aunque el remitente de la publicación cambie después.',
+                            )
+                        }}
+                    </CardDescription>
                 </CardHeader>
                 <CardContent>
                     <dl class="grid gap-3 text-sm sm:grid-cols-2" data-testid="newsletter-confirmation">
                         <div>
                             <dt class="text-muted-foreground">{{ t('Confirmed', 'Confirmado') }}</dt>
                             <dd>
-                                {{ formatTime(campaign.confirmation.at)
-                                }}<template v-if="campaign.confirmation.by"> · {{ campaign.confirmation.by }}</template>
+                                {{ formatTime(campaign.confirmation.at) }}
+                                <template v-if="campaign.confirmation.by"> · {{ campaign.confirmation.by }}</template>
                             </dd>
                         </div>
                         <div>

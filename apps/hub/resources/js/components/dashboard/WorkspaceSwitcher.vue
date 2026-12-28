@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 // Sidebar-07 TeamSwitcher from shadcn-vue, bound to verified workspace membership.
 import { Building2, Check, ChevronsUpDown, Plus } from '@lucide/vue';
 import {
@@ -25,9 +25,9 @@ const { isMobile } = useSidebar();
             <DropdownMenu>
                 <DropdownMenuTrigger as-child>
                     <SidebarMenuButton
-                        size="lg"
                         :disabled="busy"
                         class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                        size="lg"
                     >
                         <span class="sr-only">{{ t('Switch workspace', 'Cambiar de espacio') }}</span>
                         <div
@@ -43,28 +43,28 @@ const { isMobile } = useSidebar();
                                 active?.role ?? t('Choose a workspace', 'Elige un espacio')
                             }}</span>
                         </div>
-                        <ChevronsUpDown class="ml-auto" aria-hidden="true" />
+                        <ChevronsUpDown aria-hidden="true" class="ml-auto" />
                     </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
-                    class="min-w-56 rounded-lg"
-                    align="start"
                     :side="isMobile ? 'bottom' : 'right'"
                     :side-offset="4"
+                    align="start"
+                    class="min-w-56 rounded-lg"
                 >
-                    <DropdownMenuLabel class="text-xs text-muted-foreground">{{
-                        t('Workspaces', 'Espacios de trabajo')
-                    }}</DropdownMenuLabel>
+                    <DropdownMenuLabel class="text-xs text-muted-foreground"
+                        >{{ t('Workspaces', 'Espacios de trabajo') }}
+                    </DropdownMenuLabel>
                     <DropdownMenuGroup>
                         <DropdownMenuItem
                             v-for="space in workspaces"
                             :key="space.id"
-                            class="gap-2 p-2"
                             :aria-current="space.id === active?.id ? 'true' : undefined"
+                            class="gap-2 p-2"
                             @select="$emit('select', space.id)"
                         >
                             <div class="flex size-6 shrink-0 items-center justify-center rounded-sm border">
-                                <Building2 class="size-3.5" aria-hidden="true" />
+                                <Building2 aria-hidden="true" class="size-3.5" />
                             </div>
                             <span class="min-w-0 flex-1 truncate">{{ space.name }}</span>
                             <Check v-if="space.id === active?.id" aria-hidden="true" />

@@ -4,10 +4,18 @@
     "method": "GET",
     "urlPath": "/oauth/authorize",
     "queryParameters": {
-      "client_id": { "matches": ".+" },
-      "redirect_uri": { "matches": ".+" },
-      "scope": { "matches": ".+" },
-      "response_type": { "equalTo": "code" }
+      "client_id": {
+        "matches": ".+"
+      },
+      "redirect_uri": {
+        "matches": ".+"
+      },
+      "scope": {
+        "matches": ".+"
+      },
+      "response_type": {
+        "equalTo": "code"
+      }
     }
   },
   "response": {

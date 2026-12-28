@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { WithClassAsProps } from './interface';
 
 import type { ButtonVariants } from '@/components/ui/button';
-import { ChevronLeftIcon } from '@lucide/vue';
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
+import { ChevronLeftIcon } from '@lucide/vue';
 import { useCarousel } from './useCarousel';
 
 const props = withDefaults(
@@ -25,8 +24,6 @@ const { orientation, canScrollPrev, scrollPrev } = useCarousel();
 
 <template>
     <Button
-        data-slot="carousel-previous"
-        :disabled="!canScrollPrev"
         :class="
             cn(
                 'rounded-full absolute touch-manipulation',
@@ -36,8 +33,10 @@ const { orientation, canScrollPrev, scrollPrev } = useCarousel();
                 props.class,
             )
         "
-        :variant="variant"
+        :disabled="!canScrollPrev"
         :size="size"
+        :variant="variant"
+        data-slot="carousel-previous"
         @click="scrollPrev"
     >
         <slot>

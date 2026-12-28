@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { toRefs } from 'vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -23,44 +23,52 @@ const { analytics, deliverability } = toRefs(useNewsletterWorkspace().props);
     <Empty v-if="analytics.sent === 0 && deliverability.bounced === 0 && deliverability.complained === 0">
         <EmptyHeader>
             <EmptyTitle>{{ t('No delivery outcomes yet', 'Todavía no hay resultados de entrega') }}</EmptyTitle>
-            <EmptyDescription>{{
-                t(
-                    'Results will appear after email deliveries are recorded.',
-                    'Los resultados aparecerán cuando se registren entregas de correo.',
-                )
-            }}</EmptyDescription>
+            <EmptyDescription
+                >{{
+                    t(
+                        'Results will appear after email deliveries are recorded.',
+                        'Los resultados aparecerán cuando se registren entregas de correo.',
+                    )
+                }}
+            </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-3">
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Bounced', 'Rebotados') }}</CardTitle></CardHeader
-                ><CardContent
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Bounced', 'Rebotados') }}</CardTitle>
+                </CardHeader>
+                <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ deliverability.bounced }}
                     </p></CardContent
-                ></Card
-            >
+                >
+            </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Complaints', 'Quejas') }}</CardTitle></CardHeader
-                ><CardContent
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Complaints', 'Quejas') }}</CardTitle>
+                </CardHeader>
+                <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ deliverability.complained }}
                     </p></CardContent
-                ></Card
-            >
+                >
+            </Card>
         </article>
         <article>
-            <Card
-                ><CardHeader><CardTitle>{{ t('Suppressed', 'Suprimidos') }}</CardTitle></CardHeader
-                ><CardContent
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('Suppressed', 'Suprimidos') }}</CardTitle>
+                </CardHeader>
+                <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
                         {{ analytics.suppressed }}
                     </p></CardContent
-                ></Card
-            >
+                >
+            </Card>
         </article>
     </div>
     <p class="text-sm text-muted-foreground">

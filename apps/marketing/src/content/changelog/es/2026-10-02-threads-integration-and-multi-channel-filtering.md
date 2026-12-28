@@ -13,14 +13,16 @@ imageAlt: "Vista previa de la barra lateral de Profile Tailors con los canales d
 
 ## Conexión de perfil personal en Threads
 
-Threads se suma a LinkedIn como la segunda plataforma integrada en acceso anticipado. Puedes iniciar la conexión OAuth de perfil personal desde Ajustes o directamente desde la sección de Canales en la barra lateral.
+Threads se suma a LinkedIn como la segunda plataforma integrada en acceso anticipado. Puedes iniciar la conexión OAuth
+de perfil personal desde Ajustes o directamente desde la sección de Canales en la barra lateral.
 
 - Los callbacks OAuth de proveedores permanecen aislados de los flujos de autenticación humana.
 - La publicación sigue restringida mientras las integraciones completan su validación de acceso anticipado.
 
 ## Filtrado por canal y contadores en cola
 
-La barra lateral muestra ahora el número de publicaciones en cola por proveedor conectado y permite alternar entre todos los canales o una cuenta concreta sin perder tu vista actual del calendario.
+La barra lateral muestra ahora el número de publicaciones en cola por proveedor conectado y permite alternar entre todos
+los canales o una cuenta concreta sin perder tu vista actual del calendario.
 
 - Filtra las vistas de semana, día, mes y lista por uno o varios canales.
 - Los parámetros de la URL conservan el filtro activo al recargar o compartir un enlace del espacio de trabajo.

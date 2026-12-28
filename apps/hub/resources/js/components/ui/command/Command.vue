@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxRootEmits, ListboxRootProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { ListboxRoot, useFilter, useForwardPropsEmits } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { reactive, ref, watch } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { provideCommandContext } from '.';
 
 const props = withDefaults(defineProps<ListboxRootProps & { class?: HTMLAttributes['class'] }>(), {
@@ -81,14 +80,14 @@ provideCommandContext({
 
 <template>
     <ListboxRoot
-        data-slot="command"
-        v-bind="forwarded"
         :class="
             cn(
                 'bg-popover text-popover-foreground rounded-xl! p-1 flex size-full flex-col overflow-hidden',
                 props.class,
             )
         "
+        data-slot="command"
+        v-bind="forwarded"
     >
         <slot />
     </ListboxRoot>

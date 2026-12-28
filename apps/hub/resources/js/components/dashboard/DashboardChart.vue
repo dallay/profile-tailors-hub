@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { VisArea, VisAxis, VisLine, VisXYContainer } from '@unovis/vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -173,9 +173,9 @@ function hideVisitorCount() {
     <Card class="dashboard-chart min-w-0 min-h-[26.5rem] pt-0">
         <CardHeader class="flex items-center gap-2 border-b border-border/70 px-5 py-5 sm:flex-row sm:px-6">
             <div class="grid flex-1 gap-1">
-                <CardTitle id="visitor-chart-title">{{
-                    t('Area Chart - Interactive', 'Gráfico de área interactivo')
-                }}</CardTitle>
+                <CardTitle id="visitor-chart-title"
+                    >{{ t('Area Chart - Interactive', 'Gráfico de área interactivo') }}
+                </CardTitle>
                 <CardDescription>{{ periodDescription }}</CardDescription>
             </div>
 
@@ -192,34 +192,34 @@ function hideVisitorCount() {
         </CardHeader>
 
         <CardContent class="relative min-w-0 px-3 pt-5 pb-4">
-            <figure aria-labelledby="visitor-chart-title" aria-describedby="visitor-chart-description" class="min-w-0">
+            <figure aria-describedby="visitor-chart-description" aria-labelledby="visitor-chart-title" class="min-w-0">
                 <VisXYContainer
                     :data="chartData"
                     :height="280"
                     :margin="{ top: 12, right: 8, bottom: 28, left: 10 }"
                     :y-domain="[0, 600]"
                 >
-                    <VisArea :x="getX" :y="getMobile" :color="seriesColors[0]" :opacity="0.16" />
-                    <VisArea :x="getX" :y="getDesktop" :color="seriesColors[1]" :opacity="0.12" />
-                    <VisLine :x="getX" :y="seriesAccessors" :color="seriesColors" :line-width="2" />
+                    <VisArea :color="seriesColors[0]" :opacity="0.16" :x="getX" :y="getMobile" />
+                    <VisArea :color="seriesColors[1]" :opacity="0.12" :x="getX" :y="getDesktop" />
+                    <VisLine :color="seriesColors" :line-width="2" :x="getX" :y="seriesAccessors" />
                     <VisAxis
-                        type="x"
-                        :tick-values="xTicks"
+                        :domain-line="false"
+                        :grid-line="false"
                         :tick-format="formatDate"
+                        :tick-line="false"
                         :tick-text-color="'var(--muted-foreground)'"
                         :tick-text-font-size="'11px'"
-                        :domain-line="false"
-                        :tick-line="false"
-                        :grid-line="false"
+                        :tick-values="xTicks"
+                        type="x"
                     />
                     <VisAxis
-                        type="y"
-                        :tick-values="yTicks"
-                        :tick-format="hideVisitorCount"
-                        :tick-text-color="'transparent'"
                         :domain-line="false"
-                        :tick-line="false"
                         :grid-line="true"
+                        :tick-format="hideVisitorCount"
+                        :tick-line="false"
+                        :tick-text-color="'transparent'"
+                        :tick-values="yTicks"
+                        type="y"
                     />
                 </VisXYContainer>
                 <figcaption id="visitor-chart-description" class="sr-only">
@@ -231,7 +231,7 @@ function hideVisitorCount() {
                     }}
                 </figcaption>
             </figure>
-            <div class="absolute inset-x-0 bottom-6 flex items-center justify-center gap-5 text-xs" aria-hidden="true">
+            <div aria-hidden="true" class="absolute inset-x-0 bottom-6 flex items-center justify-center gap-5 text-xs">
                 <span class="inline-flex items-center gap-2">
                     <span class="size-2 rounded-sm bg-[var(--dashboard-chart-mobile)]"></span>
                     {{ t('Mobile', 'Móvil') }}

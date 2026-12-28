@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import { useMessageScrollerRegister } from './useMessageScroller';
 
@@ -41,10 +40,10 @@ onBeforeUnmount(() => {
 <template>
     <div
         ref="item"
-        data-slot="message-scroller-item"
+        :class="cn('min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]', props.class)"
         :data-message-id="messageId"
         :data-scroll-anchor="scrollAnchor ? 'true' : 'false'"
-        :class="cn('min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]', props.class)"
+        data-slot="message-scroller-item"
     >
         <slot />
     </div>

@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { StepperSeparatorProps } from 'reka-ui';
+import { StepperSeparator, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { StepperSeparator, useForwardProps } from 'reka-ui';
 
 const props = defineProps<StepperSeparatorProps & { class?: HTMLAttributes['class'] }>();
 
@@ -14,7 +13,6 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <StepperSeparator
-        v-bind="forwarded"
         :class="
             cn(
                 'bg-muted',
@@ -25,5 +23,6 @@ const forwarded = useForwardProps(delegatedProps);
                 props.class,
             )
         "
+        v-bind="forwarded"
     />
 </template>

@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
-import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 type CalendarEntry = {
@@ -199,28 +198,26 @@ onUnmounted(() => clearInterval(clockTimer));
 <template>
     <div
         ref="viewport"
+        :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
         class="min-h-96 max-h-[70vh] overflow-auto rounded-lg border"
         role="region"
-        :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
     >
         <div
-            role="table"
-            class="min-w-[888px]"
             :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
+            class="min-w-[888px]"
+            role="table"
         >
             <div
-                role="row"
-                class="sticky top-0 z-30 grid border-b bg-background"
                 :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
+                class="sticky top-0 z-30 grid border-b bg-background"
+                role="row"
             >
-                <div role="columnheader" class="sticky left-0 z-40 border-r bg-background">
+                <div class="sticky left-0 z-40 border-r bg-background" role="columnheader">
                     <span class="sr-only">{{ t('Time', 'Hora') }}</span>
                 </div>
                 <div
                     v-for="date in dates"
                     :key="date.toString()"
-                    role="columnheader"
-                    class="min-w-0 border-r p-2 text-center last:border-r-0"
                     :aria-current="isToday(date) ? 'date' : undefined"
                     :class="
                         cn(
@@ -228,6 +225,8 @@ onUnmounted(() => clearInterval(clockTimer));
                             !isToday(date) && 'text-muted-foreground',
                         )
                     "
+                    class="min-w-0 border-r p-2 text-center last:border-r-0"
+                    role="columnheader"
                 >
                     <span class="block truncate font-medium">
                         {{ formatDate(date, { weekday: 'long', day: 'numeric' }) }}
@@ -237,13 +236,13 @@ onUnmounted(() => clearInterval(clockTimer));
             <div
                 v-for="hour in TIMELINE_HOURS"
                 :key="hour"
-                role="row"
-                class="grid h-24 border-b last:border-b-0"
                 :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
+                class="grid h-24 border-b last:border-b-0"
+                role="row"
             >
                 <div
-                    role="rowheader"
                     class="sticky left-0 z-20 border-r bg-background pr-1 pt-1 text-right text-xs text-muted-foreground"
+                    role="rowheader"
                 >
                     <span v-if="hour % 2 === 0">{{ formatHour(hour) }}</span>
                     <span v-else class="sr-only">{{ formatHour(hour) }}</span>
@@ -251,8 +250,6 @@ onUnmounted(() => clearInterval(clockTimer));
                 <div
                     v-for="date in dates"
                     :key="`${date.toString()}-${hour}`"
-                    role="cell"
-                    class="relative min-w-0 border-r last:border-r-0"
                     :class="
                         cn(
                             isToday(date) && 'bg-primary/[0.02]',
@@ -260,29 +257,31 @@ onUnmounted(() => clearInterval(clockTimer));
                             isExpanded(date, hour) && 'overflow-y-auto',
                         )
                     "
+                    class="relative min-w-0 border-r last:border-r-0"
+                    role="cell"
                 >
                     <button
-                        type="button"
-                        class="absolute inset-0 z-0 size-full rounded-none bg-transparent p-0 hover:bg-muted/30 focus-visible:z-20 focus-visible:ring-inset"
                         :aria-label="slotLabel(date, hour)"
                         :data-calendar-slot="`${date.toString()}-${hour}`"
                         :disabled="isPastSlot(date, hour)"
                         :tabindex="slotTabIndex(date, hour)"
+                        class="absolute inset-0 z-0 size-full rounded-none bg-transparent p-0 hover:bg-muted/30 focus-visible:z-20 focus-visible:ring-inset"
+                        type="button"
                         @click="emit('create', date.toString(), hour)"
                         @keydown="moveSlotFocus($event, date, hour)"
                     />
                     <div
                         v-if="isToday(date) && currentHour === hour"
+                        :style="{ top: `${(currentMinute * 96) / 60}px` }"
                         aria-hidden="true"
                         class="pointer-events-none absolute inset-x-0 z-[5] border-t border-primary/70"
-                        :style="{ top: `${(currentMinute * 96) / 60}px` }"
                     />
 
                     <button
                         v-for="entry in visibleEntries(date, hour)"
                         :key="entry.id"
-                        type="button"
                         class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        type="button"
                         @click.stop="emit('edit', entry.id)"
                     >
                         <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
@@ -298,10 +297,10 @@ onUnmounted(() => clearInterval(clockTimer));
                     </button>
                     <Button
                         v-if="hiddenEntryCount(date, hour)"
-                        variant="ghost"
-                        size="xs"
-                        class="relative z-10 mx-1 text-muted-foreground"
                         :aria-expanded="isExpanded(date, hour)"
+                        class="relative z-10 mx-1 text-muted-foreground"
+                        size="xs"
+                        variant="ghost"
                         @click.stop="toggleSlot(date, hour)"
                     >
                         <template v-if="isExpanded(date, hour)">{{ t('Show fewer', 'Mostrar menos') }}</template>

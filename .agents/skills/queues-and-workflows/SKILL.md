@@ -22,8 +22,8 @@ Consult the installed framework docs (locate via
 
 ## Critical Footguns & Conventions
 
-- Always declare new modules in `src/lib.rs` and submodules in `mod.rs`.
-  **Why**: Laravel discovers `#[job]`, `#[workflow]`, `#[listener]`, `#[command]`, and
+- Always declare new modules in `src/lib.rs` and submodules in `mod.rs`. **Why**: Laravel discovers `#[job]`,
+  `#[workflow]`, `#[listener]`, `#[command]`, and
   `#[schedule::tasks]` only in modules that Rust compiles; an undeclared file is skipped without a
   warning and nothing in it runs.
   Enforced by: cargo test · conventions::every_module_file_is_declared

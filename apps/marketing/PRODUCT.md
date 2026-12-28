@@ -37,7 +37,8 @@ campañas de newsletter, y reutilizan medios y enlaces cortos desde su espacio.
 - La publicación en LinkedIn y Threads sigue restringida durante la validación de integraciones.
 - Otras redes sociales no están disponibles actualmente.
 - Profile Tailors no redacta publicaciones por sus usuarios.
-- El acceso anticipado abre por oleadas; no hay fecha pública de lanzamiento. El servicio alojado es gratuito actualmente; los precios futuros están por definir.
+- El acceso anticipado abre por oleadas; no hay fecha pública de lanzamiento. El servicio alojado es gratuito
+  actualmente; los precios futuros están por definir.
 
 ## Brand Commitments
 

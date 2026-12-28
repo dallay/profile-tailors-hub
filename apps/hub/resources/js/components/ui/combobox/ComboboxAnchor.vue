@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ComboboxAnchorProps } from 'reka-ui';
+import { ComboboxAnchor, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { ComboboxAnchor, useForwardProps } from 'reka-ui';
 
 const props = defineProps<ComboboxAnchorProps & { class?: HTMLAttributes['class'] }>();
 
@@ -13,7 +12,7 @@ const forwarded = useForwardProps(delegatedProps);
 </script>
 
 <template>
-    <ComboboxAnchor data-slot="combobox-anchor" v-bind="forwarded" :class="cn('', props.class)">
+    <ComboboxAnchor :class="cn('', props.class)" data-slot="combobox-anchor" v-bind="forwarded">
         <slot />
     </ComboboxAnchor>
 </template>

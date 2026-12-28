@@ -5,8 +5,8 @@ description: Use when resolving GitHub Actions tags to immutable commit SHAs, ad
 
 # Pinning GitHub Action Tags
 
-Pin GitHub Action references to full commit SHAs, and keep the original version tag in a comment.
-**Why**: A tag can move after review; the SHA keeps the reference immutable. The version comment
+Pin GitHub Action references to full commit SHAs, and keep the original version tag in a comment. **Why**: A tag can
+move after review; the SHA keeps the reference immutable. The version comment
 lets maintainers review and update the pin.
 Enforced by: cargo test · conventions::github_actions_are_pinned_to_commit_shas
 

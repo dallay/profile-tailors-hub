@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref, toRefs, watch } from 'vue';
 import { Form } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
@@ -35,60 +35,62 @@ watch(activePublication, (publication) => {
     <article class="max-w-2xl">
         <Card>
             <CardHeader>
-                <CardTitle as="h2" id="publication-appearance-title">{{
-                    t('Publication appearance', 'Apariencia de la publicación')
-                }}</CardTitle>
-                <CardDescription>{{
-                    t(
-                        'These details appear at the top of the public archive.',
-                        'Estos datos aparecen al inicio del archivo público.',
-                    )
-                }}</CardDescription>
+                <CardTitle id="publication-appearance-title" as="h2"
+                    >{{ t('Publication appearance', 'Apariencia de la publicación') }}
+                </CardTitle>
+                <CardDescription
+                    >{{
+                        t(
+                            'These details appear at the top of the public archive.',
+                            'Estos datos aparecen al inicio del archivo público.',
+                        )
+                    }}
+                </CardDescription>
             </CardHeader>
             <CardContent>
                 <Form
+                    v-slot="{ errors, processing }"
                     :action="mutationUrl(path + `/publications/${activePublication.id}/appearance`, 'appearance')"
-                    method="post"
                     aria-labelledby="publication-appearance-title"
                     class="grid gap-4"
-                    v-slot="{ errors, processing }"
+                    method="post"
                     @start="appearanceSaved = false"
                     @success="appearanceSaved = true"
                 >
-                    <input type="hidden" name="public_enabled" :value="appearancePublicEnabled ? 'true' : 'false'" />
+                    <input :value="appearancePublicEnabled ? 'true' : 'false'" name="public_enabled" type="hidden" />
                     <Field :data-invalid="errors.name ? 'true' : undefined">
                         <FieldLabel
                             id="appearance-name-label"
-                            for="appearance-name"
                             :text="t('Publication name', 'Nombre de la publicación')"
+                            for="appearance-name"
                         />
                         <Input
                             id="appearance-name"
-                            aria-labelledby="appearance-name-label"
                             v-model="appearanceName"
+                            :aria-invalid="Boolean(errors.name)"
+                            :disabled="processing || !isOwner"
+                            aria-labelledby="appearance-name-label"
+                            maxlength="120"
                             name="name"
                             required
-                            maxlength="120"
-                            :disabled="processing || !isOwner"
-                            :aria-invalid="Boolean(errors.name)"
                         />
                         <FieldError v-if="errors.name" :errors="[errors.name]" />
                     </Field>
                     <Field :data-invalid="errors.description ? 'true' : undefined">
                         <FieldLabel
                             id="appearance-description-label"
-                            for="appearance-description"
                             :text="t('Description', 'Descripción')"
+                            for="appearance-description"
                         />
                         <Textarea
                             id="appearance-description"
-                            aria-labelledby="appearance-description-label"
                             v-model="appearanceDescription"
+                            :aria-invalid="Boolean(errors.description)"
+                            :disabled="processing || !isOwner"
+                            aria-labelledby="appearance-description-label"
+                            maxlength="500"
                             name="description"
                             rows="3"
-                            maxlength="500"
-                            :disabled="processing || !isOwner"
-                            :aria-invalid="Boolean(errors.description)"
                         />
                         <FieldError v-if="errors.description" :errors="[errors.description]" />
                     </Field>
@@ -97,50 +99,52 @@ watch(activePublication, (publication) => {
                             <Field>
                                 <FieldLabel
                                     id="appearance-accent-picker-label"
-                                    for="appearance-accent-picker"
                                     :text="t('Accent color picker', 'Selector de color de acento')"
+                                    for="appearance-accent-picker"
                                 />
                                 <Input
                                     id="appearance-accent-picker"
-                                    aria-labelledby="appearance-accent-picker-label"
                                     v-model="appearanceAccentColor"
-                                    type="color"
-                                    class="h-12 w-16 p-1"
-                                    :disabled="processing || !isOwner"
                                     :aria-describedby="
                                         errors.accent_color ? 'appearance-accent-error' : 'appearance-accent-help'
                                     "
+                                    :disabled="processing || !isOwner"
+                                    aria-labelledby="appearance-accent-picker-label"
+                                    class="h-12 w-16 p-1"
+                                    type="color"
                                 />
                             </Field>
                             <Field>
                                 <FieldLabel
                                     id="appearance-accent-color-label"
-                                    for="appearance-accent-color"
                                     :text="t('Accent color hex', 'Color de acento hexadecimal')"
+                                    for="appearance-accent-color"
                                 />
                                 <Input
                                     id="appearance-accent-color"
-                                    aria-labelledby="appearance-accent-color-label"
                                     v-model="appearanceAccentColor"
-                                    name="accent_color"
-                                    type="text"
-                                    required
-                                    pattern="^#[0-9A-Fa-f]{6}$"
-                                    maxlength="7"
-                                    :disabled="processing || !isOwner"
-                                    :aria-invalid="Boolean(errors.accent_color)"
                                     :aria-describedby="
                                         errors.accent_color ? 'appearance-accent-error' : 'appearance-accent-help'
                                     "
+                                    :aria-invalid="Boolean(errors.accent_color)"
+                                    :disabled="processing || !isOwner"
+                                    aria-labelledby="appearance-accent-color-label"
+                                    maxlength="7"
+                                    name="accent_color"
+                                    pattern="^#[0-9A-Fa-f]{6}$"
+                                    required
+                                    type="text"
                                 />
                             </Field>
                         </div>
-                        <FieldDescription id="appearance-accent-help">{{
-                            t(
-                                'Use a six-digit hex value. The accent is decorative; text keeps accessible theme colors.',
-                                'Usa un valor hexadecimal de seis dígitos. El acento es decorativo; el texto conserva los colores accesibles del tema.',
-                            )
-                        }}</FieldDescription>
+                        <FieldDescription id="appearance-accent-help"
+                            >{{
+                                t(
+                                    'Use a six-digit hex value. The accent is decorative; text keeps accessible theme colors.',
+                                    'Usa un valor hexadecimal de seis dígitos. El acento es decorativo; el texto conserva los colores accesibles del tema.',
+                                )
+                            }}
+                        </FieldDescription>
                         <FieldError
                             v-if="errors.accent_color"
                             id="appearance-accent-error"
@@ -150,29 +154,31 @@ watch(activePublication, (publication) => {
                     <Field :data-invalid="errors.language ? 'true' : undefined">
                         <FieldLabel
                             id="appearance-language-label"
-                            for="appearance-language"
                             :text="t('Language of the issues', 'Idioma de las ediciones')"
+                            for="appearance-language"
                         />
                         <NativeSelect
                             id="appearance-language"
                             v-model="appearanceLanguage"
-                            name="language"
-                            :disabled="processing || !isOwner"
-                            :aria-invalid="Boolean(errors.language)"
                             :aria-describedby="
                                 errors.language ? 'appearance-language-error' : 'appearance-language-help'
                             "
+                            :aria-invalid="Boolean(errors.language)"
+                            :disabled="processing || !isOwner"
+                            name="language"
                         >
                             <NativeSelectOption value="">{{ t('Not set', 'Sin definir') }}</NativeSelectOption>
                             <NativeSelectOption value="en">English</NativeSelectOption>
                             <NativeSelectOption value="es">Español</NativeSelectOption>
                         </NativeSelect>
-                        <FieldDescription id="appearance-language-help">{{
-                            t(
-                                'Email apps and screen readers use it to read the issues aloud correctly. It does not translate anything.',
-                                'Las aplicaciones de correo y los lectores de pantalla lo usan para leer bien las ediciones en voz alta. No traduce nada.',
-                            )
-                        }}</FieldDescription>
+                        <FieldDescription id="appearance-language-help"
+                            >{{
+                                t(
+                                    'Email apps and screen readers use it to read the issues aloud correctly. It does not translate anything.',
+                                    'Las aplicaciones de correo y los lectores de pantalla lo usan para leer bien las ediciones en voz alta. No traduce nada.',
+                                )
+                            }}
+                        </FieldDescription>
                         <FieldError v-if="errors.language" id="appearance-language-error" :errors="[errors.language]" />
                     </Field>
                     <Field orientation="horizontal">
@@ -182,20 +188,22 @@ watch(activePublication, (publication) => {
                             :disabled="processing || !isOwner"
                             aria-describedby="appearance-public-help"
                         />
-                        <FieldLabel for="appearance-public-enabled" :text="t('Publish archive', 'Publicar archivo')" />
-                        <FieldDescription id="appearance-public-help">{{
-                            t(
-                                'Disabled archives return not found.',
-                                'Los archivos desactivados devuelven no encontrado.',
-                            )
-                        }}</FieldDescription>
+                        <FieldLabel :text="t('Publish archive', 'Publicar archivo')" for="appearance-public-enabled" />
+                        <FieldDescription id="appearance-public-help"
+                            >{{
+                                t(
+                                    'Disabled archives return not found.',
+                                    'Los archivos desactivados devuelven no encontrado.',
+                                )
+                            }}
+                        </FieldDescription>
                     </Field>
-                    <Button v-if="isOwner" type="submit" :disabled="processing">{{
-                        t('Save appearance', 'Guardar apariencia')
-                    }}</Button>
-                    <output v-if="appearanceSaved" class="text-sm text-muted-foreground">{{
-                        t('Appearance saved.', 'Apariencia guardada.')
-                    }}</output>
+                    <Button v-if="isOwner" :disabled="processing" type="submit"
+                        >{{ t('Save appearance', 'Guardar apariencia') }}
+                    </Button>
+                    <output v-if="appearanceSaved" class="text-sm text-muted-foreground"
+                        >{{ t('Appearance saved.', 'Apariencia guardada.') }}
+                    </output>
                 </Form>
             </CardContent>
         </Card>

@@ -20,7 +20,7 @@ tests:
               description: The application, database, network or metrics authentication may be failing.
       - eval_time: 14m
         alertname: ProfileTailorsMetricsUnavailable
-        exp_alerts: []
+        exp_alerts: [ ]
   - name: stalled scheduler and uncertain deliveries
     interval: 1m
     input_series:

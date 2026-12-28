@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import { parse } from '@vue/compiler-sfc';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {parse} from '@vue/compiler-sfc';
 
 test('workspace settings keeps revoke available for expired pending invitations', () => {
     const settings = readFileSync(new URL('../../resources/js/pages/Workspaces/Settings.vue', import.meta.url), 'utf8');

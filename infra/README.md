@@ -41,15 +41,15 @@ other development services remain on `profiletailors` and cannot connect to the 
 
 ## Local service addresses
 
-| Service | Address | Purpose |
-| --- | --- | --- |
-| PostgreSQL | `127.0.0.1:5433` | Hub development database |
-| Mailpit SMTP | `127.0.0.1:1025` | Local SMTP sink; the Hub's default mailer remains `log` |
-| Mailpit UI | `http://127.0.0.1:8025` | Inspect messages received by Mailpit |
-| WireMock | `http://127.0.0.1:8089` | Local LinkedIn and Threads API stubs |
-| Prometheus | `http://127.0.0.1:9090` | Prometheus UI and targets |
-| Grafana | `http://127.0.0.1:3000` | Dashboards and log exploration |
-| Loki | Internal Compose service on port `3100` | Log storage queried through Grafana |
+| Service      | Address                                 | Purpose                                                 |
+|--------------|-----------------------------------------|---------------------------------------------------------|
+| PostgreSQL   | `127.0.0.1:5433`                        | Hub development database                                |
+| Mailpit SMTP | `127.0.0.1:1025`                        | Local SMTP sink; the Hub's default mailer remains `log` |
+| Mailpit UI   | `http://127.0.0.1:8025`                 | Inspect messages received by Mailpit                    |
+| WireMock     | `http://127.0.0.1:8089`                 | Local LinkedIn and Threads API stubs                    |
+| Prometheus   | `http://127.0.0.1:9090`                 | Prometheus UI and targets                               |
+| Grafana      | `http://127.0.0.1:3000`                 | Dashboards and log exploration                          |
+| Loki         | Internal Compose service on port `3100` | Log storage queried through Grafana                     |
 
 Host ports can be changed in the root `.env` using the variables in `infra/.env.example`. The
 Grafana username defaults to `admin`; `sh scripts/ensure-compose-env.sh` generates a local password

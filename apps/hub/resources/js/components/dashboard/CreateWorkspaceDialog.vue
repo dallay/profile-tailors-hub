@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { router } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
@@ -50,21 +50,19 @@ async function create() {
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{ t('Create workspace', 'Crear espacio de trabajo') }}</DialogTitle>
-                <DialogDescription>{{
-                    t('Start a new workspace for your team.', 'Crea un espacio de trabajo para tu equipo.')
-                }}</DialogDescription>
+                <DialogDescription
+                    >{{ t('Start a new workspace for your team.', 'Crea un espacio de trabajo para tu equipo.') }}
+                </DialogDescription>
             </DialogHeader>
             <form class="flex flex-col gap-5" @submit.prevent="create">
                 <Field :data-invalid="Boolean(error)">
                     <FieldLabel :for="inputId" :text="t('New workspace name', 'Nombre del espacio')" />
-                    <TextInput :id="inputId" v-model="name" required :maxlength="120" :aria-invalid="Boolean(error)" />
+                    <TextInput :id="inputId" v-model="name" :aria-invalid="Boolean(error)" :maxlength="120" required />
                     <FieldError v-if="error" role="alert">{{ error }}</FieldError>
                 </Field>
-                <DialogFooter
-                    ><Button :disabled="busy">{{
-                        t('Create workspace', 'Crear espacio de trabajo')
-                    }}</Button></DialogFooter
-                >
+                <DialogFooter>
+                    <Button :disabled="busy">{{ t('Create workspace', 'Crear espacio de trabajo') }} </Button>
+                </DialogFooter>
             </form>
         </DialogContent>
     </Dialog>

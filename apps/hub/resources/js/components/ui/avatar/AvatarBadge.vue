@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,7 +8,6 @@ const props = defineProps<{
 
 <template>
     <span
-        data-slot="avatar-badge"
         :class="
             cn(
                 'bg-primary text-brand-on-primary ring-background absolute right-0 bottom-0 z-10 inline-flex items-center justify-center rounded-full bg-blend-color ring-2 select-none',
@@ -19,6 +17,7 @@ const props = defineProps<{
                 props.class,
             )
         "
+        data-slot="avatar-badge"
     >
         <slot />
     </span>

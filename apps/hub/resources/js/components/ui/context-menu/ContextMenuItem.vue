@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ContextMenuItemEmits, ContextMenuItemProps } from 'reka-ui';
+import { ContextMenuItem, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { ContextMenuItem, useForwardPropsEmits } from 'reka-ui';
 
 const props = withDefaults(
     defineProps<
@@ -26,16 +25,16 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 <template>
     <ContextMenuItem
-        data-slot="context-menu-item"
-        :data-inset="inset ? '' : undefined"
-        :data-variant="variant"
-        v-bind="forwarded"
         :class="
             cn(
                 'focus:bg-accent focus:text-brand-on-primary data-[variant=destructive]:text-brand-destructive-text data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-brand-destructive-text data-[variant=destructive]:*:[svg]:text-brand-destructive-text focus:*:[svg]:text-brand-on-primary gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*=size-])]:size-4 group/context-menu-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
                 props.class,
             )
         "
+        :data-inset="inset ? '' : undefined"
+        :data-variant="variant"
+        data-slot="context-menu-item"
+        v-bind="forwarded"
     >
         <slot />
     </ContextMenuItem>

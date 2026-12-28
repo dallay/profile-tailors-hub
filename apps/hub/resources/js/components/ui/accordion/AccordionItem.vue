@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { AccordionItemProps } from 'reka-ui';
+import { AccordionItem, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { AccordionItem, useForwardProps } from 'reka-ui';
 
 const props = defineProps<AccordionItemProps & { class?: HTMLAttributes['class'] }>();
 
@@ -15,9 +14,9 @@ const forwardedProps = useForwardProps(delegatedProps);
 <template>
     <AccordionItem
         v-slot="slotProps"
+        :class="cn('not-last:border-b', props.class)"
         data-slot="accordion-item"
         v-bind="forwardedProps"
-        :class="cn('not-last:border-b', props.class)"
     >
         <slot v-bind="slotProps" />
     </AccordionItem>

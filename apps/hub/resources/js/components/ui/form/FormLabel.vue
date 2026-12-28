@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import type { LabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Label } from '@/components/ui/label';
 import { useFormField } from './useFormField';
 
@@ -12,10 +11,10 @@ const { error, formItemId } = useFormField();
 
 <template>
     <Label
-        data-slot="form-label"
-        :data-error="!!error"
         :class="cn('data-[error=true]:text-brand-destructive-text', props.class)"
+        :data-error="!!error"
         :for="formItemId"
+        data-slot="form-label"
     >
         <slot />
     </Label>

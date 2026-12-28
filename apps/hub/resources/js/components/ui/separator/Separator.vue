@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { SeparatorProps } from 'reka-ui';
+import { Separator } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { Separator } from 'reka-ui';
 
 const props = withDefaults(defineProps<SeparatorProps & { class?: HTMLAttributes['class'] }>(), {
     orientation: 'horizontal',
@@ -15,13 +14,13 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <Separator
-        data-slot="separator"
-        v-bind="delegatedProps"
         :class="
             cn(
                 'shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:w-px data-[orientation=vertical]:self-stretch',
                 props.class,
             )
         "
+        data-slot="separator"
+        v-bind="delegatedProps"
     />
 </template>

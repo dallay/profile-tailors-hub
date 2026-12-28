@@ -1,12 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { CheckIcon, CopyIcon } from '@lucide/vue';
 import { useClipboard } from '@vueuse/core';
-import { cn } from 'cn';
-import { Button } from '@/components/ui/button';
 
 defineOptions({ inheritAttrs: false });
 
@@ -31,15 +30,15 @@ const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true });
 
 <template>
     <Button
-        v-bind="$attrs"
-        data-slot="code-block-copy-button"
-        :data-copied="copied || undefined"
+        :aria-label="copied ? 'Copied' : 'Copy'"
         :as="as"
         :as-child="asChild"
-        :variant="variant"
-        :size="size"
-        :aria-label="copied ? 'Copied' : 'Copy'"
         :class="cn('', props.class)"
+        :data-copied="copied || undefined"
+        :size="size"
+        :variant="variant"
+        data-slot="code-block-copy-button"
+        v-bind="$attrs"
         @click="copy(props.value)"
     >
         <CheckIcon v-if="copied" />

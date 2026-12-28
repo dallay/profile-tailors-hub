@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <ul data-slot="sidebar-menu" data-sidebar="menu" :class="cn('gap-0 flex w-full min-w-0 flex-col', props.class)">
+    <ul :class="cn('gap-0 flex w-full min-w-0 flex-col', props.class)" data-sidebar="menu" data-slot="sidebar-menu">
         <slot />
     </ul>
 </template>

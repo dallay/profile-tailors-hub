@@ -99,10 +99,16 @@ radius:
 # Profile Tailors — Design System
 
 The approved v3.1 identity is authoritative for both `apps/marketing` and `apps/hub`.
-Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md), the [exact a5S8EIeu theme](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
-Both frontends import the same runtime theme and locally hosted Inter, JetBrains Mono and Noto Serif Georgian fonts. Prefer semantic Tailwind utilities and the derived contrast-safe text roles over raw colors.
+Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md),
+the [exact a5S8EIeu theme](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and
+the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
+Both frontends import the same runtime theme and locally hosted Inter, JetBrains Mono and Noto Serif Georgian fonts.
+Prefer semantic Tailwind utilities and the derived contrast-safe text roles over raw colors.
 
-Use the approved P mark, module illustrations and The Stitch (Media → Social → Newsletter → Links). Maintain the accessible Lucide navigation, existing theme and language behavior, and auth layout without preference controls. The suite claim is “Tailored content. Everywhere it matters.” Do not imply availability of integrations still under validation. Preserve consent, legal copy, responsive layout and keyboard access.
+Use the approved P mark, module illustrations and The Stitch (Media → Social → Newsletter → Links). Maintain the
+accessible Lucide navigation, existing theme and language behavior, and auth layout without preference controls. The
+suite claim is “Tailored content. Everywhere it matters.” Do not imply availability of integrations still under
+validation. Preserve consent, legal copy, responsive layout and keyboard access.
 
 ## Philosophy
 
@@ -119,7 +125,10 @@ Use the approved P mark, module illustrations and The Stitch (Media → Social �
 
 ## Color and typography
 
-Use the exact source palette in both modes. Primary and accent are red; sidebar accent remains neutral. Use the `brand-on-primary`, `brand-red-text`, `brand-muted-text`, and `brand-destructive-text` contrast roles where appropriate. Inter is the UI and display family; JetBrains Mono is the technical family; Noto Serif Georgian is the serif family. Keep the approved radius and shadow tokens.
+Use the exact source palette in both modes. Primary and accent are red; sidebar accent remains neutral. Use the
+`brand-on-primary`, `brand-red-text`, `brand-muted-text`, and `brand-destructive-text` contrast roles where appropriate.
+Inter is the UI and display family; JetBrains Mono is the technical family; Noto Serif Georgian is the serif family.
+Keep the approved radius and shadow tokens.
 
 ## Component Conventions
 
@@ -127,11 +136,11 @@ Use the exact source palette in both modes. Primary and accent are red; sidebar 
   `DropdownMenuSub` for nested settings (theme, language), `DropdownMenuSeparator`, and subtle
   `DropdownMenuLabel` sections. Keep overlays lightweight and scannable (Linear-inspired density).
 - **Feedback & Interrupts:**
-  - Use `vue-sonner` (`<Toaster />` from `@/components/ui/sonner` + `vue-sonner/style.css`) for
-    transient notifications.
-  - Use `Alert` for persistent inline status or prerequisite callouts (e.g., no channels connected).
-  - Use `AlertDialog` for blocking prerequisites or destructive confirmations with a clear primary
-    action (`[Verb] + [Noun]`).
+    - Use `vue-sonner` (`<Toaster />` from `@/components/ui/sonner` + `vue-sonner/style.css`) for
+      transient notifications.
+    - Use `Alert` for persistent inline status or prerequisite callouts (e.g., no channels connected).
+    - Use `AlertDialog` for blocking prerequisites or destructive confirmations with a clear primary
+      action (`[Verb] + [Noun]`).
 - **Icons:** `@lucide/vue`, inheriting text color; let shadcn-vue component CSS manage icon sizing.
 - **Spacing & Layout:** Prefer `flex` + `gap-*` over `space-y-*` / `space-x-*`, and `size-*` for
   equal dimensions.
@@ -142,7 +151,8 @@ Use the exact source palette in both modes. Primary and accent are red; sidebar 
   rings (`outline-ring/50`).
 - Respect `prefers-reduced-motion: reduce`.
 - Interactive buttons and `[role="button"]` use `cursor: pointer` (`pointer: true`).
-- Bilingual EN/ES marketing copy lives in `apps/marketing/src/i18n/`; Hub uses its existing translation helper. Never hardcode user-facing untranslated strings
+- Bilingual EN/ES marketing copy lives in `apps/marketing/src/i18n/`; Hub uses its existing translation helper. Never
+  hardcode user-facing untranslated strings
   and avoid fixed-width containers that truncate Spanish labels.
 
 ## Voice & Content

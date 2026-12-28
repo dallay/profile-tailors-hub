@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxGroupProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { ListboxGroup, ListboxGroupLabel, useId } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { computed, onMounted, onUnmounted } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { provideCommandGroupContext, useCommand } from '.';
 
 const props = defineProps<
@@ -32,9 +31,7 @@ onUnmounted(() => {
 
 <template>
     <ListboxGroup
-        v-bind="delegatedProps"
         :id="id"
-        data-slot="command-group"
         :class="
             cn(
                 'text-foreground **:[[cmdk-group-heading]]:text-muted-foreground overflow-hidden p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium',
@@ -42,8 +39,10 @@ onUnmounted(() => {
             )
         "
         :hidden="isRender ? undefined : true"
+        data-slot="command-group"
+        v-bind="delegatedProps"
     >
-        <ListboxGroupLabel v-if="heading" data-slot="command-group-heading" class="">
+        <ListboxGroupLabel v-if="heading" class="" data-slot="command-group-heading">
             {{ heading }}
         </ListboxGroupLabel>
         <slot />

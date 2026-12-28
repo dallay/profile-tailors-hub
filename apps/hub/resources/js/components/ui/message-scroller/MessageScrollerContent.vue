@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { useMessageScrollerContext } from './useMessageScroller';
 
@@ -54,12 +53,12 @@ onBeforeUnmount(() => {
 <template>
     <div
         ref="content"
+        :class="cn('flex h-max min-h-full flex-col gap-8', props.class)"
+        aria-relevant="additions"
         data-slot="message-scroller-content"
         role="log"
-        aria-relevant="additions"
-        :class="cn('flex h-max min-h-full flex-col gap-8', props.class)"
     >
         <slot />
-        <div ref="spacer" aria-hidden="true" data-message-scroller-spacer="" hidden :class="props.spacerClass" />
+        <div ref="spacer" :class="props.spacerClass" aria-hidden="true" data-message-scroller-spacer="" hidden />
     </div>
 </template>

@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import type { ItemRegistration, QuestionnaireItemDefinition, QuestionnaireShortcutMode } from './useQuestionnaire';
-import { cn } from 'cn';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import type { ItemRegistration, QuestionnaireItemDefinition, QuestionnaireShortcutMode } from './useQuestionnaire';
 import {
     compareDocumentOrder,
     createQuestionnaireCollection,
@@ -430,10 +429,10 @@ provideQuestionnaireRootContext({
 <template>
     <form
         ref="rootElement"
-        data-slot="questionnaire"
+        :class="cn('gap-4 flex w-full min-w-0 flex-col', props.class)"
         :data-shortcuts="shortcuts ?? undefined"
         :novalidate="props.noValidate"
-        :class="cn('gap-4 flex w-full min-w-0 flex-col', props.class)"
+        data-slot="questionnaire"
         @keydown="handleKeydown"
         @reset="handleReset"
         @submit="handleSubmit"

@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ComboboxSeparatorProps } from 'reka-ui';
+import { ComboboxSeparator } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { ComboboxSeparator } from 'reka-ui';
 
 const props = defineProps<ComboboxSeparatorProps & { class?: HTMLAttributes['class'] }>();
 
@@ -12,9 +11,9 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <ComboboxSeparator
+        :class="cn('bg-border -mx-1 my-1 h-px', props.class)"
         data-slot="combobox-separator"
         v-bind="delegatedProps"
-        :class="cn('bg-border -mx-1 my-1 h-px', props.class)"
     >
         <slot />
     </ComboboxSeparator>

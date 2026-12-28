@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { computed, ref, type Component } from 'vue';
+<script lang="ts" setup>
+import { type Component, computed, ref } from 'vue';
 import { Form, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -23,8 +23,8 @@ import NewsletterTemplates from '@/components/newsletters/NewsletterTemplates.vu
 import NewsletterWorkflows from '@/components/newsletters/NewsletterWorkflows.vue';
 import {
     createNewsletterWorkspace,
-    provideNewsletterWorkspace,
     type NewsletterPageProps,
+    provideNewsletterWorkspace,
 } from '@/components/newsletters/workspace';
 import { t } from '@/lib/locale';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
@@ -116,6 +116,7 @@ const feedback = computed(() => {
 function newsletterError(errors: object) {
     return (errors as { newsletter?: string }).newsletter;
 }
+
 const formError = computed(
     () =>
         newsletterError(campaignForm.errors) ||
@@ -138,16 +139,16 @@ const formError = computed(
                 <Field>
                     <FieldLabel
                         id="newsletter-publication-label"
-                        for="newsletter-publication"
                         :text="t('Publication', 'Publicación')"
+                        for="newsletter-publication"
                     />
                     <select
                         id="newsletter-publication"
-                        aria-labelledby="newsletter-publication-label"
-                        :value="String(activePublication.id)"
                         :disabled="busy"
-                        @change="switchPublication"
+                        :value="String(activePublication.id)"
+                        aria-labelledby="newsletter-publication-label"
                         class="border-input bg-background text-foreground focus-visible:border-ring focus-visible:ring-ring/50 h-8 min-w-52 rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
+                        @change="switchPublication"
                     >
                         <option
                             v-for="publication in publications"
@@ -158,49 +159,51 @@ const formError = computed(
                         </option>
                     </select>
                 </Field>
-                <Button v-if="isOwner" type="button" :disabled="busy" @click="createPublicationOpen = true">{{
-                    t('New publication', 'Nueva publicación')
-                }}</Button>
+                <Button v-if="isOwner" :disabled="busy" type="button" @click="createPublicationOpen = true"
+                    >{{ t('New publication', 'Nueva publicación') }}
+                </Button>
             </div>
         </header>
         <Dialog v-model:open="createPublicationOpen">
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{{ t('New publication', 'Nueva publicación') }}</DialogTitle>
-                    <DialogDescription>{{
-                        t(
-                            'Create a separate newsletter audience and issue space.',
-                            'Crea un espacio separado para suscriptores y ediciones.',
-                        )
-                    }}</DialogDescription>
+                    <DialogDescription
+                        >{{
+                            t(
+                                'Create a separate newsletter audience and issue space.',
+                                'Crea un espacio separado para suscriptores y ediciones.',
+                            )
+                        }}
+                    </DialogDescription>
                 </DialogHeader>
                 <Form
-                    :action="path + '/publications'"
-                    method="post"
-                    class="grid gap-4"
                     v-slot="{ errors, processing }"
+                    :action="path + '/publications'"
+                    class="grid gap-4"
+                    method="post"
                     @success="createPublicationOpen = false"
                 >
                     <Field :data-invalid="errors.name ? 'true' : undefined">
                         <FieldLabel
                             id="publication-name-label"
-                            for="publication-name"
                             :text="t('Publication name', 'Nombre de la publicación')"
+                            for="publication-name"
                         />
                         <Input
                             id="publication-name"
-                            aria-labelledby="publication-name-label"
-                            name="name"
-                            required
-                            maxlength="120"
                             :aria-invalid="Boolean(errors.name)"
                             :disabled="processing"
+                            aria-labelledby="publication-name-label"
+                            maxlength="120"
+                            name="name"
+                            required
                         />
                         <FieldError v-if="errors.name" :errors="[errors.name]" />
                     </Field>
-                    <Button type="submit" :disabled="processing">{{
-                        t('Create publication', 'Crear publicación')
-                    }}</Button>
+                    <Button :disabled="processing" type="submit"
+                        >{{ t('Create publication', 'Crear publicación') }}
+                    </Button>
                 </Form>
             </DialogContent>
         </Dialog>
@@ -221,7 +224,7 @@ const formError = computed(
             }}
         </p>
         <output v-if="feedback" class="text-sm text-muted-foreground">{{ feedback }}</output>
-        <p v-if="formError" role="alert" class="text-sm text-brand-destructive-text">{{ formError }}</p>
+        <p v-if="formError" class="text-sm text-brand-destructive-text" role="alert">{{ formError }}</p>
         <!-- Screen-local state, such as an open dialog's fields, belongs to one publication. -->
         <component :is="screen" :key="activePublication.id" />
         <p class="text-xs text-muted-foreground">

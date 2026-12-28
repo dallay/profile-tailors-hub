@@ -3,7 +3,9 @@
   "port": 9892,
   "url": "http://localhost:9892",
   "urls": {
-    "local": ["http://localhost:9892/"],
+    "local": [
+      "http://localhost:9892/"
+    ],
     "network": [],
     "networkInterfaceNames": []
   },

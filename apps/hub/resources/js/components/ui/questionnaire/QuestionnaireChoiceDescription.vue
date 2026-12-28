@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <span data-slot="questionnaire-choice-description" :class="cn('text-muted-foreground', props.class)">
+    <span :class="cn('text-muted-foreground', props.class)" data-slot="questionnaire-choice-description">
         <slot />
     </span>
 </template>

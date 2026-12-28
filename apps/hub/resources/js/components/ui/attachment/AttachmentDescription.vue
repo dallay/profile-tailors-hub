@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,7 +8,6 @@ const props = defineProps<{
 
 <template>
     <span
-        data-slot="attachment-description"
         :class="
             cn(
                 'mt-0.5 text-xs block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-brand-destructive-text/80',
@@ -17,6 +15,7 @@ const props = defineProps<{
                 props.class,
             )
         "
+        data-slot="attachment-description"
     >
         <slot />
     </span>

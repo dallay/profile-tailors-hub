@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <nav aria-label="breadcrumb" data-slot="breadcrumb" :class="cn('', props.class)">
+    <nav :class="cn('', props.class)" aria-label="breadcrumb" data-slot="breadcrumb">
         <slot />
     </nav>
 </template>

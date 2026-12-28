@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, toRefs } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { t } from '@/lib/locale';
-import { deliveryRecords, percentOf, setupSteps, type SetupStepId } from '@/lib/newsletter-overview';
+import { deliveryRecords, percentOf, type SetupStepId, setupSteps } from '@/lib/newsletter-overview';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
@@ -91,47 +91,47 @@ const stepCopy: Record<SetupStepId, { title: [string, string]; detail: [string, 
         <div class="grid min-w-0 gap-4 @md/main:grid-cols-2 @4xl/main:grid-cols-4">
             <Card>
                 <CardHeader>
-                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground">{{
-                        t('Active subscribers', 'Suscriptores activos')
-                    }}</CardTitle>
+                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground"
+                        >{{ t('Active subscribers', 'Suscriptores activos') }}
+                    </CardTitle>
                 </CardHeader>
                 <CardContent class="grid gap-1 text-sm text-muted-foreground">
                     <p class="text-3xl font-semibold text-foreground tabular-nums">{{ analytics.activeSubscribers }}</p>
                     <p>
-                        <template v-if="activeShare === null">{{
-                            t('No subscribers recorded yet.', 'Todavía no hay suscriptores registrados.')
-                        }}</template>
+                        <template v-if="activeShare === null"
+                            >{{ t('No subscribers recorded yet.', 'Todavía no hay suscriptores registrados.') }}
+                        </template>
                         <template v-else
                             >{{ activeShare }}% {{ t('of', 'de') }} {{ analytics.subscribers }}
-                            {{ t('recorded', 'registrados') }}</template
-                        >
+                            {{ t('recorded', 'registrados') }}
+                        </template>
                     </p>
                 </CardContent>
             </Card>
             <Card>
                 <CardHeader>
-                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground">{{
-                        t('Accepted by the mailer', 'Aceptados por el transporte')
-                    }}</CardTitle>
+                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground"
+                        >{{ t('Accepted by the mailer', 'Aceptados por el transporte') }}
+                    </CardTitle>
                 </CardHeader>
                 <CardContent class="grid gap-1 text-sm text-muted-foreground">
                     <p class="text-3xl font-semibold text-foreground tabular-nums">{{ analytics.sent }}</p>
                     <p>
-                        <template v-if="sentShare === null">{{
-                            t('No deliveries recorded yet.', 'Todavía no hay entregas registradas.')
-                        }}</template>
+                        <template v-if="sentShare === null"
+                            >{{ t('No deliveries recorded yet.', 'Todavía no hay entregas registradas.') }}
+                        </template>
                         <template v-else
                             >{{ sentShare }}% {{ t('of', 'de') }} {{ records }}
-                            {{ t('delivery records', 'registros de entrega') }}</template
-                        >
+                            {{ t('delivery records', 'registros de entrega') }}
+                        </template>
                     </p>
                 </CardContent>
             </Card>
             <Card>
                 <CardHeader>
-                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground">{{
-                        t('Needs attention', 'Requiere atención')
-                    }}</CardTitle>
+                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground"
+                        >{{ t('Needs attention', 'Requiere atención') }}
+                    </CardTitle>
                 </CardHeader>
                 <CardContent class="grid gap-1 text-sm text-muted-foreground">
                     <p class="text-3xl font-semibold text-foreground tabular-nums">{{ needsAttention }}</p>
@@ -143,9 +143,9 @@ const stepCopy: Record<SetupStepId, { title: [string, string]; detail: [string, 
             </Card>
             <Card>
                 <CardHeader>
-                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground">{{
-                        t('Bounces and complaints', 'Rebotes y quejas')
-                    }}</CardTitle>
+                    <CardTitle as="h3" class="text-sm font-medium text-muted-foreground"
+                        >{{ t('Bounces and complaints', 'Rebotes y quejas') }}
+                    </CardTitle>
                 </CardHeader>
                 <CardContent class="grid gap-1 text-sm text-muted-foreground">
                     <p class="text-3xl font-semibold text-foreground tabular-nums">{{ providerReports }}</p>
@@ -163,25 +163,25 @@ const stepCopy: Record<SetupStepId, { title: [string, string]; detail: [string, 
                     'No se muestran tasas de apertura ni de clics: los datos actuales del proveedor no las incluyen.',
                 )
             }}
-            <Link :href="tabUrl('deliverability')" class="text-brand-red-text underline">{{
-                t('Open deliverability', 'Abrir entregabilidad')
-            }}</Link>
+            <Link :href="tabUrl('deliverability')" class="text-brand-red-text underline"
+                >{{ t('Open deliverability', 'Abrir entregabilidad') }}
+            </Link>
         </p>
     </section>
     <section aria-labelledby="newsletter-setup-title" class="max-w-3xl">
         <Card>
             <CardHeader>
-                <CardTitle as="h2" id="newsletter-setup-title">{{
-                    t('Set up this publication', 'Configura esta publicación')
-                }}</CardTitle>
+                <CardTitle id="newsletter-setup-title" as="h2"
+                    >{{ t('Set up this publication', 'Configura esta publicación') }}
+                </CardTitle>
                 <CardDescription>
-                    <template v-if="remainingSteps === 0">{{
-                        t('Every setup step is complete.', 'Todos los pasos están completos.')
-                    }}</template>
+                    <template v-if="remainingSteps === 0"
+                        >{{ t('Every setup step is complete.', 'Todos los pasos están completos.') }}
+                    </template>
                     <template v-else
                         >{{ remainingSteps }} {{ t('of', 'de') }} {{ steps.length }}
-                        {{ t('steps left', 'pasos pendientes') }}</template
-                    >
+                        {{ t('steps left', 'pasos pendientes') }}
+                    </template>
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -196,15 +196,15 @@ const stepCopy: Record<SetupStepId, { title: [string, string]; detail: [string, 
                             <p class="text-sm text-muted-foreground">{{ t(...stepCopy[step.id].detail) }}</p>
                         </div>
                         <div class="flex items-center gap-2">
-                            <Badge :variant="step.done ? 'secondary' : 'outline'">{{
-                                step.done ? t('Done', 'Hecho') : t('To do', 'Pendiente')
-                            }}</Badge>
+                            <Badge :variant="step.done ? 'secondary' : 'outline'"
+                                >{{ step.done ? t('Done', 'Hecho') : t('To do', 'Pendiente') }}
+                            </Badge>
                             <Button v-if="!step.done" as-child size="sm" variant="outline">
                                 <Link
-                                    :href="tabUrl(step.tab)"
                                     :aria-label="`${t('Open', 'Abrir')}: ${t(...stepCopy[step.id].title)}`"
-                                    >{{ t('Open', 'Abrir') }}</Link
-                                >
+                                    :href="tabUrl(step.tab)"
+                                    >{{ t('Open', 'Abrir') }}
+                                </Link>
                             </Button>
                         </div>
                     </li>

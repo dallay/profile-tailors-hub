@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes, VNode } from 'vue';
-import type { CodeBlockLineVariants } from '.';
-import { cn } from 'cn';
 import { Comment, Fragment, Text, useSlots } from 'vue';
+import type { CodeBlockLineVariants } from '.';
 import { codeBlockLineVariants } from '.';
 
 const props = withDefaults(
@@ -34,10 +33,10 @@ function isEmpty() {
 
 <template>
     <span
-        data-slot="code-block-line"
-        :data-variant="variant"
         :class="cn(codeBlockLineVariants({ variant }), props.class)"
-        ><span data-slot="code-block-line-content" class="min-w-0"
+        :data-variant="variant"
+        data-slot="code-block-line"
+        ><span class="min-w-0" data-slot="code-block-line-content"
             ><template v-if="isEmpty()">{{ '\n' }}</template><slot v-else /></span
     ></span>
 </template>

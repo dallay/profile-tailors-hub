@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="sidebar-group-content" data-sidebar="group-content" :class="cn('text-sm w-full', props.class)">
+    <div :class="cn('text-sm w-full', props.class)" data-sidebar="group-content" data-slot="sidebar-group-content">
         <slot />
     </div>
 </template>

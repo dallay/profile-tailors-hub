@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { AccordionRootEmits, AccordionRootProps } from 'reka-ui';
+import { AccordionRoot, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { AccordionRoot, useForwardPropsEmits } from 'reka-ui';
 
 const props = defineProps<AccordionRootProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<AccordionRootEmits>();
@@ -15,9 +14,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <AccordionRoot
         v-slot="slotProps"
+        :class="cn('flex w-full flex-col', props.class)"
         data-slot="accordion"
         v-bind="forwarded"
-        :class="cn('flex w-full flex-col', props.class)"
     >
         <slot v-bind="slotProps" />
     </AccordionRoot>

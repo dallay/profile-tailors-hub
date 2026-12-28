@@ -1,7 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
+
 defineProps<{ margindropUrl: string | null }>();
 </script>
 <template>
@@ -25,7 +26,7 @@ defineProps<{ margindropUrl: string | null }>();
                 }}
             </p>
             <Button v-if="margindropUrl" as-child
-                ><a :href="margindropUrl" target="_blank" rel="noopener noreferrer">{{
+                ><a :href="margindropUrl" rel="noopener noreferrer" target="_blank">{{
                     t('Open Margindrop', 'Abrir Margindrop')
                 }}</a></Button
             >

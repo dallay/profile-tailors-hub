@@ -1,10 +1,10 @@
 export * from "./types/consent";
 export * from "./types/changelog";
 export {
-  buildRedactedSpan,
-  sanitizeSentryPayload,
-  type RedactableSpan,
-  type RedactedSpan,
+    buildRedactedSpan,
+    sanitizeSentryPayload,
+    type RedactableSpan,
+    type RedactedSpan,
 } from "./utils/sentry-sanitizer";
 export * from "./validation/consent";
 export * from "./validation/changelog";

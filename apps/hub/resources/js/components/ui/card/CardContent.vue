@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="card-content" :class="cn('px-4 group-data-[size=sm]/card:px-3', props.class)">
+    <div :class="cn('px-4 group-data-[size=sm]/card:px-3', props.class)" data-slot="card-content">
         <slot />
     </div>
 </template>

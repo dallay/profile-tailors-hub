@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,13 +8,13 @@ const props = defineProps<{
 
 <template>
     <div
-        data-slot="avatar-group"
         :class="
             cn(
                 'group/avatar-group flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background',
                 props.class,
             )
         "
+        data-slot="avatar-group"
     >
         <slot />
     </div>

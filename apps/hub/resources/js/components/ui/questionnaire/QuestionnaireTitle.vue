@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { ComponentPublicInstance, HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { ComponentPublicInstance, HTMLAttributes } from 'vue';
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import { injectQuestionnaireItemContext } from './useQuestionnaire';
 
@@ -46,9 +45,7 @@ onBeforeUnmount(() => unregisterTitle?.());
 
 <template>
     <Primitive
-        v-bind="props.id ? { id: props.id } : {}"
         ref="primitiveRef"
-        data-slot="questionnaire-title"
         :as="props.as"
         :as-child="props.asChild"
         :class="
@@ -57,6 +54,8 @@ onBeforeUnmount(() => unregisterTitle?.());
                 props.class,
             )
         "
+        data-slot="questionnaire-title"
+        v-bind="props.id ? { id: props.id } : {}"
     >
         <slot />
     </Primitive>

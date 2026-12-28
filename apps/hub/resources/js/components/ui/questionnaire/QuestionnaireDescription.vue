@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { ComponentPublicInstance, HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { ComponentPublicInstance, HTMLAttributes } from 'vue';
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import { injectQuestionnaireItemContext } from './useQuestionnaire';
 
@@ -52,12 +51,12 @@ onBeforeUnmount(() => unregisterDescription());
 
 <template>
     <Primitive
-        v-bind="props.asChild ? {} : { id: descriptionId }"
         ref="primitiveRef"
-        data-slot="questionnaire-description"
         :as="props.as"
         :as-child="props.asChild"
         :class="cn('text-sm text-pretty text-muted-foreground', props.class)"
+        data-slot="questionnaire-description"
+        v-bind="props.asChild ? {} : { id: descriptionId }"
     >
         <slot />
     </Primitive>

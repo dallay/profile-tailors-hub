@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import {
     ChevronDownIcon,
@@ -14,7 +14,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { t } from '@/lib/locale';
-import { cn } from '@/lib/utils';
 
 type DocumentStatus = 'Done' | 'In Process';
 
@@ -515,10 +514,10 @@ defineExpose({ addSection });
                     <Button
                         v-for="view in tableViews"
                         :key="view.label"
-                        :variant="activeView === view.label ? 'outline' : 'ghost'"
-                        size="sm"
-                        class="h-8 px-3 text-xs"
                         :aria-pressed="activeView === view.label"
+                        :variant="activeView === view.label ? 'outline' : 'ghost'"
+                        class="h-8 px-3 text-xs"
+                        size="sm"
                         @click="activeView = view.label"
                     >
                         {{ localizedText(view.label) }}
@@ -534,15 +533,15 @@ defineExpose({ addSection });
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="relative">
                         <Button
-                            variant="outline"
-                            size="sm"
                             :aria-expanded="customizeOpen"
                             aria-controls="column-visibility"
+                            size="sm"
+                            variant="outline"
                             @click="customizeOpen = !customizeOpen"
                         >
-                            <SlidersHorizontalIcon data-icon="inline-start" aria-hidden="true" />
+                            <SlidersHorizontalIcon aria-hidden="true" data-icon="inline-start" />
                             {{ t('Customize Columns', 'Personalizar columnas') }}
-                            <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
+                            <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
                         </Button>
 
                         <fieldset
@@ -559,12 +558,12 @@ defineExpose({ addSection });
                                 class="flex min-h-9 items-center gap-2 text-sm"
                             >
                                 <input
-                                    type="checkbox"
-                                    :checked="visibleColumns.includes(column.key)"
                                     :aria-label="
                                         t('Show ', 'Mostrar ') + localizedText(column.label) + t(' column', ' columna')
                                     "
+                                    :checked="visibleColumns.includes(column.key)"
                                     class="size-4 accent-primary"
+                                    type="checkbox"
                                     @change="toggleColumn(column.key)"
                                 />
                                 {{ localizedText(column.label) }}
@@ -572,8 +571,8 @@ defineExpose({ addSection });
                         </fieldset>
                     </div>
 
-                    <Button variant="outline" size="sm" @click="addSection">
-                        <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                    <Button size="sm" variant="outline" @click="addSection">
+                        <PlusIcon aria-hidden="true" data-icon="inline-start" />
                         {{ t('Add Section', 'Añadir sección') }}
                     </Button>
                 </div>
@@ -582,10 +581,10 @@ defineExpose({ addSection });
 
         <CardContent class="min-w-0 gap-0 px-0 pb-0">
             <div
-                tabindex="0"
-                role="region"
                 :aria-label="localizedText('Document sections table. Scroll horizontally to view all columns.')"
                 class="max-w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                role="region"
+                tabindex="0"
             >
                 <table class="w-full min-w-[820px] border-collapse text-sm">
                     <caption class="sr-only">
@@ -593,64 +592,64 @@ defineExpose({ addSection });
                     </caption>
                     <thead class="bg-muted/40 text-left text-xs text-muted-foreground">
                         <tr class="border-y border-border">
-                            <th scope="col" class="w-10 px-4 py-2.5">
+                            <th class="w-10 px-4 py-2.5" scope="col">
                                 <input
-                                    type="checkbox"
                                     :aria-label="
                                         t('Select all rows on this page', 'Seleccionar todas las filas de esta página')
                                     "
                                     :checked="allPageRowsSelected"
                                     :indeterminate="somePageRowsSelected"
                                     class="size-4 accent-primary"
+                                    type="checkbox"
                                     @change="togglePageRows"
                                 />
                             </th>
-                            <th scope="col" class="w-8 px-1 py-2.5">
+                            <th class="w-8 px-1 py-2.5" scope="col">
                                 <span class="sr-only">{{ t('Reorder', 'Reordenar') }}</span>
                             </th>
                             <th
                                 v-if="visibleColumns.includes('header')"
-                                scope="col"
                                 class="min-w-64 px-3 py-2.5 font-medium"
+                                scope="col"
                             >
                                 {{ localizedText('Header') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('sectionType')"
-                                scope="col"
                                 class="min-w-40 px-3 py-2.5 font-medium"
+                                scope="col"
                             >
                                 {{ localizedText('Section Type') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('status')"
-                                scope="col"
                                 class="min-w-32 px-3 py-2.5 font-medium"
+                                scope="col"
                             >
                                 {{ localizedText('Status') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('target')"
-                                scope="col"
                                 class="w-24 px-3 py-2.5 text-right font-medium"
+                                scope="col"
                             >
                                 {{ localizedText('Target') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('limit')"
-                                scope="col"
                                 class="w-24 px-3 py-2.5 text-right font-medium"
+                                scope="col"
                             >
                                 {{ localizedText('Limit') }}
                             </th>
                             <th
                                 v-if="visibleColumns.includes('reviewer')"
-                                scope="col"
                                 class="min-w-48 px-3 py-2.5 font-medium"
+                                scope="col"
                             >
                                 {{ localizedText('Reviewer') }}
                             </th>
-                            <th scope="col" class="w-12 px-3 py-2.5">
+                            <th class="w-12 px-3 py-2.5" scope="col">
                                 <span class="sr-only">{{ t('Actions', 'Acciones') }}</span>
                             </th>
                         </tr>
@@ -663,20 +662,20 @@ defineExpose({ addSection });
                         >
                             <td class="px-4 py-2.5">
                                 <input
-                                    type="checkbox"
-                                    :checked="selectedIds.includes(row.id)"
                                     :aria-label="t('Select ', 'Seleccionar ') + localizedText(row.header)"
+                                    :checked="selectedIds.includes(row.id)"
                                     class="size-4 accent-primary"
+                                    type="checkbox"
                                     @change="toggleRow(row.id)"
                                 />
                             </td>
                             <td class="px-1 py-2.5 text-muted-foreground">
-                                <GripVerticalIcon class="size-4" aria-hidden="true" />
+                                <GripVerticalIcon aria-hidden="true" class="size-4" />
                             </td>
                             <th
                                 v-if="visibleColumns.includes('header')"
-                                scope="row"
                                 class="max-w-72 px-3 py-2.5 text-left font-medium"
+                                scope="row"
                             >
                                 <span class="block truncate">{{ localizedText(row.header) }}</span>
                             </th>
@@ -685,7 +684,6 @@ defineExpose({ addSection });
                             </td>
                             <td v-if="visibleColumns.includes('status')" class="px-3 py-2.5">
                                 <span
-                                    class="inline-flex min-h-6 items-center gap-1.5 rounded-md border px-2 text-xs"
                                     :class="
                                         cn(
                                             row.status === 'Done' &&
@@ -693,15 +691,16 @@ defineExpose({ addSection });
                                             row.status !== 'Done' && 'border-border bg-muted/50 text-muted-foreground',
                                         )
                                     "
+                                    class="inline-flex min-h-6 items-center gap-1.5 rounded-md border px-2 text-xs"
                                 >
                                     <span
-                                        class="size-1.5 rounded-full"
                                         :class="
                                             cn(
                                                 row.status === 'Done' && 'bg-emerald-600 dark:bg-emerald-400',
                                                 row.status !== 'Done' && 'bg-muted-foreground',
                                             )
                                         "
+                                        class="size-1.5 rounded-full"
                                     ></span>
                                     {{ localizedText(row.status) }}
                                 </span>
@@ -725,36 +724,36 @@ defineExpose({ addSection });
                             </td>
                             <td class="relative px-3 py-2.5" @focusout="closeActionsWhenFocusLeaves">
                                 <Button
-                                    variant="ghost"
-                                    size="icon-sm"
+                                    :aria-expanded="openRowActions === row.id"
                                     :aria-label="
                                         t('Open actions for ', 'Abrir acciones para ') + localizedText(row.header)
                                     "
-                                    :aria-expanded="openRowActions === row.id"
+                                    size="icon-sm"
+                                    variant="ghost"
                                     @click="openRowActions = openRowActions === row.id ? null : row.id"
                                 >
                                     <EllipsisIcon aria-hidden="true" />
                                 </Button>
                                 <div
                                     v-if="openRowActions === row.id"
-                                    role="group"
                                     :aria-label="t('Actions for ', 'Acciones para ') + localizedText(row.header)"
                                     class="absolute right-8 top-1 z-10 grid w-40 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+                                    role="group"
                                 >
                                     <Button
-                                        variant="ghost"
-                                        size="sm"
                                         class="justify-start"
-                                        @click="duplicateSection(row)"
-                                        >{{ t('Duplicate section', 'Duplicar sección') }}</Button
-                                    >
-                                    <Button
-                                        variant="ghost"
                                         size="sm"
+                                        variant="ghost"
+                                        @click="duplicateSection(row)"
+                                        >{{ t('Duplicate section', 'Duplicar sección') }}
+                                    </Button>
+                                    <Button
                                         class="justify-start text-brand-destructive-text"
+                                        size="sm"
+                                        variant="ghost"
                                         @click="removeSection(row.id)"
-                                        >{{ t('Remove section', 'Eliminar sección') }}</Button
-                                    >
+                                        >{{ t('Remove section', 'Eliminar sección') }}
+                                    </Button>
                                 </div>
                             </td>
                         </tr>
@@ -768,7 +767,7 @@ defineExpose({ addSection });
             </div>
 
             <div class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <p class="text-sm text-muted-foreground" aria-live="polite">{{ selectionSummary }}</p>
+                <p aria-live="polite" class="text-sm text-muted-foreground">{{ selectionSummary }}</p>
 
                 <div class="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
                     <label class="flex items-center gap-2 text-sm text-muted-foreground">
@@ -789,37 +788,37 @@ defineExpose({ addSection });
 
                     <div class="flex items-center gap-1">
                         <Button
-                            variant="outline"
-                            size="icon"
                             :aria-label="t('Go to first page', 'Ir a la primera página')"
                             :disabled="page === 1"
+                            size="icon"
+                            variant="outline"
                             @click="page = 1"
                         >
                             <ChevronFirstIcon aria-hidden="true" />
                         </Button>
                         <Button
-                            variant="outline"
-                            size="icon"
                             :aria-label="t('Go to previous page', 'Ir a la página anterior')"
                             :disabled="page === 1"
+                            size="icon"
+                            variant="outline"
                             @click="page--"
                         >
                             <ChevronLeftIcon aria-hidden="true" />
                         </Button>
                         <Button
-                            variant="outline"
-                            size="icon"
                             :aria-label="t('Go to next page', 'Ir a la página siguiente')"
                             :disabled="page === pageCount"
+                            size="icon"
+                            variant="outline"
                             @click="page++"
                         >
                             <ChevronRightIcon aria-hidden="true" />
                         </Button>
                         <Button
-                            variant="outline"
-                            size="icon"
                             :aria-label="t('Go to last page', 'Ir a la última página')"
                             :disabled="page === pageCount"
+                            size="icon"
+                            variant="outline"
                             @click="page = pageCount"
                         >
                             <ChevronLastIcon aria-hidden="true" />

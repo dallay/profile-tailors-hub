@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { test } from 'node:test';
-import { parse } from '@vue/compiler-sfc';
+import {readdirSync, readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {parse} from '@vue/compiler-sfc';
 
 function source(path) {
     const file = readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -135,7 +135,7 @@ test('newsletter and platform status messages use native output elements', () =>
 test('newsletter pagination restores the active list tab from its URL', async () => {
     const newsletters = newsletterSources();
     const backend = readFileSync(new URL('../../src/newsletters/mod.rs', import.meta.url), 'utf8');
-    const { newsletterTabFromUrl } = await import('../../resources/js/lib/application-navigation.ts');
+    const {newsletterTabFromUrl} = await import('../../resources/js/lib/application-navigation.ts');
 
     assert.match(newsletters, /newsletterTabFromUrl\(page\.url\)/);
     assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=subscribers'), 'subscribers');

@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { Primitive } from 'reka-ui';
 import { computed } from 'vue';
+import { Primitive } from 'reka-ui';
 import { THEMES, useChart } from '.';
 
 defineProps<{

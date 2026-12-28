@@ -4,11 +4,14 @@
 [![Node.js](https://img.shields.io/badge/Node.js-24.x-2d3748?style=flat-square&logo=node.js&logoColor=5fa04e)](https://nodejs.org)
 [![Zod](https://img.shields.io/badge/Zod-4.x-2d3748?style=flat-square&logo=zod&logoColor=3e67b1)](https://zod.dev)
 
-Framework-agnostic TypeScript library defining canonical GDPR consent models, Zod validation schemas, localStorage persistence utilities, and privacy signal detectors shared across web applications.
+Framework-agnostic TypeScript library defining canonical GDPR consent models, Zod validation schemas, localStorage
+persistence utilities, and privacy signal detectors shared across web applications.
 
 ## Role in the platform
 
-Provides a single source of truth for user consent and privacy standards across the Profile Tailors ecosystem. Marketing (`apps/marketing`) imports it as `@profiletailors/shared-web` for consistent consent validation, analytics loading gates (`window.__PT_CONSENT_ANALYTICS`), and privacy header compliance (DNT/GPC).
+Provides a single source of truth for user consent and privacy standards across the Profile Tailors ecosystem. Marketing
+(`apps/marketing`) imports it as `@profiletailors/shared-web` for consistent consent validation, analytics loading gates
+(`window.__PT_CONSENT_ANALYTICS`), and privacy header compliance (DNT/GPC).
 
 ## Tech stack
 
@@ -33,7 +36,8 @@ just setup
 
 ### Running locally
 
-This package is compiled and bundled automatically as an ESM module when consumed by web applications via pnpm workspace link.
+This package is compiled and bundled automatically as an ESM module when consumed by web applications via pnpm workspace
+link.
 
 ### Environment variables
 
@@ -79,7 +83,8 @@ Main exports from `./index.ts`:
 
 ## Contributing
 
-Please review the [Root CONTRIBUTING.md](../../CONTRIBUTING.md) for workflow rules, commit conventions, and pull request guidelines.
+Please review the [Root CONTRIBUTING.md](../../CONTRIBUTING.md) for workflow rules, commit conventions, and pull request
+guidelines.
 
 ## License
 

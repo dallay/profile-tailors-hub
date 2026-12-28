@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
+import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { BubbleReactionsVariants } from '.';
-import { cn } from 'cn';
-import { Primitive } from 'reka-ui';
 import { bubbleReactionsVariants } from '.';
 
 interface Props extends PrimitiveProps {
@@ -21,12 +20,12 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
     <Primitive
-        data-slot="bubble-reactions"
-        :data-side="side"
-        :data-align="align"
         :as="as"
         :as-child="asChild"
         :class="cn(bubbleReactionsVariants({ side, align }), props.class)"
+        :data-align="align"
+        :data-side="side"
+        data-slot="bubble-reactions"
     >
         <slot />
     </Primitive>

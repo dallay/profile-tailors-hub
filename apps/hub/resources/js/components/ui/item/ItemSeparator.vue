@@ -1,12 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { SeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Separator } from '@/components/ui/separator';
 
 const props = defineProps<SeparatorProps & { class?: HTMLAttributes['class'] }>();
 </script>
 
 <template>
-    <Separator data-slot="item-separator" orientation="horizontal" :class="cn('my-2', props.class)" />
+    <Separator :class="cn('my-2', props.class)" data-slot="item-separator" orientation="horizontal" />
 </template>

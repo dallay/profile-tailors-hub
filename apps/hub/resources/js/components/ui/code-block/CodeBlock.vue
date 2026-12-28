@@ -1,7 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { CodeBlockVariants } from '.';
-import { cn } from 'cn';
 import { codeBlockVariants } from '.';
 
 const props = withDefaults(
@@ -19,10 +18,10 @@ const props = withDefaults(
 
 <template>
     <div
-        data-slot="code-block"
-        :data-variant="variant"
-        :data-size="size"
         :class="cn(codeBlockVariants({ variant }), props.class)"
+        :data-size="size"
+        :data-variant="variant"
+        data-slot="code-block"
     >
         <slot />
     </div>

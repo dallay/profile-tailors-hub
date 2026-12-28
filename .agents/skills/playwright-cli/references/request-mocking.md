@@ -41,9 +41,12 @@ playwright-cli unroute "**/*.jpg"
 playwright-cli unroute
 ```
 
-Abort error codes: `failed` (default), `aborted`, `accessdenied`, `addressunreachable`, `blockedbyclient`, `blockedbyresponse`, `connectionaborted`, `connectionclosed`, `connectionfailed`, `connectionrefused`, `connectionreset`, `internetdisconnected`, `namenotresolved`, `timedout`.
+Abort error codes: `failed` (default), `aborted`, `accessdenied`, `addressunreachable`, `blockedbyclient`,
+`blockedbyresponse`, `connectionaborted`, `connectionclosed`, `connectionfailed`, `connectionrefused`,
+`connectionreset`, `internetdisconnected`, `namenotresolved`, `timedout`.
 
-Resource types: `document`, `stylesheet`, `image`, `media`, `font`, `script`, `texttrack`, `xhr`, `fetch`, `eventsource`, `manifest`, `beacon`, `ping`, `cspreport`, `other`.
+Resource types: `document`, `stylesheet`, `image`, `media`, `font`, `script`, `texttrack`, `xhr`, `fetch`,
+`eventsource`, `manifest`, `beacon`, `ping`, `cspreport`, `other`.
 
 `--abort`, `--body`, `--body-file` and `--upstream` are mutually exclusive.
 

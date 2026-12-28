@@ -1,55 +1,56 @@
 ---
-import type { Locale } from "@i18n/utils";
-import { useTranslations } from "@i18n/utils";
+import type {Locale} from "@i18n/utils";
+import {useTranslations} from "@i18n/utils";
 import WorkspacePreview from "./WorkspacePreview.astro";
 
 interface FeatureItem {
-  tag: string;
-  title: string;
-  desc: string;
+    tag: string;
+    title: string;
+    desc: string;
 }
 
 interface Props {
-  locale: Locale;
-  id?: string;
-  title: string;
-  items: readonly FeatureItem[];
+    locale: Locale;
+    id?: string;
+    title: string;
+    items: readonly FeatureItem[];
 }
 
-const { locale, id, title, items } = Astro.props;
+const {locale, id, title, items} = Astro.props;
 const t = useTranslations(locale);
 const previews = ["editor", "newsletter", "media", "links"] as const;
 const tones = ["social", "newsletter", "media", "links"] as const;
 ---
 
 <section id={id} class="px-4 py-16 sm:px-6 sm:py-20 max-w-6xl mx-auto">
-  <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-10 max-w-2xl">
-    {title}
-  </h2>
+    <h2 class="font-display text-3xl sm:text-4xl font-medium text-text-display tracking-[-0.02em] mb-10 max-w-2xl">
+        {title}
+    </h2>
 
-  <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
-    {items.map((feature, index) => (
-      <article class="overflow-hidden rounded-xl border border-border bg-bg-surface shadow-sm shadow-black/5">
-        <div class:list={["marketing-feature-art p-3 sm:p-5", `marketing-feature-art--${tones[index % tones.length]}`]}>
-          <WorkspacePreview
-            variant={previews[index] ?? "editor"}
-            caption={t.hero.previewCaption}
-            locale={locale}
-          />
-        </div>
-        <div class="p-5 sm:p-7">
-          <div class="mb-2 flex items-center gap-2">
-            <img src={"/brand/" + tones[index % tones.length] + ".svg"} alt="" width="32" height="32" class="size-8" loading="lazy" decoding="async" />
-            <p class="font-display text-sm font-medium text-text-secondary">{feature.tag}</p>
-          </div>
-          <h3 class="mb-2.5 font-display text-xl font-medium tracking-[-0.02em] text-text-display sm:text-2xl">
-            {feature.title}
-          </h3>
-          <p class="max-w-2xl font-display text-base leading-relaxed text-text-secondary">
-            {feature.desc}
-          </p>
-        </div>
-      </article>
-    ))}
-  </div>
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
+        {items.map((feature, index) => (
+                <article class="overflow-hidden rounded-xl border border-border bg-bg-surface shadow-sm shadow-black/5">
+                    <div class:list={["marketing-feature-art p-3 sm:p-5", `marketing-feature-art--${tones[index % tones.length]}`]}>
+                        <WorkspacePreview
+                                variant={previews[index] ?? "editor"}
+                                caption={t.hero.previewCaption}
+                                locale={locale}
+                        />
+                    </div>
+                    <div class="p-5 sm:p-7">
+                        <div class="mb-2 flex items-center gap-2">
+                            <img src={"/brand/" + tones[index % tones.length] + ".svg"} alt="" width="32" height="32"
+                                 class="size-8" loading="lazy" decoding="async"/>
+                            <p class="font-display text-sm font-medium text-text-secondary">{feature.tag}</p>
+                        </div>
+                        <h3 class="mb-2.5 font-display text-xl font-medium tracking-[-0.02em] text-text-display sm:text-2xl">
+                            {feature.title}
+                        </h3>
+                        <p class="max-w-2xl font-display text-base leading-relaxed text-text-secondary">
+                            {feature.desc}
+                        </p>
+                    </div>
+                </article>
+        ))}
+    </div>
 </section>

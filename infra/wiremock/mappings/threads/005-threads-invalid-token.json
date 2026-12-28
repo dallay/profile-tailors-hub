@@ -4,12 +4,16 @@
     "method": "POST",
     "urlPathPattern": "/v1.0/[a-zA-Z0-9-]+/threads",
     "headers": {
-      "Authorization": { "equalTo": "Bearer invalid-token" }
+      "Authorization": {
+        "equalTo": "Bearer invalid-token"
+      }
     }
   },
   "response": {
     "status": 401,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "error": {
         "message": "Mocked Threads invalid token",

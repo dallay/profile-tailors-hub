@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Separator } from '@/components/ui/separator';
 
 const props = defineProps<{
@@ -10,9 +9,9 @@ const props = defineProps<{
 
 <template>
     <Separator
-        data-slot="sidebar-separator"
-        data-sidebar="separator"
         :class="cn('bg-sidebar-border mx-2 w-auto', props.class)"
+        data-sidebar="separator"
+        data-slot="sidebar-separator"
     >
         <slot />
     </Separator>

@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import type { ChartConfig } from '.';
-import { cn } from 'cn';
 import { computed } from 'vue';
+import type { ChartConfig } from '.';
 
 const props = withDefaults(
     defineProps<{

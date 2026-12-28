@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { RangeCalendarCellTriggerProps } from 'reka-ui';
+import { RangeCalendarCellTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { RangeCalendarCellTrigger, useForwardProps } from 'reka-ui';
 import { buttonVariants } from '@/components/ui/button';
 
 const props = withDefaults(defineProps<RangeCalendarCellTriggerProps & { class?: HTMLAttributes['class'] }>(), {
@@ -17,7 +16,6 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <RangeCalendarCellTrigger
-        data-slot="range-calendar-trigger"
         :class="
             cn(
                 buttonVariants({ variant: 'ghost' }),
@@ -36,6 +34,7 @@ const forwardedProps = useForwardProps(delegatedProps);
                 props.class,
             )
         "
+        data-slot="range-calendar-trigger"
         v-bind="forwardedProps"
     >
         <slot />

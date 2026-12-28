@@ -4,15 +4,29 @@
     "method": "POST",
     "urlPath": "/rest/posts",
     "headers": {
-      "Authorization": { "matches": "Bearer .+" },
-      "X-Restli-Protocol-Version": { "equalTo": "2.0.0" },
-      "Content-Type": { "contains": "application/json" }
+      "Authorization": {
+        "matches": "Bearer .+"
+      },
+      "X-Restli-Protocol-Version": {
+        "equalTo": "2.0.0"
+      },
+      "Content-Type": {
+        "contains": "application/json"
+      }
     },
     "bodyPatterns": [
-      { "matchesJsonPath": "$.author" },
-      { "matchesJsonPath": "$.commentary" },
-      { "matchesJsonPath": "$.visibility" },
-      { "matchesJsonPath": "$.lifecycleState" }
+      {
+        "matchesJsonPath": "$.author"
+      },
+      {
+        "matchesJsonPath": "$.commentary"
+      },
+      {
+        "matchesJsonPath": "$.visibility"
+      },
+      {
+        "matchesJsonPath": "$.lifecycleState"
+      }
     ]
   },
   "response": {
@@ -26,6 +40,8 @@
       "provider": "linkedin",
       "endpoint": "posts"
     },
-    "transformers": ["response-template"]
+    "transformers": [
+      "response-template"
+    ]
   }
 }

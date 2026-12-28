@@ -1,8 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
+
 const props = defineProps<{ token: string | null; csrfToken: string; expired: boolean }>();
 const page = usePage();
 const form = useForm({});
@@ -36,7 +37,7 @@ function unsubscribe() {
                 The link could not be used. Open the link in your email again, or contact the newsletter owner.
             </p>
             <form @submit.prevent="unsubscribe">
-                <Button class="w-fit" :disabled="form.processing" type="submit">Unsubscribe</Button>
+                <Button :disabled="form.processing" class="w-fit" type="submit">Unsubscribe</Button>
             </form>
         </template>
     </main>

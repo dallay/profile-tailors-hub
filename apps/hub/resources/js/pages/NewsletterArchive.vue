@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Head } from '@inertiajs/vue3';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -19,9 +19,9 @@ defineProps<{
                 {{ t('Newsletter archive', 'Archivo de boletines') }}
             </p>
             <span
+                :style="{ backgroundColor: publication.accentColor }"
                 aria-hidden="true"
                 class="h-1 w-16 rounded-full"
-                :style="{ backgroundColor: publication.accentColor }"
             />
             <h1 class="text-3xl font-semibold tracking-tight">{{ publication.name }}</h1>
             <p v-if="publication.description" class="max-w-prose text-muted-foreground">
@@ -42,12 +42,12 @@ defineProps<{
         </div>
         <Empty v-else>
             <EmptyHeader>
-                <EmptyTitle as="h2">{{
-                    t('No issues published yet', 'Todavía no hay ediciones publicadas')
-                }}</EmptyTitle>
-                <EmptyDescription>{{
-                    t('Published issues will appear here.', 'Las ediciones publicadas aparecerán aquí.')
-                }}</EmptyDescription>
+                <EmptyTitle as="h2"
+                    >{{ t('No issues published yet', 'Todavía no hay ediciones publicadas') }}
+                </EmptyTitle>
+                <EmptyDescription
+                    >{{ t('Published issues will appear here.', 'Las ediciones publicadas aparecerán aquí.') }}
+                </EmptyDescription>
             </EmptyHeader>
         </Empty>
         <section v-if="recommendations.length" aria-labelledby="newsletter-recommendations-title" class="grid gap-3">
@@ -61,9 +61,9 @@ defineProps<{
                             <CardTitle as="h3">
                                 <a
                                     :href="recommendation.url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
                                     class="underline underline-offset-4"
+                                    rel="noopener noreferrer"
+                                    target="_blank"
                                 >
                                     {{ recommendation.name }}
                                 </a>

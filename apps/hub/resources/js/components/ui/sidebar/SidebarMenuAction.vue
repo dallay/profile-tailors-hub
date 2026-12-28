@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 
 const props = withDefaults(
     defineProps<
@@ -19,8 +18,8 @@ const props = withDefaults(
 
 <template>
     <Primitive
-        data-slot="sidebar-menu-action"
-        data-sidebar="menu-action"
+        :as="as"
+        :as-child="asChild"
         :class="
             cn(
                 'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 focus-visible:ring-2 [&>svg]:size-4 flex items-center justify-center outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0',
@@ -29,8 +28,8 @@ const props = withDefaults(
                 props.class,
             )
         "
-        :as="as"
-        :as-child="asChild"
+        data-sidebar="menu-action"
+        data-slot="sidebar-menu-action"
     >
         <slot />
     </Primitive>

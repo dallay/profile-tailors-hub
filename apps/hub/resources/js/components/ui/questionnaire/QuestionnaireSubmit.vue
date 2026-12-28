@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import type { ButtonVariants } from '@/components/ui/button';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { computed } from 'vue';
+import type { ButtonVariants } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button';
 import { injectQuestionnaireRootContext } from './useQuestionnaire';
 
@@ -33,13 +32,18 @@ const shortcut = computed(() => (visible.value && !props.disabled ? 'Enter' : nu
 
 <template>
     <Primitive
-        data-slot="questionnaire-submit"
-        type="submit"
-        :aria-hidden="!visible || undefined"
         :aria-disabled="props.disabled || undefined"
+        :aria-hidden="!visible || undefined"
         :aria-keyshortcuts="shortcut ?? undefined"
         :as="props.as"
         :as-child="props.asChild"
+        :class="
+            cn(
+                buttonVariants({ size: props.size, variant: props.variant }),
+                'col-start-3 row-start-1 min-h-11 justify-self-end sm:min-h-0',
+                props.class,
+            )
+        "
         :data-disabled="props.disabled ? '' : undefined"
         :data-hidden="visible ? undefined : ''"
         :data-shortcut="shortcut ?? undefined"
@@ -51,13 +55,8 @@ const shortcut = computed(() => (visible.value && !props.disabled ? 'Enter' : nu
         :hidden="!visible"
         :inert="!visible"
         :tabindex="visible ? undefined : -1"
-        :class="
-            cn(
-                buttonVariants({ size: props.size, variant: props.variant }),
-                'col-start-3 row-start-1 min-h-11 justify-self-end sm:min-h-0',
-                props.class,
-            )
-        "
+        data-slot="questionnaire-submit"
+        type="submit"
     >
         <slot>Submit</slot>
     </Primitive>

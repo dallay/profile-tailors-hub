@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { MenubarMenuProps } from 'reka-ui';
 import { MenubarMenu } from 'reka-ui';
 

@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TagsInputItemProps } from 'reka-ui';
+import { TagsInputItem, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { TagsInputItem, useForwardProps } from 'reka-ui';
 
 const props = defineProps<TagsInputItemProps & { class?: HTMLAttributes['class'] }>();
 
@@ -15,13 +14,13 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <TagsInputItem
-        v-bind="forwardedProps"
         :class="
             cn(
                 'flex h-5 items-center rounded-md bg-secondary data-[state=active]:ring-ring data-[state=active]:ring-2 data-[state=active]:ring-offset-2 ring-offset-background',
                 props.class,
             )
         "
+        v-bind="forwardedProps"
     >
         <slot />
     </TagsInputItem>

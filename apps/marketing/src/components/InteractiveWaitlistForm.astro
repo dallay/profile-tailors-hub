@@ -1,5 +1,5 @@
 ---
-import type { ComponentProps } from "astro/types";
+import type {ComponentProps} from "astro/types";
 import WaitlistForm from "./WaitlistForm.astro";
 import WaitlistFormIsland from "./WaitlistFormIsland.vue";
 
@@ -9,5 +9,5 @@ const props = Astro.props;
 ---
 
 <WaitlistFormIsland client:load>
-  <WaitlistForm {...props} />
+    <WaitlistForm {...props}/>
 </WaitlistFormIsland>

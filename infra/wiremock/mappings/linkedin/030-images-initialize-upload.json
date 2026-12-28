@@ -4,13 +4,21 @@
     "method": "POST",
     "urlPath": "/rest/images",
     "queryParameters": {
-      "action": { "equalTo": "initializeUpload" }
+      "action": {
+        "equalTo": "initializeUpload"
+      }
     },
-    "bodyPatterns": [{ "matchesJsonPath": "$.initializeUploadRequest.owner" }]
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$.initializeUploadRequest.owner"
+      }
+    ]
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "value": {
         "uploadUrlExpiresAt": 4102444800000,
@@ -18,6 +26,8 @@
         "image": "urn:li:image:local-wiremock-{{randomValue length=10 type='ALPHANUMERIC'}}"
       }
     },
-    "transformers": ["response-template"]
+    "transformers": [
+      "response-template"
+    ]
   }
 }

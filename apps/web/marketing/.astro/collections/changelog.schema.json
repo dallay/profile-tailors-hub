@@ -8,7 +8,10 @@
     },
     "locale": {
       "type": "string",
-      "enum": ["en", "es"]
+      "enum": [
+        "en",
+        "es"
+      ]
     },
     "date": {
       "type": "string",
@@ -31,7 +34,12 @@
       "type": "array",
       "items": {
         "type": "string",
-        "enum": ["feature", "improvement", "fix", "security"]
+        "enum": [
+          "feature",
+          "improvement",
+          "fix",
+          "security"
+        ]
       }
     },
     "image": {
@@ -46,5 +54,12 @@
       "type": "string"
     }
   },
-  "required": ["slug", "locale", "date", "title", "summary", "categories"]
+  "required": [
+    "slug",
+    "locale",
+    "date",
+    "title",
+    "summary",
+    "categories"
+  ]
 }

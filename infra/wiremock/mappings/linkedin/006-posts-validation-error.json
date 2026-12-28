@@ -3,11 +3,17 @@
   "request": {
     "method": "POST",
     "urlPath": "/rest/posts",
-    "bodyPatterns": [{ "matchesJsonPath": "$[?(@.commentary =~ /.*LINKEDIN_VALIDATION_TEST.*/s)]" }]
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.commentary =~ /.*LINKEDIN_VALIDATION_TEST.*/s)]"
+      }
+    ]
   },
   "response": {
     "status": 400,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "message": "Mocked LinkedIn validation error",
       "status": 400,

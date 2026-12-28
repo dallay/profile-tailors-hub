@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="alert-action" :class="cn('absolute top-2 right-2', props.class)">
+    <div :class="cn('absolute top-2 right-2', props.class)" data-slot="alert-action">
         <slot />
     </div>
 </template>

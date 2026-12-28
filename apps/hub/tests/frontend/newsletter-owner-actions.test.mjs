@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import { parse } from '@vue/compiler-sfc';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {parse} from '@vue/compiler-sfc';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const posts = read('../../resources/js/components/newsletters/NewsletterPosts.vue');

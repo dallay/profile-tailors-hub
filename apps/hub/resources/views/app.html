@@ -1,40 +1,43 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1" name="viewport">
-  <meta content="light dark" name="color-scheme">
-  <meta name="theme-color" content="#FB2C36">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/favicon.ico" sizes="any">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="manifest" href="/manifest.webmanifest">
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <meta content="light dark" name="color-scheme">
+    <meta content="#FB2C36" name="theme-color">
+    <link href="/favicon.svg" rel="icon" type="image/svg+xml">
+    <link href="/favicon.ico" rel="icon" sizes="any">
+    <link href="/apple-touch-icon.png" rel="apple-touch-icon">
+    <link href="/manifest.webmanifest" rel="manifest">
 
-  <script{% if csp_nonce() %} nonce="{{ csp_nonce() }}"{% endif %}>
-    const root = document.documentElement
-    let language
-    let theme
-    try {
-      language = localStorage.getItem('language')
-      theme = localStorage.getItem('theme')
-    } catch {}
-    try {
-      language = document.cookie.match(/(?:^|;\s*)pt_language=(en|es)(?:;|$)/)?.[1] ?? language
-      theme = document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? theme
-    } catch {}
-    const supported = (navigator.languages?.length ? navigator.languages : [navigator.language])
-      .map(value => value?.toLowerCase().split('-')[0])
-      .find(value => value === 'es' || value === 'en')
-    root.lang = language === 'en' || language === 'es' ? language : (supported ?? 'en')
-    root.dataset.themeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
-    const dark = root.dataset.themeMode === 'dark' ||
-      (root.dataset.themeMode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-    root.classList.toggle('dark', dark)
-    root.style.colorScheme = dark ? 'dark' : 'light'
-  </script>
+    <script
+            %} %} csp_nonce() endif ifnonce="{{ csp_nonce() }}" {% {%>
+        const root = document.documentElement
+        let language
+        let theme
+        try {
+            language = localStorage.getItem('language')
+            theme = localStorage.getItem('theme')
+        } catch {
+        }
+        try {
+            language = document.cookie.match(/(?:^|;\s*)pt_language=(en|es)(?:;|$)/)?.[1] ?? language
+            theme = document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? theme
+        } catch {
+        }
+        const supported = (navigator.languages?.length ? navigator.languages : [navigator.language])
+            .map(value => value?.toLowerCase().split('-')[0])
+            .find(value => value === 'es' || value === 'en')
+        root.lang = language === 'en' || language === 'es' ? language : (supported ?? 'en')
+        root.dataset.themeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
+        const dark = root.dataset.themeMode === 'dark' ||
+            (root.dataset.themeMode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        root.classList.toggle('dark', dark)
+        root.style.colorScheme = dark ? 'dark' : 'light'
+    </script>
 
-  {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
-  {{ inertia_head }}
+    {{ vite("resources/js/app.ts", "resources/js/pages/" ~page.component ~".vue") }}
+    {{ inertia_head }}
 </head>
 <body class="antialiased">
 {{ inertia }}

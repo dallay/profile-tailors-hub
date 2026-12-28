@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { MessageScrollerProviderProps } from './useMessageScroller';
 import { provideMessageScroller } from './useMessageScroller';
 

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Form } from '@inertiajs/vue3';
 import { nextTick, ref, useId } from 'vue';
 import { Plus, Trash2 } from '@lucide/vue';
@@ -70,14 +70,14 @@ function focusFirstError(errors: Record<string, string>) {
 
 <template>
     <Form
+        v-slot="{ errors, processing, wasSuccessful, clearErrors }"
         :action="`/w/${workspaceId}/publishing/schedule?network=${network}`"
-        method="post"
         aria-labelledby="posting-schedule-title"
         class="grid max-w-3xl gap-5"
-        v-slot="{ errors, processing, wasSuccessful, clearErrors }"
+        method="post"
         @error="focusFirstError"
     >
-        <input type="hidden" name="enabled" :value="enabled ? 'true' : 'false'" />
+        <input :value="enabled ? 'true' : 'false'" name="enabled" type="hidden" />
         <h2 id="posting-schedule-title" class="text-xl font-semibold">
             {{ t('Posting schedule', 'Horario de publicación') }}
         </h2>
@@ -92,34 +92,38 @@ function focusFirstError(errors: Record<string, string>) {
 
         <FieldSet class="rounded-xl border p-4">
             <FieldLegend variant="label">{{ t('Weekly schedule', 'Horario semanal') }}</FieldLegend>
-            <FieldDescription>{{
-                t(
-                    'Choose the days and local times available to Queue.',
-                    'Elige los días y horas locales disponibles para la cola.',
-                )
-            }}</FieldDescription>
+            <FieldDescription
+                >{{
+                    t(
+                        'Choose the days and local times available to Queue.',
+                        'Elige los días y horas locales disponibles para la cola.',
+                    )
+                }}
+            </FieldDescription>
 
             <Field :data-disabled="processing || !slots.length ? 'true' : undefined" orientation="horizontal">
                 <Switch
                     id="posting-schedule-enabled"
                     v-model="enabled"
-                    :disabled="processing || !slots.length"
-                    :aria-invalid="Boolean(errors.enabled)"
                     :aria-describedby="
                         errors.enabled ? 'posting-schedule-enabled-error' : 'posting-schedule-enabled-help'
                     "
+                    :aria-invalid="Boolean(errors.enabled)"
+                    :disabled="processing || !slots.length"
                 />
                 <FieldContent>
                     <FieldLabel
-                        for="posting-schedule-enabled"
                         :text="t('Enable posting schedule', 'Activar horario de publicación')"
+                        for="posting-schedule-enabled"
                     />
-                    <FieldDescription id="posting-schedule-enabled-help">{{
-                        t(
-                            'Queue uses these slots for this channel and workspace member.',
-                            'La cola usa estos horarios para este canal y miembro del espacio.',
-                        )
-                    }}</FieldDescription>
+                    <FieldDescription id="posting-schedule-enabled-help"
+                        >{{
+                            t(
+                                'Queue uses these slots for this channel and workspace member.',
+                                'La cola usa estos horarios para este canal y miembro del espacio.',
+                            )
+                        }}
+                    </FieldDescription>
                     <FieldError v-if="errors.enabled" id="posting-schedule-enabled-error" :errors="[errors.enabled]" />
                 </FieldContent>
             </Field>
@@ -127,28 +131,30 @@ function focusFirstError(errors: Record<string, string>) {
             <Field :data-invalid="errors.time_zone ? 'true' : undefined">
                 <FieldLabel
                     id="posting-time-zone-label"
-                    for="posting-time-zone"
                     :text="t('Time zone', 'Zona horaria')"
+                    for="posting-time-zone"
                 />
-                <FieldDescription id="posting-time-zone-help">{{
-                    t(
-                        'Enter an IANA time zone such as America/Los_Angeles.',
-                        'Escribe una zona horaria IANA, como America/Los_Angeles.',
-                    )
-                }}</FieldDescription>
+                <FieldDescription id="posting-time-zone-help"
+                    >{{
+                        t(
+                            'Enter an IANA time zone such as America/Los_Angeles.',
+                            'Escribe una zona horaria IANA, como America/Los_Angeles.',
+                        )
+                    }}
+                </FieldDescription>
                 <Input
                     id="posting-time-zone"
-                    aria-labelledby="posting-time-zone-label"
                     v-model="timeZone"
-                    name="time_zone"
-                    :list="timeZoneListId"
-                    maxlength="64"
-                    required
-                    autocomplete="off"
-                    autocapitalize="none"
-                    spellcheck="false"
-                    :aria-invalid="Boolean(errors.time_zone)"
                     :aria-describedby="errors.time_zone ? 'posting-time-zone-error' : 'posting-time-zone-help'"
+                    :aria-invalid="Boolean(errors.time_zone)"
+                    :list="timeZoneListId"
+                    aria-labelledby="posting-time-zone-label"
+                    autocapitalize="none"
+                    autocomplete="off"
+                    maxlength="64"
+                    name="time_zone"
+                    required
+                    spellcheck="false"
                     @input="clearErrors('time_zone')"
                 />
                 <datalist :id="timeZoneListId">
@@ -159,18 +165,22 @@ function focusFirstError(errors: Record<string, string>) {
 
             <FieldSet class="rounded-lg border p-4">
                 <FieldLegend variant="label">{{ t('Posting slots', 'Horarios disponibles') }}</FieldLegend>
-                <FieldDescription>{{
-                    t('Each slot can be used once per week.', 'Cada horario puede utilizarse una vez por semana.')
-                }}</FieldDescription>
+                <FieldDescription
+                    >{{
+                        t('Each slot can be used once per week.', 'Cada horario puede utilizarse una vez por semana.')
+                    }}
+                </FieldDescription>
                 <Empty v-if="!slots.length">
                     <EmptyHeader>
                         <EmptyTitle>{{ t('No posting times yet', 'Todavía no hay horarios') }}</EmptyTitle>
-                        <EmptyDescription>{{
-                            t(
-                                'Add a day and time before enabling Queue.',
-                                'Añade un día y una hora antes de activar la cola.',
-                            )
-                        }}</EmptyDescription>
+                        <EmptyDescription
+                            >{{
+                                t(
+                                    'Add a day and time before enabling Queue.',
+                                    'Añade un día y una hora antes de activar la cola.',
+                                )
+                            }}
+                        </EmptyDescription>
                     </EmptyHeader>
                     <EmptyContent>
                         <Button
@@ -182,7 +192,8 @@ function focusFirstError(errors: Record<string, string>) {
                                 clearErrors('slots');
                             "
                         >
-                            <Plus data-icon="inline-start" />{{ t('Add time slot', 'Añadir horario') }}
+                            <Plus data-icon="inline-start" />
+                            {{ t('Add time slot', 'Añadir horario') }}
                         </Button>
                     </EmptyContent>
                 </Empty>
@@ -198,14 +209,14 @@ function focusFirstError(errors: Record<string, string>) {
                                 <NativeSelect
                                     :id="`posting-slot-${index}-weekday`"
                                     v-model="slot.weekday"
-                                    :name="`slots[${index}][weekday]`"
-                                    required
-                                    :aria-invalid="Boolean(errors[`slots.${index}.weekday`])"
                                     :aria-describedby="
                                         errors[`slots.${index}.weekday`]
                                             ? `posting-slot-${index}-weekday-error`
                                             : undefined
                                     "
+                                    :aria-invalid="Boolean(errors[`slots.${index}.weekday`])"
+                                    :name="`slots[${index}][weekday]`"
+                                    required
                                     @update:model-value="clearErrors(`slots.${index}.weekday`)"
                                 >
                                     <option v-for="day in weekdays" :key="day.value" :value="day.value">
@@ -226,15 +237,15 @@ function focusFirstError(errors: Record<string, string>) {
                                 <Input
                                     :id="`posting-slot-${index}-local_time`"
                                     v-model="slot.local_time"
-                                    :name="`slots[${index}][local_time]`"
-                                    type="time"
-                                    required
-                                    :aria-invalid="Boolean(errors[`slots.${index}.local_time`])"
                                     :aria-describedby="
                                         errors[`slots.${index}.local_time`]
                                             ? `posting-slot-${index}-local_time-error`
                                             : undefined
                                     "
+                                    :aria-invalid="Boolean(errors[`slots.${index}.local_time`])"
+                                    :name="`slots[${index}][local_time]`"
+                                    required
+                                    type="time"
                                     @input="clearErrors(`slots.${index}.local_time`)"
                                 />
                                 <FieldError
@@ -245,16 +256,17 @@ function focusFirstError(errors: Record<string, string>) {
                             </Field>
                         </FieldGroup>
                         <Button
+                            :aria-label="t('Remove slot ', 'Eliminar horario ') + (index + 1)"
+                            size="sm"
                             type="button"
                             variant="ghost"
-                            size="sm"
-                            :aria-label="t('Remove slot ', 'Eliminar horario ') + (index + 1)"
                             @click="
                                 removeSlot(index);
                                 clearErrors('slots');
                             "
                         >
-                            <Trash2 data-icon="inline-start" />{{ t('Remove', 'Eliminar') }}
+                            <Trash2 data-icon="inline-start" />
+                            {{ t('Remove', 'Eliminar') }}
                         </Button>
                     </FieldSet>
                 </FieldGroup>
@@ -262,25 +274,26 @@ function focusFirstError(errors: Record<string, string>) {
                 <Button
                     v-if="slots.length"
                     id="add-posting-slot"
+                    :disabled="processing || slots.length >= 35"
+                    class="mt-3"
                     type="button"
                     variant="outline"
-                    class="mt-3"
-                    :disabled="processing || slots.length >= 35"
                     @click="
                         addSlot();
                         clearErrors('slots');
                     "
                 >
-                    <Plus data-icon="inline-start" />{{ t('Add time slot', 'Añadir horario') }}
+                    <Plus data-icon="inline-start" />
+                    {{ t('Add time slot', 'Añadir horario') }}
                 </Button>
             </FieldSet>
         </FieldSet>
 
         <div class="flex flex-wrap items-center gap-3">
-            <Button type="submit" :disabled="processing">
+            <Button :disabled="processing" type="submit">
                 {{ processing ? t('Saving schedule…', 'Guardando horario…') : t('Save schedule', 'Guardar horario') }}
             </Button>
-            <p v-if="wasSuccessful" role="status" class="text-sm text-muted-foreground">
+            <p v-if="wasSuccessful" class="text-sm text-muted-foreground" role="status">
                 {{ t('Schedule saved.', 'Horario guardado.') }}
             </p>
         </div>

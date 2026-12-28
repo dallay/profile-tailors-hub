@@ -1,12 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxItemEmits, ListboxItemProps } from 'reka-ui';
+import { ListboxItem, useForwardPropsEmits, useId } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { CheckIcon } from '@lucide/vue';
 import { reactiveOmit, useCurrentElement } from '@vueuse/core';
-import { cn } from 'cn';
-import { ListboxItem, useForwardPropsEmits, useId } from 'reka-ui';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useCommand, useCommandGroup } from '.';
 
 const props = defineProps<ListboxItemProps & { class?: HTMLAttributes['class'] }>();
@@ -61,16 +60,16 @@ onUnmounted(() => {
 <template>
     <ListboxItem
         v-if="isRender"
-        v-bind="forwarded"
         :id="id"
         ref="itemRef"
-        data-slot="command-item"
         :class="
             cn(
                 'data-highlighted:bg-muted data-highlighted:text-foreground data-highlighted:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! [&_svg:not([class*=size-])]:size-4 group/command-item data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
                 props.class,
             )
         "
+        data-slot="command-item"
+        v-bind="forwarded"
         @select="
             () => {
                 filterState.search = '';

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,19 +13,21 @@ const { publicFormUrl } = useNewsletterWorkspace();
         <Card>
             <CardHeader>
                 <CardTitle>{{ t('Public signup form', 'Formulario público de suscripción') }}</CardTitle>
-                <CardDescription>{{
-                    t(
-                        'This hosted form belongs to the active publication and requires consent and email confirmation.',
-                        'Este formulario alojado pertenece a la publicación activa y requiere consentimiento y confirmación por correo.',
-                    )
-                }}</CardDescription>
+                <CardDescription
+                    >{{
+                        t(
+                            'This hosted form belongs to the active publication and requires consent and email confirmation.',
+                            'Este formulario alojado pertenece a la publicación activa y requiere consentimiento y confirmación por correo.',
+                        )
+                    }}
+                </CardDescription>
             </CardHeader>
             <CardContent>
                 <p class="mb-3 break-all text-sm text-muted-foreground">{{ publicFormUrl }}</p>
                 <Button as-child variant="outline">
-                    <Link :href="publicFormUrl" target="_blank" rel="noopener noreferrer">{{
-                        t('Open public form', 'Abrir formulario público')
-                    }}</Link>
+                    <Link :href="publicFormUrl" rel="noopener noreferrer" target="_blank"
+                        >{{ t('Open public form', 'Abrir formulario público') }}
+                    </Link>
                 </Button>
             </CardContent>
         </Card>

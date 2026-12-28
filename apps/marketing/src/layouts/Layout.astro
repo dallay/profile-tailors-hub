@@ -1,41 +1,41 @@
 ---
 import "@styles/global.css";
-import type { Locale } from "@i18n/utils";
+import type {Locale} from "@i18n/utils";
 import Analytics from "@components/Analytics.astro";
 import ConsentScript from "@components/consent/ConsentScript.astro";
 import ConsentBanner from "@components/consent/ConsentBanner.astro";
 import Footer from "@components/Footer.astro";
 import VersionBadge from "@components/VersionBadge.astro";
-import { useTranslations } from "@i18n/utils";
+import {useTranslations} from "@i18n/utils";
 
 interface Props {
-  title?: string;
-  description?: string;
-  lang?: Locale;
-  image?: string;
-  sameAs?: string[];
-  canonicalPath?: string;
-  jsonLdType?: "WebSite" | "WebPage";
-  noindex?: boolean;
-  includeStructuredData?: boolean;
-  hideVersionBadge?: boolean;
-  includeAppJsonLd?: boolean;
-  surface?: "marketing-home";
+    title?: string;
+    description?: string;
+    lang?: Locale;
+    image?: string;
+    sameAs?: string[];
+    canonicalPath?: string;
+    jsonLdType?: "WebSite" | "WebPage";
+    noindex?: boolean;
+    includeStructuredData?: boolean;
+    hideVersionBadge?: boolean;
+    includeAppJsonLd?: boolean;
+    surface?: "marketing-home";
 }
 
 const {
-  title = "Plan LinkedIn content with intent — Profile Tailors",
-  description = "A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves.",
-  lang = "en",
-  image,
-  sameAs,
-  canonicalPath,
-  jsonLdType = "WebSite",
-  noindex = false,
-  includeStructuredData = true,
-  hideVersionBadge = false,
-  includeAppJsonLd = false,
-  surface,
+    title = "Plan LinkedIn content with intent — Profile Tailors",
+    description = "A calendar-first workspace to draft, schedule and review LinkedIn posts. Join the waitlist. Early access opens in waves.",
+    lang = "en",
+    image,
+    sameAs,
+    canonicalPath,
+    jsonLdType = "WebSite",
+    noindex = false,
+    includeStructuredData = true,
+    hideVersionBadge = false,
+    includeAppJsonLd = false,
+    surface,
 } = Astro.props;
 
 const path = canonicalPath ?? "/";
@@ -45,189 +45,195 @@ const canonicalES = new URL(path === "/" ? "/es/" : `/es${path}`, baseUrl).href;
 const canonical = lang === "en" ? canonicalEN : canonicalES;
 const ogImage = image ?? (lang === "en" ? "/og-en.png" : "/og-es.png");
 const robotsContent = noindex
-  ? "noindex,nofollow,noarchive"
-  : "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1";
+    ? "noindex,nofollow,noarchive"
+    : "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1";
 const siteName = "Profile Tailors";
 const t = useTranslations(lang);
 
 const jsonLdName = jsonLdType === "WebSite" ? siteName : title;
 const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": jsonLdType,
-  name: jsonLdName,
-  description: description,
-  url: canonical,
-  inLanguage: lang,
-  ...(sameAs && sameAs.length > 0 ? { sameAs } : {}),
+    "@context": "https://schema.org",
+    "@type": jsonLdType,
+    name: jsonLdName,
+    description: description,
+    url: canonical,
+    inLanguage: lang,
+    ...(sameAs && sameAs.length > 0 ? {sameAs} : {}),
 };
 const jsonLdString = JSON.stringify(jsonLd);
 const appJsonLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      name: siteName,
-      url: String(baseUrl),
-      logo: new URL("/profiletailors-logotype.svg", baseUrl).href,
-      sameAs: ["https://github.com/dallay/profiletailors.com", "https://x.com/profiletailors"],
-    },
-    {
-      "@type": "SoftwareApplication",
-      name: siteName,
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Web",
-      url: canonical,
-      description,
-    },
-  ],
+    "@context": "https://schema.org",
+    "@graph": [
+        {
+            "@type": "Organization",
+            name: siteName,
+            url: String(baseUrl),
+            logo: new URL("/profiletailors-logotype.svg", baseUrl).href,
+            sameAs: ["https://github.com/dallay/profiletailors.com", "https://x.com/profiletailors"],
+        },
+        {
+            "@type": "SoftwareApplication",
+            name: siteName,
+            applicationCategory: "BusinessApplication",
+            operatingSystem: "Web",
+            url: canonical,
+            description,
+        },
+    ],
 };
 const appJsonLdString = JSON.stringify(appJsonLd);
 ---
 
 <!doctype html>
 <html lang={lang} data-theme-default={surface === "marketing-home" ? "light" : undefined}>
-  <head>
-    <meta charset="utf-8" />
+<head>
+    <meta charset="utf-8"/>
 
     <!-- Consent check: must run before Analytics -->
-    <ConsentScript />
+    <ConsentScript/>
     <!-- Theme: must run synchronously before first paint to prevent FOUC -->
     <script is:inline>
-      (() => {
-        var root = document.documentElement;
-        var secure = location.protocol === "https:";
-        var shared =
-          secure &&
-          (location.hostname === "profiletailors.com" ||
-            location.hostname.endsWith(".profiletailors.com"));
-        var language = root.lang === "es" ? "es" : "en";
-        var saved;
-        try {
-          saved = localStorage.getItem("theme");
-          localStorage.setItem("language", language);
-        } catch {}
-        try {
-          saved =
-            document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? saved;
-          document.cookie =
-            "pt_language=" +
-            language +
-            "; Path=/; Max-Age=31536000; SameSite=Lax" +
-            (secure ? "; Secure" : "") +
-            (shared ? "; Domain=profiletailors.com" : "");
-        } catch {}
-        var mode =
-          saved === "light" || saved === "dark" || saved === "system"
-            ? saved
-            : root.dataset.themeDefault || "system";
-        var dark =
-          mode === "dark" ||
-          (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-        root.dataset.themeMode = mode;
-        root.dataset.theme = dark ? "dark" : "light";
-        root.classList.toggle("dark", dark);
-        root.style.colorScheme = dark ? "dark" : "light";
-      })();
+        (() => {
+            var root = document.documentElement;
+            var secure = location.protocol === "https:";
+            var shared =
+                secure &&
+                (location.hostname === "profiletailors.com" ||
+                    location.hostname.endsWith(".profiletailors.com"));
+            var language = root.lang === "es" ? "es" : "en";
+            var saved;
+            try {
+                saved = localStorage.getItem("theme");
+                localStorage.setItem("language", language);
+            } catch {
+            }
+            try {
+                saved =
+                    document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? saved;
+                document.cookie =
+                    "pt_language=" +
+                    language +
+                    "; Path=/; Max-Age=31536000; SameSite=Lax" +
+                    (secure ? "; Secure" : "") +
+                    (shared ? "; Domain=profiletailors.com" : "");
+            } catch {
+            }
+            var mode =
+                saved === "light" || saved === "dark" || saved === "system"
+                    ? saved
+                    : root.dataset.themeDefault || "system";
+            var dark =
+                mode === "dark" ||
+                (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+            root.dataset.themeMode = mode;
+            root.dataset.theme = dark ? "dark" : "light";
+            root.classList.toggle("dark", dark);
+            root.style.colorScheme = dark ? "dark" : "light";
+        })();
     </script>
     <noscript>
-      <style>
-        html [data-animate-scroll] {
-          opacity: 1;
-          transform: none;
-        }
-      </style>
+        <style>
+            html [data-animate-scroll] {
+                opacity: 1;
+                transform: none;
+            }
+        </style>
     </noscript>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    {surface === "marketing-home" && <meta name="text-scale" content="scale" />}
-    <meta name="generator" content={Astro.generator} />
-    <meta name="description" content={description} />
-    <meta name="robots" content={robotsContent} />
-    <meta name="googlebot" content={robotsContent} />
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    {surface === "marketing-home" &&
+            <meta name="text-scale" content="scale"/>}
+    <meta name="generator" content={Astro.generator}/>
+    <meta name="description" content={description}/>
+    <meta name="robots" content={robotsContent}/>
+    <meta name="googlebot" content={robotsContent}/>
 
     <!-- Canonical -->
-    <link rel="canonical" href={canonical} />
+    <link rel="canonical" href={canonical}/>
 
     <!-- hreflang alternates -->
-    <link rel="alternate" hreflang="en" href={canonicalEN} />
-    <link rel="alternate" hreflang="es" href={canonicalES} />
-    <link rel="alternate" hreflang="x-default" href={canonicalEN} />
+    <link rel="alternate" hreflang="en" href={canonicalEN}/>
+    <link rel="alternate" hreflang="es" href={canonicalES}/>
+    <link rel="alternate" hreflang="x-default" href={canonicalEN}/>
     <link
-      rel="alternate"
-      type="application/rss+xml"
-      title={t.changelog.metaTitle}
-      href={new URL(lang === "es" ? "/es/changelog/rss.xml" : "/changelog/rss.xml", baseUrl).href}
+            rel="alternate"
+            type="application/rss+xml"
+            title={t.changelog.metaTitle}
+            href={new URL(lang === "es" ? "/es/changelog/rss.xml" : "/changelog/rss.xml", baseUrl).href}
     />
 
     <!-- Open Graph -->
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:site_name" content={siteName} />
-    <meta property="og:locale" content={lang === "en" ? "en_US" : "es_ES"} />
-    <meta property="og:locale:alternate" content={lang === "en" ? "es_ES" : "en_US"} />
-    <meta property="og:image" content={new URL(ogImage, baseUrl).href} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={title} />
+    <meta property="og:title" content={title}/>
+    <meta property="og:description" content={description}/>
+    <meta property="og:type" content="website"/>
+    <meta property="og:url" content={canonical}/>
+    <meta property="og:site_name" content={siteName}/>
+    <meta property="og:locale" content={lang === "en" ? "en_US" : "es_ES"}/>
+    <meta property="og:locale:alternate" content={lang === "en" ? "es_ES" : "en_US"}/>
+    <meta property="og:image" content={new URL(ogImage, baseUrl).href}/>
+    <meta property="og:image:width" content="1200"/>
+    <meta property="og:image:height" content="630"/>
+    <meta property="og:image:alt" content={title}/>
 
     <!-- Twitter Card -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@profiletailors" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <meta name="twitter:url" content={canonical} />
-    <meta name="twitter:image" content={new URL(ogImage, baseUrl).href} />
-    <meta name="twitter:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image"/>
+    <meta name="twitter:site" content="@profiletailors"/>
+    <meta name="twitter:title" content={title}/>
+    <meta name="twitter:description" content={description}/>
+    <meta name="twitter:url" content={canonical}/>
+    <meta name="twitter:image" content={new URL(ogImage, baseUrl).href}/>
+    <meta name="twitter:image:alt" content={title}/>
 
     <!-- Favicon -->
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <meta name="theme-color" content="#FB2C36" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
+    <link rel="icon" href="/favicon.ico" sizes="any"/>
+    <meta name="theme-color" content="#FB2C36"/>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
 
     <title>{title}</title>
 
     <!-- JSON-LD Structured Data -->
     {includeStructuredData && (
-      <script is:inline type="application/ld+json" set:html={jsonLdString} />
+        <script is:inline type="application/ld+json" set:html={jsonLdString} />
     )}
     {includeAppJsonLd && <script is:inline type="application/ld+json" set:html={appJsonLdString} />}
 
     <!-- Speculation Rules API for instant page loads -->
     <script type="speculationrules" is:inline>
-      {
-        "prerender": [
-          {
-            "where": {
-              "and": [
-                { "href_matches": "/*" },
-                { "not": { "href_matches": "/logout" } },
-                { "not": { "selector_matches": "[rel~=nofollow]" } },
-                { "not": { "selector_matches": "[data-no-prerender]" } }
-              ]
-            },
-            "eagerness": "moderate"
-          }
-        ]
-      }
+        {
+            "prerender"
+        :
+            [
+                {
+                    "where": {
+                        "and": [
+                            {"href_matches": "/*"},
+                            {"not": {"href_matches": "/logout"}},
+                            {"not": {"selector_matches": "[rel~=nofollow]"}},
+                            {"not": {"selector_matches": "[data-no-prerender]"}}
+                        ]
+                    },
+                    "eagerness": "moderate"
+                }
+            ]
+        }
     </script>
-  </head>
-  <body data-surface={surface}>
-    <a href="#main-content" class="skip-link">
-      Skip to main content
-    </a>
-    <slot />
-    <Footer
-      tagline={t.footer.tagline}
-      copy={t.footer.copy}
-      legalLinks={t.footer.legalLinks}
-      locale={lang}
-      marketingHome={surface === "marketing-home"}
-    >
-      {!hideVersionBadge && <VersionBadge locale={lang} />}
-    </Footer>
-    <Analytics />
-    <ConsentBanner locale={lang} />
-  </body>
+</head>
+<body data-surface={surface}>
+<a href="#main-content" class="skip-link">
+    Skip to main content
+</a>
+<slot/>
+<Footer
+        tagline={t.footer.tagline}
+        copy={t.footer.copy}
+        legalLinks={t.footer.legalLinks}
+        locale={lang}
+        marketingHome={surface === "marketing-home"}
+>
+    {!hideVersionBadge &&
+            <VersionBadge locale={lang}/>}
+</Footer>
+<Analytics/>
+<ConsentBanner locale={lang}/>
+</body>
 </html>

@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -8,7 +7,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <span data-slot="trace-description" :class="cn('shrink-0 text-muted-foreground/70 tabular-nums', props.class)">
+    <span :class="cn('shrink-0 text-muted-foreground/70 tabular-nums', props.class)" data-slot="trace-description">
         <slot />
     </span>
 </template>

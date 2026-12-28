@@ -1,11 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxFilterProps } from 'reka-ui';
+import { ListboxFilter, useForwardProps } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
 import { SearchIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { ListboxFilter, useForwardProps } from 'reka-ui';
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
 import { useCommand } from '.';
 
@@ -27,18 +26,18 @@ const { filterState } = useCommand();
 </script>
 
 <template>
-    <div data-slot="command-input-wrapper" class="p-1 pb-0">
+    <div class="p-1 pb-0" data-slot="command-input-wrapper">
         <InputGroup
             class="bg-input/30 border-input/30 h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!"
         >
             <ListboxFilter
-                v-bind="{ ...forwardedProps, ...$attrs }"
                 v-model="filterState.search"
-                data-slot="command-input"
-                auto-focus
                 :class="
                     cn('w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50', props.class)
                 "
+                auto-focus
+                data-slot="command-input"
+                v-bind="{ ...forwardedProps, ...$attrs }"
             />
             <InputGroupAddon decorative>
                 <SearchIcon class="size-4 shrink-0 opacity-50" />

@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 import { ImagePlus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { t } from '@/lib/locale';
-import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
 type MediaFile = {
@@ -105,9 +104,11 @@ async function load(stack: (string | null)[], reset = false) {
         if (request === controller) loading.value = false;
     }
 }
+
 function nextPage() {
     if (page.value.next_cursor && !loading.value) void load([...cursors.value, page.value.next_cursor]);
 }
+
 function previousPage() {
     if (cursors.value.length > 1 && !loading.value) void load(cursors.value.slice(0, -1));
 }
@@ -129,6 +130,7 @@ onUnmounted(() => {
     mounted = false;
     request?.abort();
 });
+
 async function upload() {
     const file = input.value?.files?.[0];
     if (!file || busy.value) return;
@@ -160,6 +162,7 @@ async function upload() {
         busy.value = false;
     }
 }
+
 async function remove(file: MediaFile) {
     if (busy.value || !window.confirm(t('Remove this image?', '¿Eliminar esta imagen?'))) return;
     busy.value = true;
@@ -192,32 +195,34 @@ async function remove(file: MediaFile) {
             <input
                 :id="uploadInputId"
                 ref="input"
-                type="file"
-                name="image"
                 accept="image/jpeg,image/png"
                 class="sr-only peer"
+                name="image"
+                type="file"
                 @change="upload"
             />
             <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                class="peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
                 :disabled="busy"
+                class="peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
+                size="sm"
+                type="button"
+                variant="outline"
                 @click="input?.click()"
-                ><ImagePlus data-icon="inline-start" />{{ t('Upload image', 'Subir imagen') }}</Button
             >
+                <ImagePlus data-icon="inline-start" />
+                {{ t('Upload image', 'Subir imagen') }}
+            </Button>
         </div>
-        <p v-if="message" role="alert" class="text-sm text-brand-destructive-text">{{ message }}</p>
+        <p v-if="message" class="text-sm text-brand-destructive-text" role="alert">{{ message }}</p>
         <div
             v-if="listError"
-            role="alert"
             class="flex flex-wrap items-center gap-2 text-sm text-brand-destructive-text"
+            role="alert"
         >
             {{ listError }}
-            <Button size="sm" variant="outline" :disabled="loading" @click="load(retryCursors)">{{
-                t('Retry', 'Reintentar')
-            }}</Button>
+            <Button :disabled="loading" size="sm" variant="outline" @click="load(retryCursors)"
+                >{{ t('Retry', 'Reintentar') }}
+            </Button>
         </div>
         <nav
             v-if="loaded && (cursors.length > 1 || page.next_cursor)"
@@ -225,36 +230,38 @@ async function remove(file: MediaFile) {
             class="flex flex-wrap items-center justify-between gap-2"
         >
             <Button
+                :disabled="busy || loading || cursors.length === 1"
                 size="sm"
                 variant="outline"
-                :disabled="busy || loading || cursors.length === 1"
                 @click="previousPage"
-                >{{ t('Previous page', 'Página anterior') }}</Button
-            >
-            <span class="text-sm text-muted-foreground" aria-live="polite"
+                >{{ t('Previous page', 'Página anterior') }}
+            </Button>
+            <span aria-live="polite" class="text-sm text-muted-foreground"
                 >{{ t('Page', 'Página') }} {{ cursors.length }}</span
             >
-            <Button size="sm" variant="outline" :disabled="busy || loading || !page.next_cursor" @click="nextPage">{{
-                t('Next page', 'Página siguiente')
-            }}</Button>
+            <Button :disabled="busy || loading || !page.next_cursor" size="sm" variant="outline" @click="nextPage"
+                >{{ t('Next page', 'Página siguiente') }}
+            </Button>
         </nav>
-        <p v-if="loading && !loaded" role="status" class="text-sm text-muted-foreground">
+        <p v-if="loading && !loaded" class="text-sm text-muted-foreground" role="status">
             {{ t('Loading images…', 'Cargando imágenes…') }}
         </p>
         <p
             v-if="picker && selected && loaded && !loading && !listError && !page.selected"
-            role="alert"
             class="text-sm text-brand-destructive-text"
+            role="alert"
         >
             {{ t('The selected image is no longer available.', 'La imagen seleccionada ya no está disponible.') }}
         </p>
         <Empty v-if="loaded && !files.length && !listError">
             <EmptyHeader>
-                <EmptyTitle>{{
-                    cursors.length === 1
-                        ? t('No images yet', 'Todavía no hay imágenes')
-                        : t('No images on this page', 'No hay imágenes en esta página')
-                }}</EmptyTitle>
+                <EmptyTitle
+                    >{{
+                        cursors.length === 1
+                            ? t('No images yet', 'Todavía no hay imágenes')
+                            : t('No images on this page', 'No hay imágenes en esta página')
+                    }}
+                </EmptyTitle>
                 <EmptyDescription>
                     {{ t('Images shared with this workspace', 'Imágenes compartidas en este espacio') }}
                     · JPEG / PNG · 5 MiB
@@ -263,30 +270,30 @@ async function remove(file: MediaFile) {
         </Empty>
         <div
             v-if="files.length"
-            class="grid grid-cols-2 gap-3"
             :class="
                 cn(
                     picker && 'max-h-52 auto-rows-max content-start overflow-y-auto sm:grid-cols-3',
                     !picker && 'sm:grid-cols-3 lg:grid-cols-5',
                 )
             "
+            class="grid grid-cols-2 gap-3"
         >
             <article
                 v-for="file in files"
                 :key="file.id"
-                class="min-w-0 overflow-hidden rounded-lg border"
                 :class="cn(selected === file.id && 'border-primary')"
+                class="min-w-0 overflow-hidden rounded-lg border"
             >
                 <button
-                    class="block w-full text-left hover:bg-muted"
                     :aria-pressed="selected === file.id"
+                    class="block w-full text-left hover:bg-muted"
                     @click="emit('choose', file.id)"
                 >
                     <img
                         :src="path + '/' + file.id"
                         alt=""
-                        loading="lazy"
                         class="aspect-video w-full bg-muted object-contain"
+                        loading="lazy"
                     />
                     <span class="block truncate px-2 pt-1 text-sm">{{ file.name }}</span>
                 </button>
@@ -310,13 +317,14 @@ async function remove(file: MediaFile) {
                     <span v-if="file.attached">{{ t('In use', 'En uso') }}</span>
                     <Button
                         v-else-if="file.can_delete"
-                        size="icon"
-                        variant="ghost"
                         :aria-label="t('Remove ', 'Eliminar ') + file.name"
                         :disabled="busy"
+                        size="icon"
+                        variant="ghost"
                         @click="remove(file)"
-                        ><Trash2
-                    /></Button>
+                    >
+                        <Trash2 />
+                    </Button>
                 </div>
             </article>
         </div>

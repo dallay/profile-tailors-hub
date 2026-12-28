@@ -6,12 +6,16 @@
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "id": "urn:li:image:local-wiremock-{{randomValue length=10 type='ALPHANUMERIC'}}",
       "owner": "urn:li:person:local-wiremock-owner",
       "status": "AVAILABLE"
     },
-    "transformers": ["response-template"]
+    "transformers": [
+      "response-template"
+    ]
   }
 }

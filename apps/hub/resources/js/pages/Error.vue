@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { t } from '@/lib/locale';
 
@@ -28,7 +28,7 @@ const message = computed(() => {
 
 <template>
     <div class="flex min-h-dvh items-center justify-center bg-background px-6 text-foreground">
-        <main class="flex items-center gap-4 text-muted-foreground" aria-labelledby="error-heading">
+        <main aria-labelledby="error-heading" class="flex items-center gap-4 text-muted-foreground">
             <h1 id="error-heading" class="sr-only">{{ t('Request error', 'Error de solicitud') }}</h1>
             <span class="border-r border-border pr-4 text-lg font-medium text-foreground">
                 {{ error.status }}

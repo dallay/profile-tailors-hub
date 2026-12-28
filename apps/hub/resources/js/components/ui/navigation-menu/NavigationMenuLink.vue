@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { NavigationMenuLinkEmits, NavigationMenuLinkProps } from 'reka-ui';
+import { NavigationMenuLink, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { NavigationMenuLink, useForwardPropsEmits } from 'reka-ui';
 
 const props = defineProps<NavigationMenuLinkProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<NavigationMenuLinkEmits>();
@@ -14,14 +13,14 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 <template>
     <NavigationMenuLink
-        data-slot="navigation-menu-link"
-        v-bind="forwarded"
         :class="
             cn(
                 'data-active:focus:bg-muted data-active:hover:bg-muted data-active:bg-muted/50 focus-visible:ring-ring/50 hover:bg-muted focus:bg-muted flex items-center gap-2 rounded-lg p-2 text-sm transition-all outline-none focus-visible:ring-3 focus-visible:outline-1 in-data-[slot=navigation-menu-content]:rounded-md [&_svg:not([class*=size-])]:size-4',
                 props.class,
             )
         "
+        data-slot="navigation-menu-link"
+        v-bind="forwarded"
     >
         <slot />
     </NavigationMenuLink>

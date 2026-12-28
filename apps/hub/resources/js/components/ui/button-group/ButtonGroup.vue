@@ -1,7 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { ButtonGroupVariants } from '.';
-import { cn } from 'cn';
 import { buttonGroupVariants } from '.';
 
 const props = defineProps<{
@@ -12,10 +11,10 @@ const props = defineProps<{
 
 <template>
     <div
-        role="group"
-        data-slot="button-group"
-        :data-orientation="props.orientation"
         :class="cn(buttonGroupVariants({ orientation: props.orientation }), props.class)"
+        :data-orientation="props.orientation"
+        data-slot="button-group"
+        role="group"
     >
         <slot />
     </div>

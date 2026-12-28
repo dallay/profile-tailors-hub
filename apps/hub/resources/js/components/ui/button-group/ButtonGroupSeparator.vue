@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { SeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { Separator } from '@/components/ui/separator';
 
 const props = withDefaults(defineProps<SeparatorProps & { class?: HTMLAttributes['class'] }>(), {
@@ -13,14 +12,14 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <Separator
-        data-slot="button-group-separator"
-        v-bind="delegatedProps"
-        :orientation="props.orientation"
         :class="
             cn(
                 'bg-input relative self-stretch data-horizontal:mx-px data-horizontal:w-auto data-vertical:my-px data-vertical:h-auto',
                 props.class,
             )
         "
+        :orientation="props.orientation"
+        data-slot="button-group-separator"
+        v-bind="delegatedProps"
     />
 </template>

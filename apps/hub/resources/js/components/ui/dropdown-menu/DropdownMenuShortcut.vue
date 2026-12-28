@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,13 +8,13 @@ const props = defineProps<{
 
 <template>
     <span
-        data-slot="dropdown-menu-shortcut"
         :class="
             cn(
                 'text-muted-foreground group-focus/dropdown-menu-item:text-brand-on-primary ml-auto text-xs tracking-widest',
                 props.class,
             )
         "
+        data-slot="dropdown-menu-shortcut"
     >
         <slot />
     </span>

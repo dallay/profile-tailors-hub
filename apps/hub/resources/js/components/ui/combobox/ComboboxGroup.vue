@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ComboboxGroupProps } from 'reka-ui';
+import { ComboboxGroup, ComboboxLabel } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { ComboboxGroup, ComboboxLabel } from 'reka-ui';
 
 const props = defineProps<
     ComboboxGroupProps & {
@@ -17,9 +16,9 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <ComboboxGroup
+        :class="cn('overflow-hidden text-foreground', props.class)"
         data-slot="combobox-group"
         v-bind="delegatedProps"
-        :class="cn('overflow-hidden text-foreground', props.class)"
     >
         <ComboboxLabel v-if="heading" class="text-muted-foreground px-2 py-1.5 text-xs">
             {{ heading }}

@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { DrawerContentEmits, DrawerContentProps } from 'reka-ui';
+import { DrawerContent, DrawerHandle, DrawerPortal, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { DrawerContent, DrawerHandle, DrawerPortal, useForwardPropsEmits } from 'reka-ui';
 import DrawerOverlay from './DrawerOverlay.vue';
 
 defineOptions({
@@ -22,8 +21,6 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     <DrawerPortal>
         <DrawerOverlay />
         <DrawerContent
-            data-slot="drawer-content"
-            v-bind="{ ...$attrs, ...forwarded }"
             :class="
                 cn(
                     'bg-popover text-popover-foreground flex h-auto flex-col text-sm data-[swipe-direction=down]:inset-x-0 data-[swipe-direction=down]:bottom-0 data-[swipe-direction=down]:mt-24 data-[swipe-direction=down]:max-h-[80vh] data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=left]:inset-y-0 data-[swipe-direction=left]:left-0 data-[swipe-direction=left]:w-3/4 data-[swipe-direction=left]:rounded-r-xl data-[swipe-direction=left]:border-r data-[swipe-direction=right]:inset-y-0 data-[swipe-direction=right]:right-0 data-[swipe-direction=right]:w-3/4 data-[swipe-direction=right]:rounded-l-xl data-[swipe-direction=right]:border-l data-[swipe-direction=up]:inset-x-0 data-[swipe-direction=up]:top-0 data-[swipe-direction=up]:mb-24 data-[swipe-direction=up]:max-h-[80vh] data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-direction=left]:sm:max-w-sm data-[swipe-direction=right]:sm:max-w-sm group/drawer-content fixed z-50',
@@ -37,6 +34,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     props.class,
                 )
             "
+            data-slot="drawer-content"
+            v-bind="{ ...$attrs, ...forwarded }"
         >
             <DrawerHandle
                 class="bg-muted mt-4 h-1 w-[100px] rounded-full mx-auto hidden shrink-0 group-data-[swipe-direction=down]/drawer-content:block"

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import { parse } from '@vue/compiler-sfc';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {parse} from '@vue/compiler-sfc';
 
 function template(page) {
     const source = readFileSync(new URL(`../../resources/js/pages/Auth/${page}.vue`, import.meta.url), 'utf8');
-    const { descriptor, errors } = parse(source);
+    const {descriptor, errors} = parse(source);
     assert.deepEqual(errors, []);
     return descriptor.template.content.replace(/\s+/g, ' ');
 }

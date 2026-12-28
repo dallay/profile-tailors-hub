@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,13 +8,13 @@ const props = defineProps<{
 
 <template>
     <div
-        data-slot="field-label"
         :class="
             cn(
                 'gap-2 text-sm font-medium group-data-[disabled=true]/field:opacity-50 flex w-fit items-center leading-snug',
                 props.class,
             )
         "
+        data-slot="field-label"
     >
         <slot />
     </div>

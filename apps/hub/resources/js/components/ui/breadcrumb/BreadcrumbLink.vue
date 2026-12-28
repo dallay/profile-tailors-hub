@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 
 const props = withDefaults(defineProps<PrimitiveProps & { class?: HTMLAttributes['class'] }>(), {
     as: 'a',
@@ -11,10 +10,10 @@ const props = withDefaults(defineProps<PrimitiveProps & { class?: HTMLAttributes
 
 <template>
     <Primitive
-        data-slot="breadcrumb-link"
         :as="as"
         :as-child="asChild"
         :class="cn('hover:text-foreground transition-colors', props.class)"
+        data-slot="breadcrumb-link"
     >
         <slot />
     </Primitive>

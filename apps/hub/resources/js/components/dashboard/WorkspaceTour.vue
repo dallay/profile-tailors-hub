@@ -2,7 +2,7 @@
 const shownOnThisPage = new Set<string>();
 </script>
 
-<script setup lang="ts">
+<script lang="ts" setup>
 import { driver, type Driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { CircleHelp } from '@lucide/vue';
@@ -149,8 +149,8 @@ onBeforeUnmount(() => {
 
 <template>
     <span ref="launcher" class="inline-flex">
-        <Button type="button" variant="outline" size="sm" @click="startTour()">
-            <CircleHelp class="size-4" aria-hidden="true" />
+        <Button size="sm" type="button" variant="outline" @click="startTour()">
+            <CircleHelp aria-hidden="true" class="size-4" />
             {{ t('Guided tour', 'Visita guiada') }}
         </Button>
     </span>

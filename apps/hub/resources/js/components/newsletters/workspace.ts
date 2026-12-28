@@ -1,16 +1,16 @@
-import { computed, inject, provide, ref, watch, type InjectionKey } from 'vue';
+import { computed, inject, type InjectionKey, provide, ref, watch } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { newsletterTabFromUrl, type NewsletterTab } from '@/lib/application-navigation';
+import { type NewsletterTab, newsletterTabFromUrl } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import {
     createDraftMemory,
+    type DraftEdit,
     draftKey,
+    type EditedCampaign,
     emptyDraft,
     hasUnsavedChanges,
-    type DraftEdit,
-    type EditedCampaign,
 } from '@/lib/newsletter-draft-memory';
-import { cloneDocument, textToDocument, type BodyFormat, type NewsletterDocument } from '@/lib/newsletter-document';
+import { type BodyFormat, cloneDocument, type NewsletterDocument, textToDocument } from '@/lib/newsletter-document';
 
 export type Subscriber = {
     id: string;

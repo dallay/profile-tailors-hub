@@ -6,10 +6,18 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("name").length(120);
             // A unique identity link makes default provisioning idempotent.
-            table.foreign_id("personal_user_id").nullable().references("users").cascade_on_delete();
+            table
+                .foreign_id("personal_user_id")
+                .nullable()
+                .references("users")
+                .cascade_on_delete();
             table.unique(["personal_user_id"]);
             table.big_integer("archived_at").nullable().index();
-            table.foreign_id("archived_by").nullable().references("users").null_on_delete();
+            table
+                .foreign_id("archived_by")
+                .nullable()
+                .references("users")
+                .null_on_delete();
             table.timestamps();
         })
         .await?;
@@ -35,7 +43,10 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.big_integer("expires_at");
             table.string("state").length(16);
             table.index(["workspace_id", "state"]);
-            table.check("workspace_invitation_state", col("state").is_in(["pending", "accepted", "revoked"]));
+            table.check(
+                "workspace_invitation_state",
+                col("state").is_in(["pending", "accepted", "revoked"]),
+            );
         })
         .await
 }

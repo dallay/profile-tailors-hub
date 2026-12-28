@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { DrawerTitleProps } from 'reka-ui';
+import { DrawerTitle } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { DrawerTitle } from 'reka-ui';
 
 const props = defineProps<DrawerTitleProps & { class?: HTMLAttributes['class'] }>();
 
@@ -12,9 +11,9 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <DrawerTitle
+        :class="cn('text-foreground text-base font-medium cn-font-heading', props.class)"
         data-slot="drawer-title"
         v-bind="delegatedProps"
-        :class="cn('text-foreground text-base font-medium cn-font-heading', props.class)"
     >
         <slot />
     </DrawerTitle>

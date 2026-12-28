@@ -1,7 +1,7 @@
 # Newsletter structured content
 
-- **Status:** Accepted for slice P0-3 of `docs/evidence/newsletter-core-sdd.md`, under decision D2
-  (approved by the maintainer on 2026-12-24, design direction only). This record is reviewed with
+- **Status:** Accepted for slice P0-3 of `docs/evidence/newsletter-core-sdd.md`, under decision D2 (approved by the
+  maintainer on 2026-12-24, design direction only). This record is reviewed with
   the pull request that implements it.
 - **Scope:** the body of a newsletter issue (`newsletter_campaigns`). Templates and welcome
   sequence emails keep plain text in this slice.
@@ -24,17 +24,17 @@ dependency.
 
 Version 1 blocks:
 
-| Type | Fields |
-| --- | --- |
-| `paragraph` | `text` |
-| `heading` | `level` (2 or 3), `text` |
-| `list` | `ordered` (boolean), `items` (1 to 50 strings) |
-| `quote` | `text` |
-| `code` | `text` |
-| `divider` | none |
-| `image` | `src` (an `https` URL), `alt` (required), `caption` (optional) |
-| `link` | `label`, `href` (`https` or `mailto`) |
-| `button` | `label`, `href` (`https` or `mailto`) |
+| Type        | Fields                                                         |
+|-------------|----------------------------------------------------------------|
+| `paragraph` | `text`                                                         |
+| `heading`   | `level` (2 or 3), `text`                                       |
+| `list`      | `ordered` (boolean), `items` (1 to 50 strings)                 |
+| `quote`     | `text`                                                         |
+| `code`      | `text`                                                         |
+| `divider`   | none                                                           |
+| `image`     | `src` (an `https` URL), `alt` (required), `caption` (optional) |
+| `link`      | `label`, `href` (`https` or `mailto`)                          |
+| `button`    | `label`, `href` (`https` or `mailto`)                          |
 
 Text is plain text: no inline HTML, Markdown or marks. A document holds 1 to 200 blocks. An
 unknown `version`, block `type` or field, an empty text, a control character other than a line
@@ -104,8 +104,8 @@ Issues on Multiple Criteria**: rule key `Web:S5254` with the exact path above, w
   the rule still applies to every other file, and the quality gate is unchanged.
 - **Why not in the repository:** `.sonarcloud.properties` does not support issue exclusions under
   automatic analysis. An entry added there in PR #79 had no effect and was reverted.
-- **Removal:** the publication language slice
-  ([ADR](newsletter-publication-language.md)) regenerated the fixture with `lang="en"`. Once that
+- **Removal:** the publication language slice ([ADR](newsletter-publication-language.md)) regenerated the fixture with
+  `lang="en"`. Once that
   slice is merged and the analysis of `main` passes `Web:S5254` on the fixture without this entry,
   a maintainer removes the entry in SonarCloud.
 

@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,13 +8,13 @@ const props = defineProps<{
 
 <template>
     <div
-        data-slot="empty"
         :class="
             cn(
                 'gap-4 rounded-xl border-dashed p-6 flex w-full min-w-0 flex-1 flex-col items-center justify-center text-center text-balance',
                 props.class,
             )
         "
+        data-slot="empty"
     >
         <slot />
     </div>

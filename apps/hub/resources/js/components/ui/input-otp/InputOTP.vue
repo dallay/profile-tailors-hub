@@ -1,10 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { OTPInputEmits, OTPInputProps } from 'vue-input-otp';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { useForwardPropsEmits } from 'reka-ui';
 import { OTPInput } from 'vue-input-otp';
+import { reactiveOmit } from '@vueuse/core';
+import { useForwardPropsEmits } from 'reka-ui';
 
 const props = defineProps<OTPInputProps & { class?: HTMLAttributes['class'] }>();
 
@@ -18,11 +17,11 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <OTPInput
         v-slot="slotProps"
-        v-bind="forwarded"
         :container-class="cn('gap-2 flex items-center has-disabled:opacity-50', props.class)"
-        data-slot="input-otp"
         :spellcheck="false"
         class="disabled:cursor-not-allowed"
+        data-slot="input-otp"
+        v-bind="forwarded"
     >
         <slot v-bind="slotProps" />
     </OTPInput>

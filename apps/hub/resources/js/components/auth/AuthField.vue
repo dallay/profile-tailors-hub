@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 defineProps<{
     name: string;
     label: string;
@@ -15,17 +15,17 @@ defineProps<{
         <label :for="name" class="text-sm font-medium">{{ label }}</label>
         <input
             :id="name"
-            :name="name"
-            :type="type"
+            :aria-describedby="error ? `${name}-error` : undefined"
+            :aria-invalid="error ? true : undefined"
             :autocomplete="autofill"
             :defaultValue="value ?? ''"
+            :name="name"
             :readonly="readonly"
-            :aria-invalid="error ? true : undefined"
-            :aria-describedby="error ? `${name}-error` : undefined"
-            required
+            :type="type"
             class="h-10 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive"
+            required
         />
-        <p v-if="error" :id="`${name}-error`" role="alert" class="text-sm text-brand-destructive-text">
+        <p v-if="error" :id="`${name}-error`" class="text-sm text-brand-destructive-text" role="alert">
             {{ error }}
         </p>
     </div>

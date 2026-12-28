@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -9,7 +8,6 @@ const props = defineProps<{
 
 <template>
     <p
-        data-slot="field-description"
         :class="
             cn(
                 'text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-1.5 leading-normal font-normal group-has-data-horizontal/field:text-balance',
@@ -18,6 +16,7 @@ const props = defineProps<{
                 props.class,
             )
         "
+        data-slot="field-description"
     >
         <slot />
     </p>

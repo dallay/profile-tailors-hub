@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import {test} from 'node:test';
 
-const { postList, postListTabs } = await import('../../resources/js/lib/publishing-lists.ts');
+const {postList, postListTabs} = await import('../../resources/js/lib/publishing-lists.ts');
 
 const posts = [
-    { id: 'idea', idea: true, state: 'draft' },
-    { id: 'draft', idea: false, state: 'draft' },
-    { id: 'scheduled', idea: false, state: 'scheduled' },
-    { id: 'queued', idea: false, state: 'queued' },
-    { id: 'sending', idea: false, state: 'publishing' },
-    { id: 'sent', idea: false, state: 'published' },
-    { id: 'failed', idea: false, state: 'failed' },
-    { id: 'uncertain', idea: false, state: 'uncertain' },
+    {id: 'idea', idea: true, state: 'draft'},
+    {id: 'draft', idea: false, state: 'draft'},
+    {id: 'scheduled', idea: false, state: 'scheduled'},
+    {id: 'queued', idea: false, state: 'queued'},
+    {id: 'sending', idea: false, state: 'publishing'},
+    {id: 'sent', idea: false, state: 'published'},
+    {id: 'failed', idea: false, state: 'failed'},
+    {id: 'uncertain', idea: false, state: 'uncertain'},
 ];
 const ids = (list) => list.map((post) => post.id);
 
@@ -47,10 +47,10 @@ test('tabs show the counts the server keeps for the whole channel', () => {
         measured: 120,
     };
     assert.deepEqual(postListTabs(counts), [
-        { view: 'queue', count: 3 },
-        { view: 'drafts', count: 106 },
-        { view: 'published', count: 9 },
-        { view: 'attention', count: 2 },
-        { view: 'list', count: 120 },
+        {view: 'queue', count: 3},
+        {view: 'drafts', count: 106},
+        {view: 'published', count: 9},
+        {view: 'attention', count: 2},
+        {view: 'list', count: 120},
     ]);
 });

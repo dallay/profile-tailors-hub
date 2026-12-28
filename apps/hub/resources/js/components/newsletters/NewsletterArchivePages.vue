@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, toRefs } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
@@ -17,12 +17,14 @@ const publicArchiveUrl = computed(() => `/newsletters/publications/${activePubli
         <Card>
             <CardHeader>
                 <CardTitle>{{ t('Public archive', 'Archivo público') }}</CardTitle>
-                <CardDescription>{{
-                    t(
-                        'Only Issues with sent deliveries appear in this publication archive.',
-                        'El archivo solo muestra ediciones con entregas enviadas.',
-                    )
-                }}</CardDescription>
+                <CardDescription
+                    >{{
+                        t(
+                            'Only Issues with sent deliveries appear in this publication archive.',
+                            'El archivo solo muestra ediciones con entregas enviadas.',
+                        )
+                    }}
+                </CardDescription>
             </CardHeader>
             <CardContent class="grid gap-3">
                 <Badge :variant="activePublication.publicEnabled ? 'secondary' : 'outline'">
@@ -30,9 +32,9 @@ const publicArchiveUrl = computed(() => `/newsletters/publications/${activePubli
                 </Badge>
                 <p class="break-all text-sm text-muted-foreground">{{ publicArchiveUrl }}</p>
                 <Button v-if="activePublication.publicEnabled" as-child variant="outline">
-                    <Link :href="publicArchiveUrl" target="_blank" rel="noopener noreferrer">{{
-                        t('Open public archive', 'Abrir archivo público')
-                    }}</Link>
+                    <Link :href="publicArchiveUrl" rel="noopener noreferrer" target="_blank"
+                        >{{ t('Open public archive', 'Abrir archivo público') }}
+                    </Link>
                 </Button>
             </CardContent>
         </Card>

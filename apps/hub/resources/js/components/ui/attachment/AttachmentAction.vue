@@ -1,7 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '../button';
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 
 const props = withDefaults(
@@ -18,7 +17,7 @@ const props = withDefaults(
 </script>
 
 <template>
-    <Button data-slot="attachment-action" :variant="variant" :size="size" :class="cn('', props.class)">
+    <Button :class="cn('', props.class)" :size="size" :variant="variant" data-slot="attachment-action">
         <slot />
     </Button>
 </template>

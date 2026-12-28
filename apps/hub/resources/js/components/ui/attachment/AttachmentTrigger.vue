@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 interface Props extends PrimitiveProps {
     class?: HTMLAttributes['class'];
 }
+
 const props = withDefaults(defineProps<Props>(), {
     as: 'button',
 });
@@ -13,10 +13,10 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
     <Primitive
-        data-slot="attachment-trigger"
         :as="as"
         :as-child="asChild"
         :class="cn('absolute inset-0 z-10 outline-none', props.class)"
+        data-slot="attachment-trigger"
     >
         <slot />
     </Primitive>

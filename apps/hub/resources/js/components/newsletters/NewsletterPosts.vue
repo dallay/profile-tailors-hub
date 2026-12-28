@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
@@ -118,12 +118,12 @@ function review(campaign: EditedCampaign) {
             >{{ t('Subject', 'Asunto')
             }}<input
                 v-model="campaignForm.subject"
-                required
-                maxlength="200"
                 :disabled="busy"
                 class="rounded-md border bg-background p-2"
+                maxlength="200"
+                required
         /></label>
-        <p v-if="campaignForm.errors.subject" role="alert" class="text-sm text-brand-destructive-text">
+        <p v-if="campaignForm.errors.subject" class="text-sm text-brand-destructive-text" role="alert">
             {{ campaignForm.errors.subject }}
         </p>
         <template v-if="campaignForm.format === 'text'">
@@ -131,29 +131,29 @@ function review(campaign: EditedCampaign) {
                 >{{ t('Content', 'Contenido')
                 }}<textarea
                     v-model="campaignForm.body"
-                    required
-                    rows="7"
                     :disabled="busy"
                     class="rounded-md border bg-background p-2"
+                    required
+                    rows="7"
                 />
             </label>
             <p
                 v-if="campaignBodyError || campaignForm.errors.body"
-                role="alert"
                 class="text-sm text-brand-destructive-text"
+                role="alert"
             >
                 {{ campaignBodyError || campaignForm.errors.body }}
             </p>
             <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Button
+                    :aria-describedby="`${composerId}-blocks-help`"
+                    :disabled="busy || editing?.state === 'queued'"
+                    size="sm"
                     type="button"
                     variant="outline"
-                    size="sm"
-                    :disabled="busy || editing?.state === 'queued'"
-                    :aria-describedby="`${composerId}-blocks-help`"
                     @click="chooseBlocks"
-                    >{{ t('Use blocks', 'Usar bloques') }}</Button
-                >
+                    >{{ t('Use blocks', 'Usar bloques') }}
+                </Button>
                 <span :id="`${composerId}-blocks-help`">{{
                     t(
                         'Turns each paragraph into a block. Nothing changes until you save, and a block issue stays in blocks.',
@@ -162,35 +162,36 @@ function review(campaign: EditedCampaign) {
                 }}</span>
             </div>
         </template>
-        <div v-else-if="campaignForm.document" :id="`${composerId}-blocks`" tabindex="-1" class="outline-none">
+        <div v-else-if="campaignForm.document" :id="`${composerId}-blocks`" class="outline-none" tabindex="-1">
             <NewsletterBlockEditor
                 v-model="campaignForm.document"
                 :disabled="busy || editing?.state === 'queued'"
                 :show-problems="showBlockProblems"
             />
         </div>
-        <p v-if="documentError || sizeError" role="alert" class="text-sm text-brand-destructive-text">
+        <p v-if="documentError || sizeError" class="text-sm text-brand-destructive-text" role="alert">
             {{ documentError || sizeError }}
         </p>
         <div class="flex gap-2">
-            <Button type="submit" :disabled="busy || editing?.state === 'queued'">{{
-                t('Save draft', 'Guardar borrador')
-            }}</Button
-            ><Button
+            <Button :disabled="busy || editing?.state === 'queued'" type="submit"
+                >{{ t('Save draft', 'Guardar borrador') }}
+            </Button>
+            <Button
                 v-if="isOwner && editing && editing.state === 'draft'"
-                type="button"
-                variant="outline"
                 :disabled="busy || campaignHasUnsavedChanges"
-                @click="review(editing)"
-                >{{ t('Review and send', 'Revisar y enviar') }}</Button
-            ><Button
-                v-if="editing || campaignHasUnsavedChanges"
                 type="button"
                 variant="outline"
+                @click="review(editing)"
+                >{{ t('Review and send', 'Revisar y enviar') }}
+            </Button>
+            <Button
+                v-if="editing || campaignHasUnsavedChanges"
                 :disabled="busy"
+                type="button"
+                variant="outline"
                 @click="edit()"
-                >{{ editing ? t('Cancel', 'Cancelar') : t('Discard', 'Descartar') }}</Button
-            >
+                >{{ editing ? t('Cancel', 'Cancelar') : t('Discard', 'Descartar') }}
+            </Button>
         </div>
         <p
             v-if="editing && editing.state === 'draft' && campaignHasUnsavedChanges"
@@ -204,7 +205,7 @@ function review(campaign: EditedCampaign) {
             {{ campaignEmptyState }}
         </p>
         <div v-for="campaign in campaigns.data" :key="campaign.id" class="flex items-start gap-2 hover:bg-muted">
-            <button class="block min-w-0 flex-1 p-4 text-left" :disabled="busy" @click="edit(campaign)">
+            <button :disabled="busy" class="block min-w-0 flex-1 p-4 text-left" @click="edit(campaign)">
                 <span class="font-medium">{{ campaign.subject }}</span
                 ><span class="block text-sm text-muted-foreground"
                     >{{ campaign.state === 'queued' ? t('Queued', 'En cola') : t('Draft', 'Borrador')
@@ -219,27 +220,27 @@ function review(campaign: EditedCampaign) {
                 >
             </button>
             <Link
-                :href="`${path}/campaigns/${campaign.id}`"
-                class="shrink-0 p-4 text-sm text-brand-red-text underline-offset-4 hover:underline aria-disabled:opacity-50"
-                :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
                 :aria-disabled="busy"
+                :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
+                :href="`${path}/campaigns/${campaign.id}`"
                 :on-before="() => !busy"
-                >{{ t('Details', 'Detalles') }}</Link
-            >
+                class="shrink-0 p-4 text-sm text-brand-red-text underline-offset-4 hover:underline aria-disabled:opacity-50"
+                >{{ t('Details', 'Detalles') }}
+            </Link>
         </div>
     </section>
     <nav
         v-if="campaigns.previous_page_url || campaigns.next_page_url"
-        class="flex max-w-2xl justify-between"
         :aria-label="
             tab === 'drafts' ? t('Draft pages', 'Páginas de borradores') : t('Issue pages', 'Páginas de ediciones')
         "
+        class="flex max-w-2xl justify-between"
     >
         <Link
             v-if="campaigns.previous_page_url"
             :href="campaigns.previous_page_url"
-            preserve-state
             class="text-brand-red-text underline"
+            preserve-state
         >
             {{
                 tab === 'drafts'
@@ -251,8 +252,8 @@ function review(campaign: EditedCampaign) {
         <Link
             v-if="campaigns.next_page_url"
             :href="campaigns.next_page_url"
-            preserve-state
             class="text-brand-red-text underline"
+            preserve-state
         >
             {{ tab === 'drafts' ? t('More drafts', 'Más borradores') : t('More issues', 'Más ediciones') }}
         </Link>

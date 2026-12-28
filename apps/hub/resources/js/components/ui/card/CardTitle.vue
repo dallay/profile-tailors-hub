@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -14,8 +13,8 @@ const props = withDefaults(
 <template>
     <component
         :is="props.as"
-        data-slot="card-title"
         :class="cn('text-base leading-snug font-medium group-data-[size=sm]/card:text-sm font-heading', props.class)"
+        data-slot="card-title"
     >
         <slot />
     </component>

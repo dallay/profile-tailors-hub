@@ -1,11 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ToggleEmits, ToggleProps } from 'reka-ui';
+import { Toggle, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { ToggleVariants } from '.';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { Toggle, useForwardPropsEmits } from 'reka-ui';
 import { toggleVariants } from '.';
+import { reactiveOmit } from '@vueuse/core';
 
 const props = withDefaults(
     defineProps<
@@ -31,9 +30,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <Toggle
         v-slot="slotProps"
+        :class="cn(toggleVariants({ variant, size }), props.class)"
         data-slot="toggle"
         v-bind="forwarded"
-        :class="cn(toggleVariants({ variant, size }), props.class)"
     >
         <slot v-bind="slotProps" />
     </Toggle>

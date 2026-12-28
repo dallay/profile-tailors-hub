@@ -29,7 +29,7 @@ Most colors follow the `name` / `name-foreground` convention. The base variable 
 `-foreground` is for text/icons on that background.
 
 | Variable                                 | Purpose                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------ |
+|------------------------------------------|--------------------------------------------------------------------------|
 | `--background` / `--foreground`          | Page background and default text                                         |
 | `--card` / `--card-foreground`           | Card surfaces                                                            |
 | `--popover` / `--popover-foreground`     | Popover, DropdownMenu and other floating surfaces                        |
@@ -48,8 +48,8 @@ Most colors follow the `name` / `name-foreground` convention. The base variable 
 Don't reference tokens that aren't in the project's CSS file (e.g. `--surface`, `--warning`) — add
 them first (see below).
 
-In Tailwind v4 themes, colors use OKLCH: `--primary: oklch(0.205 0 0)` where values are lightness
-(0–1), chroma (0 = gray), and hue (0–360). Tailwind v3 themes use bare HSL channels instead:
+In Tailwind v4 themes, colors use OKLCH: `--primary: oklch(0.205 0 0)` where values are lightness (0–1), chroma (0 =
+gray), and hue (0–360). Tailwind v3 themes use bare HSL channels instead:
 `--primary: 0 0% 9%`.
 
 ---

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import {test} from 'node:test';
 
 const navigation = await import('../../resources/js/lib/application-navigation.ts').catch(() => ({}));
 
@@ -16,11 +16,11 @@ test('global product rail points to the existing workspace routes', () => {
 
     const items = navigation.productRailItems(42);
     assert.deepEqual(
-        items.map(({ id }) => id),
+        items.map(({id}) => id),
         ['overview', 'social', 'newsletters', 'feedback', 'links', 'settings', 'workspaces'],
     );
     assert.deepEqual(
-        items.map(({ href }) => href),
+        items.map(({href}) => href),
         [
             '/',
             '/w/42/publishing',
@@ -32,7 +32,7 @@ test('global product rail points to the existing workspace routes', () => {
         ],
     );
     assert.deepEqual(
-        navigation.productRailItems().map(({ id }) => id),
+        navigation.productRailItems().map(({id}) => id),
         ['overview', 'workspaces'],
     );
 });
@@ -43,12 +43,12 @@ test('context navigation contains only supported product views', () => {
 
     const groups = navigation.contextNavigation('social', 42);
     assert.deepEqual(
-        groups.map(({ id }) => id),
+        groups.map(({id}) => id),
         ['create', 'publish', 'engage', 'analyze', 'channels', 'settings'],
     );
     const social = groups.flatMap((group) => group.items);
     assert.deepEqual(
-        social.map(({ id, href }) => [id, href]),
+        social.map(({id, href}) => [id, href]),
         [
             ['ideas', '/w/42/publishing?view=ideas'],
             ['drafts', '/w/42/publishing?view=drafts'],
@@ -69,12 +69,12 @@ test('context navigation contains only supported product views', () => {
 
     const newsletterGroups = navigation.contextNavigation('newsletters', 42, 17);
     assert.deepEqual(
-        newsletterGroups.map(({ id }) => id),
+        newsletterGroups.map(({id}) => id),
         ['home', 'publish', 'audience', 'automation', 'website', 'grow', 'analyze', 'settings'],
     );
     const newsletters = newsletterGroups.flatMap((group) => group.items);
     assert.deepEqual(
-        newsletters.map(({ id, href }) => [id, href]),
+        newsletters.map(({id, href}) => [id, href]),
         [
             ['overview', '/w/42/newsletters?publicationId=17&tab=overview'],
             ['issues', '/w/42/newsletters?publicationId=17&tab=issues'],
@@ -96,11 +96,11 @@ test('context navigation contains only supported product views', () => {
         ],
     );
     assert.deepEqual(
-        navigation.contextNavigation('feedback', 42).flatMap((group) => group.items.map(({ href }) => href)),
+        navigation.contextNavigation('feedback', 42).flatMap((group) => group.items.map(({href}) => href)),
         ['/w/42/feedback'],
     );
     assert.deepEqual(
-        navigation.contextNavigation('links', 42).flatMap((group) => group.items.map(({ href }) => href)),
+        navigation.contextNavigation('links', 42).flatMap((group) => group.items.map(({href}) => href)),
         [
             '/w/42/links?view=short-links',
             '/w/42/links?view=collections',
@@ -176,7 +176,7 @@ test('active product and contextual item follow route and supported query state'
 test('workspace settings stay scoped and platform administration is limited to platform admins', () => {
     const memberItems = navigation.productRailItems(42);
 
-    assert.equal(memberItems.find(({ id }) => id === 'settings')?.href, '/workspaces/42');
+    assert.equal(memberItems.find(({id}) => id === 'settings')?.href, '/workspaces/42');
     assert.equal(navigation.platformAdminNavigationItem(false), undefined);
     assert.equal(navigation.platformAdminNavigationItem(true)?.href, '/platform');
     assert.equal(navigation.productForUrl('/workspaces/42'), 'settings');
@@ -193,11 +193,11 @@ test('workspace settings stay scoped and platform administration is limited to p
 
 test('links sections preserve the workspace and active view', () => {
     assert.deepEqual(
-        navigation.contextNavigation('links', 42).map(({ id }) => id),
+        navigation.contextNavigation('links', 42).map(({id}) => id),
         ['manage', 'branding', 'analyze', 'settings'],
     );
     assert.deepEqual(
-        navigation.contextNavigation('links', 42).flatMap(({ items }) => items.map(({ id, href }) => [id, href])),
+        navigation.contextNavigation('links', 42).flatMap(({items}) => items.map(({id, href}) => [id, href])),
         [
             ['short-links', '/w/42/links?view=short-links'],
             ['collections', '/w/42/links?view=collections'],
@@ -249,7 +249,7 @@ test('UUID workspace routes keep the active product', () => {
     assert.equal(navigation.productForUrl('/workspaces/archived'), 'overview');
     const id = '01944387-9325-7f07-bbc5-9d8bd4b94962';
     for (const product of ['social', 'newsletters', 'links', 'settings']) {
-        const { href } = navigation.productRailItems(id).find((item) => item.id === product);
+        const {href} = navigation.productRailItems(id).find((item) => item.id === product);
         assert.equal(navigation.productForUrl(href), product);
     }
 });
@@ -264,7 +264,7 @@ test('social sections keep the selected channel', () => {
     assert.equal(navigation.publishingNetworkFromUrl('/w/42/publishing?network=x'), undefined);
 
     const items = navigation.contextNavigation('social', 42, undefined, 'threads').flatMap((group) => group.items);
-    const hrefs = Object.fromEntries(items.map(({ id, href }) => [id, href]));
+    const hrefs = Object.fromEntries(items.map(({id, href}) => [id, href]));
     assert.equal(hrefs.ideas, '/w/42/publishing?view=ideas&network=threads');
     assert.equal(hrefs.calendar, '/w/42/publishing?view=week&network=threads');
     assert.equal(hrefs.queue, '/w/42/publishing?view=queue&network=threads');

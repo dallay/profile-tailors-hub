@@ -4,13 +4,21 @@
     "method": "GET",
     "urlPathPattern": "/v1.0/[a-zA-Z0-9_-]+",
     "queryParameters": {
-      "fields": { "equalTo": "status" },
-      "access_token": { "matches": "mock-threads-.+" }
+      "fields": {
+        "equalTo": "status"
+      },
+      "access_token": {
+        "matches": "mock-threads-.+"
+      }
     }
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json" },
-    "jsonBody": { "status": "FINISHED" }
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "status": "FINISHED"
+    }
   }
 }

@@ -96,8 +96,8 @@ async fn users_can_create_a_post(app: Application) -> laravel::Result<()> {
 
 ## 2. Database, Factories & Seeders
 
-- Always keep `refresh_database()` enabled in `src/testing.rs`.
-  **Why**: Every test runs in a rolled-back transaction on an isolated database copy, so tests never
+- Always keep `refresh_database()` enabled in `src/testing.rs`. **Why**: Every test runs in a rolled-back transaction on
+  an isolated database copy, so tests never
   write manual table-cleanup code or create tables (define schema changes in migrations).
   Enforced by: cargo test · conventions::tests_refresh_the_database
 - Never hardcode auto-increment IDs like `1` in assertions—transaction rollbacks do not reset
@@ -116,7 +116,7 @@ Always bind the fake handle to a named variable—never `let _ = mail::fake();`,
 immediately and disables the fake.
 
 | Subsystem     | Fake                                                                 |
-| ------------- | -------------------------------------------------------------------- |
+|---------------|----------------------------------------------------------------------|
 | Queues        | `let queue = queue::fake();`                                         |
 | Mail          | `let mail = mail::fake();`                                           |
 | Notifications | `let notifications = notification::fake();`                          |

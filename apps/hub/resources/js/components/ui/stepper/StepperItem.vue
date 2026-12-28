@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { StepperItemProps } from 'reka-ui';
+import { StepperItem, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { StepperItem, useForwardProps } from 'reka-ui';
 
 const props = defineProps<StepperItemProps & { class?: HTMLAttributes['class'] }>();
 
@@ -15,8 +14,8 @@ const forwarded = useForwardProps(delegatedProps);
 <template>
     <StepperItem
         v-slot="slotProps"
-        v-bind="forwarded"
         :class="cn('flex items-center gap-2 group data-[disabled]:pointer-events-none', props.class)"
+        v-bind="forwarded"
     >
         <slot v-bind="slotProps" />
     </StepperItem>

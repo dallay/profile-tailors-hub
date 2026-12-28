@@ -9,6 +9,7 @@
     --brand-strong-border: var(--muted-foreground);
     --brand-destructive-text: #b91c1c;
 }
+
 .dark {
     color-scheme: dark;
     --brand-red-text: var(--primary);
@@ -16,6 +17,7 @@
     --brand-strong-border: color-mix(in srgb, var(--muted-foreground) 45%, var(--background));
     --brand-destructive-text: var(--destructive);
 }
+
 @theme inline {
     --color-brand-on-primary: var(--brand-on-primary);
     --color-brand-red-text: var(--brand-red-text);

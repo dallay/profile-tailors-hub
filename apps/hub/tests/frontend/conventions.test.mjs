@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {join, relative} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {test} from 'node:test';
 
 // The repository root: the conventions span the hub app, the shared package and the workflows.
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -31,7 +31,7 @@ function walk(directory, extension, skipped = []) {
     const files = [];
     let entries = [];
     try {
-        entries = readdirSync(join(root, directory), { withFileTypes: true });
+        entries = readdirSync(join(root, directory), {withFileTypes: true});
     } catch {
         return files;
     }
@@ -255,12 +255,12 @@ test('conventions::tailwind_v4_tokens_only', () => {
  * a double-quoted import does not slip through.
  */
 const FORBIDDEN_SHARED_IMPORTS = [
-    { pattern: /from\s+["']vue["']/, dependency: 'vue' },
-    { pattern: /import\s+["']vue["']/, dependency: 'vue' },
-    { pattern: /from\s+["']@\/[^"']*["']/, dependency: '@/…' },
-    { pattern: /import\s+["']@\/[^"']*["']/, dependency: '@/…' },
-    { pattern: /from\s+["']@inertiajs\/[^"']*["']/, dependency: '@inertiajs/…' },
-    { pattern: /import\s+["']@inertiajs\/[^"']*["']/, dependency: '@inertiajs/…' },
+    {pattern: /from\s+["']vue["']/, dependency: 'vue'},
+    {pattern: /import\s+["']vue["']/, dependency: 'vue'},
+    {pattern: /from\s+["']@\/[^"']*["']/, dependency: '@/…'},
+    {pattern: /import\s+["']@\/[^"']*["']/, dependency: '@/…'},
+    {pattern: /from\s+["']@inertiajs\/[^"']*["']/, dependency: '@inertiajs/…'},
+    {pattern: /import\s+["']@inertiajs\/[^"']*["']/, dependency: '@inertiajs/…'},
 ];
 
 /**
@@ -268,7 +268,7 @@ const FORBIDDEN_SHARED_IMPORTS = [
  */
 function forbiddenSharedImports(source) {
     const found = [];
-    for (const { pattern, dependency } of FORBIDDEN_SHARED_IMPORTS) {
+    for (const {pattern, dependency} of FORBIDDEN_SHARED_IMPORTS) {
         if (pattern.test(source) && !found.includes(dependency)) {
             found.push(dependency);
         }

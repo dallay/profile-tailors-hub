@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { WithClassAsProps } from './interface';
-import { cn } from 'cn';
 import { useCarousel } from './useCarousel';
 
 defineOptions({
@@ -13,7 +12,7 @@ const { carouselRef, orientation } = useCarousel();
 </script>
 
 <template>
-    <div ref="carouselRef" data-slot="carousel-content" class="overflow-hidden">
+    <div ref="carouselRef" class="overflow-hidden" data-slot="carousel-content">
         <div
             :class="cn('flex', orientation === 'horizontal' ? '-ml-4' : '-mt-4 flex-col', props.class)"
             v-bind="$attrs"

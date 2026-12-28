@@ -1,7 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { nextTick, ref, useId } from 'vue';
 import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue';
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
@@ -10,13 +9,13 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { t } from '@/lib/locale';
 import {
+    type Block,
+    type BlockProblem,
     blockProblems,
+    type BlockType,
     blockTypes,
     emptyBlock,
     maxBlocks,
-    type Block,
-    type BlockProblem,
-    type BlockType,
     type NewsletterDocument,
 } from '@/lib/newsletter-document';
 
@@ -131,7 +130,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
 </script>
 
 <template>
-    <fieldset class="grid gap-3" :aria-describedby="`${id}-help`">
+    <fieldset :aria-describedby="`${id}-help`" class="grid gap-3">
         <legend class="text-sm font-medium">{{ t('Content blocks', 'Bloques de contenido') }}</legend>
         <p :id="`${id}-help`" class="text-sm text-muted-foreground">
             {{
@@ -146,10 +145,10 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                 v-for="(block, index) in document.blocks"
                 :id="field(index, 'block')"
                 :key="index"
-                tabindex="-1"
-                class="grid gap-3 rounded-md border bg-background p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 :aria-labelledby="field(index, 'title')"
+                class="grid gap-3 rounded-md border bg-background p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 data-testid="newsletter-block"
+                tabindex="-1"
             >
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 :id="field(index, 'title')" class="text-sm font-medium">
@@ -158,34 +157,37 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                     <div class="flex gap-1">
                         <Button
                             :id="field(index, 'up')"
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            :disabled="disabled || index === 0"
                             :aria-label="t(`Move block ${index + 1} up`, `Subir el bloque ${index + 1}`)"
+                            :disabled="disabled || index === 0"
+                            size="icon"
+                            type="button"
+                            variant="ghost"
                             @click="move(index, -1)"
-                            ><ArrowUp aria-hidden="true"
-                        /></Button>
+                        >
+                            <ArrowUp aria-hidden="true" />
+                        </Button>
                         <Button
                             :id="field(index, 'down')"
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            :disabled="disabled || index === document.blocks.length - 1"
                             :aria-label="t(`Move block ${index + 1} down`, `Bajar el bloque ${index + 1}`)"
+                            :disabled="disabled || index === document.blocks.length - 1"
+                            size="icon"
+                            type="button"
+                            variant="ghost"
                             @click="move(index, 1)"
-                            ><ArrowDown aria-hidden="true"
-                        /></Button>
+                        >
+                            <ArrowDown aria-hidden="true" />
+                        </Button>
                         <Button
                             :id="field(index, 'remove')"
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            :disabled="disabled || document.blocks.length <= 1"
                             :aria-label="t(`Remove block ${index + 1}`, `Eliminar el bloque ${index + 1}`)"
+                            :disabled="disabled || document.blocks.length <= 1"
+                            size="icon"
+                            type="button"
+                            variant="ghost"
                             @click="remove(index)"
-                            ><Trash2 aria-hidden="true"
-                        /></Button>
+                        >
+                            <Trash2 aria-hidden="true" />
+                        </Button>
                     </div>
                 </div>
 
@@ -195,8 +197,8 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             <FieldLabel :for="field(index, 'level')" :text="t('Size', 'Tamaño')" />
                             <NativeSelect
                                 :id="field(index, 'level')"
-                                :model-value="String(block.level)"
                                 :disabled="disabled"
+                                :model-value="String(block.level)"
                                 @update:model-value="setLevel(block, $event)"
                             >
                                 <option value="2">{{ t('Heading', 'Encabezado') }}</option>
@@ -211,9 +213,9 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             <Input
                                 :id="field(index, 'first')"
                                 v-model="block.text"
-                                maxlength="200"
-                                :disabled="disabled"
                                 :aria-invalid="problemsOf(block).length > 0"
+                                :disabled="disabled"
+                                maxlength="200"
                             />
                         </Field>
                     </div>
@@ -236,10 +238,10 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                     <Textarea
                         :id="field(index, 'first')"
                         v-model="block.text"
-                        :rows="block.type === 'paragraph' ? 4 : 3"
+                        :aria-invalid="problemsOf(block).length > 0"
                         :class="cn(block.type === 'code' && 'font-mono')"
                         :disabled="disabled"
-                        :aria-invalid="problemsOf(block).length > 0"
+                        :rows="block.type === 'paragraph' ? 4 : 3"
                     />
                 </Field>
 
@@ -248,16 +250,16 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         <FieldLabel :for="field(index, 'first')" :text="t('Items', 'Elementos')" />
                         <Textarea
                             :id="field(index, 'first')"
+                            :aria-describedby="field(index, 'items-help')"
+                            :aria-invalid="problemsOf(block).length > 0"
+                            :disabled="disabled"
                             :model-value="block.items.join('\n')"
                             rows="4"
-                            :disabled="disabled"
-                            :aria-invalid="problemsOf(block).length > 0"
-                            :aria-describedby="field(index, 'items-help')"
                             @update:model-value="setItems(block, $event)"
                         />
-                        <FieldDescription :id="field(index, 'items-help')">{{
-                            t('One item per line.', 'Un elemento por línea.')
-                        }}</FieldDescription>
+                        <FieldDescription :id="field(index, 'items-help')"
+                            >{{ t('One item per line.', 'Un elemento por línea.') }}
+                        </FieldDescription>
                     </Field>
                     <div class="flex items-center gap-2 text-sm">
                         <Checkbox :id="field(index, 'ordered')" v-model="block.ordered" :disabled="disabled" />
@@ -284,13 +286,13 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         <Input
                             :id="field(index, 'first')"
                             v-model="block.src"
-                            type="url"
-                            inputmode="url"
-                            maxlength="2048"
-                            :disabled="disabled"
                             :aria-invalid="
                                 problemsOf(block).some((problem) => problem === 'image-url' || problem === 'url-length')
                             "
+                            :disabled="disabled"
+                            inputmode="url"
+                            maxlength="2048"
+                            type="url"
                         />
                     </Field>
                     <Field :data-invalid="problemsOf(block).includes('alt') ? 'true' : undefined">
@@ -301,9 +303,9 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         <Input
                             :id="field(index, 'alt')"
                             v-model="block.alt"
-                            maxlength="200"
-                            :disabled="disabled"
                             :aria-invalid="problemsOf(block).includes('alt')"
+                            :disabled="disabled"
+                            maxlength="200"
                         />
                     </Field>
                     <Field :data-invalid="problemsOf(block).includes('caption') ? 'true' : undefined">
@@ -313,10 +315,10 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         />
                         <Input
                             :id="field(index, 'caption')"
+                            :aria-invalid="problemsOf(block).includes('caption')"
+                            :disabled="disabled"
                             :model-value="block.caption ?? ''"
                             maxlength="200"
-                            :disabled="disabled"
-                            :aria-invalid="problemsOf(block).includes('caption')"
                             @update:model-value="setCaption(block, $event)"
                         />
                     </Field>
@@ -335,9 +337,9 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         <Input
                             :id="field(index, 'first')"
                             v-model="block.label"
-                            maxlength="200"
-                            :disabled="disabled"
                             :aria-invalid="problemsOf(block).includes('label')"
+                            :disabled="disabled"
+                            maxlength="200"
                         />
                     </Field>
                     <Field
@@ -351,13 +353,13 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         <Input
                             :id="field(index, 'href')"
                             v-model="block.href"
-                            type="url"
-                            inputmode="url"
-                            maxlength="2048"
-                            :disabled="disabled"
                             :aria-invalid="
                                 problemsOf(block).some((problem) => problem === 'link-url' || problem === 'url-length')
                             "
+                            :disabled="disabled"
+                            inputmode="url"
+                            maxlength="2048"
+                            type="url"
                         />
                     </Field>
                 </div>
@@ -376,14 +378,14 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                 </NativeSelect>
             </Field>
             <Button
+                :disabled="disabled || document.blocks.length >= maxBlocks"
                 type="button"
                 variant="outline"
-                :disabled="disabled || document.blocks.length >= maxBlocks"
                 @click="add"
             >
                 {{ t('Add block', 'Añadir bloque') }}
             </Button>
         </div>
-        <output class="sr-only" aria-live="polite">{{ status }}</output>
+        <output aria-live="polite" class="sr-only">{{ status }}</output>
     </fieldset>
 </template>

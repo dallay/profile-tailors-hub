@@ -1,7 +1,7 @@
 # Newsletter one-click unsubscribe (RFC 8058)
 
-- **Status:** Proposed for slice P0-5 of `docs/evidence/newsletter-core-sdd.md`, under decision D4
-  (approved by the maintainer on 2026-12-24, design direction only: RFC 8058 one-click unsubscribe
+- **Status:** Proposed for slice P0-5 of `docs/evidence/newsletter-core-sdd.md`, under decision D4 (approved by the
+  maintainer on 2026-12-24, design direction only: RFC 8058 one-click unsubscribe
   through a token-authenticated POST; GET renders a confirmation page and never changes anything).
   This record is reviewed with the pull request that implements it. The maintainer subsequently
   approved consent versioning for the corrective slice after P0-5 merged.
@@ -11,11 +11,11 @@
 
 ## Context
 
-Every issue already carries an unsubscribe link, built by the dispatcher
-(`src/newsletters/delivery.rs`), in the body and in a `List-Unsubscribe` header. The link is
-`{APP_URL}/newsletters/unsubscribe/{token}`. The token is the application's authenticated encryption
-(`laravel::crypt`) of the workspace, the subscriber and an expiry one year ahead
-(`src/newsletters/unsubscribe.rs`). It names no address and can only change its own subscriber.
+Every issue already carries an unsubscribe link, built by the dispatcher (`src/newsletters/delivery.rs`), in the body
+and in a `List-Unsubscribe` header. The link is
+`{APP_URL}/newsletters/unsubscribe/{token}`. The token is the application's authenticated encryption (`laravel::crypt`)
+of the workspace, the subscriber and an expiry one year ahead (`src/newsletters/unsubscribe.rs`). It names no address
+and can only change its own subscriber.
 Tokens from the old Kotlin product are still mapped through `newsletter_legacy_unsubscribe`.
 
 - `GET` renders a confirmation page with an **Unsubscribe** button and changes nothing.
@@ -49,7 +49,8 @@ Three things stop the current link from working as a one-click link:
 
 The dispatcher adds `List-Unsubscribe-Post: List-Unsubscribe=One-Click` next to
 `List-Unsubscribe: <link>`, only when the link is HTTPS. With a plain `http://` `APP_URL`, as in
-local development, the issue keeps the human link and makes no one-click claim. `NEWSLETTER_ONE_CLICK_ENABLED=false` also stops advertising one-click in new mail without
+local development, the issue keeps the human link and makes no one-click claim. `NEWSLETTER_ONE_CLICK_ENABLED=false`
+also stops advertising one-click in new mail without
 changing the endpoint, the body link, or `List-Unsubscribe`. The same headers go
 through both mail paths: the global Laravel mailer, and the workspace's own Resend account, where
 they are sent in the API request's `headers` field. No `mailto:` address is added.

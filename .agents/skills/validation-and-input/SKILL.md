@@ -12,8 +12,7 @@ nested/list validation, custom messages, and custom rule APIs.
 ## Core Rules & Footguns
 
 - Never use Axum's `Form<T>`, `Json<T>`, or `Query<T>` extractors; use Laravel's `Valid<T>` and
-  `Query<T>` instead.
-  **Why**: Axum extractors skip Laravel's error handling and respond with plain text.
+  `Query<T>` instead. **Why**: Axum extractors skip Laravel's error handling and respond with plain text.
   Enforced by: cargo test · conventions::no_axum_extractors
 - Body input and query strings are strictly separated. `Valid<T>` and `request.parse()` read only
   the request body; `Query<T>` and `request.query()` read only the query string.

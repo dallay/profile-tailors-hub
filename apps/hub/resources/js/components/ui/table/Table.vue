@@ -1,6 +1,5 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
 
 const props = defineProps<{
@@ -9,8 +8,8 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="table-container" class="relative w-full overflow-x-auto">
-        <Primitive as="table" data-slot="table" :class="cn('w-full caption-bottom text-sm', props.class)">
+    <div class="relative w-full overflow-x-auto" data-slot="table-container">
+        <Primitive :class="cn('w-full caption-bottom text-sm', props.class)" as="table" data-slot="table">
             <slot />
         </Primitive>
     </div>
