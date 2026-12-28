@@ -64,6 +64,7 @@ pub async fn index(
         deliverability,
         domains,
         sender,
+        subscriber_imports,
     ) = newsletters::list(newsletters::ListInput {
         workspace: scope.workspace,
         user: user.id,
@@ -101,6 +102,7 @@ pub async fn index(
             csrfToken => laravel::session::csrf_token()?,
             mailDriver => laravel::config().mail.default.clone(),
             subscribers => subscribers,
+            subscriberImports => subscriber_imports,
             campaigns => campaigns,
         },
     )
