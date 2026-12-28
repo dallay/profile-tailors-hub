@@ -70,3 +70,17 @@ test('undated drafts are drafts without a time, in page order', () => {
         ['old', 'new'],
     );
 });
+
+test('a calendar window spans whole local days, also across a daylight saving change', () => {
+    const week = calendar.plannerDates(new CalendarDate(2027, 3, 28), 'week');
+    const { from, to } = calendar.calendarWindow(week, 'Europe/Madrid');
+    // Sunday 28 March 2027 00:00 in Madrid is still winter time (UTC+1); Sunday 4 April is summer time.
+    assert.equal(from, Date.parse('2027-03-27T23:00:00Z') / 1000);
+    assert.equal(to, Date.parse('2027-04-03T22:00:00Z') / 1000);
+    assert.equal(to - from, 7 * 86400 - 3600, 'the week is one hour shorter');
+});
+
+test('a month cell counts every post of the day, not only those on the page', () => {
+    assert.deepEqual(calendar.dayPreview(['a', 'b', 'c'], 3, 2000), { shown: ['a', 'b', 'c'], more: 1997 });
+    assert.deepEqual(calendar.dayPreview(['a'], 3), { shown: ['a'], more: 0 });
+});

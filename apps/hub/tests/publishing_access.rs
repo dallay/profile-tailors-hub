@@ -86,8 +86,10 @@ async fn private_social_rows_stay_with_their_author_even_for_owners(app: Applica
             .acting_as(user)
             .await
             .assert_inertia()
-            .has_count("posts", 1)
-            .has_count("media", 1);
+            .has_count("posts", 1);
+        let response = app.get(format!("{root}/media")).acting_as(user).await;
+        response.assert_ok();
+        assert_eq!(response.json()["files"].as_array().expect("media page").len(), 1);
     }
     let edit = json!({"action":"save","id":post,"revision":revision,"body":"Taken over"});
     app.post(format!("{root}/publishing/posts"))
@@ -205,6 +207,10 @@ async fn a_removed_member_reaches_no_social_path(app: Application) -> laravel::R
         .form([("time_zone", "UTC"), ("enabled", "true")])
         .await
         .assert_not_found();
+    app.get(format!("{root}/media?selected={image}"))
+        .acting_as(&member)
+        .await
+        .assert_not_found();
     app.post(format!("{root}/media"))
         .acting_as(&member)
         .attach("image", Attachment::from_data(png(), "late.png"))
@@ -246,6 +252,10 @@ async fn the_worker_sends_nothing_once_the_workspace_is_archived(app: Applicatio
         .filter(col("id").eq(workspace))
         .update(values! { archived_at: laravel::now().timestamp().as_second() })
         .await?;
+    app.get(format!("/w/{workspace}/media"))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
     app.travel(2.minutes());
     worker::process(post).await?;
     app.assert_database_count("publication_attempts", 0).await;

@@ -5,6 +5,7 @@ use crate::{
         accounts::Profile,
         application::{Author, Edit},
         infrastructure::{self, driver},
+        listing::Window,
         now,
         worker::Publish,
     },
@@ -52,12 +53,45 @@ impl Channel {
     }
 }
 
+/// The part of the posts a page shows: a list page after `after`, or a calendar window in `zone`.
+#[laravel::query]
+pub(crate) struct Listing {
+    view: Option<String>,
+    after: Option<String>,
+    before: Option<String>,
+}
+
+/// The calendar bounds as the request wrote them. The query extractor reads a malformed or empty
+/// value as absent, so they come from the raw query string: `to=` is a bad bound, not a missing one.
+fn bounds(request: &Request) -> (Option<String>, Option<String>, Option<String>) {
+    let mut bounds = (None, None, None);
+    let query = request.uri().query().unwrap_or_default();
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        let bound = match key.as_ref() {
+            "from" => &mut bounds.0,
+            "to" => &mut bounds.1,
+            "zone" => &mut bounds.2,
+            _ => continue,
+        };
+        *bound = Some(value.into_owned());
+    }
+    bounds
+}
+
 pub(crate) async fn index(
     Authenticated(user): Authenticated<User>,
     Params(scope): Params<Scope>,
     Query(channel): Query<Channel>,
+    Query(listing): Query<Listing>,
     session: Session,
+    request: Request,
 ) -> laravel::Result<Response> {
+    let (from, to, zone) = bounds(&request);
+    let window = Window::parse(
+        listing.view.as_deref(),
+        (listing.after.as_deref(), listing.before.as_deref()),
+        (from.as_deref(), to.as_deref(), zone.as_deref()),
+    )?;
     let spaces = laravel_adapter::list(user.id).await?;
     let active = spaces
         .iter()
@@ -69,8 +103,7 @@ pub(crate) async fn index(
         },
         &user,
     )?;
-    let page = author.read().await?;
-    let media = crate::media::list(author).await?;
+    let page = author.read(window).await?;
     let transfers = crate::publishing::transfer::overview(author).await?;
     let account_shares = crate::publishing::account_shares::list(author).await?;
     let upcoming_slots = page
@@ -81,7 +114,7 @@ pub(crate) async fn index(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),media=>media,transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
         },
     )
     .into_response())
@@ -121,7 +154,11 @@ pub(crate) async fn connect(
                 .await?
         }
         "linkedin" | "threads" => {
-            let target = author.read().await?.target.ok_or_else(|| laravel::abort(503))?;
+            let target = author
+                .read(Window::Counts)
+                .await?
+                .target
+                .ok_or_else(|| laravel::abort(503))?;
             let mut bytes = [0u8; 32];
             getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
             let state = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();

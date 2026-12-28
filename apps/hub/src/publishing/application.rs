@@ -4,6 +4,7 @@ use super::{
     accounts::{self, Account, Lock, Profile},
     domain::{Changed, capability, transition},
     infrastructure::{self, driver},
+    listing::{self, Calendar, Counts, Window},
     now,
     schedule::{self, Input as ScheduleInput, QUEUE_HORIZON_DAYS, Schedule},
 };
@@ -38,9 +39,25 @@ pub(crate) struct Edit {
     account: Option<uuid::Uuid>,
 }
 
+/// A queue slot that pending posts hold, with how many of them. One row per slot, so the page
+/// carries at most the schedule's slot count. When exactly one post holds the slot it is named,
+/// if the reader may see it: that is the only case where editing a post frees the slot.
+#[derive(Serialize, FromRow)]
+pub(crate) struct Hold {
+    at: i64,
+    count: i64,
+    post: Option<uuid::Uuid>,
+}
+
 /// What the posts page shows for one channel.
 pub(crate) struct Page {
     pub posts: Vec<Entry>,
+    pub next_cursor: Option<String>,
+    pub prev_cursor: Option<String>,
+    pub counts: Counts,
+    pub calendar: Option<Calendar>,
+    /// One entry per pending post holding a candidate slot of the reader's own queue.
+    pub held_slots: Vec<Hold>,
     pub connected: bool,
     pub schedule: Schedule,
     pub target: Option<&'static str>,
@@ -81,10 +98,19 @@ pub(crate) struct Entry {
     can_cancel: bool,
 }
 
+impl Listed {
+    pub(super) fn id(&self) -> uuid::Uuid {
+        self.id
+    }
+    pub(super) fn due_at(&self) -> Option<i64> {
+        self.due_at
+    }
+}
+
 impl Entry {
     /// `shared` says whether the reader may publish through a shared account on this channel: the
     /// only way a teammate's post goes out.
-    fn new(access: Access, actor: uuid::Uuid, post: Listed, shared: bool) -> Self {
+    pub(super) fn new(access: Access, actor: uuid::Uuid, post: Listed, shared: bool) -> Self {
         let row = Row::stored(post.created_by, &post.visibility);
         let mine = post.created_by == actor;
         Self {
@@ -144,7 +170,7 @@ impl Author {
         }
     }
 
-    pub async fn read(self) -> laravel::Result<Page> {
+    pub async fn read(self, window: Window) -> laravel::Result<Page> {
         db::transaction(async move |tx| {
             let access = access::authorize_read(tx, self).await?;
             let target = infrastructure::delivery_target(self.threads);
@@ -155,25 +181,23 @@ impl Author {
             let schedule = schedule::read(tx, self.own_schedule(), false).await?;
             let accounts = accounts::visible(tx, access, self.user, self.workspace).await?;
             let shared = accounts.iter().any(|account| account.shared_for(self.network()));
-            let posts = tx
-                .query(
-                    // The actor reads rows shared with the workspace and their own private ones.
-                    "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-                     p.visibility,p.created_by,d.scheduled_by,u.name AS author
-             FROM posts p JOIN publications d ON d.post_id=p.id JOIN users u ON u.id=p.created_by
-             WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND p.network=$3
-             ORDER BY p.id DESC",
-                )
-                .bind(self.workspace)
-                .bind(self.user)
-                .bind(self.network())
-                .select_as::<Listed>()
-                .await?
-                .into_iter()
-                .map(|post| Entry::new(access, self.user, post, shared))
-                .collect();
+            // The slots Queue would skip, from the allocator's own occupancy query, limited to the
+            // slots the page offers.
+            let slots = schedule.upcoming_slots(now(), QUEUE_HORIZON_DAYS);
+            let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
+                Some(account) if !slots.is_empty() => {
+                    Self::holds(tx, (&account, self.workspace), &slots, None, self.user).await?
+                }
+                _ => Vec::new(),
+            };
+            let read = listing::read(tx, access, self, &window, shared).await?;
             Ok(Page {
-                posts,
+                posts: read.posts,
+                next_cursor: read.next_cursor,
+                prev_cursor: read.prev_cursor,
+                counts: read.counts,
+                calendar: read.calendar,
+                held_slots,
                 connected,
                 schedule,
                 target,
@@ -256,27 +280,37 @@ impl Author {
     /// The slots of `account` that a pending post already holds, whoever wrote it. A post queued
     /// by code from before accounts holds no account, and holds a slot of the private account the
     /// worker would send it through.
-    async fn occupied_slots(
+    /// The pending posts of an account's queue at exactly the given slot instants, one row per post.
+    /// A legacy post queued before accounts existed counts for its author's private account.
+    async fn holds(
         tx: &mut Transaction<'_>,
         (account, account_workspace): (&Account, uuid::Uuid),
-        after: i64,
+        slots: &[i64],
         except: Option<uuid::Uuid>,
-    ) -> laravel::Result<Vec<i64>> {
+        reader: uuid::Uuid,
+    ) -> laravel::Result<Vec<Hold>> {
         tx.query(
-            "SELECT d.due_at FROM publications d JOIN posts p ON p.id=d.post_id
-             WHERE (d.account_id=$1 OR ($4 AND d.account_id IS NULL AND p.workspace_id=$8 AND p.user_id=$5
-                    AND p.network=$6 AND d.subject=$7))
-             AND d.state IN ('scheduled','queued','publishing') AND d.due_at>$2 AND d.post_id IS DISTINCT FROM $3",
+            "SELECT d.due_at AS at, count(*) AS count,
+                    CASE WHEN count(*)=1 THEN
+                        max(CASE WHEN p.visibility='workspace' OR p.created_by=$9 THEN d.post_id::text END)::uuid
+                    END AS post
+             FROM publications d JOIN posts p ON p.id=d.post_id
+             WHERE d.workspace_id=$8 AND d.network=$6
+             AND (d.account_id=$1 OR ($4 AND d.account_id IS NULL AND p.user_id=$5 AND d.subject=$7))
+             AND d.state IN ('scheduled','queued','publishing') AND d.due_at = ANY(ARRAY(SELECT jsonb_array_elements_text($2::text::jsonb)::bigint))
+             AND d.post_id IS DISTINCT FROM $3
+             GROUP BY d.due_at ORDER BY d.due_at",
         )
         .bind(account.id)
-        .bind(after)
+        .bind(slots.to_vec())
         .bind(except)
         .bind(account.grant.visibility == Visibility::Private)
         .bind(account.grant.connector)
         .bind(&account.provider)
         .bind(&account.subject)
         .bind(account_workspace)
-        .select_as::<i64>()
+        .bind(reader)
+        .select_as::<Hold>()
         .await
     }
 
@@ -490,7 +524,12 @@ impl Author {
                     return Err(laravel::abort(409));
                 }
                 let held = account.as_ref().ok_or_else(|| laravel::abort(409))?;
-                let taken = Self::occupied_slots(tx, (held, self.workspace), now, Some(id)).await?;
+                let slots = schedule.upcoming_slots(now, QUEUE_HORIZON_DAYS);
+                let taken: Vec<i64> = Self::holds(tx, (held, self.workspace), &slots, Some(id), self.user)
+                    .await?
+                    .into_iter()
+                    .map(|hold| hold.at)
+                    .collect();
                 let Some(slot) = schedule.first_free_slot(now, &taken) else {
                     invalid!(due => "No free posting slot in the next 14 days.");
                 };

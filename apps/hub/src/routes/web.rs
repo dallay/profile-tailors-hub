@@ -261,6 +261,7 @@ pub fn routes(route: &mut Router) {
                 "/w/{workspace}/publishing/transfers/{transfer}/undo",
                 publishing_transfer_undos::store,
             );
+            route.get("/w/{workspace}/media", media::index);
             route.post("/w/{workspace}/media", media::upload);
             route.get("/w/{workspace}/media/{file}", media::show);
             route.post("/w/{workspace}/media/{file}/delete", media::remove);

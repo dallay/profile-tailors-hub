@@ -154,8 +154,10 @@ async fn new_posts_and_images_are_shared_and_every_row_is_attributed(app: Applic
             .acting_as(user)
             .await
             .assert_inertia()
-            .has_count("posts", seen)
-            .has_count("media", seen);
+            .has_count("posts", seen);
+        let response = app.get(format!("/w/{workspace}/media")).acting_as(user).await;
+        response.assert_ok();
+        assert_eq!(response.json()["files"].as_array().expect("media page").len(), seen);
     }
     Ok(())
 }
