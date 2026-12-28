@@ -112,7 +112,7 @@ function deleteResendKey() {
                             />
                             <FieldError v-if="errors.api_key" :errors="[errors.api_key]" />
                         </Field>
-                        <p v-if="errors.newsletter" class="text-sm text-brand-destructive-text" role="alert">
+                        <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                             {{ errors.newsletter }}
                         </p>
                         <Button
@@ -263,7 +263,7 @@ function deleteResendKey() {
                                 }}
                             </p>
                         </template>
-                        <p v-if="errors.newsletter" class="text-sm text-brand-destructive-text" role="alert">
+                        <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                             {{ errors.newsletter }}
                         </p>
                         <Button :disabled="processing || (!useGlobalSender && !verifiedDomains.length)" type="submit"

@@ -158,13 +158,14 @@ async fn preview(
             // A moved post whose private image stays behind, and a moved image that a private
             // post left behind still uses: either would pair a shared row with a private one.
             "SELECT
-               (SELECT count(*) FROM posts p JOIN media_files m ON m.id=p.media_id
+               (SELECT count(DISTINCT p.id) FROM posts p JOIN post_media i ON i.post_id=p.id
+                 JOIN media_files m ON m.id=i.media_id
                  WHERE p.workspace_id=$1 AND p.created_by=$2 AND p.visibility='private'
                    AND CASE WHEN p.idea THEN $4 ELSE $3 END
                    AND m.visibility='private' AND NOT $5) AS posts_need_images,
                (SELECT count(*) FROM media_files m
                  WHERE m.workspace_id=$1 AND m.created_by=$2 AND m.visibility='private' AND $5
-                   AND EXISTS(SELECT FROM posts p WHERE p.media_id=m.id AND p.visibility='private'
+                   AND EXISTS(SELECT FROM post_media i JOIN posts p ON p.id=i.post_id WHERE i.media_id=m.id AND p.visibility='private'
                      AND NOT CASE WHEN p.idea THEN $4 ELSE $3 END)) AS images_used_elsewhere",
         )
         .bind(workspace)
@@ -457,7 +458,7 @@ pub(crate) async fn decide(actor: Author, id: uuid::Uuid, input: Verdict) -> lar
 struct MovedPost {
     id: uuid::Uuid,
     unchanged: bool,
-    media: Option<uuid::Uuid>,
+    media: Vec<uuid::Uuid>,
 }
 
 /// A moved image that still exists, as it is now, with every post that uses it.
@@ -468,7 +469,7 @@ struct MovedImage {
 }
 
 /// The moved rows an undo may make private again. A post qualifies when nobody changed it and
-/// its image (if any) qualifies too; an image qualifies when nobody changed it and only
+/// every image it uses qualifies too; an image qualifies when nobody changed it and only
 /// qualifying posts use it. Each rule can disqualify rows for the other, so it runs to a fixpoint.
 fn restorable(posts: &[MovedPost], images: &[MovedImage]) -> (HashSet<uuid::Uuid>, HashSet<uuid::Uuid>) {
     let mut kept_posts: HashSet<_> = posts.iter().filter(|post| post.unchanged).map(|post| post.id).collect();
@@ -483,8 +484,7 @@ fn restorable(posts: &[MovedPost], images: &[MovedImage]) -> (HashSet<uuid::Uuid
             posts
                 .iter()
                 .find(|post| post.id == *id)
-                .and_then(|post| post.media)
-                .is_none_or(|media| kept_images.contains(&media))
+                .is_none_or(|post| post.media.iter().all(|media| kept_images.contains(media)))
         });
         kept_images.retain(|id| {
             images
@@ -513,9 +513,11 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
             .bind(id)
             .select()
             .await?;
-        let current_posts: HashMap<uuid::Uuid, (String, i64, Option<uuid::Uuid>)> = tx
+        let current_posts: HashMap<uuid::Uuid, (String, i64, Vec<uuid::Uuid>)> = tx
             .query(
-                "SELECT p.id,p.visibility,p.revision,p.media_id FROM posts p
+                "SELECT p.id,p.visibility,p.revision,
+                    (SELECT string_agg(i.media_id::text,',') FROM post_media i WHERE i.post_id=p.id) AS media_ids
+                 FROM posts p
                  JOIN social_transfers t ON t.entity='post' AND t.entity_id=p.id
                  WHERE t.request_id=$1 FOR UPDATE OF p",
             )
@@ -523,7 +525,7 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
             .select()
             .await?
             .into_iter()
-            .map(|row| Ok((row.try_get("id")?, (row.try_get("visibility")?, row.try_get("revision")?, row.try_get("media_id")?))))
+            .map(|row| Ok((row.try_get("id")?, (row.try_get("visibility")?, row.try_get("revision")?, crate::media::ids(row.try_get("media_ids")?)))))
             .collect::<laravel::Result<_>>()?;
         let current_images: HashMap<uuid::Uuid, String> = tx
             .query(
@@ -540,8 +542,8 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
         let mut users: HashMap<uuid::Uuid, Vec<uuid::Uuid>> = HashMap::new();
         for row in tx
             .query(
-                "SELECT p.id,p.media_id FROM posts p
-                 JOIN social_transfers t ON t.entity='media' AND t.entity_id=p.media_id
+                "SELECT i.post_id AS id,i.media_id FROM post_media i
+                 JOIN social_transfers t ON t.entity='media' AND t.entity_id=i.media_id
                  WHERE t.request_id=$1",
             )
             .bind(id)
@@ -560,7 +562,7 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
                     Some((visibility, now_revision, media)) => posts.push(MovedPost {
                         id: entity_id,
                         unchanged: visibility == "workspace" && Some(*now_revision) == revision,
-                        media: *media,
+                        media: media.clone(),
                     }),
                     None => missing.push(entity_id),
                 }
@@ -656,12 +658,12 @@ mod tests {
             MovedPost {
                 id: id(1),
                 unchanged: true,
-                media: Some(id(10)),
+                media: vec![id(10)],
             },
             MovedPost {
                 id: id(2),
                 unchanged: true,
-                media: None,
+                media: vec![],
             },
         ];
         let images = [MovedImage {
@@ -682,17 +684,17 @@ mod tests {
             MovedPost {
                 id: id(1),
                 unchanged: true,
-                media: Some(id(10)),
+                media: vec![id(10)],
             },
             MovedPost {
                 id: id(2),
                 unchanged: false,
-                media: Some(id(10)),
+                media: vec![id(10)],
             },
             MovedPost {
                 id: id(3),
                 unchanged: true,
-                media: None,
+                media: vec![],
             },
         ];
         let images = [MovedImage {
@@ -711,7 +713,7 @@ mod tests {
         let posts = [MovedPost {
             id: id(1),
             unchanged: true,
-            media: Some(id(10)),
+            media: vec![id(10)],
         }];
         let images = [MovedImage {
             id: id(10),

@@ -749,7 +749,7 @@ defineExpose({ addSection });
                                         >{{ t('Duplicate section', 'Duplicar sección') }}
                                     </Button>
                                     <Button
-                                        class="justify-start text-brand-destructive-text"
+                                        class="justify-start text-destructive"
                                         size="sm"
                                         variant="ghost"
                                         @click="removeSection(row.id)"

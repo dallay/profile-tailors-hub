@@ -11,7 +11,7 @@ const props = defineProps<{
     <span
         :class="
             cn(
-                'text-muted-foreground group-focus/dropdown-menu-item:text-brand-on-primary ml-auto text-xs tracking-widest',
+                'text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto text-xs tracking-widest',
                 props.class,
             )
         "

@@ -163,7 +163,7 @@ function deleteRecommendation(id: string) {
                     />
                     <FieldError v-if="errors.description" :errors="[errors.description]" />
                 </Field>
-                <p v-if="errors.newsletter" class="text-sm text-brand-destructive-text" role="alert">
+                <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                     {{ errors.newsletter }}
                 </p>
                 <Button :disabled="processing" type="submit"

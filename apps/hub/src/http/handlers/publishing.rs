@@ -114,7 +114,7 @@ pub(crate) async fn index(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),unsplash=>crate::media::unsplash::enabled(),
         },
     )
     .into_response())

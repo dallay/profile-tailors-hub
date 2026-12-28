@@ -366,17 +366,17 @@ async fn shared_images_are_read_by_every_member_and_kept_out_of_private_reach(ap
     // The owner attaches the member's shared image; nobody attaches a private one to a shared post.
     app.post(posts(team.workspace))
         .acting_as(&team.owner)
-        .json(json!({"request_key":"with-shared","action":"save","body":"Uses it","media_id":shared}))
+        .json(json!({"request_key":"with-shared","action":"save","body":"Uses it","media_ids":[shared]}))
         .await
         .assert_ok();
     app.post(posts(team.workspace))
         .acting_as(&team.member)
-        .json(json!({"request_key":"with-private","action":"save","body":"Mine","media_id":private}))
+        .json(json!({"request_key":"with-private","action":"save","body":"Mine","media_ids":[private]}))
         .await
         .assert_status(422);
     app.post(posts(team.workspace))
         .acting_as(&team.owner)
-        .json(json!({"request_key":"steals-private","action":"save","body":"Not mine","media_id":private}))
+        .json(json!({"request_key":"steals-private","action":"save","body":"Not mine","media_ids":[private]}))
         .await
         .assert_not_found();
 
@@ -522,7 +522,7 @@ async fn deleting_an_account_detaches_its_images_from_other_members_posts(app: A
     let image = upload(&app, &team.member, team.workspace, "borrowed.png").await?;
     app.post(posts(team.workspace))
         .acting_as(&team.owner)
-        .json(json!({"request_key":"borrows-image","action":"save","body":"Borrowed","media_id":image}))
+        .json(json!({"request_key":"borrows-image","action":"save","body":"Borrowed","media_ids":[image]}))
         .await
         .assert_ok();
     let (post, _) = revision_of("borrows-image").await?;
@@ -548,7 +548,7 @@ async fn a_private_post_never_uses_a_shared_image(app: Application) -> laravel::
     // other members cannot see.
     app.post(posts(team.workspace))
         .acting_as(&team.member)
-        .json(json!({"action":"save","id":post,"revision":revision,"body":"Private","media_id":shared}))
+        .json(json!({"action":"save","id":post,"revision":revision,"body":"Private","media_ids":[shared]}))
         .await
         .assert_status(422);
     let response = app

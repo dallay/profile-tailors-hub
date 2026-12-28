@@ -1,27 +1,23 @@
 <script lang="ts" setup>
 import { Link } from '@inertiajs/vue3';
-import { Clock3, Plus, Send } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
-import { Badge } from '@/components/ui/badge';
+import PublishingPostCard, { type PostCardEntry } from '@/components/publishing/PublishingPostCard.vue';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { type Hold, queueDays } from '@/lib/publishing-queue';
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
+import { cn } from '@/lib/utils';
 
-type QueueEntry = {
-    id: string;
-    body: string;
-    state: string;
-    due_at: number | null;
-    error: string | null;
-    mine: boolean;
-};
+type QueueEntry = PostCardEntry & { due_at: number | null; media_ids: string[] };
 const props = defineProps<{
     entries: QueueEntry[];
     slots: number[];
     /** Slots the server reports as taken, also by posts on other pages. */
     held?: Hold[];
     zone: string;
+    network: 'linkedin' | 'threads';
+    mediaBase: string;
     scheduleEnabled: boolean;
     preferencesHref: string;
     stateLabel: (state: string) => string;
@@ -42,12 +38,23 @@ function dayLabel(at: number) {
     }).format(at * 1000);
 }
 
+function shortDay(at: number) {
+    return new Intl.DateTimeFormat(locale.value, { timeZone: props.zone, month: 'long', day: 'numeric' }).format(
+        at * 1000,
+    );
+}
+
 function time(at: number) {
-    return wallTime(at, props.zone).slice(11);
+    return new Intl.DateTimeFormat(locale.value, { timeZone: props.zone, hour: 'numeric', minute: '2-digit' }).format(
+        at * 1000,
+    );
 }
 </script>
 <template>
-    <section :aria-label="t('Queue by day', 'Cola por día')" class="grid min-w-0 gap-6">
+    <section
+        :aria-label="t('Queue by day', 'Cola por día')"
+        class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8"
+    >
         <p v-if="!scheduleEnabled" class="text-sm text-muted-foreground" role="status">
             {{
                 t(
@@ -60,48 +67,52 @@ function time(at: number) {
             </Link>
             .
         </p>
-        <section v-for="group in days" :key="group.day" class="grid min-w-0 gap-2">
-            <h2 class="text-sm font-semibold">
-                {{ group.day === today ? t('Today', 'Hoy') + ' · ' : '' }}{{ dayLabel(group.items[0].at) }}
+        <section v-for="group in days" :key="group.day" class="flex min-w-0 flex-col gap-4">
+            <h2 class="text-base font-semibold">
+                <template v-if="group.day === today"
+                    >{{ t('Today', 'Hoy')
+                    }}<span class="font-normal text-muted-foreground"
+                        >, {{ shortDay(group.items[0].at) }}</span
+                    ></template
+                >
+                <template v-else>{{ dayLabel(group.items[0].at) }}</template>
             </h2>
-            <ol class="grid min-w-0 gap-2">
-                <li v-for="item in group.items" :key="item.post?.id ?? `slot-${item.at}`" class="min-w-0">
-                    <button
-                        v-if="item.post"
-                        class="flex w-full min-w-0 items-start gap-3 rounded-lg border p-3 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
-                        type="button"
-                        @click="emit('edit', item.post.id)"
+            <ol class="flex min-w-0 flex-col gap-3">
+                <li
+                    v-for="item in group.items"
+                    :key="item.post?.id ?? `slot-${item.at}`"
+                    class="grid min-w-0 gap-2 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-4"
+                >
+                    <span
+                        :class="cn('sm:self-center', item.post && 'sm:self-start sm:pt-4')"
+                        class="text-sm font-medium tabular-nums"
+                        >{{ time(item.at) }}</span
                     >
-                        <span class="w-12 shrink-0 pt-0.5 text-sm font-medium tabular-nums">{{ time(item.at) }}</span>
-                        <span class="min-w-0 flex-1">
-                            <span class="line-clamp-3 text-sm break-words">{{ item.post.body }}</span>
-                            <span v-if="item.post.error" class="mt-1 block text-xs text-muted-foreground">{{
-                                errorLabel(item.post.error)
-                            }}</span>
-                        </span>
-                        <Badge class="shrink-0" variant="secondary">
-                            <Clock3 v-if="item.post.state === 'scheduled'" aria-hidden="true" />
-                            <Send v-else aria-hidden="true" />
-                            {{ stateLabel(item.post.state) }}
-                        </Badge>
-                    </button>
+                    <PublishingPostCard
+                        v-if="item.post"
+                        :entry="item.post"
+                        :error-label="errorLabel"
+                        :images="item.post.media_ids.map((id) => mediaBase + '/' + id)"
+                        :network="network"
+                        :state-label="stateLabel"
+                        @edit="emit('edit', $event)"
+                    />
                     <button
                         v-else
                         :aria-label="
                             t('New post for ', 'Nueva publicación para ') + `${dayLabel(item.at)}, ${time(item.at)}`
                         "
-                        class="flex min-h-11 w-full items-center gap-3 rounded-lg border border-dashed p-3 text-left text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                        class="flex min-h-12 w-full items-center gap-2 rounded-xl border bg-card px-4 text-left text-sm font-medium text-muted-foreground shadow-xs transition-colors hover:border-ring/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         type="button"
                         @click="emit('create', wallTime(item.at, zone))"
                     >
-                        <span class="w-12 shrink-0 font-medium tabular-nums">{{ time(item.at) }}</span>
                         <Plus aria-hidden="true" class="size-4" />
-                        {{ t('Open slot · New post', 'Hueco libre · Nueva publicación') }}
+                        {{ t('New', 'Nueva') }}
                     </button>
                 </li>
             </ol>
         </section>
-        <Empty v-if="!days.length" class="rounded-xl border">
+        <Empty v-if="!days.length" class="rounded-xl border border-dashed">
             <EmptyHeader>
                 <EmptyTitle as="h2">{{ t('Nothing in the queue', 'La cola está vacía') }}</EmptyTitle>
                 <EmptyDescription

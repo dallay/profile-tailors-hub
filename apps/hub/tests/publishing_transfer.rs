@@ -77,7 +77,7 @@ async fn write(
 ) -> laravel::Result<uuid::Uuid> {
     app.post(format!("/w/{workspace}/publishing/posts"))
         .acting_as(user)
-        .json(json!({"request_key":key,"action":action,"body":format!("Body {key}"),"media_id":image}))
+        .json(json!({"request_key":key,"action":action,"body":format!("Body {key}"),"media_ids":image.into_iter().collect::<Vec<_>>()}))
         .await
         .assert_ok();
     id_of("posts", "request_key", key).await
@@ -504,9 +504,8 @@ async fn approval_that_something_now_blocks_says_why_and_keeps_the_request_waiti
     // After asking, the post gains a private image the request does not move.
     let image = upload(&app, &team.member, team.workspace, "late.png").await?;
     make_private("media_files", image).await?;
-    db::table("posts")
-        .filter(col("id").eq(plain))
-        .update(values! { media_id: image })
+    db::table("post_media")
+        .insert(values! { post_id: plain, workspace_id: team.workspace, media_id: image, position: 0_i16 })
         .await?;
 
     decide(&app, &team, &team.owner, id, true)

@@ -28,6 +28,8 @@ pub(crate) mod publishing_accounts;
 pub(crate) mod publishing_schedule;
 pub(crate) mod publishing_transfer_undos;
 pub(crate) mod publishing_transfers;
+pub(crate) mod social_logins;
+pub(crate) mod unsplash_photos;
 
 pub mod workspaces;
 

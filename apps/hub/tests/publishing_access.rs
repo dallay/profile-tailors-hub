@@ -113,7 +113,7 @@ async fn private_social_rows_stay_with_their_author_even_for_owners(app: Applica
     // Attaching someone else's image to your own post is refused the same way.
     app.post(format!("{root}/publishing/posts"))
         .acting_as(&owner)
-        .json(json!({"request_key":"owner-steals-image","action":"save","body":"Mine","media_id":image}))
+        .json(json!({"request_key":"owner-steals-image","action":"save","body":"Mine","media_ids":[image]}))
         .await
         .assert_not_found();
 
@@ -161,7 +161,7 @@ async fn tampered_social_ids_answer_not_found(app: Application) -> laravel::Resu
         .assert_not_found();
     app.post(format!("/w/{second}/publishing/posts"))
         .acting_as(&user)
-        .json(json!({"request_key":"second-draft","action":"save","body":"Second","media_id":image}))
+        .json(json!({"request_key":"second-draft","action":"save","body":"Second","media_ids":[image]}))
         .await
         .assert_not_found();
     app.assert_database_has("posts", json!({"id":post,"body":"Draft first-draft"}))

@@ -110,24 +110,21 @@ fn api_endpoint(base: &str, path: &str) -> Option<Url> {
     infrastructure::provider_endpoint(base, path, &["graph.threads.net"])
 }
 
+/// Creates a media container with `fields` and waits until Threads has processed it.
 async fn container(
     http: &Client,
     base: &str,
     token: &str,
     user_id: &str,
-    body: &str,
-    image: Option<&str>,
+    fields: &[(&str, &str)],
 ) -> Result<String, Outcome> {
     if !is_path_id(user_id, base) {
         return Err(Outcome::Failed("container"));
     }
     let path = format!("v1.0/{user_id}/threads");
     let url = api_endpoint(base, &path).ok_or(Outcome::Failed("disabled"))?;
-    let mut fields = vec![("access_token", token), ("text", body), ("media_type", "TEXT")];
-    if let Some(image) = image {
-        fields[2].1 = "IMAGE";
-        fields.push(("image_url", image));
-    }
+    let mut fields = fields.to_vec();
+    fields.push(("access_token", token));
     let failure = || Outcome::Failed("container");
     let response = http
         .post(url)
@@ -177,21 +174,53 @@ async fn container(
     Err(failure())
 }
 
+/// A carousel: one item container per image, then the carousel that holds them and the text.
+pub(super) async fn carousel(
+    http: &Client,
+    base: &str,
+    token: &str,
+    user_id: &str,
+    body: &str,
+    images: &[String],
+    recheck: &impl AsyncFn() -> Result<(), &'static str>,
+) -> Result<String, Outcome> {
+    let mut children = Vec::with_capacity(images.len());
+    for image in images {
+        // Each item takes a while to process, so access is asked again before the next one.
+        recheck().await.map_err(Outcome::Failed)?;
+        let item = [
+            ("media_type", "IMAGE"),
+            ("is_carousel_item", "true"),
+            ("image_url", image.as_str()),
+        ];
+        children.push(container(http, base, token, user_id, &item).await?);
+    }
+    let children = children.join(",");
+    container(
+        http,
+        base,
+        token,
+        user_id,
+        &[("media_type", "CAROUSEL"), ("children", &children), ("text", body)],
+    )
+    .await
+}
+
 pub(super) async fn publish(
     http: &Client,
     token: &str,
     user_id: &str,
     body: &str,
     author: Author,
-    file: Option<uuid::Uuid>,
-    recheck: impl AsyncFnOnce() -> Result<(), &'static str>,
+    files: &[uuid::Uuid],
+    recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
     let config = laravel::config();
     let settings = config.section::<Threads>();
     let Some(base) = infrastructure::threads_api_base(settings.api_base_url.as_deref()) else {
         return Outcome::Failed("disabled");
     };
-    publish_with_base(http, &base, token, user_id, body, author, file, recheck).await
+    publish_with_base(http, &base, token, user_id, body, author, files, recheck).await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -202,22 +231,37 @@ pub(super) async fn publish_with_base(
     user_id: &str,
     body: &str,
     author: Author,
-    file: Option<uuid::Uuid>,
-    recheck: impl AsyncFnOnce() -> Result<(), &'static str>,
+    files: &[uuid::Uuid],
+    recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
-    let image = if let Some(file) = file {
+    let mut images = Vec::with_capacity(files.len());
+    if !files.is_empty() {
         let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
         if !app_url.starts_with("https://") {
             return Outcome::Failed("https_required");
         }
-        let Ok(grant) = crate::media::grant(author, file) else {
-            return Outcome::Failed("image");
-        };
-        Some(format!("{app_url}/delivery/images/{grant}"))
-    } else {
-        None
+        for file in files {
+            let Ok(grant) = crate::media::grant(author, *file) else {
+                return Outcome::Failed("image");
+            };
+            images.push(format!("{app_url}/delivery/images/{grant}"));
+        }
+    }
+    let created = match images.as_slice() {
+        [] => container(http, base, token, user_id, &[("media_type", "TEXT"), ("text", body)]).await,
+        [image] => {
+            container(
+                http,
+                base,
+                token,
+                user_id,
+                &[("media_type", "IMAGE"), ("text", body), ("image_url", image)],
+            )
+            .await
+        }
+        images => carousel(http, base, token, user_id, body, images, &recheck).await,
     };
-    let id = match container(http, base, token, user_id, body, image.as_deref()).await {
+    let id = match created {
         Ok(id) => id,
         Err(outcome) => return outcome,
     };

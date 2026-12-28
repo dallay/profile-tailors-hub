@@ -16,6 +16,9 @@ type MediaFile = {
     author: string;
     mine: boolean;
     can_delete: boolean;
+    provider: string | null;
+    credit_name: string | null;
+    credit_url: string | null;
 };
 type MediaPage = { files: MediaFile[]; next_cursor: string | null; selected: MediaFile | null };
 const props = defineProps<{
@@ -214,12 +217,8 @@ async function remove(file: MediaFile) {
                 {{ t('Upload image', 'Subir imagen') }}
             </Button>
         </div>
-        <p v-if="message" class="text-sm text-brand-destructive-text" role="alert">{{ message }}</p>
-        <div
-            v-if="listError"
-            class="flex flex-wrap items-center gap-2 text-sm text-brand-destructive-text"
-            role="alert"
-        >
+        <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
+        <div v-if="listError" class="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
             {{ listError }}
             <Button :disabled="loading" size="sm" variant="outline" @click="load(retryCursors)"
                 >{{ t('Retry', 'Reintentar') }}
@@ -249,7 +248,7 @@ async function remove(file: MediaFile) {
         </p>
         <p
             v-if="picker && selected && loaded && !loading && !listError && !page.selected"
-            class="text-sm text-brand-destructive-text"
+            class="text-sm text-destructive"
             role="alert"
         >
             {{ t('The selected image is no longer available.', 'La imagen seleccionada ya no está disponible.') }}
@@ -298,6 +297,27 @@ async function remove(file: MediaFile) {
                     />
                     <span class="block truncate px-2 pt-1 text-sm">{{ file.name }}</span>
                 </button>
+                <p
+                    v-if="file.credit_name && file.credit_url"
+                    class="truncate px-2 pt-0.5 text-xs text-muted-foreground"
+                >
+                    {{ t('Photo by', 'Foto de') }}
+                    <a
+                        :href="file.credit_url"
+                        class="underline hover:text-foreground"
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        >{{ file.credit_name }}</a
+                    >
+                    {{ t('on', 'en') }}
+                    <a
+                        class="underline hover:text-foreground"
+                        href="https://unsplash.com/?utm_source=profile_tailors&utm_medium=referral"
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        >Unsplash</a
+                    >
+                </p>
                 <p v-if="pinned?.id === file.id" class="px-2 pt-1 text-xs font-medium text-muted-foreground">
                     {{ t('Selected from another page', 'Seleccionada de otra página') }}
                 </p>

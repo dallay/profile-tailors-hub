@@ -313,12 +313,12 @@ pub(crate) async fn exchange(code: &str, threads: bool) -> Option<Profile> {
 }
 
 /// Sends the claimed `delivery` on its publisher's behalf. The publisher's access also reads the
-/// post's image, which a shared post shares with everyone who may send it.
+/// post's images, which a shared post shares with everyone who may send it.
 pub(super) async fn deliver(
     body: &str,
     credential: &str,
     delivery: super::access::Delivery,
-    file: Option<uuid::Uuid>,
+    files: Vec<uuid::Uuid>,
 ) -> Outcome {
     let (id, author, subject) = (delivery.post, delivery.publisher, delivery.subject.clone());
     let subject = subject.as_str();
@@ -337,7 +337,7 @@ pub(super) async fn deliver(
     // containers take long enough for access to be revoked, so the post itself asks again.
     let recheck = async move || super::access::recheck_delivery(delivery.clone()).await;
     if author.threads {
-        return super::threads::publish(&http, &token, subject, body, author, file, recheck).await;
+        return super::threads::publish(&http, &token, subject, body, author, &files, recheck).await;
     }
     let config = laravel::config();
     let settings = config.section::<Publishing>();
@@ -345,7 +345,10 @@ pub(super) async fn deliver(
         return Outcome::Failed("disabled");
     };
     let version = linkedin_version(settings.api_version.as_deref());
-    linkedin_deliver(&http, &api_base, version, &token, subject, body, author, file, recheck).await
+    linkedin_deliver(
+        &http, &api_base, version, &token, subject, body, author, &files, recheck,
+    )
+    .await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -357,24 +360,23 @@ pub(super) async fn linkedin_deliver(
     subject: &str,
     body: &str,
     author: super::application::Author,
-    file: Option<uuid::Uuid>,
+    files: &[uuid::Uuid],
     recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
-    let image = if let Some(file) = file {
-        let Ok((bytes, _mime)) = crate::media::content(author, file).await else {
+    let mut images = Vec::with_capacity(files.len());
+    for file in files {
+        let Ok((bytes, _mime)) = crate::media::content(author, *file).await else {
             return Outcome::Failed("image");
         };
         match linkedin_upload_image(http, api_base, version, token, subject, bytes, &recheck).await {
-            Ok(image) => Some(image),
+            Ok(image) => images.push(image),
             Err(code) => return Outcome::Failed(code),
         }
-    } else {
-        None
-    };
+    }
     if let Err(code) = recheck().await {
         return Outcome::Failed(code);
     }
-    linkedin_publish(http, api_base, version, token, subject, body, image.as_deref()).await
+    linkedin_publish(http, api_base, version, token, subject, body, &images).await
 }
 
 pub(super) async fn linkedin_publish(
@@ -384,7 +386,7 @@ pub(super) async fn linkedin_publish(
     token: &str,
     subject: &str,
     body: &str,
-    image: Option<&str>,
+    images: &[String],
 ) -> Outcome {
     let Some(url) = provider_endpoint(api_base, "rest/posts", &["api.linkedin.com"]) else {
         return Outcome::Failed("disabled");
@@ -401,8 +403,13 @@ pub(super) async fn linkedin_publish(
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": false
     });
-    if let Some(image) = image {
-        payload["content"] = json!({"media": {"id": image}});
+    match images {
+        [] => {}
+        [image] => payload["content"] = json!({"media": {"id": image}}),
+        images => {
+            let images: Vec<_> = images.iter().map(|id| json!({"id": id})).collect();
+            payload["content"] = json!({"multiImage": {"images": images}});
+        }
     }
     let result = http
         .post(url)

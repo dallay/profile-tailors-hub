@@ -197,7 +197,7 @@ function domainStatusLabel(status: string) {
                     </select>
                     <FieldError v-if="errors.region" :errors="[errors.region]" />
                 </Field>
-                <p v-if="errors.newsletter" class="text-sm text-brand-destructive-text" role="alert">
+                <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                     {{ errors.newsletter }}
                 </p>
                 <Button :disabled="processing" type="submit">{{ t('Add domain', 'Añadir dominio') }}</Button>

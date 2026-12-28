@@ -48,7 +48,8 @@ pub fn capability(threads: bool) -> Capability {
         network: if threads { "threads" } else { "linkedin" },
         max_characters: if threads { 500 } else { 3000 },
         character_count: "unicode_scalar_values",
-        max_media: 1,
+        // LinkedIn multi-image posts and Threads carousels both hold up to 20 images.
+        max_media: 20,
         media_types: &crate::media::TYPES,
         max_media_bytes: crate::media::MAX_BYTES,
         max_media_pixels: crate::media::MAX_PIXELS,

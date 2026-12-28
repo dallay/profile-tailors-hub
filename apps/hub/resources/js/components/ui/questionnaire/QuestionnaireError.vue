@@ -35,7 +35,7 @@ onBeforeUnmount(unregisterError);
         :id="errorId"
         :as="props.as"
         :as-child="props.asChild"
-        :class="cn('mt-2 text-sm text-brand-destructive-text', props.class)"
+        :class="cn('mt-2 text-sm text-destructive', props.class)"
         :data-invalid="item.invalid.value ? '' : undefined"
         :hidden="!item.invalid.value"
         :role="item.invalid.value ? 'alert' : undefined"

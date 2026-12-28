@@ -224,7 +224,7 @@ const formError = computed(
             }}
         </p>
         <output v-if="feedback" class="text-sm text-muted-foreground">{{ feedback }}</output>
-        <p v-if="formError" class="text-sm text-brand-destructive-text" role="alert">{{ formError }}</p>
+        <p v-if="formError" class="text-sm text-destructive" role="alert">{{ formError }}</p>
         <!-- Screen-local state, such as an open dialog's fields, belongs to one publication. -->
         <component :is="screen" :key="activePublication.id" />
         <p class="text-xs text-muted-foreground">

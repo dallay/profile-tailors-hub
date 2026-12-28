@@ -200,7 +200,7 @@ onUnmounted(() => clearInterval(clockTimer));
     <div
         ref="viewport"
         :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
-        class="min-h-96 max-h-[70vh] overflow-auto rounded-lg border"
+        class="min-h-96 max-h-[70vh] overflow-auto rounded-xl border bg-background"
         role="region"
     >
         <div
@@ -222,7 +222,7 @@ onUnmounted(() => clearInterval(clockTimer));
                     :aria-current="isToday(date) ? 'date' : undefined"
                     :class="
                         cn(
-                            isToday(date) && 'border-b-2 border-b-primary bg-muted/40 text-brand-red-text',
+                            isToday(date) && 'border-b-2 border-b-foreground font-semibold text-foreground',
                             !isToday(date) && 'text-muted-foreground',
                         )
                     "
@@ -253,7 +253,7 @@ onUnmounted(() => clearInterval(clockTimer));
                     :key="`${date.toString()}-${hour}`"
                     :class="
                         cn(
-                            isToday(date) && 'bg-primary/[0.02]',
+                            isToday(date) && 'bg-muted/30',
                             !isToday(date) && 'bg-background',
                             isExpanded(date, hour) && 'overflow-y-auto',
                         )
@@ -275,26 +275,23 @@ onUnmounted(() => clearInterval(clockTimer));
                         v-if="isToday(date) && currentHour === hour"
                         :style="{ top: `${(currentMinute * 96) / 60}px` }"
                         aria-hidden="true"
-                        class="pointer-events-none absolute inset-x-0 z-[5] border-t border-primary/70"
+                        class="pointer-events-none absolute inset-x-0 z-[5] border-t-2 border-primary"
                     />
 
                     <button
                         v-for="entry in visibleEntries(date, hour)"
                         :key="entry.id"
-                        class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border bg-card px-2 py-1.5 text-left text-xs shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         type="button"
                         @click.stop="emit('edit', entry.id)"
                     >
                         <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
                         <span class="flex min-w-0 items-center gap-1 text-muted-foreground group-hover:text-foreground">
-                            <span class="shrink-0 rounded bg-primary/10 px-1 text-[10px] text-foreground">{{
-                                networkName
-                            }}</span>
-                            <span class="truncate">{{ formatEntryTime(entry) }}</span>
+                            <span class="truncate font-medium tabular-nums">{{ formatEntryTime(entry) }}</span>
+                            <span class="truncate">· {{ stateLabel(entry.state) }}</span>
+                            <span class="sr-only">· {{ networkName }}</span>
                         </span>
-                        <span class="line-clamp-2 font-medium leading-4 text-foreground">
-                            {{ stateLabel(entry.state) }} · {{ entry.body }}
-                        </span>
+                        <span class="line-clamp-2 leading-4 text-foreground">{{ entry.body }}</span>
                     </button>
                     <Button
                         v-if="hiddenEntryCount(date, hour)"

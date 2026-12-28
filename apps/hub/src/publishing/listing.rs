@@ -223,7 +223,7 @@ pub(crate) struct Read {
 // Column list shared by every page query: `d` is the delivery, `p` the post, `u` its author.
 macro_rules! columns {
     () => {
-        "p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+        "p.id,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,u.name AS author"
     };
 }
@@ -412,7 +412,7 @@ macro_rules! in_window {
     };
 }
 const CALENDAR_POSTS: &str = in_window!(
-    "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+    "SELECT p.id,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,u.name AS author
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
      JOIN users u ON u.id=p.created_by",

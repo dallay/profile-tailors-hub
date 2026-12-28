@@ -15,7 +15,7 @@ const { name, formMessageId } = useFormField();
 <template>
     <ErrorMessage
         :id="formMessageId"
-        :class="cn('text-brand-destructive-text text-sm', props.class)"
+        :class="cn('text-destructive text-sm', props.class)"
         :name="toValue(name)"
         as="p"
         data-slot="form-message"

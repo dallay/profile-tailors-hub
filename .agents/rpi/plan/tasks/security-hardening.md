@@ -124,7 +124,7 @@ Run from the repository root on 2026-12-20, against `main` at `daf24cf` with the
 |-------------------------------------------------------------------------------------------|---------------------------------------|
 | `cargo fmt --all -- --check`                                                              | clean                                 |
 | `cargo clippy --all-targets -- -D warnings`                                               | clean                                 |
-| `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5433/laravel cargo test --workspace` | exit 0, 31 test binaries, 0 failures  |
+| `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5433/profiletailors cargo test --workspace` | exit 0, 31 test binaries, 0 failures  |
 | `apps/hub/node_modules/.bin/vue-tsc --noEmit`                                             | clean                                 |
 | `apps/hub/node_modules/.bin/vp check`                                                     | 542 files formatted, no lint warnings |
 | `node --test tests/frontend/*.test.mjs` (from `apps/hub`)                                 | 48 tests, 48 pass, 0 fail             |

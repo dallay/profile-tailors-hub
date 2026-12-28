@@ -32,7 +32,8 @@ pub(crate) struct Edit {
     driver: Option<String>,
     expected_delivery_target: Option<String>,
     body: Option<String>,
-    media_id: Option<uuid::Uuid>,
+    /// The post's images, in the order they are shown.
+    media_ids: Option<Vec<uuid::Uuid>>,
     due: Option<i64>,
     zone: Option<String>,
     /// The account to send through; the caller's own private account for the channel when absent.
@@ -69,7 +70,8 @@ pub(crate) struct Listed {
     id: uuid::Uuid,
     revision: i64,
     body: String,
-    media_id: Option<uuid::Uuid>,
+    #[serde(serialize_with = "crate::media::serialize_ids")]
+    media_ids: Option<String>,
     idea: bool,
     state: String,
     due_at: Option<i64>,
@@ -430,30 +432,56 @@ impl Author {
         if valid.is_none() {
             return Err(laravel::abort(422));
         }
-        if let Some(file) = input.media_id {
+        let images = input.media_ids.as_deref().unwrap_or_default();
+        let list = images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
+        let unique: std::collections::HashSet<_> = images.iter().collect();
+        if images.len() > capability(self.threads).max_media || unique.len() != images.len() {
+            return Err(laravel::abort(422));
+        }
+        if !images.is_empty() {
             let found = tx
-                .query("SELECT created_by,visibility FROM media_files WHERE id=$1 AND workspace_id=$2")
-                .bind(file)
+                .query("SELECT created_by,visibility FROM media_files WHERE workspace_id=$1 AND id=ANY(string_to_array($2,',')::uuid[]) FOR SHARE")
                 .bind(self.workspace)
-                .select_one()
-                .await?
-                .ok_or_else(|| laravel::abort(404))?;
-            let image = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
-            access.row(Action::ReadMedia, image)?;
-            // A post and its image are seen by the same people: everyone who reads a shared post
-            // can read its image, and a private post never reveals that a shared image is in use.
-            if post.visibility != image.visibility {
-                return Err(laravel::abort(422));
+                .bind(&list)
+                .select()
+                .await?;
+            if found.len() != images.len() {
+                return Err(laravel::abort(404));
+            }
+            for found in found {
+                let image = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
+                access.row(Action::ReadMedia, image)?;
+                // A post and its images are seen by the same people: everyone who reads a shared
+                // post can read its images, and a private post never reveals a shared image in use.
+                if post.visibility != image.visibility {
+                    return Err(laravel::abort(422));
+                }
             }
         }
+        // `media_id` keeps the cover image for a rollback to the single-image release.
         tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,idea=$4,updated_by=$5 WHERE id=$2")
             .bind(body)
             .bind(id)
-            .bind(input.media_id)
+            .bind(images.first().copied())
             .bind(input.action == "idea")
             .bind(self.user)
             .statement()
             .await?;
+        tx.query("DELETE FROM post_media WHERE post_id=$1")
+            .bind(id)
+            .statement()
+            .await?;
+        if !images.is_empty() {
+            tx.query(
+                "INSERT INTO post_media(post_id,workspace_id,media_id,position)
+                 SELECT $1,$2,media::uuid,(position-1)::smallint FROM unnest(string_to_array($3,',')) WITH ORDINALITY AS i(media,position)",
+            )
+            .bind(id)
+            .bind(self.workspace)
+            .bind(&list)
+            .statement()
+            .await?;
+        }
         tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target),account_id=$8,scheduled_by=$9 WHERE post_id=$7")
             .bind(state)
             .bind(due)

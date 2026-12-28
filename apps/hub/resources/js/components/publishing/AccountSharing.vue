@@ -310,7 +310,7 @@ function confirm() {
                 </ItemGroup>
             </section>
 
-            <p v-if="error" class="text-sm text-brand-destructive-text" role="alert">{{ error }}</p>
+            <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
             <p v-else-if="notice" class="text-sm" role="status">{{ notice }}</p>
         </CardContent>
     </Card>

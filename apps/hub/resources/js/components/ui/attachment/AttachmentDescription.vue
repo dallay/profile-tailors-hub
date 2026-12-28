@@ -11,7 +11,7 @@ const props = defineProps<{
     <span
         :class="
             cn(
-                'mt-0.5 text-xs block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-brand-destructive-text/80',
+                'mt-0.5 text-xs block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-destructive/80',
                 'max-w-full',
                 props.class,
             )

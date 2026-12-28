@@ -11,7 +11,7 @@ const props = defineProps<{
     <p
         :class="
             cn(
-                'text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-brand-red-text',
+                'text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary',
                 props.class,
             )
         "

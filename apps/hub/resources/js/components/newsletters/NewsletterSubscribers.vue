@@ -52,7 +52,7 @@ function unsubscribe(id: string) {
                 required
                 type="email"
         /></label>
-        <p v-if="subscriberForm.errors.email" class="text-sm text-brand-destructive-text" role="alert">
+        <p v-if="subscriberForm.errors.email" class="text-sm text-destructive" role="alert">
             {{ subscriberForm.errors.email }}
         </p>
         <label class="grid gap-1 text-sm"
@@ -65,7 +65,7 @@ function unsubscribe(id: string) {
                 maxlength="500"
                 required
         /></label>
-        <p v-if="subscriberForm.errors.consent_source" class="text-sm text-brand-destructive-text" role="alert">
+        <p v-if="subscriberForm.errors.consent_source" class="text-sm text-destructive" role="alert">
             {{ subscriberForm.errors.consent_source }}
         </p>
         <label class="flex items-start gap-2 text-sm"
@@ -76,7 +76,7 @@ function unsubscribe(id: string) {
                 )
             }}</label
         >
-        <p v-if="subscriberForm.errors.confirmed" class="text-sm text-brand-destructive-text" role="alert">
+        <p v-if="subscriberForm.errors.confirmed" class="text-sm text-destructive" role="alert">
             {{ subscriberForm.errors.confirmed }}
         </p>
         <Button :disabled="busy" class="w-fit" type="submit">{{ t('Add subscriber', 'Añadir suscriptor') }}</Button>

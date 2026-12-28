@@ -63,7 +63,7 @@ function submit() {
                         required
                         type="email"
                 /></label>
-                <p v-if="form.errors.email" class="text-sm text-brand-destructive-text" role="alert">
+                <p v-if="form.errors.email" class="text-sm text-destructive" role="alert">
                     {{ form.errors.email }}
                 </p>
                 <label class="flex gap-2"

@@ -11,7 +11,7 @@ export class RequestError extends Error {
 
 export async function post<T = { next?: string; path?: string }>(
     url: string,
-    data: Record<string, string | number | boolean | null>,
+    data: Record<string, string | number | boolean | string[] | null>,
     csrfToken: string,
 ): Promise<T> {
     const response = await fetch(url, {

@@ -9,7 +9,7 @@ use crate::http::handlers::{
     newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
     newsletter_sequences, newsletter_templates, newsletters, platform, publishing, publishing_account_share_requests,
     publishing_account_shares, publishing_accounts, publishing_schedule, publishing_transfer_undos,
-    publishing_transfers, welcome, workspaces,
+    publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
 };
 use crate::http::middleware::throttle_unsubscribe;
 
@@ -113,6 +113,12 @@ pub fn routes(route: &mut Router) {
         route
             .post("/reset-password", auth::reset)
             .middleware(Throttle::per_minute(5).bucket("reset-password"));
+        route
+            .get("/auth/{provider}/redirect", social_logins::create)
+            .middleware(Throttle::per_minute(10).bucket("social-login"));
+        route
+            .get("/auth/{provider}/callback", social_logins::store)
+            .middleware(Throttle::per_minute(10).bucket("social-login-callback"));
     });
 
     route.middleware(Authenticate).group(|route| {
@@ -265,6 +271,12 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/media", media::upload);
             route.get("/w/{workspace}/media/{file}", media::show);
             route.post("/w/{workspace}/media/{file}/delete", media::remove);
+            route
+                .get("/w/{workspace}/unsplash-photos", unsplash_photos::index)
+                .middleware(Throttle::per_minute(30).bucket("unsplash-search"));
+            route
+                .post("/w/{workspace}/unsplash-photos", unsplash_photos::store)
+                .middleware(Throttle::per_minute(30).bucket("unsplash-import"));
             route.get("/workspaces", workspaces::index);
             route.get("/workspaces/archived", workspaces::archived);
             route

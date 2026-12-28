@@ -123,7 +123,7 @@ function review(campaign: EditedCampaign) {
                 maxlength="200"
                 required
         /></label>
-        <p v-if="campaignForm.errors.subject" class="text-sm text-brand-destructive-text" role="alert">
+        <p v-if="campaignForm.errors.subject" class="text-sm text-destructive" role="alert">
             {{ campaignForm.errors.subject }}
         </p>
         <template v-if="campaignForm.format === 'text'">
@@ -137,11 +137,7 @@ function review(campaign: EditedCampaign) {
                     rows="7"
                 />
             </label>
-            <p
-                v-if="campaignBodyError || campaignForm.errors.body"
-                class="text-sm text-brand-destructive-text"
-                role="alert"
-            >
+            <p v-if="campaignBodyError || campaignForm.errors.body" class="text-sm text-destructive" role="alert">
                 {{ campaignBodyError || campaignForm.errors.body }}
             </p>
             <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -169,7 +165,7 @@ function review(campaign: EditedCampaign) {
                 :show-problems="showBlockProblems"
             />
         </div>
-        <p v-if="documentError || sizeError" class="text-sm text-brand-destructive-text" role="alert">
+        <p v-if="documentError || sizeError" class="text-sm text-destructive" role="alert">
             {{ documentError || sizeError }}
         </p>
         <div class="flex gap-2">

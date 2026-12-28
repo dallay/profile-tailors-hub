@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import DateTimePicker from '@/components/DateTimePicker.vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { message, post, RequestError } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
@@ -304,7 +306,7 @@ async function savePreferences() {
             <p v-if="domainMessage" class="text-sm text-muted-foreground" role="status">
                 {{ domainMessage }}
             </p>
-            <p v-if="domainError" class="text-sm text-brand-destructive-text" role="alert">{{ domainError }}</p>
+            <p v-if="domainError" class="text-sm text-destructive" role="alert">{{ domainError }}</p>
             <Empty v-if="!domains.length">
                 <EmptyHeader>
                     <EmptyTitle>{{ t('No custom domains yet', 'Todavía no hay dominios personalizados') }}</EmptyTitle>
@@ -399,7 +401,7 @@ async function savePreferences() {
                             type="text"
                         />
                     </label>
-                    <p v-if="domainError" class="text-sm text-brand-destructive-text" role="alert">{{ domainError }}</p>
+                    <p v-if="domainError" class="text-sm text-destructive" role="alert">{{ domainError }}</p>
                     <Button :disabled="domainBusy || !domainName.trim()" type="button" @click="createDomain">
                         {{ t('Create TXT challenge', 'Crear challenge TXT') }}
                     </Button>
@@ -418,7 +420,7 @@ async function savePreferences() {
                     >{{ t('New collection', 'Nueva colección') }}
                 </Button>
             </header>
-            <p v-if="collectionError" class="text-sm text-brand-destructive-text" role="alert">
+            <p v-if="collectionError" class="text-sm text-destructive" role="alert">
                 {{ collectionError }}
             </p>
             <p
@@ -484,7 +486,7 @@ async function savePreferences() {
                             required
                         />
                     </label>
-                    <p v-if="collectionError" class="text-sm text-brand-destructive-text" role="alert">
+                    <p v-if="collectionError" class="text-sm text-destructive" role="alert">
                         {{ collectionError }}
                     </p>
                     <Button
@@ -764,11 +766,18 @@ async function savePreferences() {
                                 </option>
                             </select>
                         </label>
-                        <label class="grid gap-1 text-sm"
-                            >{{ t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')
-                            }}<input v-model="expiry" class="rounded-md border bg-background p-2" type="datetime-local"
-                        /></label>
-                        <p v-if="error" class="text-sm text-brand-destructive-text" role="alert">{{ error }}</p>
+                        <div class="grid gap-2">
+                            <Label for="link-expiry">{{
+                                t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')
+                            }}</Label>
+                            <DateTimePicker
+                                id="link-expiry"
+                                v-model="expiry"
+                                :label="t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')"
+                                default-time="23:59"
+                            />
+                        </div>
+                        <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
                         <div class="flex gap-2">
                             <Button :disabled="busy" type="submit">{{ t('Save', 'Guardar') }} </Button>
                             <Button
