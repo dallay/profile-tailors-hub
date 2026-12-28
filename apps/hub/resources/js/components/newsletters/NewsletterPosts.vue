@@ -209,7 +209,7 @@ function review(campaign: EditedCampaign) {
                 ><span class="block text-sm text-muted-foreground"
                     >{{ campaign.state === 'queued' ? t('Queued', 'En cola') : t('Draft', 'Borrador')
                     }}<template v-if="campaign.state === 'queued'">
-                        · {{ campaign.sent }} {{ t('accepted by mailer', 'aceptados por el transporte') }} ·
+                        · {{ campaign.sent }} {{ t('accepted for delivery', 'aceptados para entrega') }} ·
                         {{ campaign.pending }} {{ t('pending', 'pendientes') }} · {{ campaign.uncertain }}
                         {{ t('uncertain', 'inciertos') }} · {{ campaign.failed }} {{ t('failed', 'fallidos') }} ·
                         {{ campaign.suppressed }}

@@ -207,8 +207,8 @@ const formError = computed(
         <p v-if="mailDriver === 'log'" class="rounded-lg border p-4 text-sm">
             {{
                 t(
-                    'The log mailer is active. Newsletter messages are blocked outside tests and are not delivered.',
-                    'El mailer de registro está activo. Los mensajes de Newsletters se bloquean fuera de las pruebas y no se entregan.',
+                    'Email delivery is in log-only mode. Newsletter messages are not sent to subscribers.',
+                    'El envío de correo está en modo de solo registro. Los mensajes del boletín no se envían a los suscriptores.',
                 )
             }}
         </p>

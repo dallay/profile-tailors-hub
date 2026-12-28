@@ -2,6 +2,7 @@ import { computed, inject, provide, ref, watch, type InjectionKey } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { newsletterTabFromUrl, type NewsletterTab } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
+import { sequenceRunStatusLabel as formatSequenceRunStatusLabel } from '@/lib/newsletter-labels';
 import {
     createDraftMemory,
     draftKey,
@@ -340,6 +341,10 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         updateSequenceStatus,
         clearErrors,
     };
+}
+
+export function sequenceRunStatusLabel(status: string) {
+    return formatSequenceRunStatusLabel(status, t);
 }
 
 export function sequenceStatusLabel(status: Sequence['status']) {

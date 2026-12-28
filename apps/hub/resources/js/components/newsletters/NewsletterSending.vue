@@ -11,7 +11,7 @@ import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
-const { resendAccount, mailDriver, sender, domains, activePublication } = toRefs(workspace.props);
+const { resendAccount, sender, domains, activePublication } = toRefs(workspace.props);
 const verifiedDomains = computed(() => domains.value.filter((domain) => domain.status === 'verified'));
 const canRotateResendKey = computed(
     () => resendAccount.value.domainCount === 0 && !resendAccount.value.hasSenderOverride,
@@ -43,8 +43,8 @@ function deleteResendKey() {
         <p class="text-sm text-muted-foreground">
             {{
                 t(
-                    'A workspace Resend key uses BYOK; otherwise email uses the app mailer.',
-                    'Una clave Resend del espacio usa BYOK; sin ella, el correo usa el proveedor global.',
+                    'Add your own Resend key to send from this workspace, or use the platform default email provider.',
+                    'Añade tu propia clave de Resend para enviar desde este espacio o usa el proveedor de correo predeterminado de la plataforma.',
                 )
             }}
         </p>
@@ -67,9 +67,12 @@ function deleteResendKey() {
                         <span class="font-mono">{{ resendAccount.keyLastFour }}</span>
                     </p>
                     <p v-else class="text-sm text-muted-foreground">
-                        {{ t('Not configured. The global ', 'Sin configurar. El proveedor global ')
-                        }}<span class="font-medium">{{ mailDriver }}</span
-                        >{{ t(' mailer will be used.', ' será el proveedor de envío.') }}
+                        {{
+                            t(
+                                'Not configured. Emails will be sent using the platform default email provider.',
+                                'Sin configurar. Los correos se enviarán con el proveedor de correo predeterminado de la plataforma.',
+                            )
+                        }}
                     </p>
                     <p
                         v-if="resendAccount.domainCount || resendAccount.hasSenderOverride"
@@ -176,8 +179,8 @@ function deleteResendKey() {
                             />
                             <FieldDescription>{{
                                 t(
-                                    'Uses MAIL_FROM_NAME and MAIL_FROM_ADDRESS.',
-                                    'Usa MAIL_FROM_NAME y MAIL_FROM_ADDRESS.',
+                                    'Uses the platform default sender name and email address.',
+                                    'Usa el nombre y correo del remitente predeterminado de la plataforma.',
                                 )
                             }}</FieldDescription>
                         </Field>

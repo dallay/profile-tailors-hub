@@ -40,21 +40,33 @@ function submit() {
 }
 </script>
 <template>
-    <Head :title="mode === 'subscribe' ? 'Subscribe' : 'Confirm subscription'" />
+    <Head
+        :title="
+            mode === 'subscribe' ? t('Subscribe', 'Suscribirse') : t('Confirm subscription', 'Confirmar suscripción')
+        "
+    />
     <main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
         <h1 class="text-2xl font-semibold">
             {{
-                mode === 'subscribe' ? 'Subscribe to ' + (publicationName ?? 'the newsletter') : 'Confirm subscription'
+                mode === 'subscribe'
+                    ? t('Subscribe to ', 'Suscribirse a ') + (publicationName ?? t('the newsletter', 'el boletín'))
+                    : t('Confirm subscription', 'Confirmar suscripción')
             }}
         </h1>
         <output v-if="feedback">{{ feedback }}</output>
         <p v-else-if="mode === 'subscribe' && !publicationId" class="rounded-lg border p-4 text-sm">
-            This publication does not have an active signup form.
+            {{
+                t(
+                    'This publication does not have an active signup form.',
+                    'Esta publicación no tiene un formulario de suscripción activo.',
+                )
+            }}
         </p>
         <form v-else class="grid gap-4" @submit.prevent="submit">
             <template v-if="mode === 'subscribe'">
                 <label class="grid gap-1"
-                    >Email<input
+                    >{{ t('Email', 'Correo electrónico')
+                    }}<input
                         v-model="form.email"
                         type="email"
                         required
@@ -66,14 +78,19 @@ function submit() {
                     {{ form.errors.email }}
                 </p>
                 <label class="flex gap-2"
-                    ><input v-model="form.consent" type="checkbox" required :disabled="form.processing" />I agree to
-                    receive this newsletter.</label
+                    ><input v-model="form.consent" type="checkbox" required :disabled="form.processing" />{{
+                        t('I agree to receive this newsletter.', 'Acepto recibir este boletín.')
+                    }}</label
                 >
             </template>
-            <p v-else>Confirm that you want to receive this newsletter.</p>
+            <p v-else>
+                {{
+                    t('Confirm that you want to receive this newsletter.', 'Confirma que quieres recibir este boletín.')
+                }}
+            </p>
             <p v-if="form.hasErrors" role="alert">{{ Object.values(form.errors)[0] }}</p>
             <Button class="w-fit" :disabled="form.processing" type="submit">{{
-                mode === 'subscribe' ? 'Subscribe' : 'Confirm'
+                mode === 'subscribe' ? t('Subscribe', 'Suscribirse') : t('Confirm', 'Confirmar')
             }}</Button>
         </form>
     </main>
