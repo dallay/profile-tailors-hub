@@ -2,16 +2,22 @@
 type QueuedPost = { id: string; due_at: number | null; mine: boolean };
 export type QueueItem<Post extends QueuedPost> = { at: number; post?: Post };
 export type QueueDay<Post extends QueuedPost> = { day: string; items: QueueItem<Post>[] };
-/** A pending post holding a slot of the reader's queue; `post` is named when the reader may see it. */
-export type Hold = { at: number; post: string | null };
+/**
+ * A slot of the reader's queue and how many pending posts hold it. `post` names the one holder
+ * when there is exactly one and the reader may see it.
+ */
+export type Hold = { at: number; count: number; post: string | null };
 
 /**
- * The earliest slot no pending post holds. Every hold counts, so a slot two posts share stays
- * taken when one of them is edited; only the edited post's own hold is set aside.
+ * The earliest slot no pending post holds. A slot two posts share stays taken when one of them is
+ * edited; only a slot the edited post holds alone is set aside.
  */
 export function nextFreeSlot(slots: readonly number[], holds: readonly Hold[], editing?: string): number | undefined {
     return slots.find(
-        (at) => !holds.some((hold) => hold.at === at && (editing === undefined || hold.post !== editing)),
+        (at) =>
+            !holds.some(
+                (hold) => hold.at === at && !(editing !== undefined && hold.count === 1 && hold.post === editing),
+            ),
     );
 }
 

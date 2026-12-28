@@ -54,18 +54,3 @@ test('tabs show the counts the server keeps for the whole channel', () => {
         { view: 'list', count: 120 },
     ]);
 });
-
-test('the page trail survives a reload and steps back one page at a time', async () => {
-    const { pageTrail, pageUrl } = await import('../../resources/js/lib/publishing-lists.ts');
-    const first = '/w/1/publishing?view=drafts&network=linkedin';
-    assert.deepEqual(pageTrail(first), []);
-    const second = pageUrl(first, ['a']);
-    assert.equal(second, '/w/1/publishing?view=drafts&network=linkedin&after=a');
-    const third = pageUrl(second, ['a', 'b']);
-    // Reloading or opening the third page's link knows both earlier pages.
-    assert.deepEqual(pageTrail(third), ['a', 'b']);
-    assert.deepEqual(pageTrail(pageUrl(third, pageTrail(third).slice(0, -1))), ['a']);
-    assert.equal(pageUrl(third, []), first);
-    // A trail without a current cursor is ignored, so another list starts at its first page.
-    assert.deepEqual(pageTrail('/w/1/publishing?view=list&trail=a,b'), []);
-});

@@ -425,6 +425,27 @@ async fn another_workspace_never_reaches_an_account(app: Application) -> laravel
     assert!(tampered.is_err(), "another workspace's account is refused");
     app.assert_database_missing("publications", json!({"post_id":post,"account_id":account}))
         .await;
+
+    // The worker does not rely on that key: a row that names the account anyway, as data written
+    // before the key existed could, still fails closed without a provider call.
+    db::transaction(async move |tx| {
+        tx.query("SET LOCAL session_replication_role = replica")
+            .statement()
+            .await?;
+        tx.query("UPDATE publications SET account_id=$2 WHERE post_id=$1")
+            .bind(post)
+            .bind(account)
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    app.travel(2.minutes());
+    worker::process(post).await?;
+    app.assert_database_has("publications", json!({"post_id":post,"state":"failed"}))
+        .await;
+    app.assert_database_missing("publications", json!({"post_id":post,"state":"published"}))
+        .await;
     Ok(())
 }
 

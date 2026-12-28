@@ -38,15 +38,7 @@ import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
 import { deliveryError } from '@/lib/publishing-errors';
 import { nextFreeSlot as queueSlotAfter, type Hold } from '@/lib/publishing-queue';
-import {
-    listTabViews,
-    pageTrail,
-    pageUrl,
-    postList,
-    postListTabs,
-    type ListView,
-    type PostCounts,
-} from '@/lib/publishing-lists';
+import { listTabViews, postList, postListTabs, type ListView, type PostCounts } from '@/lib/publishing-lists';
 import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -78,6 +70,7 @@ const props = defineProps<{
     /** One window of posts: a page of the current list, or the calendar's visible days. */
     posts: Entry[];
     nextCursor: string | null;
+    prevCursor: string | null;
     postCounts: PostCounts;
     calendar: { days: { day: string; total: number }[]; undated: number } | null;
     heldSlots: Hold[];
@@ -143,13 +136,10 @@ const listView = computed<ListView>(
 );
 const entries = computed(() => postList(props.posts, listView.value));
 const listTabs = computed(() => postListTabs(props.postCounts));
-// The cursors of every page after the first live in the URL (`after`, and the earlier ones in
-// `trail`), so a reload, a shared link and the browser's back button all keep the page and its
-// way back. Another list or channel has a URL without them and starts at the first page.
-const pageCursors = computed(() => pageTrail(page.url));
-const pageNumber = computed(() => pageCursors.value.length + 1);
+// A page names only the cursor next to it (`after` or `before`), so its URL stays short however
+// deep the reader goes, and a reload, a shared link or the back button shows the same page.
 const pageSize = 50;
-// The exact number of posts in the list shown, so the pager can say how many pages there are.
+// The exact number of posts in the list shown; the cursors decide which way the pager can go.
 const listTotal = computed(() => {
     const counts = props.postCounts;
     const totals: Record<ListView, number> = {
@@ -162,25 +152,28 @@ const listTotal = computed(() => {
     };
     return totals[listView.value];
 });
-// The cursor decides whether another page exists; the count only says how many more there are.
-const pageCount = computed(() =>
-    props.nextCursor ? Math.max(pageNumber.value + 1, Math.ceil(listTotal.value / pageSize)) : pageNumber.value,
-);
+// Reka's pagination counts pages; a keyset page only knows whether a page lies either side.
+const pagerPage = computed(() => (props.prevCursor ? 2 : 1));
+const pagerPages = computed(() => pagerPage.value + (props.nextCursor ? 1 : 0));
 const paging = ref(false);
-function showPage(cursors: string[]) {
+function showPage(key: 'after' | 'before', cursor: string) {
     if (paging.value) return;
     paging.value = true;
+    const url = new URL(page.url, 'http://localhost');
+    url.searchParams.delete('after');
+    url.searchParams.delete('before');
+    url.searchParams.set(key, cursor);
     router.get(
-        pageUrl(page.url, cursors),
+        url.pathname + url.search,
         {},
         { preserveState: true, preserveScroll: true, onFinish: () => (paging.value = false) },
     );
 }
 function nextPage() {
-    if (props.nextCursor) showPage([...pageCursors.value, props.nextCursor]);
+    if (props.nextCursor) showPage('after', props.nextCursor);
 }
 function previousPage() {
-    if (pageCursors.value.length) showPage(pageCursors.value.slice(0, -1));
+    if (props.prevCursor) showPage('before', props.prevCursor);
 }
 const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
 function listTabClass(tab: (typeof listTabViews)[number]) {
@@ -378,7 +371,7 @@ watch(
         if (Object.entries(wanted).every(([key, value]) => url.searchParams.get(key) === value)) return;
         for (const [key, value] of Object.entries(wanted)) url.searchParams.set(key, value);
         url.searchParams.delete('after');
-        url.searchParams.delete('trail');
+        url.searchParams.delete('before');
         calendarRequest?.cancel();
         let mine: { cancel: () => void } | undefined;
         router.get(
@@ -388,7 +381,7 @@ watch(
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
-                only: ['posts', 'calendar', 'postCounts', 'heldSlots', 'nextCursor'],
+                only: ['posts', 'calendar', 'postCounts', 'heldSlots', 'nextCursor', 'prevCursor'],
                 onCancelToken: (token) => (calendarRequest = mine = token),
                 onStart: () => (calendarLoading.value = true),
                 onFinish: () => {
@@ -1024,7 +1017,7 @@ async function submit(action: string) {
         <PublishingQueue
             v-else-if="view === 'queue'"
             :entries="entries"
-            :slots="pageCursors.length ? [] : upcomingSlots"
+            :slots="prevCursor ? [] : upcomingSlots"
             :held="heldSlots"
             :zone="zone"
             :schedule-enabled="schedule.enabled && schedule.slots.length > 0"
@@ -1074,25 +1067,28 @@ async function submit(action: string) {
         <nav
             v-if="
                 ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'].includes(view) &&
-                (pageCursors.length || nextCursor)
+                (prevCursor || nextCursor)
             "
             class="flex flex-wrap items-center justify-end gap-2"
             :aria-label="t('Post pages', 'Páginas de publicaciones')"
         >
             <Pagination
-                :page="pageNumber"
-                :total="pageCount * pageSize"
+                :page="pagerPage"
+                :total="pagerPages * pageSize"
                 :items-per-page="pageSize"
                 :disabled="busy || paging"
                 class="mx-0 w-auto justify-end"
-                @update:page="(target: number) => (target > pageNumber ? nextPage() : previousPage())"
+                @update:page="(target: number) => (target > pagerPage ? nextPage() : previousPage())"
             >
                 <PaginationContent>
                     <PaginationPrevious size="sm">
                         <ChevronLeft data-icon="inline-start" />{{ t('Previous page', 'Página anterior') }}
                     </PaginationPrevious>
                     <span class="px-2 text-sm text-muted-foreground tabular-nums" aria-live="polite">{{
-                        t(`Page ${pageNumber} of ${pageCount}`, `Página ${pageNumber} de ${pageCount}`)
+                        t(
+                            `Showing ${posts.length} of ${listTotal} posts`,
+                            `Se muestran ${posts.length} de ${listTotal} publicaciones`,
+                        )
                     }}</span>
                     <PaginationNext size="sm">
                         {{ t('Next page', 'Página siguiente') }}<ChevronRight data-icon="inline-end" />

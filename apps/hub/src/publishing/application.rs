@@ -39,11 +39,13 @@ pub(crate) struct Edit {
     account: Option<uuid::Uuid>,
 }
 
-/// A pending post holding a queue slot. The post is named only when the reader may see it, so
-/// the composer can exempt the post being edited from its own hold.
+/// A queue slot that pending posts hold, with how many of them. One row per slot, so the page
+/// carries at most the schedule's slot count. When exactly one post holds the slot it is named,
+/// if the reader may see it: that is the only case where editing a post frees the slot.
 #[derive(Serialize, FromRow)]
 pub(crate) struct Hold {
     at: i64,
+    count: i64,
     post: Option<uuid::Uuid>,
 }
 
@@ -51,6 +53,7 @@ pub(crate) struct Hold {
 pub(crate) struct Page {
     pub posts: Vec<Entry>,
     pub next_cursor: Option<String>,
+    pub prev_cursor: Option<String>,
     pub counts: Counts,
     pub calendar: Option<Calendar>,
     /// One entry per pending post holding a candidate slot of the reader's own queue.
@@ -191,6 +194,7 @@ impl Author {
             Ok(Page {
                 posts: read.posts,
                 next_cursor: read.next_cursor,
+                prev_cursor: read.prev_cursor,
                 counts: read.counts,
                 calendar: read.calendar,
                 held_slots,
@@ -286,14 +290,16 @@ impl Author {
         reader: uuid::Uuid,
     ) -> laravel::Result<Vec<Hold>> {
         tx.query(
-            "SELECT d.due_at AS at,
-                    CASE WHEN p.visibility='workspace' OR p.created_by=$9 THEN d.post_id END AS post
+            "SELECT d.due_at AS at, count(*) AS count,
+                    CASE WHEN count(*)=1 THEN
+                        max(CASE WHEN p.visibility='workspace' OR p.created_by=$9 THEN d.post_id::text END)::uuid
+                    END AS post
              FROM publications d JOIN posts p ON p.id=d.post_id
              WHERE d.workspace_id=$8 AND d.network=$6
              AND (d.account_id=$1 OR ($4 AND d.account_id IS NULL AND p.user_id=$5 AND d.subject=$7))
              AND d.state IN ('scheduled','queued','publishing') AND d.due_at = ANY(ARRAY(SELECT jsonb_array_elements_text($2::text::jsonb)::bigint))
              AND d.post_id IS DISTINCT FROM $3
-             ORDER BY d.due_at, d.post_id",
+             GROUP BY d.due_at ORDER BY d.due_at",
         )
         .bind(account.id)
         .bind(slots.to_vec())

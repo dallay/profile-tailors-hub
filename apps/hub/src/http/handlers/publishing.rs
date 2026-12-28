@@ -58,10 +58,24 @@ impl Channel {
 pub(crate) struct Listing {
     view: Option<String>,
     after: Option<String>,
-    // Text, so a malformed bound reaches the parser and gets a 422 instead of reading as absent.
-    from: Option<String>,
-    to: Option<String>,
-    zone: Option<String>,
+    before: Option<String>,
+}
+
+/// The calendar bounds as the request wrote them. The query extractor reads a malformed or empty
+/// value as absent, so they come from the raw query string: `to=` is a bad bound, not a missing one.
+fn bounds(request: &Request) -> (Option<String>, Option<String>, Option<String>) {
+    let mut bounds = (None, None, None);
+    let query = request.uri().query().unwrap_or_default();
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        let bound = match key.as_ref() {
+            "from" => &mut bounds.0,
+            "to" => &mut bounds.1,
+            "zone" => &mut bounds.2,
+            _ => continue,
+        };
+        *bound = Some(value.into_owned());
+    }
+    bounds
 }
 
 pub(crate) async fn index(
@@ -70,11 +84,13 @@ pub(crate) async fn index(
     Query(channel): Query<Channel>,
     Query(listing): Query<Listing>,
     session: Session,
+    request: Request,
 ) -> laravel::Result<Response> {
+    let (from, to, zone) = bounds(&request);
     let window = Window::parse(
         listing.view.as_deref(),
-        listing.after.as_deref(),
-        (listing.from.as_deref(), listing.to.as_deref(), listing.zone.as_deref()),
+        (listing.after.as_deref(), listing.before.as_deref()),
+        (from.as_deref(), to.as_deref(), zone.as_deref()),
     )?;
     let spaces = laravel_adapter::list(user.id).await?;
     let active = spaces
@@ -98,7 +114,7 @@ pub(crate) async fn index(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),
         },
     )
     .into_response())

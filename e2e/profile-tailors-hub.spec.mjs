@@ -1184,52 +1184,65 @@ test.describe("Social long channels", () => {
       await expect(tab(owner, english, "Needs attention", "Por revisar")).toHaveText(/3$/);
       await expect(rows(owner)).toHaveCount(50);
       await expect(rows(owner).first()).toContainText("Long draft- 106");
-      await expect(pages(owner, english)).toContainText("Page 1 of 3");
+      await expect(pages(owner, english)).toContainText("Showing 50 of 106 posts");
       await expect(previous(owner)).toBeDisabled();
       expect((await new AxeBuilder({ page: owner }).include('nav[aria-label="Post pages"]').analyze()).violations).toEqual([]);
+      // Every page URL names one cursor, so it stays the same length however deep the reader goes.
+      const cursorOf = (url) => {
+        const params = new URL(url).searchParams;
+        expect(params.has("trail")).toBe(false);
+        expect([params.has("after"), params.has("before")].filter(Boolean)).toHaveLength(1);
+        return params.get("after") ?? params.get("before");
+      };
       await next(owner).focus();
       await owner.keyboard.press("Enter");
       await expect(owner).toHaveURL(/after=/);
       await expect(rows(owner).first()).toContainText("Long draft- 056");
-      await expect(pages(owner, english)).toContainText("Page 2 of 3");
+      const second = owner.url();
+      cursorOf(second);
+      await expect(previous(owner)).toBeEnabled();
 
-      // A failed request keeps the page and its way back, and the same button then works.
-      await owner.route(/[?&]after=.*trail=/, (route) => route.abort());
+      // A failed request keeps the page, and the same button then works.
+      const toThird = (url) => url.searchParams.has("after") && url.href !== second;
+      await owner.route(toThird, (route) => route.abort());
       await next(owner).click();
       await expect(next(owner)).toBeEnabled();
-      await expect(pages(owner, english)).toContainText("Page 2 of 3");
-      await expect(owner).not.toHaveURL(/trail=/);
-      await owner.unroute(/[?&]after=.*trail=/);
+      await expect(rows(owner).first()).toContainText("Long draft- 056");
+      expect(owner.url()).toBe(second);
+      await owner.unroute(toThird);
       // A double click while the page loads moves one page, not two.
-      await owner.route(/[?&]after=.*trail=/, async (route) => {
+      await owner.route(toThird, async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 800));
         await route.continue();
       });
       await next(owner).dblclick();
       await expect(rows(owner)).toHaveCount(6);
       await expect(rows(owner).last()).toContainText("Long draft- 001");
-      await expect(pages(owner, english)).toContainText("Page 3 of 3");
       await expect(next(owner)).toBeDisabled();
-      await owner.unroute(/[?&]after=.*trail=/);
+      await owner.unroute(toThird);
       const third = owner.url();
-      expect(new URL(third).searchParams.get("trail")?.split(",")).toHaveLength(1);
+      cursorOf(third);
+      expect(third.length).toBe(second.length);
 
       // A reload, the browser's back button and a shared link all keep the page and its way back.
       await owner.reload();
-      await expect(pages(owner, english)).toContainText("Page 3 of 3");
+      await expect(rows(owner).last()).toContainText("Long draft- 001");
       await previous(owner).click();
-      await expect(pages(owner, english)).toContainText("Page 2 of 3");
+      await expect(owner).toHaveURL(/before=/);
       await expect(rows(owner).first()).toContainText("Long draft- 056");
+      await expect(rows(owner)).toHaveCount(50);
+      cursorOf(owner.url());
       await owner.goBack();
-      await expect(pages(owner, english)).toContainText("Page 3 of 3");
+      await expect(rows(owner).last()).toContainText("Long draft- 001");
       const shared = await ownerContext.newPage();
       await shared.goto(third);
-      await expect(pages(shared, true)).toContainText("Page 3 of 3");
+      await expect(rows(shared)).toHaveCount(6);
       await previous(shared).click();
       await expect(rows(shared).first()).toContainText("Long draft- 056");
       await previous(shared).click();
       await expect(rows(shared).first()).toContainText("Long draft- 106");
-      await expect(pages(shared, true)).toContainText("Page 1 of 3");
+      await expect(rows(shared)).toHaveCount(50);
+      await expect(previous(shared)).toBeDisabled();
       await shared.close();
       // Another list starts again at its first page.
       await tab(owner, english, "All posts", "Todas").click();

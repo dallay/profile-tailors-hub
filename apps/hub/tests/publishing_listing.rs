@@ -174,6 +174,102 @@ async fn counts_and_lists_never_cross_tenants_or_hidden_private_rows(app: Applic
     Ok(())
 }
 
+/// A page's post ids and the cursors of the pages after and before it.
+async fn walk(app: &Application, user: &User, url: String) -> (Vec<String>, Option<String>, Option<String>) {
+    let response = app.get(url).acting_as(user).await;
+    let inertia = response.assert_inertia();
+    let posts = ids(inertia.prop("posts").expect("posts").as_array().expect("list"));
+    let cursor = |name| inertia.prop(name).expect(name).as_str().map(str::to_owned);
+    (posts, cursor("nextCursor"), cursor("prevCursor"))
+}
+
+#[laravel::test]
+async fn previous_pages_need_only_the_nearest_cursor(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Both ways").await?;
+    seed(workspace, &owner, "draft-", 106, false, "draft", None, "workspace").await?;
+    seed(workspace, &owner, "failed-", 30, false, "failed", None, "workspace").await?;
+    seed(workspace, &owner, "unsure-", 30, false, "uncertain", None, "workspace").await?;
+    let start = laravel::now().timestamp().as_second() + 3_600;
+    seed(
+        workspace,
+        &owner,
+        "pending-",
+        55,
+        false,
+        "scheduled",
+        Some((start, 60)),
+        "workspace",
+    )
+    .await?;
+
+    for view in ["drafts", "attention", "queue"] {
+        let url = |query: &str| page(workspace, &format!("view={view}{query}"));
+        let (first, next, prev) = walk(&app, &owner, url("")).await;
+        assert!(prev.is_none(), "{view}: the first page has nothing before it");
+        let (second, _, back) = walk(&app, &owner, url(&format!("&after={}", next.expect("a second page")))).await;
+        assert_eq!(first.len(), 50, "{view}");
+        assert!(!second.is_empty(), "{view}");
+        // Previous names only the nearest row, and lands on the true first page.
+        let (again, again_next, none) =
+            walk(&app, &owner, url(&format!("&before={}", back.expect("a way back")))).await;
+        assert_eq!(again, first, "{view}: back to the first page");
+        assert!(none.is_none(), "{view}: and nothing before it");
+        assert!(again_next.is_some(), "{view}");
+    }
+
+    // Three pages of drafts: stepping back from the third shows the second, which still has a
+    // way back, then the first.
+    let (_, next, _) = walk(&app, &owner, page(workspace, "view=drafts")).await;
+    let (second, next, _) = walk(
+        &app,
+        &owner,
+        page(workspace, &format!("view=drafts&after={}", next.unwrap())),
+    )
+    .await;
+    let (third, last, back) = walk(
+        &app,
+        &owner,
+        page(workspace, &format!("view=drafts&after={}", next.unwrap())),
+    )
+    .await;
+    assert_eq!(third.len(), 6);
+    assert!(last.is_none());
+    let (middle, forward, back) = walk(
+        &app,
+        &owner,
+        page(workspace, &format!("view=drafts&before={}", back.unwrap())),
+    )
+    .await;
+    assert_eq!(middle, second);
+    assert_eq!(forward.as_deref(), second.last().map(String::as_str));
+    assert!(back.is_some());
+
+    // A link made before every older row was deleted shows the last page instead of nothing.
+    let oldest = third.last().unwrap().clone();
+    let (tail, none, back) = walk(&app, &owner, page(workspace, &format!("view=drafts&after={oldest}"))).await;
+    assert_eq!(tail.len(), 50);
+    assert_eq!(tail.last(), third.get(4), "the rows just newer than the cursor");
+    assert!(none.is_none());
+    assert!(back.is_some());
+
+    for bad in [
+        format!("after={oldest}&before={oldest}"),
+        "before=not-a-uuid".to_owned(),
+        "before=00000000-0000-4000-8000-000000000000".to_owned(),
+    ] {
+        app.get(page(workspace, &format!("view=drafts&{bad}")))
+            .acting_as(&owner)
+            .await
+            .assert_status(422);
+    }
+    app.get(page(workspace, "view=queue&before=12_x"))
+        .acting_as(&owner)
+        .await
+        .assert_status(422);
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_queue_pages_earliest_first(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
@@ -527,9 +623,7 @@ async fn held(app: &Application, workspace: uuid::Uuid, user: &User) -> (Vec<i64
 }
 
 #[laravel::test]
-async fn every_pending_post_on_a_slot_is_one_hold_and_only_its_own_account_counts(
-    app: Application,
-) -> laravel::Result<()> {
+async fn a_slot_is_one_hold_with_its_count_and_only_its_own_account_counts(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let member = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Holds").await?;
@@ -538,10 +632,11 @@ async fn every_pending_post_on_a_slot_is_one_hold_and_only_its_own_account_count
     let other = connect_with_schedule(&app, workspace, &member).await;
     let (slots, before) = held(&app, workspace, &owner).await;
     assert_eq!(before, json!([]));
-    let (first, second) = (slots[0], slots[1]);
+    let (first, second, third) = (slots[0], slots[1], slots[2]);
 
-    // Two posts on the owner's account at the first slot are two holds, each named.
+    // Two posts on the owner's account share the first slot; 200 share the third.
     hold(workspace, &owner, "twin-", 2, first, Some(account)).await;
+    hold(workspace, &owner, "dense-", 200, third, Some(account)).await;
     // The member's own account at the same instant, a time between slots, and posts far beyond
     // the horizon are not the owner's slots.
     hold(workspace, &member, "elsewhere-", 1, first, Some(other)).await;
@@ -558,19 +653,38 @@ async fn every_pending_post_on_a_slot_is_one_hold_and_only_its_own_account_count
     })
     .await?;
 
+    // One row per held slot, however many posts share it. Only a lone holder is named, because
+    // only then can editing that post free the slot.
     let (_, holds) = held(&app, workspace, &owner).await;
-    let holds = holds.as_array().expect("holds");
-    assert_eq!(holds.len(), 3, "{holds:?}");
-    assert_eq!(holds.iter().filter(|hold| hold["at"] == first).count(), 2);
-    assert!(
-        holds.iter().all(|hold| hold["post"].is_string()),
-        "the owner sees their own posts"
+    let legacy = db::table("posts")
+        .filter(col("request_key").eq("legacy-1"))
+        .value::<uuid::Uuid>("id")
+        .await?;
+    assert_eq!(
+        holds,
+        json!([
+            {"at": first, "count": 2, "post": null},
+            {"at": second, "count": 1, "post": legacy},
+            {"at": third, "count": 200, "post": null},
+        ])
     );
-    assert_eq!(holds[2]["at"], second);
 
     // The member's page shows only the member's queue.
     let (_, theirs) = held(&app, workspace, &member).await;
-    assert_eq!(theirs.as_array().expect("holds").len(), 1);
+    assert_eq!(theirs, json!([{"at": first, "count": 1, "post": theirs[0]["post"]}]));
+
+    // Queue skips every held slot, the shared ones included.
+    app.post(format!("/w/{workspace}/publishing/posts?network=linkedin"))
+        .acting_as(&owner)
+        .json(json!({"request_key":"next","action":"queue","body":"Next","expected_delivery_target":"simulated"}))
+        .await
+        .assert_ok();
+    let next = db::table("posts")
+        .filter(col("request_key").eq("next"))
+        .value::<uuid::Uuid>("id")
+        .await?;
+    app.assert_database_has("publications", json!({"post_id":next,"due_at":slots[3]}))
+        .await;
     Ok(())
 }
 

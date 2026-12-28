@@ -26,9 +26,9 @@ const UNDATED: i64 = 50;
 /// What part of the posts a view needs.
 pub(crate) enum Window {
     /// A list, newest first: `ideas`, `drafts`, `published`, `attention` or `list`.
-    List { view: ListView, after: Option<uuid::Uuid> },
-    /// Pending posts, earliest first, after `(due_at, id)`.
-    Queue { after: Option<(i64, uuid::Uuid)> },
+    List { view: ListView, page: Page<uuid::Uuid> },
+    /// Pending posts, earliest first, keyed by `(due_at, id)`.
+    Queue { page: Page<(i64, uuid::Uuid)> },
     /// Dated posts in `[from, to)`, grouped by local day in `zone`.
     Calendar {
         from: i64,
@@ -38,6 +38,28 @@ pub(crate) enum Window {
     },
     /// Views that only need the counts.
     Counts,
+}
+
+/// Which page of a list: the first, the one after a row, or the one before it. A page names one
+/// cursor only, so its URL stays the same length however deep the reader pages.
+#[derive(Clone, Copy)]
+pub(crate) enum Page<K> {
+    First,
+    After(K),
+    Before(K),
+}
+
+impl<K> Page<K> {
+    /// `after` or `before`, never both; a malformed cursor is a 422.
+    fn parse(cursor: (Option<&str>, Option<&str>), key: impl Fn(&str) -> Option<K>) -> laravel::Result<Self> {
+        let invalid = || laravel::abort(422);
+        match cursor {
+            (None, None) => Ok(Self::First),
+            (Some(after), None) => key(after).map(Self::After).ok_or_else(invalid),
+            (None, Some(before)) => key(before).map(Self::Before).ok_or_else(invalid),
+            (Some(_), Some(_)) => Err(invalid()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -54,13 +76,15 @@ impl Window {
     /// the browser asks for one in the reader's own time zone.
     pub(crate) fn parse(
         view: Option<&str>,
-        after: Option<&str>,
+        cursor: (Option<&str>, Option<&str>),
         window: (Option<&str>, Option<&str>, Option<&str>),
     ) -> laravel::Result<Self> {
         let invalid = || laravel::abort(422);
         let list = |view| -> laravel::Result<Self> {
-            let after = after.map(|cursor| parse_id(cursor).ok_or_else(invalid)).transpose()?;
-            Ok(Self::List { view, after })
+            Ok(Self::List {
+                view,
+                page: Page::parse(cursor, parse_id)?,
+            })
         };
         match view {
             None | Some("list") => list(ListView::All),
@@ -68,16 +92,12 @@ impl Window {
             Some("drafts") => list(ListView::Drafts),
             Some("published") => list(ListView::Published),
             Some("attention") => list(ListView::Attention),
-            Some("queue") => {
-                let after = after
-                    .map(|cursor| {
-                        let (due, id) = cursor.split_once('_')?;
-                        Some((due.parse().ok()?, parse_id(id)?))
-                    })
-                    .map(|cursor| cursor.ok_or_else(invalid))
-                    .transpose()?;
-                Ok(Self::Queue { after })
-            }
+            Some("queue") => Ok(Self::Queue {
+                page: Page::parse(cursor, |cursor| {
+                    let (due, id) = cursor.split_once('_')?;
+                    Some((due.parse().ok()?, parse_id(id)?))
+                })?,
+            }),
             Some(view @ ("week" | "month")) => match window {
                 (Some(from), Some(to), Some(zone)) => {
                     let known = jiff::tz::TimeZone::get(zone).is_ok_and(|zone| zone.iana_name().is_some());
@@ -195,6 +215,7 @@ pub(crate) struct Calendar {
 pub(crate) struct Read {
     pub posts: Vec<Entry>,
     pub next_cursor: Option<String>,
+    pub prev_cursor: Option<String>,
     pub counts: Counts,
     pub calendar: Option<Calendar>,
 }
@@ -212,9 +233,10 @@ macro_rules! visible {
         "(p.visibility='workspace' OR p.created_by=$2)"
     };
 }
-// A list driven by the post keyset: ideas, or every post that is not one.
+// A list driven by the post keyset: ideas, or every post that is not one. `<` with `DESC` reads
+// the page after a cursor; `>` with `ASC` reads the page before it, nearest first.
 macro_rules! by_post {
-    ($idea:literal) => {
+    ($idea:literal, $cmp:literal, $dir:literal) => {
         concat!(
             "SELECT ",
             columns!(),
@@ -225,14 +247,21 @@ macro_rules! by_post {
             visible!(),
             " AND p.idea=",
             $idea,
-            " AND ($4::uuid IS NULL OR p.id<$4)
-             ORDER BY p.workspace_id DESC, p.network DESC, p.id DESC LIMIT $5"
+            " AND ($4::uuid IS NULL OR p.id",
+            $cmp,
+            "$4) ORDER BY p.workspace_id ",
+            $dir,
+            ", p.network ",
+            $dir,
+            ", p.id ",
+            $dir,
+            " LIMIT $5"
         )
     };
 }
 // A list of the posts in one delivery state, newest first.
 macro_rules! by_state {
-    ($state:literal, $ideas:literal) => {
+    ($state:literal, $ideas:literal, $cmp:literal, $dir:literal) => {
         concat!(
             "SELECT ",
             columns!(),
@@ -244,47 +273,122 @@ macro_rules! by_state {
             "' AND ",
             visible!(),
             $ideas,
-            " AND ($4::uuid IS NULL OR d.post_id<$4)
-             ORDER BY d.workspace_id DESC, d.network DESC, d.state DESC, d.post_id DESC LIMIT $5"
+            " AND ($4::uuid IS NULL OR d.post_id",
+            $cmp,
+            "$4) ORDER BY d.workspace_id ",
+            $dir,
+            ", d.network ",
+            $dir,
+            ", d.state ",
+            $dir,
+            ", d.post_id ",
+            $dir,
+            " LIMIT $5"
         )
     };
 }
 
-const IDEAS: &str = by_post!("true");
-const ALL: &str = by_post!("false");
-const DRAFTS: &str = by_state!("draft", " AND NOT p.idea");
-const PUBLISHED: &str = by_state!("published", "");
-// Two states, each read newest first from its own index range and merged.
-const ATTENTION: &str = concat!(
-    "SELECT ",
-    columns!(),
-    " FROM (
-        (SELECT post_id FROM publications WHERE workspace_id=$1 AND network=$3 AND state='failed'
-            AND ($4::uuid IS NULL OR post_id<$4)
-            ORDER BY workspace_id DESC, network DESC, state DESC, post_id DESC)
-        UNION ALL
-        (SELECT post_id FROM publications WHERE workspace_id=$1 AND network=$3 AND state='uncertain'
-            AND ($4::uuid IS NULL OR post_id<$4)
-            ORDER BY workspace_id DESC, network DESC, state DESC, post_id DESC)
-     ) x
-     CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=x.post_id OFFSET 0) p
-     JOIN publications d ON d.post_id=x.post_id
-     JOIN users u ON u.id=p.created_by
-     WHERE ",
-    visible!(),
-    " ORDER BY x.post_id DESC LIMIT $5"
-);
-const QUEUE: &str = concat!(
-    "SELECT ",
-    columns!(),
-    " FROM publications d
-     CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
-     JOIN users u ON u.id=p.created_by
-     WHERE d.workspace_id=$1 AND d.network=$3 AND d.state IN ('queued','scheduled','publishing') AND ",
-    visible!(),
-    " AND ($4::bigint IS NULL OR (d.due_at, d.post_id) > ($4, $5))
-     ORDER BY d.workspace_id, d.network, d.due_at, d.post_id LIMIT $6"
-);
+// Two states, each read from its own index range and merged.
+macro_rules! attention {
+    ($cmp:literal, $dir:literal) => {
+        concat!(
+            "SELECT ",
+            columns!(),
+            " FROM (
+                (SELECT post_id FROM publications WHERE workspace_id=$1 AND network=$3 AND state='failed'
+                    AND ($4::uuid IS NULL OR post_id",
+            $cmp,
+            "$4)
+                    ORDER BY workspace_id ",
+            $dir,
+            ", network ",
+            $dir,
+            ", state ",
+            $dir,
+            ", post_id ",
+            $dir,
+            ")
+                UNION ALL
+                (SELECT post_id FROM publications WHERE workspace_id=$1 AND network=$3 AND state='uncertain'
+                    AND ($4::uuid IS NULL OR post_id",
+            $cmp,
+            "$4)
+                    ORDER BY workspace_id ",
+            $dir,
+            ", network ",
+            $dir,
+            ", state ",
+            $dir,
+            ", post_id ",
+            $dir,
+            ")
+             ) x
+             CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=x.post_id OFFSET 0) p
+             JOIN publications d ON d.post_id=x.post_id
+             JOIN users u ON u.id=p.created_by
+             WHERE ",
+            visible!(),
+            " ORDER BY x.post_id ",
+            $dir,
+            " LIMIT $5"
+        )
+    };
+}
+macro_rules! queue {
+    ($cmp:literal, $dir:literal) => {
+        concat!(
+            "SELECT ",
+            columns!(),
+            " FROM publications d
+             CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
+             JOIN users u ON u.id=p.created_by
+             WHERE d.workspace_id=$1 AND d.network=$3 AND d.state IN ('queued','scheduled','publishing') AND ",
+            visible!(),
+            " AND ($4::bigint IS NULL OR (d.due_at, d.post_id) ",
+            $cmp,
+            " ($4, $5))
+             ORDER BY d.workspace_id ",
+            $dir,
+            ", d.network ",
+            $dir,
+            ", d.due_at ",
+            $dir,
+            ", d.post_id ",
+            $dir,
+            " LIMIT $6"
+        )
+    };
+}
+
+/// A page query in reading order and its mirror, which reads the page before a cursor.
+struct Paged {
+    forward: &'static str,
+    backward: &'static str,
+}
+const IDEAS: Paged = Paged {
+    forward: by_post!("true", "<", "DESC"),
+    backward: by_post!("true", ">", "ASC"),
+};
+const ALL: Paged = Paged {
+    forward: by_post!("false", "<", "DESC"),
+    backward: by_post!("false", ">", "ASC"),
+};
+const DRAFTS: Paged = Paged {
+    forward: by_state!("draft", " AND NOT p.idea", "<", "DESC"),
+    backward: by_state!("draft", " AND NOT p.idea", ">", "ASC"),
+};
+const PUBLISHED: Paged = Paged {
+    forward: by_state!("published", "", "<", "DESC"),
+    backward: by_state!("published", "", ">", "ASC"),
+};
+const ATTENTION: Paged = Paged {
+    forward: attention!("<", "DESC"),
+    backward: attention!(">", "ASC"),
+};
+const QUEUE: Paged = Paged {
+    forward: queue!(">", "ASC"),
+    backward: queue!("<", "DESC"),
+};
 // The dated posts of a window, ranked within each local day. The window function needs every
 // row of the window for the exact day totals; the per-day limit bounds what the page receives.
 macro_rules! in_window {
@@ -356,9 +460,9 @@ pub(crate) async fn read(
     {
         counts.add(tally);
     }
-    let probe = (PAGE_SIZE + 1) as i64;
+    let mut cursors = (None, None);
     let (rows, calendar) = match window {
-        Window::List { view, after } => {
+        Window::List { view, page } => {
             let sql = match view {
                 ListView::Ideas => IDEAS,
                 ListView::All => ALL,
@@ -366,28 +470,16 @@ pub(crate) async fn read(
                 ListView::Published => PUBLISHED,
                 ListView::Attention => ATTENTION,
             };
-            let rows = tx
-                .query(sql)
-                .bind(author.workspace)
-                .bind(author.user)
-                .bind(author.network())
-                .bind(after)
-                .bind(probe)
-                .select_as::<Listed>()
-                .await?;
+            let (rows, next, prev) = paged(tx, author, &sql, *page, Key::Post, |post| post.id().to_string()).await?;
+            cursors = (next, prev);
             (rows, None)
         }
-        Window::Queue { after } => {
-            let rows = tx
-                .query(QUEUE)
-                .bind(author.workspace)
-                .bind(author.user)
-                .bind(author.network())
-                .bind(after.map(|(due, _)| due))
-                .bind(after.map(|(_, id)| id))
-                .bind(probe)
-                .select_as::<Listed>()
-                .await?;
+        Window::Queue { page } => {
+            let (rows, next, prev) = paged(tx, author, &QUEUE, *page, Key::Due, |post| {
+                format!("{}_{}", post.due_at().unwrap_or_default(), post.id())
+            })
+            .await?;
+            cursors = (next, prev);
             (rows, None)
         }
         Window::Calendar {
@@ -436,24 +528,76 @@ pub(crate) async fn read(
         }
         Window::Counts => (Vec::new(), None),
     };
-    let paged = matches!(window, Window::List { .. } | Window::Queue { .. });
-    let mut rows = rows;
-    let next_cursor = if paged && rows.len() > PAGE_SIZE {
-        rows.truncate(PAGE_SIZE);
-        rows.last().map(|post| match window {
-            Window::Queue { .. } => format!("{}_{}", post.due_at().unwrap_or_default(), post.id()),
-            _ => post.id().to_string(),
-        })
-    } else {
-        None
-    };
+    let (next_cursor, prev_cursor) = cursors;
     Ok(Read {
         posts: rows
             .into_iter()
             .map(|post| Entry::new(access, author.user, post, shared))
             .collect(),
         next_cursor,
+        prev_cursor,
         counts,
         calendar,
     })
+}
+
+/// A page cursor's columns, bound as `$4`, and `$5` for the queue.
+enum Key {
+    Post(Option<uuid::Uuid>),
+    Due(Option<(i64, uuid::Uuid)>),
+}
+
+async fn rows(tx: &mut Transaction<'_>, author: Author, sql: &'static str, key: Key) -> laravel::Result<Vec<Listed>> {
+    let query = tx
+        .query(sql)
+        .bind(author.workspace)
+        .bind(author.user)
+        .bind(author.network());
+    let query = match key {
+        Key::Post(id) => query.bind(id),
+        Key::Due(cursor) => query.bind(cursor.map(|(due, _)| due)).bind(cursor.map(|(_, id)| id)),
+    };
+    query.bind((PAGE_SIZE + 1) as i64).select_as::<Listed>().await
+}
+
+/// One page and the cursors of the pages next to it. Each read probes one row past the page to
+/// learn whether more follow. A page before a cursor that reaches the start of the list is shown
+/// as the first page instead, so stepping back never ends on a short page.
+async fn paged<K: Copy>(
+    tx: &mut Transaction<'_>,
+    author: Author,
+    sql: &Paged,
+    page: Page<K>,
+    key: fn(Option<K>) -> Key,
+    cursor: fn(&Listed) -> String,
+) -> laravel::Result<(Vec<Listed>, Option<String>, Option<String>)> {
+    let after = match page {
+        Page::Before(at) => {
+            let mut before = rows(tx, author, sql.backward, key(Some(at))).await?;
+            if before.len() > PAGE_SIZE {
+                before.truncate(PAGE_SIZE);
+                before.reverse();
+                let (prev, next) = (before.first().map(cursor), before.last().map(cursor));
+                return Ok((before, next, prev));
+            }
+            None
+        }
+        Page::After(at) => Some(at),
+        Page::First => None,
+    };
+    let mut page = rows(tx, author, sql.forward, key(after)).await?;
+    if let (Some(at), true) = (after, page.is_empty()) {
+        // Every row after the cursor has gone since the link was made: show the last page.
+        let mut last = rows(tx, author, sql.backward, key(Some(at))).await?;
+        let more = last.len() > PAGE_SIZE;
+        last.truncate(PAGE_SIZE);
+        last.reverse();
+        let prev = if more { last.first().map(cursor) } else { None };
+        return Ok((last, None, prev));
+    }
+    let more = page.len() > PAGE_SIZE;
+    page.truncate(PAGE_SIZE);
+    let next = if more { page.last().map(cursor) } else { None };
+    let prev = after.and(page.first().map(cursor));
+    Ok((page, next, prev))
 }
