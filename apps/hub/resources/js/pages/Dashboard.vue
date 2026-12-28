@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed, defineAsyncComponent, ref } from 'vue';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import WorkspaceTour from '@/components/dashboard/WorkspaceTour.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
@@ -144,6 +144,24 @@ function metricPeriod(period: ProductMetric['period']) {
 function quickActionLabel(action: QuickAction) {
     return t(...quickActionLabels[action.id]);
 }
+function quickActionHref(id: QuickAction['id']): string | undefined {
+    return props.overview.suite.quickActions.find((action) => action.id === id)?.href;
+}
+function linkAction(id: QuickAction['id'], en: string, es: string): EmptyStateAction[] {
+    const href = quickActionHref(id);
+    return href ? [{ label: t(en, es), href }] : [];
+}
+const upcomingEmptyActions = computed<EmptyStateAction[]>(() =>
+    linkAction('new-social-post', 'Schedule a post', 'Programar publicación'),
+);
+const draftsEmptyActions = computed<EmptyStateAction[]>(() => [
+    ...linkAction('new-social-post', 'New social post', 'Nueva publicación social'),
+    ...linkAction('new-newsletter', 'New newsletter', 'Nuevo boletín'),
+]);
+const performanceEmptyActions = computed<EmptyStateAction[]>(() => [
+    ...linkAction('create-link', 'Create a short link', 'Crear enlace corto'),
+    ...linkAction('new-social-post', 'Create social post', 'Crear publicación social'),
+]);
 function formatScheduledTime(timestamp: number, timeZone: string | null) {
     const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
     if (timeZone) options.timeZone = timeZone;
@@ -206,19 +224,16 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
                             }}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <Empty v-if="!overview.suite.attention.length">
-                                <EmptyHeader>
-                                    <EmptyTitle>{{
-                                        t('Nothing needs attention', 'Nada requiere atención')
-                                    }}</EmptyTitle>
-                                    <EmptyDescription>{{
-                                        t(
-                                            'Failed or uncertain work will appear here.',
-                                            'El trabajo fallido o incierto aparecerá aquí.',
-                                        )
-                                    }}</EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
+                            <ActionEmptyState
+                                v-if="!overview.suite.attention.length"
+                                :title="t('Nothing needs attention', 'Nada requiere atención')"
+                                :description="
+                                    t(
+                                        'Failed or uncertain work will appear here.',
+                                        'El trabajo fallido o incierto aparecerá aquí.',
+                                    )
+                                "
+                            />
                             <ul v-else class="grid gap-2">
                                 <li v-for="item in overview.suite.attention" :key="item.id">
                                     <Link
@@ -243,17 +258,17 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
                             }}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <Empty v-if="!overview.suite.upcoming.length">
-                                <EmptyHeader>
-                                    <EmptyTitle>{{ t('No upcoming activity', 'No hay actividad próxima') }}</EmptyTitle>
-                                    <EmptyDescription>{{
-                                        t(
-                                            'Scheduled Social posts will appear here.',
-                                            'Las publicaciones sociales programadas aparecerán aquí.',
-                                        )
-                                    }}</EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
+                            <ActionEmptyState
+                                v-if="!overview.suite.upcoming.length"
+                                :title="t('No upcoming activity', 'No hay actividad próxima')"
+                                :description="
+                                    t(
+                                        'Scheduled Social posts will appear here.',
+                                        'Las publicaciones sociales programadas aparecerán aquí.',
+                                    )
+                                "
+                                :actions="upcomingEmptyActions"
+                            />
                             <ul v-else class="grid gap-2">
                                 <li v-for="item in overview.suite.upcoming" :key="item.id">
                                     <Link :href="item.href" class="grid gap-1 rounded-md border p-3 hover:bg-muted">
@@ -283,17 +298,17 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
                             }}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <Empty v-if="!overview.suite.drafts.length">
-                                <EmptyHeader>
-                                    <EmptyTitle>{{ t('No drafts yet', 'Todavía no hay borradores') }}</EmptyTitle>
-                                    <EmptyDescription>{{
-                                        t(
-                                            'Social and Newsletter drafts will appear here.',
-                                            'Los borradores de Social y Newsletters aparecerán aquí.',
-                                        )
-                                    }}</EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
+                            <ActionEmptyState
+                                v-if="!overview.suite.drafts.length"
+                                :title="t('No drafts yet', 'Todavía no hay borradores')"
+                                :description="
+                                    t(
+                                        'Social and Newsletter drafts will appear here.',
+                                        'Los borradores de Social y Newsletters aparecerán aquí.',
+                                    )
+                                "
+                                :actions="draftsEmptyActions"
+                            />
                             <ul v-else class="grid gap-2">
                                 <li v-for="draft in overview.suite.drafts" :key="draft.id">
                                     <Link
@@ -321,19 +336,17 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
                             }}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <Empty v-if="!overview.suite.performance.length">
-                                <EmptyHeader>
-                                    <EmptyTitle>{{
-                                        t('No performance data yet', 'Todavía no hay datos de rendimiento')
-                                    }}</EmptyTitle>
-                                    <EmptyDescription>{{
-                                        t(
-                                            'Performance data will appear when products have activity.',
-                                            'Los datos aparecerán cuando los productos tengan actividad.',
-                                        )
-                                    }}</EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
+                            <ActionEmptyState
+                                v-if="!overview.suite.performance.length"
+                                :title="t('No performance data yet', 'Todavía no hay datos de rendimiento')"
+                                :description="
+                                    t(
+                                        'Performance data will appear when products have activity.',
+                                        'Los datos aparecerán cuando los productos tengan actividad.',
+                                    )
+                                "
+                                :actions="performanceEmptyActions"
+                            />
                             <dl v-else class="grid gap-4 sm:grid-cols-2">
                                 <div
                                     v-for="metric in overview.suite.performance"

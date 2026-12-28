@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ActionAlert from '@/components/ActionAlert.vue';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
@@ -32,7 +34,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { post, RequestError } from '@/lib/workspace-requests';
+import { post } from '@/lib/workspace-requests';
+import { formatRequestError, type RequestErrorRecovery } from '@/lib/request-errors';
 import { calendarWindow, dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
@@ -98,11 +101,32 @@ function invalidateMedia(path: string) {
 }
 const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
+type ActionErrorState = {
+    message: string;
+    recovery: RequestErrorRecovery;
+    action?: string;
+};
 const busy = ref(false),
     open = ref(false),
-    error = ref(''),
+    error = ref<ActionErrorState | null>(null),
     body = ref(''),
     local = ref('');
+const errorActionLabel = computed(() => {
+    if (!error.value) return undefined;
+    if (error.value.recovery === 'refresh') return t('Refresh', 'Actualizar');
+    if (error.value.recovery === 'retry' && error.value.action) return t('Try again', 'Intentar de nuevo');
+    return undefined;
+});
+function recoverFromError() {
+    if (!error.value) return;
+    const { recovery, action } = error.value;
+    error.value = null;
+    if (recovery === 'refresh') {
+        refresh();
+    } else if (recovery === 'retry' && action) {
+        void submit(action);
+    }
+}
 const text = computed(() => postText(body.value, props.capabilities));
 const unsendable = computed(() => text.value.empty || text.value.over);
 /** A post is sent through its author's own connection, so only the author sends it. */
@@ -310,6 +334,21 @@ const emptyState = computed(() => {
             ];
     }
 });
+const emptyListActions = computed<EmptyStateAction[]>(() => {
+    if (view.value === 'attention') return [];
+    const actions: EmptyStateAction[] = [{ label: t('New post', 'Nueva publicación'), onClick: () => editor() }];
+    if (!props.connected && props.driver !== 'disabled') {
+        actions.push({
+            label:
+                props.driver === 'simulated'
+                    ? t('Connect simulator', 'Conectar simulador')
+                    : t('Connect profile', 'Conectar perfil'),
+            onClick: () => void submit('connect'),
+            disabled: busy.value,
+        });
+    }
+    return actions;
+});
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
 const cursor = shallowRef(calendarDate(today()));
 const editable = computed(
@@ -399,6 +438,10 @@ function move(n: number) {
     cursor.value = movePlannerDate(cursor.value, view.value === 'month' ? 'month' : 'week', n);
 }
 function createAtLocalTime(value: string) {
+    if (!value) {
+        editor();
+        return;
+    }
     editor(undefined, value.slice(0, 10));
     local.value = value;
 }
@@ -472,7 +515,7 @@ function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
     mediaId.value = entry?.media_id ?? undefined;
     requestKey = crypto.randomUUID();
-    error.value = '';
+    error.value = null;
     composerPanel.value = 'edit';
     body.value = entry?.body ?? '';
     local.value = entry?.due_at
@@ -506,9 +549,12 @@ onUnmounted(() => clearInterval(timer));
 async function submit(action: string) {
     if (busy.value) return;
     const due = instant(local.value, zone.value);
-    error.value = '';
+    error.value = null;
     if (action === 'schedule' && (!due || due * 1000 <= Date.now())) {
-        error.value = t('Choose an unambiguous future time.', 'Elige una hora futura sin ambigüedad.');
+        error.value = {
+            message: t('Choose an unambiguous future time.', 'Elige una hora futura sin ambigüedad.'),
+            recovery: 'none',
+        };
         return;
     }
     if (
@@ -553,16 +599,19 @@ async function submit(action: string) {
         else if (action === 'schedule') setView('week');
         else refresh();
     } catch (reason) {
-        error.value =
-            reason instanceof RequestError && reason.status === 403
-                ? t(
-                      'Only its author can send this post, and only its author or an owner can cancel or delete it.',
-                      'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
-                  )
-                : t(
-                      'Could not confirm the change. Refresh before retrying.',
-                      'No se pudo confirmar el cambio. Actualiza antes de reintentar.',
-                  );
+        const mapped = formatRequestError(reason, t, {
+            uncertainDelivery: ['publish', 'queue', 'schedule'].includes(action),
+            overrides: {
+                403: {
+                    message: [
+                        'Only its author can send this post, and only its author or an owner can cancel or delete it.',
+                        'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
+                    ],
+                    recovery: 'none',
+                },
+            },
+        });
+        error.value = { ...mapped, action };
     } finally {
         busy.value = false;
     }
@@ -603,7 +652,13 @@ async function submit(action: string) {
                 }}</Button
             >
         </section>
-        <p v-if="error && !open" role="alert">{{ error }}</p>
+        <ActionAlert
+            v-if="error && !open"
+            :message="error.message"
+            :action-label="errorActionLabel"
+            :action-disabled="busy"
+            @action="recoverFromError"
+        />
         <div
             v-if="view !== 'media' && view !== 'preferences'"
             class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
@@ -1057,12 +1112,14 @@ async function submit(action: string) {
                     entry.idea ? t('Idea', 'Idea') : label(entry.state)
                 }}</Badge>
             </button>
-            <Empty v-if="!entries.length" class="rounded-xl border">
-                <EmptyHeader>
-                    <EmptyTitle as="h2">{{ emptyState[0] }}</EmptyTitle>
-                    <EmptyDescription>{{ emptyState[1] }}</EmptyDescription>
-                </EmptyHeader>
-            </Empty>
+            <ActionEmptyState
+                v-if="!entries.length"
+                class="rounded-xl border"
+                title-as="h2"
+                :title="emptyState[0]"
+                :description="emptyState[1]"
+                :actions="emptyListActions"
+            />
         </div>
         <nav
             v-if="
@@ -1206,7 +1263,13 @@ async function submit(action: string) {
                 </div>
                 <footer class="grid gap-3 border-t p-4">
                     <p v-if="selected?.error" role="status" class="text-sm">{{ errorText(selected.error) }}</p>
-                    <p v-if="error" role="alert" class="text-sm font-medium text-brand-destructive-text">{{ error }}</p>
+                    <ActionAlert
+                        v-if="error"
+                        :message="error.message"
+                        :action-label="errorActionLabel"
+                        :action-disabled="busy"
+                        @action="recoverFromError"
+                    />
                     <template v-if="editable">
                         <p v-if="!canSend" class="text-sm text-muted-foreground">
                             {{
