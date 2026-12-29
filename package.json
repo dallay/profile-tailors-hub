@@ -12,7 +12,7 @@
     "build": "pnpm --filter @profiletailors/hub run build",
     "build:ssr": "pnpm --filter @profiletailors/hub run build:ssr",
     "ssr": "pnpm --filter @profiletailors/hub run ssr",
-    "types:check": "pnpm --filter @profiletailors/hub run types:check",
+    "types:check": "pnpm --filter @profiletailors/hub run types:check && pnpm --filter marketing run check",
     "check": "pnpm --filter @profiletailors/hub run check",
     "check:fix": "pnpm --filter @profiletailors/hub run check:fix",
     "lint:markdown": "markdownlint-cli2",
