@@ -425,6 +425,7 @@ pub(crate) async fn list(
     analytics::Deliverability,
     Vec<domains::Domain>,
     Option<senders::Sender>,
+    Vec<imports::ImportJob>,
 )> {
     let ListInput {
         workspace,
@@ -547,6 +548,11 @@ pub(crate) async fn list(
         let (analytics, deliverability) = analytics::summarize(tx, active_publication.id).await?;
         let domains = domains::list(tx, workspace).await?;
         let sender = senders::get(tx, active_publication.id).await?;
+        let subscriber_imports = if role == Role::Owner {
+            imports::list_for_publication(tx, active_publication.id).await?
+        } else {
+            Vec::new()
+        };
         Ok((
             publications,
             active_publication,
@@ -565,6 +571,7 @@ pub(crate) async fn list(
             deliverability,
             domains,
             sender,
+            subscriber_imports,
         ))
     }).await
 }
@@ -808,6 +815,8 @@ pub(crate) mod templates;
 pub(crate) mod content;
 
 pub(crate) mod review;
+
+pub(crate) mod imports;
 
 pub(crate) mod webhook;
 

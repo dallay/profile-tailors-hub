@@ -7,9 +7,10 @@ use crate::http::handlers::{
     newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns, newsletter_domain_verifications,
     newsletter_domains, newsletter_publication_appearance, newsletter_publications, newsletter_recommendations,
     newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
-    newsletter_sequences, newsletter_templates, newsletters, platform, publishing, publishing_account_share_requests,
-    publishing_account_shares, publishing_accounts, publishing_schedule, publishing_transfer_undos,
-    publishing_transfers, welcome, workspaces,
+    newsletter_sequences, newsletter_subscriber_import_errors, newsletter_subscriber_import_previews,
+    newsletter_subscriber_imports, newsletter_templates, newsletters, platform, publishing,
+    publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
+    publishing_transfer_undos, publishing_transfers, welcome, workspaces,
 };
 use crate::http::middleware::throttle_unsubscribe;
 
@@ -210,6 +211,30 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/w/{workspace}/newsletters/subscribers", newsletters::subscribe)
                 .middleware(Throttle::per_minute(30).bucket("newsletter-subscribers"));
+            route
+                .post(
+                    "/w/{workspace}/newsletters/subscriber-imports/preview",
+                    newsletter_subscriber_import_previews::store,
+                )
+                .middleware(Throttle::per_minute(10).bucket("newsletter-subscriber-import-preview"));
+            route.get(
+                "/w/{workspace}/newsletters/subscriber-imports",
+                newsletter_subscriber_imports::index,
+            );
+            route
+                .post(
+                    "/w/{workspace}/newsletters/subscriber-imports",
+                    newsletter_subscriber_imports::store,
+                )
+                .middleware(Throttle::per_minute(5).bucket("newsletter-subscriber-import-commit"));
+            route.get(
+                "/w/{workspace}/newsletters/subscriber-imports/{id}",
+                newsletter_subscriber_imports::show,
+            );
+            route.get(
+                "/w/{workspace}/newsletters/subscriber-imports/{id}/errors",
+                newsletter_subscriber_import_errors::show,
+            );
             route.post(
                 "/w/{workspace}/newsletters/subscribers/{id}/unsubscribe",
                 newsletters::suppress,

@@ -15,6 +15,7 @@ fn schedule(schedule: &mut Schedule) {
         .every_minute()
         .without_overlapping();
     schedule.command("workspaces:purge-expired").hourly();
+    schedule.command("newsletters:purge-expired-imports").hourly();
 }
 
 mod identity;
@@ -83,4 +84,11 @@ async fn dispatch_newsletters() -> laravel::Result<()> {
 #[laravel::console::command("newsletters:reconcile")]
 async fn reconcile_newsletters() -> laravel::Result<()> {
     crate::newsletters::infrastructure::reconcile().await
+}
+
+#[laravel::console::command("newsletters:purge-expired-imports")]
+async fn purge_expired_newsletter_imports(console: &mut laravel::console::Console) -> laravel::Result<()> {
+    let count = crate::newsletters::imports::purge_expired().await?;
+    console.info(format!("Purged {count} expired subscriber import payload(s)."));
+    Ok(())
 }
