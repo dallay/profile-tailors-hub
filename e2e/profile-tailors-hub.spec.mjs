@@ -67,11 +67,21 @@ async function localDateTime(page, offsetMinutes) {
   }, offsetMinutes);
 }
 
+/** Chooses when the composer sends the post: now, at the next free slot, or on a picked date. */
+async function chooseScheduleMode(page, mode, english = false) {
+  const labels = {
+    now: english ? "Publish now" : "Publicar ahora",
+    next: english ? "Next free slot" : "Próximo hueco libre",
+    custom: english ? "Pick a date" : "Elegir fecha",
+  };
+  await page.getByRole("button", { name: english ? "When to publish" : "Cuándo publicar", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: labels[mode], exact: true }).click();
+}
+
 /** Picks a wall time in the composer's date picker, switching it to an exact date first. */
 async function pickSchedule(page, value, english = false) {
-  const exactDate = page.getByRole("button", { name: english ? "Pick date" : "Elegir fecha", exact: true });
-  if ((await exactDate.getAttribute("aria-pressed")) !== "true") await exactDate.click();
   const picker = schedulePicker(page, english);
+  if (!(await picker.isVisible())) await chooseScheduleMode(page, "custom", english);
   await picker.getByRole("button").first().click();
   const cells = page.locator('[data-slot="calendar-cell-trigger"]:not([data-outside-view])');
   await expect(cells.first()).toBeVisible();
@@ -364,12 +374,21 @@ test("Social shares an author's private posts once an owner approves, and undo k
     const drafts = `/w/${workspace}/publishing?view=drafts&network=linkedin`;
     const preferences = `/w/${workspace}/publishing?view=preferences&network=linkedin`;
     await member.goto(drafts);
+    // Drafts of a channel the member never connected, as old ones are; the composer needs a connection.
+    const memberCsrf = (await memberContext.cookies(base.origin)).find((cookie) => cookie.name === "XSRF-TOKEN");
     for (const body of ["Legacy draft one", "Legacy draft two"]) {
-      await member.getByRole("button", { name: "New post" }).click();
-      await member.getByLabel("Post text", { exact: true }).fill(body);
-      await member.getByRole("button", { name: "Save draft" }).click();
-      await expect(member.getByRole("button", { name: new RegExp(body) })).toBeVisible();
+      const response = await member.request.post(
+        new URL(`/w/${workspace}/publishing/posts?network=linkedin`, base).toString(),
+        {
+          data: { action: "save", body, request_key: `legacy-${body}` },
+          headers: { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(memberCsrf?.value ?? "") },
+        },
+      );
+      expect(response.ok()).toBe(true);
     }
+    await member.reload();
+    for (const body of ["Legacy draft one", "Legacy draft two"])
+      await expect(member.getByRole("button", { name: new RegExp(body) })).toBeVisible();
     sql(`UPDATE posts SET visibility = 'private' WHERE workspace_id = '${workspace}' AND body LIKE 'Legacy draft%'`);
     await owner.goto(drafts);
     await expect(owner.getByRole("button", { name: /Legacy draft/ })).toHaveCount(0);
@@ -854,7 +873,7 @@ test("Social sections keep the selected channel on desktop and mobile in both th
     if (variant.width < 768) {
       await page.getByRole("button", { name: english ? "Toggle navigation" : "Alternar navegación" }).click();
     }
-    await expect(navigation.getByRole("link", { name: "Threads", exact: true })).toHaveAttribute(
+    await expect(navigation.getByRole("link", { name: /Threads/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -865,7 +884,7 @@ test("Social sections keep the selected channel on desktop and mobile in both th
       await page.getByRole("button", { name: english ? "Toggle navigation" : "Alternar navegación" }).click();
     }
     await expect(navigation.getByRole("link", { name: queue, exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(navigation.getByRole("link", { name: "Threads", exact: true })).toHaveAttribute(
+    await expect(navigation.getByRole("link", { name: /Threads/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -946,7 +965,7 @@ test("Social queue lists queued posts and open posting slots by day", async ({ p
       "data-value",
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
     );
-    await composer.getByRole("button", { name: english ? "Next slot" : "Próximo hueco", exact: true }).click();
+    await chooseScheduleMode(page, "next", english);
     await expect(composer.getByText(english ? /^Next free slot: / : /^Próximo hueco libre: /)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(composer).toHaveCount(0);
@@ -1070,6 +1089,43 @@ test("Social post lists show their counts and keep the channel", async ({ page }
     await expect(
       page.getByRole("heading", { name: english ? "Nothing needs attention" : "Nada por revisar" }),
     ).toBeVisible();
+  }
+});
+
+test("Social week calendar closes past hours and keeps the current hour open while it has time", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+  try {
+    const page = await context.newPage();
+    await enroll(page, { name: "Social Week User", email: "social-week@example.test" });
+    const socialHref = await page
+      .getByRole("navigation", { name: "Products" })
+      .getByRole("link", { name: "Social", exact: true })
+      .getAttribute("href");
+    const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
+    expect(workspace).toBeDefined();
+    await page.goto(`/w/${workspace}/publishing?network=linkedin`);
+    await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+
+    // Wednesday 19:58: the 19:00 hour has no quarter left with five minutes' notice, 20:00 does.
+    await page.clock.setFixedTime(new Date("2027-01-06T19:58:00Z"));
+    await page.goto(`/w/${workspace}/publishing?view=week&network=linkedin`);
+    const slot = (key) => page.locator(`[data-calendar-slot="${key}"]`);
+    await expect(slot("2027-01-05-10")).toBeDisabled();
+    await expect(slot("2027-01-06-19")).toBeDisabled();
+    await expect(slot("2027-01-06-20")).toBeEnabled();
+    await expect(slot("2027-01-06-20")).toHaveAccessibleName(/ at 8:15 PM: New$/);
+
+    await slot("2027-01-06-20").hover();
+    await expect(slot("2027-01-06-20").getByText("New", { exact: true })).toBeVisible();
+    await slot("2027-01-06-20").click();
+    const composer = page.getByRole("dialog");
+    await expect(schedulePicker(composer, true)).toHaveAttribute("data-value", "2027-01-06T20:15");
+  } finally {
+    await context.close();
   }
 });
 
@@ -1418,6 +1474,9 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
     buffer: await page.screenshot(),
   });
   await expect(page.getByRole("button", { name: "media-library.png", exact: true })).toBeVisible();
+  // A post, even an idea, goes to a connected channel.
+  await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New post", exact: true }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Post text", { exact: true }).fill("Idea created in the editor");
@@ -1442,8 +1501,6 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   await page.getByRole("switch", { name: "Enable posting schedule" }).click();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByText("Schedule saved.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New post", exact: true }).click();
   const queuedEditor = page.getByRole("dialog");
   await queuedEditor
@@ -2448,7 +2505,7 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(
     contextualNavigation.getByRole("link", { name: "Drafts", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await contextualNavigation.getByRole("link", { name: "Threads", exact: true }).click();
+  await contextualNavigation.getByRole("link", { name: /Threads/ }).click();
   await expect(page).toHaveURL(/\/publishing\?network=threads$/);
   await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -2770,7 +2827,7 @@ test("product rail and contextual navigation switch products without changing wo
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("link", { name: "Threads", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Threads/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();
