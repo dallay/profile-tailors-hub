@@ -114,9 +114,8 @@ test('formatBatchErrors formats per-channel and general batch validation errors'
 });
 
 test('networks come from the server map, and only set-up, unconnected ones are offered for connecting', async () => {
-    const { channelNetworks, connectedNetworks, connectableNetworks, channelDisplayName } = await import(
-        '../../resources/js/features/social/domain/composer.ts'
-    );
+    const { channelNetworks, connectedNetworks, connectableNetworks, channelDisplayName } =
+        await import('../../resources/js/features/social/domain/composer.ts');
     const channel = (connected, driver) => ({ connected, driver });
     const channels = {
         linkedin: channel(true, 'live'),
