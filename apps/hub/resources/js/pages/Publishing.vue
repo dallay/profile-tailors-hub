@@ -841,7 +841,7 @@ function errorText(value: string) {
     return text ? t(...text) : value;
 }
 
-function editor(entry?: Entry, day?: string, hour?: number) {
+function editor(entry?: Entry, day?: string, hour?: number, minute = 0) {
     selected.value = entry;
     mediaIds.value = [...(entry?.media_ids ?? [])];
     requestKey = crypto.randomUUID();
@@ -856,7 +856,7 @@ function editor(entry?: Entry, day?: string, hour?: number) {
     local.value = entry?.due_at
         ? wallTime(entry.due_at, zone.value)
         : day
-          ? `${day}T${String(hour ?? 9).padStart(2, '0')}:00`
+          ? `${day}T${String(hour ?? 9).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
           : '';
     scheduleMode.value = entry?.due_at || day || !allSelectedQueueable.value ? 'custom' : 'next';
     open.value = true;
@@ -874,8 +874,8 @@ function connect(network: PublishingChannelKey) {
     void submit('connect');
 }
 
-function createFromSlot(day: string, hour: number) {
-    editor(undefined, day, hour);
+function createFromSlot(day: string, hour: number, minute: number) {
+    editor(undefined, day, hour, minute);
 }
 
 function editEntry(id: string) {

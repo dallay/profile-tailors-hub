@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
+import { firstOpenMinute, hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 import { Plus } from '@lucide/vue';
@@ -26,7 +26,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    create: [day: string, hour: number];
+    create: [day: string, hour: number, minute: number];
     edit: [entryId: string];
 }>();
 
@@ -125,19 +125,35 @@ function isToday(date: CalendarDate) {
     return date.toString() === todayKey.value;
 }
 
-function isPastSlot(date: CalendarDate, hour: number) {
+/** The first minute of an hour a post can still take, or null once the hour has no time left. */
+function openMinute(date: CalendarDate, hour: number): number | null {
     const dateKey = date.toString();
-    if (dateKey < todayKey.value) return true;
-    if (dateKey > todayKey.value) return false;
+    if (dateKey < todayKey.value) return null;
+    if (dateKey > todayKey.value) return 0;
+    return firstOpenMinute(instant(`${dateKey}T${String(hour).padStart(2, '0')}:00`, props.zone), now.value);
+}
 
-    const local = `${date.toString()}T${String(hour).padStart(2, '0')}:00`;
-    const timestamp = instant(local, props.zone);
-    return timestamp === null || timestamp * 1000 <= now.value + 5 * 60_000;
+function isPastSlot(date: CalendarDate, hour: number) {
+    return openMinute(date, hour) === null;
+}
+
+/** The hour the clock is in shades only the time already gone, up to the current-time line. */
+function isCurrentHour(date: CalendarDate, hour: number) {
+    return isToday(date) && currentHour.value === hour;
+}
+
+function createAt(date: CalendarDate, hour: number) {
+    const minute = openMinute(date, hour);
+    if (minute !== null) emit('create', date.toString(), hour, minute);
 }
 
 function slotLabel(date: CalendarDate, hour: number) {
     const day = formatDate(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    return t(`Create post on ${day} at ${formatHour(hour)}`, `Crear publicación el ${day} a las ${formatHour(hour)}`);
+    const minute = openMinute(date, hour) ?? 0;
+    const time = new Intl.DateTimeFormat(locale.value, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(
+        new Date(Date.UTC(2026, 0, 1, hour, minute)),
+    );
+    return t(`Create post on ${day} at ${time}`, `Crear publicación el ${day} a las ${time}`);
 }
 
 function slotTabIndex(date: CalendarDate, hour: number) {
@@ -269,7 +285,7 @@ onUnmounted(() => clearInterval(clockTimer));
                             :tabindex="slotTabIndex(date, hour)"
                             class="absolute inset-0 z-0 flex size-full items-end justify-end rounded-none bg-transparent p-1.5 outline-none hover:bg-muted/40 focus-visible:z-20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:pointer-events-none"
                             type="button"
-                            @click="emit('create', date.toString(), hour)"
+                            @click="createAt(date, hour)"
                             @keydown="moveSlotFocus($event, date, hour)"
                         >
                             <span
@@ -281,6 +297,12 @@ onUnmounted(() => clearInterval(clockTimer));
                                 {{ t('New', 'Nueva') }}
                             </span>
                         </button>
+                        <div
+                            v-if="isCurrentHour(date, hour) && !isPastSlot(date, hour)"
+                            :style="{ height: `${(currentMinute * 96) / 60}px` }"
+                            aria-hidden="true"
+                            class="past-slot pointer-events-none absolute inset-x-0 top-0 z-[1]"
+                        />
                         <div
                             v-if="isToday(date) && currentHour === hour"
                             :style="{ top: `${(currentMinute * 96) / 60}px` }"
