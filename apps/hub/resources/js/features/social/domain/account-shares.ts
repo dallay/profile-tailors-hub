@@ -38,28 +38,22 @@ export type ShareRequest = {
     canWithdraw: boolean;
 };
 
-type Words = readonly [string, string];
+/** A message key and its parameters, which the page translates. */
+export type Message = { key: string; params?: Record<string, string | number> };
 
 const providers: Record<string, string> = { linkedin: 'LinkedIn', threads: 'Threads' };
+const messages = 'social.accountSharing';
 
 /** The account's profile name, or "LinkedIn account" when the provider sent none. */
-export function accountName(account: { provider: string | null; displayName: string | null }): Words {
-    if (account.displayName) return [account.displayName, account.displayName];
+export function accountName(account: { provider: string | null; displayName: string | null }): Message {
+    if (account.displayName) return { key: `${messages}.name.profile`, params: { name: account.displayName } };
     const provider = account.provider ? (providers[account.provider] ?? account.provider) : undefined;
-    if (!provider) return ['A disconnected account', 'Una cuenta desconectada'];
-    return [`${provider} account`, `Cuenta de ${provider}`];
+    if (!provider) return { key: `${messages}.name.disconnected` };
+    return { key: `${messages}.name.provider`, params: { provider } };
 }
 
-const statuses: Record<ShareStatus, Words> = {
-    pending: ['Waiting for an owner', 'Esperando a un propietario'],
-    approved: ['Shared', 'Compartida'],
-    rejected: ['Rejected', 'Rechazada'],
-    withdrawn: ['Withdrawn', 'Retirada'],
-    cancelled: ['Cancelled: the account was disconnected', 'Cancelada: la cuenta se desconectó'],
-};
-
-export function shareStatusText(status: ShareStatus): Words {
-    return statuses[status];
+export function shareStatusText(status: ShareStatus): Message {
+    return { key: `${messages}.status.${status}` };
 }
 
 /** The waiting request for one of the reader's accounts, if any. */
@@ -67,34 +61,20 @@ export function waitingFor(account: ChannelAccount, requests: ShareRequest[]): S
     return requests.find((request) => request.mine && request.account === account.id && request.status === 'pending');
 }
 
+const failures: Record<number, string> = { 409: 'conflict', 403: 'forbidden', 404: 'missing' };
+
 /** Words for the HTTP status of a failed share, request, decision or withdrawal (0 when the request
  * never got an answer). The server decides every one. */
-export function shareFailure(status: number): Words {
-    if (status === 409)
-        return [
-            'This changed in the meantime, or the workspace already shares this profile. The list now shows where it stands.',
-            'Esto cambió mientras tanto, o el espacio ya comparte este perfil. La lista ya muestra su estado actual.',
-        ];
-    if (status === 403)
-        return ['Only a workspace owner can do this.', 'Solo un propietario del espacio puede hacer esto.'];
-    if (status === 404)
-        return ['This account or request is no longer available.', 'Esta cuenta o solicitud ya no está disponible.'];
-    return ['The request could not be completed. Try again.', 'No se pudo completar la solicitud. Inténtalo de nuevo.'];
+export function shareFailure(status: number): Message {
+    return { key: `${messages}.failure.${failures[status] ?? 'other'}` };
 }
 
 /** What a shared account allows, as members read it. */
-export function membersRule(membersCanPublish: boolean): Words {
-    return membersCanPublish
-        ? ['Members can publish through it', 'Los miembros pueden publicar a través de ella']
-        : ['Only owners publish through it', 'Solo los propietarios publican a través de ella'];
+export function membersRule(membersCanPublish: boolean): Message {
+    return { key: `${messages}.rule.${membersCanPublish ? 'members' : 'owners'}` };
 }
 
-/** What turning the switch did, naming the account in each language. */
-export function switchNotice(membersCanPublish: boolean, name: Words): Words {
-    return membersCanPublish
-        ? [`Members can now publish through ${name[0]}.`, `Los miembros ya pueden publicar a través de ${name[1]}.`]
-        : [
-              `Only owners can publish through ${name[0]} now. Posts members scheduled through it will not be sent.`,
-              `Ahora solo los propietarios pueden publicar a través de ${name[1]}. Las publicaciones que los miembros programaron a través de ella no se enviarán.`,
-          ];
+/** What turning the switch did, naming the account as the reader already sees it. */
+export function switchNotice(membersCanPublish: boolean, name: string): Message {
+    return { key: `${messages}.switched.${membersCanPublish ? 'members' : 'owners'}`, params: { name } };
 }

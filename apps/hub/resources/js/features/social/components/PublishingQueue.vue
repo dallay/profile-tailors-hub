@@ -2,11 +2,11 @@
 import { Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
+import { I18nT, useI18n } from 'vue-i18n';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import PublishingPostCard, { type PostCardEntry } from '@/features/social/components/PublishingPostCard.vue';
 import { type Hold, queueDays } from '@/features/social/domain/queue';
 import { wallTime } from '@/features/social/domain/time';
-import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
 type QueueEntry = PostCardEntry & { network: 'linkedin' | 'threads'; due_at: number | null; media_ids: string[] };
@@ -23,10 +23,10 @@ const props = defineProps<{
     errorLabel: (error: string) => string;
 }>();
 const emit = defineEmits<{ create: [local: string]; edit: [entryId: string] }>();
+const { t, locale } = useI18n();
 
 const days = computed(() => queueDays(props.entries, props.slots, props.zone, props.held));
 const today = computed(() => wallTime(Date.now() / 1000, props.zone).slice(0, 10));
-const locale = computed(() => t('en-US', 'es-ES'));
 
 function dayLabel(at: number) {
     return new Intl.DateTimeFormat(locale.value, {
@@ -51,31 +51,25 @@ function time(at: number) {
 
 const emptyActions = computed<EmptyStateAction[]>(() =>
     props.scheduleEnabled
-        ? [{ label: t('Create a post', 'Crear una publicación'), onClick: () => emit('create', '') }]
-        : [{ label: t('Configure posting times', 'Configurar horarios'), href: props.preferencesHref }],
+        ? [{ label: t('social.queue.createPost'), onClick: () => emit('create', '') }]
+        : [{ label: t('social.queue.configureTimes'), href: props.preferencesHref }],
 );
 </script>
 <template>
-    <section
-        :aria-label="t('Queue by day', 'Cola por día')"
-        class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8"
-    >
+    <section :aria-label="t('social.queue.region')" class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8">
         <output v-if="!scheduleEnabled" class="block text-sm text-muted-foreground">
-            {{
-                t(
-                    'Add to queue needs posting times. Open slots appear here once they are set in ',
-                    'Añadir a la cola necesita horarios. Los huecos libres aparecen aquí cuando se configuran en ',
-                )
-            }}
-            <Link :href="preferencesHref" class="font-medium text-foreground underline underline-offset-4"
-                >{{ t('Preferences', 'Preferencias') }}
-            </Link>
-            .
+            <I18nT keypath="social.queue.needsTimes" scope="global">
+                <template #preferences>
+                    <Link :href="preferencesHref" class="font-medium text-foreground underline underline-offset-4">{{
+                        t('social.queue.preferences')
+                    }}</Link>
+                </template>
+            </I18nT>
         </output>
         <section v-for="group in days" :key="group.day" class="flex min-w-0 flex-col gap-4">
             <h2 class="text-base font-semibold">
                 <template v-if="group.day === today"
-                    >{{ t('Today', 'Hoy')
+                    >{{ t('social.queue.today')
                     }}<span class="font-normal text-muted-foreground"
                         >, {{ shortDay(group.items[0].at) }}</span
                     ></template
@@ -104,15 +98,13 @@ const emptyActions = computed<EmptyStateAction[]>(() =>
                     />
                     <button
                         v-else
-                        :aria-label="
-                            t('New post for ', 'Nueva publicación para ') + `${dayLabel(item.at)}, ${time(item.at)}`
-                        "
+                        :aria-label="t('social.queue.newPostFor', { day: dayLabel(item.at), time: time(item.at) })"
                         class="flex min-h-12 w-full items-center gap-2 rounded-xl border bg-card px-4 text-left text-sm font-medium text-muted-foreground shadow-xs transition-colors hover:border-ring/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         type="button"
                         @click="emit('create', wallTime(item.at, zone))"
                     >
                         <Plus aria-hidden="true" class="size-4" />
-                        {{ t('New', 'Nueva') }}
+                        {{ t('social.queue.new') }}
                     </button>
                 </li>
             </ol>
@@ -120,10 +112,8 @@ const emptyActions = computed<EmptyStateAction[]>(() =>
         <ActionEmptyState
             v-if="!days.length"
             :actions="emptyActions"
-            :description="
-                t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.')
-            "
-            :title="t('Nothing in the queue', 'La cola está vacía')"
+            :description="t('social.queue.emptyDescription')"
+            :title="t('social.queue.emptyTitle')"
             class="rounded-xl border border-dashed"
             title-as="h2"
         />

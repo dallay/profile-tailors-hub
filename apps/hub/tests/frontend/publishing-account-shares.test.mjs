@@ -1,13 +1,38 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const { accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor } =
     await import('../../resources/js/features/social/domain/account-shares.ts');
 
+const catalogs = Object.fromEntries(
+    ['en', 'es'].map((locale) => [
+        locale,
+        JSON.parse(
+            readFileSync(new URL(`../../resources/js/features/social/i18n/${locale}.json`, import.meta.url), 'utf8'),
+        ),
+    ]),
+);
+
+/** Reads a message the way vue-i18n does for these files: `{name}` params, no plurals. */
+function read(locale, { key, params = {} }) {
+    const message = key
+        .replace(/^social\./, '')
+        .split('.')
+        .reduce((node, part) => node?.[part], catalogs[locale]);
+    assert.equal(typeof message, 'string', `${locale}: ${key} must exist`);
+    return message.replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
+}
+
+const both = (message) => [read('en', message), read('es', message)];
+
 test('an account is named by its profile, or by its provider when the profile has no name', () => {
-    assert.deepEqual(accountName({ provider: 'linkedin', displayName: 'Ana Pérez' }), ['Ana Pérez', 'Ana Pérez']);
-    assert.deepEqual(accountName({ provider: 'threads', displayName: null }), ['Threads account', 'Cuenta de Threads']);
-    assert.deepEqual(accountName({ provider: null, displayName: null }), [
+    assert.deepEqual(both(accountName({ provider: 'linkedin', displayName: 'Ana Pérez' })), ['Ana Pérez', 'Ana Pérez']);
+    assert.deepEqual(both(accountName({ provider: 'threads', displayName: null })), [
+        'Threads account',
+        'Cuenta de Threads',
+    ]);
+    assert.deepEqual(both(accountName({ provider: null, displayName: null })), [
         'A disconnected account',
         'Una cuenta desconectada',
     ]);
@@ -15,7 +40,7 @@ test('an account is named by its profile, or by its provider when the profile ha
 
 test('every request status reads as words in English and Spanish', () => {
     for (const status of ['pending', 'approved', 'rejected', 'withdrawn', 'cancelled']) {
-        const [english, spanish] = shareStatusText(status);
+        const [english, spanish] = both(shareStatusText(status));
         assert.ok(english && spanish && english !== spanish, status);
     }
 });
@@ -50,24 +75,23 @@ test('only the reader’s own waiting request for that account counts', () => {
 });
 
 test('a conflict, a refusal, a missing row and anything else each say what happened', () => {
-    const answers = [409, 403, 404, 0, 500].map((status) => shareFailure(status));
+    const answers = [409, 403, 404, 0, 500].map((status) => both(shareFailure(status)));
     for (const [english, spanish] of answers) assert.ok(english && spanish && english !== spanish);
     assert.equal(new Set(answers.slice(0, 4).map(([english]) => english)).size, 4);
-    assert.deepEqual(shareFailure(500), shareFailure(0));
+    assert.deepEqual(answers[4], answers[3]);
 });
 
 test('the switch reads as a rule for members and as a notice for the owner, in both languages', () => {
     for (const on of [true, false]) {
-        const [english, spanish] = membersRule(on);
+        const [english, spanish] = both(membersRule(on));
         assert.ok(english && spanish && english !== spanish);
     }
-    assert.notDeepEqual(membersRule(true), membersRule(false));
-    const name = ['LinkedIn account', 'Cuenta de LinkedIn'];
-    assert.deepEqual(switchNotice(true, name), [
+    assert.notDeepEqual(both(membersRule(true)), both(membersRule(false)));
+    assert.deepEqual(both(switchNotice(true, 'LinkedIn account')), [
         'Members can now publish through LinkedIn account.',
-        'Los miembros ya pueden publicar a través de Cuenta de LinkedIn.',
+        'Los miembros ya pueden publicar a través de LinkedIn account.',
     ]);
-    const [english, spanish] = switchNotice(false, name);
-    assert.match(english, /^Only owners can publish through LinkedIn account now\. .*will not be sent\.$/);
+    const [english, spanish] = both(switchNotice(false, 'Cuenta de LinkedIn'));
+    assert.match(english, /^Only owners can publish through Cuenta de LinkedIn now\. .*will not be sent\.$/);
     assert.match(spanish, /Cuenta de LinkedIn.*no se enviarán\.$/);
 });

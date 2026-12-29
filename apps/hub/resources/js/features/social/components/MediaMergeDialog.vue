@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +13,6 @@ import {
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
-import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { post, RequestError } from '@/lib/workspace-requests';
 
@@ -21,6 +21,7 @@ type Copy = { id: string; name: string; posts: number; provider: string | null; 
 const open = defineModel<boolean>('open', { required: true });
 const props = defineProps<{ path: string; file: string | null; csrf: string }>();
 const emit = defineEmits<{ merged: [removed: number] }>();
+const { t } = useI18n();
 
 const copies = ref<Copy[]>([]);
 const keep = ref<string>();
@@ -48,7 +49,7 @@ watch(
             state.value = 'ready';
         } catch {
             state.value = 'error';
-            error.value = t('Could not load the copies.', 'No se pudieron cargar las copias.');
+            error.value = t('social.media.merge.loadFailed');
         }
     },
     { immediate: true },
@@ -66,11 +67,8 @@ async function merge() {
         state.value = 'ready';
         error.value =
             error_ instanceof RequestError && error_.status === 409
-                ? t(
-                      'A post with one of these images is being sent right now. Try again in a minute.',
-                      'Se está enviando una publicación con una de estas imágenes. Inténtalo en un minuto.',
-                  )
-                : t('Could not merge the images.', 'No se pudieron fusionar las imágenes.');
+                ? t('social.media.merge.sending')
+                : t('social.media.merge.failed');
     }
 }
 </script>
@@ -79,23 +77,18 @@ async function merge() {
     <Dialog v-model:open="open">
         <DialogContent class="sm:max-w-xl">
             <DialogHeader>
-                <DialogTitle>{{ t('These images are identical', 'Estas imágenes son iguales') }}</DialogTitle>
+                <DialogTitle>{{ t('social.media.merge.title') }}</DialogTitle>
                 <DialogDescription>
-                    {{
-                        t(
-                            'Choose the one to keep. Posts that use the others will use it instead and look exactly the same; the others are removed from your library.',
-                            'Elige con cuál te quedas. Las publicaciones que usan las demás pasarán a usar esta y se verán exactamente igual; las demás se quitan de tu biblioteca.',
-                        )
-                    }}
+                    {{ t('social.media.merge.description') }}
                 </DialogDescription>
             </DialogHeader>
             <output v-if="state === 'loading'" class="flex justify-center py-6">
-                <Spinner aria-hidden="true" /><span class="sr-only">{{ t('Loading…', 'Cargando…') }}</span>
+                <Spinner aria-hidden="true" /><span class="sr-only">{{ t('social.media.merge.loading') }}</span>
             </output>
             <RadioGroup
                 v-else-if="copies.length"
                 v-model="keep"
-                :aria-label="t('Image to keep', 'Imagen que conservas')"
+                :aria-label="t('social.media.merge.keep')"
                 class="grid gap-2"
             >
                 <label
@@ -114,11 +107,7 @@ async function merge() {
                     <span class="flex min-w-0 flex-col">
                         <span class="truncate text-sm font-medium">{{ copy.name }}</span>
                         <span class="text-xs text-muted-foreground">
-                            {{
-                                copy.posts
-                                    ? t(`In ${copy.posts} post(s)`, `En ${copy.posts} publicación(es)`)
-                                    : t('Not in any post', 'No está en ninguna publicación')
-                            }}
+                            {{ t('social.media.merge.posts', { count: copy.posts }, copy.posts) }}
                             <template v-if="copy.credit_name"> · {{ copy.credit_name }} · Unsplash</template>
                         </span>
                     </span>
@@ -128,10 +117,10 @@ async function merge() {
                 <AlertDescription>{{ error }}</AlertDescription>
             </Alert>
             <DialogFooter>
-                <Button variant="ghost" @click="open = false">{{ t('Cancel', 'Cancelar') }}</Button>
+                <Button variant="ghost" @click="open = false">{{ t('social.media.cancel') }}</Button>
                 <Button :disabled="state !== 'ready' || !keep" @click="merge">
                     <Spinner v-if="state === 'saving'" data-icon="inline-start" />
-                    {{ t('Keep this one and merge', 'Quedarme con esta y fusionar') }}
+                    {{ t('social.media.merge.submit') }}
                 </Button>
             </DialogFooter>
         </DialogContent>

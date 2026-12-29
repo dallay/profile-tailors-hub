@@ -31,6 +31,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Spinner } from '@/components/ui/spinner';
@@ -85,7 +86,7 @@ import {
     type PublishingNetworkFilter,
 } from '@/features/social/domain/composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
-import { t } from '@/lib/locale';
+import { t as legacyT } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
 
@@ -135,6 +136,7 @@ const props = defineProps<{
     unsplash?: boolean;
 }>();
 const page = usePage();
+const { t, te, locale } = useI18n();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
 const mediaIds = ref<string[]>([]);
@@ -177,10 +179,10 @@ function invalidateMedia(path: string) {
     if (path === mediaBase.value) mediaRefresh.value++;
 }
 const networkName = computed(() =>
-    props.network === 'all' ? t('All channels', 'Todos los canales') : channelDisplayName(props.network),
+    props.network === 'all' ? t('social.page.allChannels') : channelDisplayName(props.network),
 );
 const networkFilterOptions: { value: PublishingNetworkFilter; label: () => string }[] = [
-    { value: 'all', label: () => t('All channels', 'Todos los canales') },
+    { value: 'all', label: () => t('social.page.allChannels') },
     { value: 'linkedin', label: () => 'LinkedIn' },
     { value: 'threads', label: () => 'Threads' },
 ];
@@ -198,8 +200,8 @@ const busy = ref(false),
     local = ref('');
 const errorActionLabel = computed(() => {
     if (!error.value) return undefined;
-    if (error.value.recovery === 'refresh') return t('Refresh', 'Actualizar');
-    if (error.value.recovery === 'retry' && error.value.action) return t('Try again', 'Intentar de nuevo');
+    if (error.value.recovery === 'refresh') return t('social.page.recovery.refresh');
+    if (error.value.recovery === 'retry' && error.value.action) return t('social.page.recovery.retry');
     return undefined;
 });
 function recoverFromError() {
@@ -292,25 +294,19 @@ const composerChannelNames = computed(() =>
 );
 const composerDescription = computed(() => {
     if (selected.value?.state === 'mocked') {
-        return t(
-            'Test mode accepted this post; no public post was created.',
-            'El modo de prueba aceptó esta publicación; no se creó una publicación pública.',
-        );
+        return t('social.composer.mocked');
     }
     const targets = composerChannels.value.map((net) => props.channels[net].deliveryTarget);
     if (targets.some((target) => target === null)) {
-        return t('Provider configuration is incomplete.', 'La configuración del proveedor está incompleta.');
+        return t('social.composer.incomplete');
     }
     if (targets.length > 0 && targets.every((target) => target === 'wiremock')) {
-        return t(
-            'Test mode only; no public post will be created.',
-            'Solo modo de prueba; no se creará una publicación pública.',
-        );
+        return t('social.composer.testOnly');
     }
     if (targets.length > 0 && targets.every((target) => target === 'simulated')) {
-        return t('Simulation only', 'Solo simulación');
+        return t('social.composer.simulationOnly');
     }
-    return t('Public post on ', 'Publicación pública en ') + (composerChannelNames.value || networkName.value);
+    return t('social.composer.publicOn', { channels: composerChannelNames.value || networkName.value });
 });
 /** A post goes only through a connected profile; drafts-only channels have nothing to connect. */
 const selectableChannels = computed(() =>
@@ -367,11 +363,10 @@ const maxMedia = computed(() =>
 );
 const primaryLabel = computed(() => {
     const wiremock = anySelectedWiremock.value;
-    if (scheduleMode.value === 'now')
-        return wiremock ? t('Run test post', 'Ejecutar publicación de prueba') : t('Publish now', 'Publicar ahora');
+    if (scheduleMode.value === 'now') return wiremock ? t('social.composer.runTest') : t('social.composer.publishNow');
     if (scheduleMode.value === 'next')
-        return wiremock ? t('Queue test post', 'Encolar publicación de prueba') : t('Add to queue', 'Añadir a la cola');
-    return t('Schedule', 'Programar');
+        return wiremock ? t('social.composer.queueTest') : t('social.composer.addToQueue');
+    return t('social.composer.scheduleAction');
 });
 const primaryDisabled = computed(
     () =>
@@ -381,37 +376,23 @@ const primaryDisabled = computed(
         (scheduleMode.value === 'custom' && !local.value),
 );
 const scheduleHelp = computed(() => {
-    if (scheduleMode.value === 'now')
-        return t(
-            `Sends to ${composerChannelNames.value} right away.`,
-            `Se envía a ${composerChannelNames.value} al momento.`,
-        );
+    if (scheduleMode.value === 'now') return t('social.composer.sendsNow', { channels: composerChannelNames.value });
     if (allSelectedQueueable.value)
-        return (
-            t('Next free slot: ', 'Próximo hueco libre: ') +
-            composerNextSlots.value
+        return t('social.composer.nextFreeSlot', {
+            slots: composerNextSlots.value
                 .map((item) => {
                     const when = wallTime(item.slot!, zone.value).replace('T', ' ');
                     return composerNextSlots.value.length > 1 ? `${channelDisplayName(item.network)} ${when}` : when;
                 })
-                .join(' · ')
-        );
+                .join(' · '),
+        });
     if (composerNextSlots.value.some((item) => item.slot === undefined && item.scheduleEnabled))
-        return t(
-            'No free posting slot in the next 14 days. Pick a date instead.',
-            'No hay huecos libres en los próximos 14 días. Elige una fecha.',
-        );
-    return t(
-        'The queue needs posting times for every selected channel. Set them in Preferences.',
-        'La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.',
-    );
+        return t('social.composer.noFreeSlot');
+    return t('social.composer.needsTimes');
 });
 
 function overLimit(network: PublishingChannelKey, over: number) {
-    return t(
-        `${over} ${over === 1 ? 'character' : 'characters'} over the ${channelDisplayName(network)} limit`,
-        `${over} ${over === 1 ? 'carácter' : 'caracteres'} por encima del límite de ${channelDisplayName(network)}`,
-    );
+    return t('social.composer.overLimit', { count: over, network: channelDisplayName(network) }, over);
 }
 
 function runPrimary() {
@@ -494,11 +475,11 @@ function listTabClass(tab: (typeof listTabViews)[number]) {
 
 function listTabLabel(tab: (typeof listTabViews)[number]) {
     const labels = {
-        queue: t('Queue', 'Cola'),
-        drafts: t('Drafts', 'Borradores'),
-        published: t('Sent', 'Enviadas'),
-        attention: t('Needs attention', 'Por revisar'),
-        list: t('All posts', 'Todas'),
+        queue: t('social.page.tabs.queue'),
+        drafts: t('social.page.tabs.drafts'),
+        published: t('social.page.tabs.published'),
+        attention: t('social.page.tabs.attention'),
+        list: t('social.page.tabs.list'),
     };
     return labels[tab];
 }
@@ -506,131 +487,104 @@ function listTabLabel(tab: (typeof listTabViews)[number]) {
 const hasLocalMetrics = computed(() => props.postCounts.measured > 0);
 const insightsMetrics = computed(() => [
     {
-        label: t('Posts in queue', 'Publicaciones en cola'),
+        label: t('social.insights.queue'),
         value: props.postCounts.queue,
     },
     {
-        label: t('Published posts', 'Publicaciones enviadas'),
+        label: t('social.insights.published'),
         value: props.postCounts.published,
     },
     {
-        label: t('Drafts', 'Borradores'),
+        label: t('social.insights.drafts'),
         value: props.postCounts.drafts,
     },
 ]);
 const reportRows = computed(() => [
     {
-        label: t('Drafts', 'Borradores'),
+        label: t('social.reports.rows.drafts'),
         value: props.postCounts.drafts,
     },
     {
-        label: t('Scheduled', 'Programadas'),
+        label: t('social.reports.rows.scheduled'),
         value: props.postCounts.scheduled,
     },
     {
-        label: t('Queued', 'En cola'),
+        label: t('social.reports.rows.queued'),
         value: props.postCounts.queued,
     },
     {
-        label: t('Published', 'Publicadas'),
+        label: t('social.reports.rows.published'),
         value: props.postCounts.published,
     },
     {
-        label: t('Failed', 'Fallidas'),
+        label: t('social.reports.rows.failed'),
         value: props.postCounts.failed,
     },
     {
-        label: t('Uncertain', 'Por revisar'),
+        label: t('social.reports.rows.uncertain'),
         value: props.postCounts.uncertain,
     },
 ]);
 const pageTitle = computed(() => {
     switch (view.value) {
         case 'ideas':
-            return 'Ideas';
+            return t('social.page.title.ideas');
         case 'drafts':
-            return t('Drafts', 'Borradores');
+            return t('social.page.title.drafts');
         case 'media':
-            return t('Media Library', 'Biblioteca de medios');
+            return t('social.page.title.media');
         case 'queue':
-            return t('Queue', 'Cola');
+            return t('social.page.title.queue');
         case 'published':
-            return t('Published', 'Publicadas');
+            return t('social.page.title.published');
         case 'attention':
-            return t('Needs attention', 'Por revisar');
+            return t('social.page.title.attention');
         case 'preferences':
-            return t('Preferences', 'Preferencias');
+            return t('social.page.title.preferences');
         case 'insights':
-            return t('Insights', 'Estadísticas');
+            return t('social.page.title.insights');
         case 'reports':
-            return t('Reports', 'Informes');
+            return t('social.page.title.reports');
         case 'week':
         case 'month':
-            return t('Calendar', 'Calendario');
+            return t('social.page.title.calendar');
         default:
             return props.network === 'all'
-                ? t('Posts across all channels', 'Publicaciones en todos los canales')
-                : t('Posts on ', 'Publicaciones en ') + networkName.value;
+                ? t('social.page.postsAcross')
+                : t('social.page.postsOn', { network: networkName.value });
     }
 });
 const emptyState = computed(() => {
     switch (view.value) {
         case 'ideas':
-            return [
-                t('No ideas yet', 'Todavía no hay ideas'),
-                t('Save an idea to keep it for later.', 'Guarda una idea para retomarla después.'),
-            ];
+            return [t('social.page.empty.ideas.title'), t('social.page.empty.ideas.description')];
         case 'drafts':
-            return [
-                t('No drafts yet', 'Todavía no hay borradores'),
-                t(
-                    'Save a draft before connecting your profile.',
-                    'Puedes guardar un borrador antes de conectar tu perfil.',
-                ),
-            ];
+            return [t('social.page.empty.drafts.title'), t('social.page.empty.drafts.description')];
         case 'queue':
-            return [
-                t('Nothing in the queue', 'La cola está vacía'),
-                t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.'),
-            ];
+            return [t('social.page.empty.queue.title'), t('social.page.empty.queue.description')];
         case 'published':
-            return [
-                t('No published posts yet', 'Todavía no hay publicaciones'),
-                t('Published posts will appear here.', 'Las publicaciones enviadas aparecerán aquí.'),
-            ];
+            return [t('social.page.empty.published.title'), t('social.page.empty.published.description')];
         case 'attention':
-            return [
-                t('Nothing needs attention', 'Nada por revisar'),
-                t(
-                    'Posts that failed or whose result is unknown will appear here.',
-                    'Las publicaciones fallidas o con resultado desconocido aparecerán aquí.',
-                ),
-            ];
+            return [t('social.page.empty.attention.title'), t('social.page.empty.attention.description')];
         default:
-            return [
-                t('No posts yet', 'Aún no hay publicaciones'),
-                t(
-                    'Save a draft before connecting your profile.',
-                    'Puedes guardar un borrador antes de conectar tu perfil.',
-                ),
-            ];
+            return [t('social.page.empty.list.title'), t('social.page.empty.list.description')];
     }
 });
 const emptyListActions = computed<EmptyStateAction[]>(() => {
     if (view.value === 'attention') return [];
     const primaryLabel =
         view.value === 'ideas'
-            ? t('Save an idea', 'Guardar una idea')
+            ? t('social.page.emptyActions.idea')
             : view.value === 'drafts'
-              ? t('Create a draft', 'Crear un borrador')
-              : t('Create a post', 'Crear una publicación');
+              ? t('social.page.emptyActions.draft')
+              : t('social.page.emptyActions.post');
     const actions: EmptyStateAction[] = [{ label: primaryLabel, onClick: () => editor() }];
     if (!props.connected && props.driver !== 'disabled') {
         actions.push({
             label:
                 props.driver === 'simulated'
-                    ? t('Set up simulator', 'Configurar simulador')
-                    : t('Connect a profile', 'Conectar un perfil'),
+                    ? t('social.page.emptyActions.simulator')
+                    : t('social.page.emptyActions.connect'),
             onClick: () => void submit('connect'),
             disabled: busy.value,
         });
@@ -789,7 +743,7 @@ function setNetwork(next: PublishingNetworkFilter) {
     );
 }
 function formatCalendarDate(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
-    return new Intl.DateTimeFormat(t('en-US', 'es-ES'), { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
+    return new Intl.DateTimeFormat(locale.value, { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
 }
 
 function isInCurrentMonth(date: CalendarDate) {
@@ -806,31 +760,13 @@ function calendarDate(value: string) {
 }
 
 function label(state: string) {
-    const labels: Record<string, [string, string]> = {
-        ideas: ['Ideas', 'Ideas'],
-        media: ['Media', 'Imágenes'],
-        draft: ['Draft', 'Borrador'],
-        drafts: ['Drafts', 'Borradores'],
-        queue: ['Queue', 'Cola'],
-        scheduled: ['Scheduled', 'Programada'],
-        published: ['Published', 'Publicada'],
-        mocked: ['Test mode', 'Modo de prueba'],
-        queued: ['Queued', 'En cola'],
-        publishing: ['Publishing', 'Enviando'],
-        failed: ['Failed', 'Fallida'],
-        uncertain: ['Check network', 'Revisar en la red'],
-        cancelled: ['Cancelled', 'Cancelada'],
-        list: ['List', 'Lista'],
-        week: ['Week', 'Semana'],
-        month: ['Month', 'Mes'],
-    };
-    const translation = labels[state];
-    return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
+    const key = `social.states.${state}`;
+    return te(key) ? t(key) : state.charAt(0).toUpperCase() + state.slice(1);
 }
 
 function errorText(value: string) {
-    const text = deliveryError(value);
-    return text ? t(...text) : value;
+    const key = deliveryError(value);
+    return key ? t(key) : value;
 }
 
 function editor(entry?: Entry, day?: string, hour?: number, minute = 0) {
@@ -892,19 +828,13 @@ async function submit(action: string) {
     error.value = null;
     if (action === 'schedule' && (!due || due * 1000 <= Date.now())) {
         error.value = {
-            message: t('Choose an unambiguous future time.', 'Elige una hora futura sin ambigüedad.'),
+            message: t('social.page.futureTime'),
             recovery: 'none',
         };
         return;
     }
-    if (
-        action === 'disconnect' &&
-        !window.confirm(
-            t('Disconnect and cancel pending posts?', '¿Desconectar y cancelar las publicaciones pendientes?'),
-        )
-    )
-        return;
-    if (action === 'delete' && !window.confirm(t('Delete this draft?', '¿Eliminar el borrador?'))) return;
+    if (action === 'disconnect' && !window.confirm(t('social.page.confirmDisconnect'))) return;
+    if (action === 'delete' && !window.confirm(t('social.page.confirmDelete'))) return;
     busy.value = true;
     try {
         const isConnectionAction = ['connect', 'disconnect'].includes(action);
@@ -979,7 +909,7 @@ async function submit(action: string) {
         if (batchDetail) {
             error.value = { message: batchDetail, recovery: 'none' };
         } else {
-            const mapped = formatRequestError(reason, t, {
+            const mapped = formatRequestError(reason, legacyT, {
                 uncertainDelivery: ['publish', 'queue', 'schedule'].includes(action),
                 overrides: {
                     403: {
@@ -1003,7 +933,7 @@ async function submit(action: string) {
         <template #toolbar>
             <Button size="sm" @click="editor()">
                 <Plus />
-                {{ t('New post', 'Nueva publicación') }}
+                {{ t('social.page.newPost') }}
             </Button>
         </template>
         <section class="flex flex-wrap items-start justify-between gap-4">
@@ -1020,17 +950,17 @@ async function submit(action: string) {
                     />
                     <span>{{
                         driver === 'simulated'
-                            ? t('Simulation · nothing is sent', 'Simulación · sin envíos reales')
+                            ? t('social.page.driver.simulated')
                             : driver === 'disabled'
-                              ? t('Drafts only', 'Solo borradores')
-                              : t('Public visibility', 'Visibilidad pública')
+                              ? t('social.page.driver.disabled')
+                              : t('social.page.driver.public')
                     }}</span>
                 </p>
             </div>
             <div v-if="network === 'all'" class="flex flex-wrap items-center gap-2">
                 <Badge v-for="ch in ALL_CHANNELS" :key="ch" :variant="channels[ch].connected ? 'secondary' : 'outline'">
                     {{ channelDisplayName(ch) }} ·
-                    {{ channels[ch].connected ? t('Connected', 'Conectado') : t('Not connected', 'Sin conectar') }}
+                    {{ channels[ch].connected ? t('social.page.connected') : t('social.page.notConnected') }}
                 </Badge>
             </div>
             <Button
@@ -1040,10 +970,10 @@ async function submit(action: string) {
                 @click="submit(connected ? 'disconnect' : 'connect')"
                 >{{
                     connected
-                        ? t('Disconnect', 'Desconectar')
+                        ? t('social.page.disconnect')
                         : driver === 'simulated'
-                          ? t('Connect simulator', 'Conectar simulador')
-                          : t('Connect ', 'Conectar ') + networkName
+                          ? t('social.page.connectSimulator')
+                          : t('social.page.connectNetwork', { network: networkName })
                 }}
             </Button>
         </section>
@@ -1060,7 +990,7 @@ async function submit(action: string) {
         >
             <nav
                 v-if="showListTabs"
-                :aria-label="t('Post lists', 'Listas de publicaciones')"
+                :aria-label="t('social.page.postLists')"
                 class="-mx-1 -mb-px max-w-full overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none]"
             >
                 <div class="flex w-max gap-5">
@@ -1078,10 +1008,10 @@ async function submit(action: string) {
                 </div>
             </nav>
             <div v-else-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1 pb-3">
-                <Button :aria-label="t('Previous', 'Anterior')" size="icon-sm" variant="ghost" @click="move(-1)">
+                <Button :aria-label="t('social.page.previous')" size="icon-sm" variant="ghost" @click="move(-1)">
                     <ChevronLeft />
                 </Button>
-                <Button :aria-label="t('Next', 'Siguiente')" size="icon-sm" variant="ghost" @click="move(1)">
+                <Button :aria-label="t('social.page.next')" size="icon-sm" variant="ghost" @click="move(1)">
                     <ChevronRight />
                 </Button>
                 <span
@@ -1091,11 +1021,11 @@ async function submit(action: string) {
                 >
                     {{ periodLabel }}
                 </span>
-                <Button size="sm" variant="outline" @click="goToday">{{ t('Today', 'Hoy') }}</Button>
+                <Button size="sm" variant="outline" @click="goToday">{{ t('social.page.today') }}</Button>
             </div>
             <div class="flex flex-wrap items-center gap-2 pb-3 sm:ml-auto sm:justify-end">
                 <fieldset
-                    :aria-label="t('Channel filter', 'Filtro de canales')"
+                    :aria-label="t('social.page.channelFilter')"
                     class="inline-flex rounded-lg border bg-background p-0.5"
                 >
                     <Button
@@ -1111,7 +1041,7 @@ async function submit(action: string) {
                 </fieldset>
                 <fieldset
                     v-if="showCalendarModes"
-                    :aria-label="t('Calendar view', 'Vista del calendario')"
+                    :aria-label="t('social.page.calendarView')"
                     class="inline-flex rounded-lg border bg-background p-0.5"
                 >
                     <Button
@@ -1125,7 +1055,7 @@ async function submit(action: string) {
                         ><component :is="calendarModeIcons[mode]" data-icon="inline-start" />{{ label(mode) }}
                     </Button>
                 </fieldset>
-                <NativeSelect v-model="zone" :aria-label="t('Time zone', 'Zona horaria')" class="max-w-56" size="sm">
+                <NativeSelect v-model="zone" :aria-label="t('social.page.timeZone')" class="max-w-56" size="sm">
                     <NativeSelectOption v-for="item in zones" :key="item" :value="item">{{ item }}</NativeSelectOption>
                 </NativeSelect>
             </div>
@@ -1161,25 +1091,16 @@ async function submit(action: string) {
             <article>
                 <Card>
                     <CardHeader>
-                        <CardTitle as="h2">{{ t('Publishing activity', 'Actividad de publicación') }}</CardTitle>
+                        <CardTitle as="h2">{{ t('social.insights.title') }}</CardTitle>
                         <CardDescription
-                            >{{ t('Historical totals for ', 'Totales históricos para ') + networkName }}
+                            >{{ t('social.insights.description', { network: networkName }) }}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <Empty v-if="!hasLocalMetrics">
                             <EmptyHeader>
-                                <EmptyTitle as="h3"
-                                    >{{ t('No publishing data yet', 'Todavía no hay datos de publicación') }}
-                                </EmptyTitle>
-                                <EmptyDescription
-                                    >{{
-                                        t(
-                                            'Metrics appear when this channel has posts.',
-                                            'Las métricas aparecerán cuando este canal tenga publicaciones.',
-                                        )
-                                    }}
-                                </EmptyDescription>
+                                <EmptyTitle as="h3">{{ t('social.insights.emptyTitle') }} </EmptyTitle>
+                                <EmptyDescription>{{ t('social.insights.emptyDescription') }} </EmptyDescription>
                             </EmptyHeader>
                         </Empty>
                         <dl v-else class="grid gap-4 sm:grid-cols-3">
@@ -1196,41 +1117,25 @@ async function submit(action: string) {
             <article>
                 <Card>
                     <CardHeader>
-                        <CardTitle as="h2">{{ t('Post outcomes', 'Resultados de publicaciones') }}</CardTitle>
-                        <CardDescription
-                            >{{
-                                t(
-                                    'Counts from this workspace and channel only.',
-                                    'Conteos de este espacio y canal únicamente.',
-                                )
-                            }}
-                        </CardDescription>
+                        <CardTitle as="h2">{{ t('social.reports.title') }}</CardTitle>
+                        <CardDescription>{{ t('social.reports.description') }} </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <Empty v-if="!hasLocalMetrics">
                             <EmptyHeader>
-                                <EmptyTitle as="h3"
-                                    >{{ t('No report data yet', 'Todavía no hay datos para informes') }}
-                                </EmptyTitle>
-                                <EmptyDescription
-                                    >{{
-                                        t(
-                                            'Post outcomes will appear when this channel has activity.',
-                                            'Los resultados aparecerán cuando este canal tenga actividad.',
-                                        )
-                                    }}
-                                </EmptyDescription>
+                                <EmptyTitle as="h3">{{ t('social.reports.emptyTitle') }} </EmptyTitle>
+                                <EmptyDescription>{{ t('social.reports.emptyDescription') }} </EmptyDescription>
                             </EmptyHeader>
                         </Empty>
                         <Table v-else>
                             <TableCaption>
-                                {{ t('Post outcome counts for ', 'Conteos de resultados para ') + networkName }}
+                                {{ t('social.reports.caption', { network: networkName }) }}
                             </TableCaption>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead scope="col">{{ t('State', 'Estado') }}</TableHead>
+                                    <TableHead scope="col">{{ t('social.reports.state') }}</TableHead>
                                     <TableHead class="text-right" scope="col"
-                                        >{{ t('Posts', 'Publicaciones') }}
+                                        >{{ t('social.reports.posts') }}
                                     </TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -1251,32 +1156,28 @@ async function submit(action: string) {
         >
             <div :aria-busy="calendarLoading" class="min-w-0">
                 <output v-if="calendarLoading" class="block mb-2 text-sm text-muted-foreground">
-                    {{ t('Loading this period…', 'Cargando este período…') }}
+                    {{ t('social.calendar.loading') }}
                 </output>
                 <output v-else-if="!hasVisibleCalendarEntries" class="block mb-2 text-sm text-muted-foreground">
-                    {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
+                    {{ t('social.calendar.empty') }}
                 </output>
                 <ul
                     v-if="view === 'week' && partialDays.length"
-                    :aria-label="t('Days not fully listed', 'Días no listados del todo')"
+                    :aria-label="t('social.calendar.partialLabel')"
                     class="mb-2 grid gap-1 text-sm text-muted-foreground"
                 >
                     <li v-for="day in partialDays" :key="day.date.toString()">
                         {{
-                            t(
-                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: showing the first ${day.shown} of ${day.total} posts.`,
-                                `${formatCalendarDate(day.date, { dateStyle: 'full' })}: se muestran las primeras ${day.shown} de ${day.total} publicaciones.`,
-                            )
+                            t('social.calendar.partialDay', {
+                                day: formatCalendarDate(day.date, { dateStyle: 'full' }),
+                                shown: day.shown,
+                                total: day.total,
+                            })
                         }}
                     </li>
                     <li>
                         <Button class="h-auto p-0" size="sm" variant="link" @click="setView('list')"
-                            >{{
-                                t(
-                                    'Open All posts to see every post, page by page',
-                                    'Abrir Todas para ver cada publicación, página a página',
-                                )
-                            }}
+                            >{{ t('social.calendar.openAll') }}
                         </Button>
                     </li>
                 </ul>
@@ -1301,7 +1202,7 @@ async function submit(action: string) {
                         </div>
                     </div>
                     <div
-                        :aria-label="t('Monthly publishing calendar', 'Calendario mensual de publicaciones')"
+                        :aria-label="t('social.calendar.monthly')"
                         class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border"
                         role="region"
                     >
@@ -1362,21 +1263,19 @@ async function submit(action: string) {
                                 variant="ghost"
                                 @click="showWeekOf(day)"
                             >
-                                {{ t('+{n} more', '+{n} más').replace('{n}', String(previewOf(day).more))
+                                {{ t('social.calendar.more', { count: previewOf(day).more })
                                 }}<span class="sr-only">{{
-                                    t(
-                                        ` posts on ${formatCalendarDate(day, { dateStyle: 'full' })}; open the week`,
-                                        ` publicaciones el ${formatCalendarDate(day, { dateStyle: 'full' })}; abrir la semana`,
-                                    )
+                                    t('social.calendar.moreOpenWeek', {
+                                        day: formatCalendarDate(day, { dateStyle: 'full' }),
+                                    })
                                 }}</span>
                             </Button>
                             <Button
                                 v-if="!isPastDay(day)"
                                 :aria-label="
-                                    t(
-                                        `${formatCalendarDate(day, { dateStyle: 'full' })}: New`,
-                                        `${formatCalendarDate(day, { dateStyle: 'full' })}: Nueva`,
-                                    )
+                                    t('social.calendar.createOn', {
+                                        day: formatCalendarDate(day, { dateStyle: 'full' }),
+                                    })
                                 "
                                 class="mt-auto ml-auto opacity-0 group-hover/day:opacity-100 focus-visible:opacity-100 max-sm:hidden"
                                 size="xs"
@@ -1384,43 +1283,33 @@ async function submit(action: string) {
                                 @click="editor(undefined, day.toString())"
                             >
                                 <Plus data-icon="inline-start" />
-                                {{ t('New', 'Nueva') }}
+                                {{ t('social.calendar.new') }}
                             </Button>
                         </div>
                     </div>
                 </template>
             </div>
             <aside
-                :aria-label="t('Drafts without a date', 'Borradores sin fecha')"
+                :aria-label="t('social.calendar.undated.title')"
                 class="grid content-start gap-2 rounded-xl border bg-muted/30 p-3"
             >
                 <h2 class="text-sm font-semibold">
-                    {{ t('Drafts without a date', 'Borradores sin fecha') }}
+                    {{ t('social.calendar.undated.title') }}
                     <span class="font-normal text-muted-foreground tabular-nums">{{ undatedTotal }}</span>
                 </h2>
                 <p v-if="!undatedTotal" class="text-sm text-muted-foreground">
-                    {{
-                        t(
-                            'Every draft has a time. New drafts without one appear here.',
-                            'Todos los borradores tienen hora. Los nuevos sin hora aparecerán aquí.',
-                        )
-                    }}
+                    {{ t('social.calendar.undated.empty') }}
                 </p>
                 <p v-else-if="undatedTotal > undated.length" class="text-xs text-muted-foreground">
-                    {{
-                        t(
-                            `The newest ${undated.length} are listed; Drafts has all ${undatedTotal}.`,
-                            `Se listan los ${undated.length} más recientes; Borradores tiene los ${undatedTotal}.`,
-                        )
-                    }}
+                    {{ t('social.calendar.undated.partial', { shown: undated.length, total: undatedTotal }) }}
                     <Button class="h-auto p-0 text-xs" size="sm" variant="link" @click="setView('drafts')"
-                        >{{ t('Open Drafts', 'Abrir Borradores') }}
+                        >{{ t('social.calendar.undated.open') }}
                     </Button>
                 </p>
                 <ul v-if="undated.length" class="grid max-h-[28rem] gap-1 overflow-y-auto">
                     <li v-for="entry in undated" :key="entry.id">
                         <button
-                            :aria-label="t('Open draft: ', 'Abrir borrador: ') + entry.body"
+                            :aria-label="t('social.calendar.undated.openDraft', { body: entry.body })"
                             class="w-full rounded-lg border bg-card px-3 py-2 text-left text-sm shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                             type="button"
                             @click="editor(entry)"
@@ -1450,12 +1339,7 @@ async function submit(action: string) {
         />
         <div v-else class="flex min-w-0 flex-col gap-4">
             <Alert v-if="view === 'attention' && entries.length" class="mx-auto max-w-3xl">
-                <AlertDescription>{{
-                    t(
-                        'A failed post can be edited and scheduled again. When the result is unknown, check the network first: the Hub never sends it again on its own.',
-                        'Una publicación fallida se puede editar y volver a programar. Si el resultado es desconocido, revisa primero la red: el Hub nunca la vuelve a enviar por su cuenta.',
-                    )
-                }}</AlertDescription>
+                <AlertDescription>{{ t('social.page.attentionHelp') }}</AlertDescription>
             </Alert>
             <PublishingTimeline
                 v-if="entries.length"
@@ -1480,7 +1364,7 @@ async function submit(action: string) {
                 ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'].includes(view) &&
                 (prevCursor || nextCursor)
             "
-            :aria-label="t('Post pages', 'Páginas de publicaciones')"
+            :aria-label="t('social.page.pagination.label')"
             class="flex flex-wrap items-center justify-end gap-2"
         >
             <Pagination
@@ -1494,16 +1378,13 @@ async function submit(action: string) {
                 <PaginationContent>
                     <PaginationPrevious size="sm">
                         <ChevronLeft data-icon="inline-start" />
-                        {{ t('Previous page', 'Página anterior') }}
+                        {{ t('social.page.pagination.previous') }}
                     </PaginationPrevious>
                     <span aria-live="polite" class="px-2 text-sm text-muted-foreground tabular-nums">{{
-                        t(
-                            `Showing ${posts.length} of ${listTotal} posts`,
-                            `Se muestran ${posts.length} de ${listTotal} publicaciones`,
-                        )
+                        t('social.page.pagination.showing', { shown: posts.length, total: listTotal })
                     }}</span>
                     <PaginationNext size="sm">
-                        {{ t('Next page', 'Página siguiente') }}
+                        {{ t('social.page.pagination.next') }}
                         <ChevronRight data-icon="inline-end" />
                     </PaginationNext>
                 </PaginationContent>
@@ -1518,17 +1399,14 @@ async function submit(action: string) {
                         >{{
                             selected
                                 ? selected.idea
-                                    ? t('Edit idea', 'Editar idea')
-                                    : t('Edit post', 'Editar publicación') + ' · ' + label(selected.state)
-                                : t('Create post', 'Crear publicación')
+                                    ? t('social.composer.editIdea')
+                                    : t('social.composer.editPost', { state: label(selected.state) })
+                                : t('social.composer.createPost')
                         }}
                     </DialogTitle>
                     <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription>
                 </DialogHeader>
-                <fieldset
-                    :aria-label="t('Composer panels', 'Paneles del editor')"
-                    class="flex gap-1 border-b px-4 py-2 lg:hidden"
-                >
+                <fieldset :aria-label="t('social.composer.panels')" class="flex gap-1 border-b px-4 py-2 lg:hidden">
                     <Button
                         v-for="panel in ['edit', 'preview'] as const"
                         :key="panel"
@@ -1537,7 +1415,7 @@ async function submit(action: string) {
                         size="sm"
                         variant="ghost"
                         @click="composerPanel = panel"
-                        >{{ panel === 'edit' ? t('Edit', 'Editar') : t('Preview', 'Vista previa') }}
+                        >{{ panel === 'edit' ? t('social.composer.edit') : t('social.composer.preview') }}
                     </Button>
                 </fieldset>
                 <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden">
@@ -1568,7 +1446,7 @@ async function submit(action: string) {
                                     @toggle="toggleChannel"
                                 />
                                 <p v-if="!selected && !selectedChannels.length" class="text-xs text-muted-foreground">
-                                    {{ t('Select at least one channel.', 'Selecciona al menos un canal.') }}
+                                    {{ t('social.composer.selectChannel') }}
                                 </p>
                             </div>
                             <div
@@ -1576,14 +1454,14 @@ async function submit(action: string) {
                                 class="flex flex-wrap items-center justify-between gap-2"
                             >
                                 <ToggleGroup
-                                    :aria-label="t('Copy per channel', 'Texto por canal')"
+                                    :aria-label="t('social.composer.copyPerChannel')"
                                     :model-value="activeCopyTab"
                                     size="sm"
                                     type="single"
                                     variant="outline"
                                     @update:model-value="(tab) => tab && (activeCopyTab = tab as typeof activeCopyTab)"
                                 >
-                                    <ToggleGroupItem value="shared">{{ t('Shared', 'Compartido') }}</ToggleGroupItem>
+                                    <ToggleGroupItem value="shared">{{ t('social.composer.shared') }}</ToggleGroupItem>
                                     <ToggleGroupItem
                                         v-for="evaluation in channelEvaluations"
                                         :key="evaluation.network"
@@ -1594,7 +1472,7 @@ async function submit(action: string) {
                                             >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
                                         >
                                         <Badge v-else-if="evaluation.customized" variant="secondary">{{
-                                            t('Custom', 'Propio')
+                                            t('social.composer.custom')
                                         }}</Badge>
                                     </ToggleGroupItem>
                                 </ToggleGroup>
@@ -1607,8 +1485,8 @@ async function submit(action: string) {
                                 >
                                     {{
                                         activeTabCustomized
-                                            ? t('Use shared copy', 'Usar texto compartido')
-                                            : t('Customize copy', 'Personalizar texto')
+                                            ? t('social.composer.useShared')
+                                            : t('social.composer.customize')
                                     }}
                                 </Button>
                             </div>
@@ -1632,7 +1510,7 @@ async function submit(action: string) {
                                 >
                                     <span class="flex flex-col items-center gap-2">
                                         <ImagePlus aria-hidden="true" class="size-6" />
-                                        {{ t('Drop images to add them', 'Suelta las imágenes para añadirlas') }}
+                                        {{ t('social.composer.dropImages') }}
                                     </span>
                                 </div>
                                 <Textarea
@@ -1640,13 +1518,12 @@ async function submit(action: string) {
                                     :aria-invalid="activeTextStatus.over || undefined"
                                     :aria-label="
                                         activeCopyTab === 'shared'
-                                            ? t('Post text', 'Texto')
-                                            : t(
-                                                  `${channelDisplayName(activeCopyTab)} post text`,
-                                                  `Texto para ${channelDisplayName(activeCopyTab)}`,
-                                              )
+                                            ? t('social.composer.postText')
+                                            : t('social.composer.channelPostText', {
+                                                  network: channelDisplayName(activeCopyTab),
+                                              })
                                     "
-                                    :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
+                                    :placeholder="t('social.composer.placeholder')"
                                     :readonly="!editable"
                                     aria-describedby="post-text-count"
                                     @paste="pasteImages"
@@ -1714,12 +1591,7 @@ async function submit(action: string) {
                                 :when="previewWhen"
                             />
                             <p v-if="!channelEvaluations.length" class="text-sm text-muted-foreground">
-                                {{
-                                    t(
-                                        'Select a channel to see its preview.',
-                                        'Selecciona un canal para ver su vista previa.',
-                                    )
-                                }}
+                                {{ t('social.composer.selectPreview') }}
                             </p>
                         </div>
                     </div>
@@ -1727,19 +1599,15 @@ async function submit(action: string) {
                 <footer class="flex flex-col gap-3 border-t px-5 py-3">
                     <template v-if="editable && !nothingToPostTo">
                         <p v-if="!canSend" class="text-sm text-muted-foreground">
-                            {{
-                                t(
-                                    `Only ${selected?.author} can send this post, through their own connection.`,
-                                    `Solo ${selected?.author} puede enviar esta publicación, con su propia conexión.`,
-                                )
-                            }}
+                            {{ t('social.composer.onlyAuthor', { author: selected?.author }) }}
                         </p>
                         <p v-else-if="disconnectedSelected.length" class="text-sm text-muted-foreground">
                             {{
-                                t(
-                                    `Connect ${disconnectedSelected.map(channelDisplayName).join(' & ')} to publish, queue, or schedule. You can still save as an idea or draft.`,
-                                    `Conecta ${disconnectedSelected.map(channelDisplayName).join(' y ')} para publicar, encolar o programar. Aún puedes guardar como idea o borrador.`,
-                                )
+                                t('social.composer.connectToSend', {
+                                    channels: disconnectedSelected
+                                        .map(channelDisplayName)
+                                        .join(t('social.composer.channelSeparator')),
+                                })
                             }}
                         </p>
                     </template>
@@ -1754,9 +1622,7 @@ async function submit(action: string) {
                         <Button
                             v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
                             :aria-label="
-                                selected?.idea
-                                    ? t('Delete idea', 'Eliminar idea')
-                                    : t('Delete draft', 'Eliminar borrador')
+                                selected?.idea ? t('social.composer.deleteIdea') : t('social.composer.deleteDraft')
                             "
                             :disabled="busy"
                             size="icon"
@@ -1771,7 +1637,7 @@ async function submit(action: string) {
                             :disabled="busy"
                             variant="outline"
                             @click="submit('cancel')"
-                            >{{ t('Cancel delivery', 'Cancelar envío') }}
+                            >{{ t('social.composer.cancelDelivery') }}
                         </Button>
                         <template v-if="editable && !nothingToPostTo">
                             <Button
@@ -1780,7 +1646,7 @@ async function submit(action: string) {
                                 class="text-muted-foreground"
                                 variant="ghost"
                                 @click="submit('idea')"
-                                >{{ t('Save idea', 'Guardar idea') }}
+                                >{{ t('social.composer.saveIdea') }}
                             </Button>
                             <Button
                                 :disabled="busy || unsendable"
@@ -1789,14 +1655,14 @@ async function submit(action: string) {
                                 "
                                 :variant="canDeliver ? 'ghost' : 'default'"
                                 @click="submit('save')"
-                                >{{ t('Save draft', 'Guardar borrador') }}
+                                >{{ t('social.composer.saveDraft') }}
                             </Button>
                             <div v-if="canDeliver" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
                                 <DateTimePicker
                                     v-if="scheduleMode === 'custom'"
                                     id="post-schedule"
                                     v-model="local"
-                                    :label="t('Schedule for', 'Programar para')"
+                                    :label="t('social.composer.scheduleFor')"
                                 />
                                 <ButtonGroup class="max-sm:w-full">
                                     <ComposerScheduleMenu v-model="scheduleMode" />
@@ -1825,23 +1691,14 @@ async function submit(action: string) {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle
-                        >{{
-                            t(`Publish on ${composerChannelNames} now?`, `¿Publicar ahora en ${composerChannelNames}?`)
-                        }}
+                        >{{ t('social.composer.confirm.title', { channels: composerChannelNames }) }}
                     </AlertDialogTitle>
-                    <AlertDialogDescription
-                        >{{
-                            t(
-                                'This creates a public post on your profile. It cannot be recalled from here once it is sent.',
-                                'Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.',
-                            )
-                        }}
-                    </AlertDialogDescription>
+                    <AlertDialogDescription>{{ t('social.composer.confirm.description') }} </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{{ t('Keep editing', 'Seguir editando') }}</AlertDialogCancel>
+                    <AlertDialogCancel>{{ t('social.composer.confirm.keep') }}</AlertDialogCancel>
                     <AlertDialogAction @click="submit('publish')"
-                        >{{ t('Publish now', 'Publicar ahora') }}
+                        >{{ t('social.composer.confirm.publish') }}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

@@ -148,7 +148,7 @@ test('Error.vue reads shared accountName and wires recovery actions', () => {
 
 test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState with calm attention zero-state', () => {
     const publishing = readVue('../../resources/js/features/social/pages/Publishing.vue');
-    assert.match(publishing.source, /formatRequestError\(reason, t,/);
+    assert.match(publishing.source, /formatRequestError\(reason, legacyT,/);
     assert.match(publishing.source, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
     assert.match(publishing.source, /Only its author can send this post/);
     assert.match(publishing.source, /<ActionAlert[\s\S]*v-if="error && !open"/);

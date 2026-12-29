@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 import { AtSign, Lock, SquarePen } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Avatar, AvatarBadge, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { t } from '@/lib/locale';
 import PublishingImageGrid from './PublishingImageGrid.vue';
 
 export type PostCardEntry = {
@@ -30,6 +30,7 @@ const props = defineProps<{
     errorLabel: (error: string) => string;
 }>();
 const emit = defineEmits<{ edit: [entryId: string] }>();
+const { t } = useI18n();
 
 // Long posts fold like the networks fold them in a feed.
 const fold = 240;
@@ -61,8 +62,8 @@ const badgeVariant = computed(() => {
         <!-- The whole card opens the post; its own controls sit above this button. -->
         <button class="absolute inset-0 z-0 rounded-xl" type="button" @click="emit('edit', entry.id)">
             <span class="sr-only"
-                >{{ text || t('Empty post', 'Publicación vacía') }}
-                {{ entry.mine ? '' : t(`· By ${entry.author}`, `· De ${entry.author}`) }}</span
+                >{{ text || t('social.post.card.emptyPost') }}
+                {{ entry.mine ? '' : t('social.post.card.byAuthor', { author: entry.author }) }}</span
             >
         </button>
         <div class="pointer-events-none flex min-w-0 flex-col gap-3 p-4">
@@ -78,12 +79,14 @@ const badgeVariant = computed(() => {
                     <p class="truncate text-sm font-semibold">{{ entry.author }}</p>
                     <p class="truncate text-xs text-muted-foreground">
                         {{ network === 'threads' ? 'Threads' : 'LinkedIn' }}
-                        <template v-if="entry.driver === 'simulated'"> · {{ t('Simulation', 'Simulación') }}</template>
+                        <template v-if="entry.driver === 'simulated'">
+                            · {{ t('social.post.card.simulation') }}</template
+                        >
                     </p>
                 </div>
                 <Badge v-if="entry.visibility === 'private'" variant="outline">
                     <Lock aria-hidden="true" />
-                    {{ t('Private', 'Privada') }}
+                    {{ t('social.post.card.private') }}
                 </Badge>
                 <Badge :variant="badgeVariant">{{ entry.idea ? 'Idea' : stateLabel(entry.state) }}</Badge>
             </header>
@@ -95,10 +98,10 @@ const badgeVariant = computed(() => {
                     type="button"
                     @click="expanded = !expanded"
                 >
-                    {{ expanded ? t('see less', 'ver menos') : t('see more', 'ver más') }}
+                    {{ expanded ? t('social.post.card.seeLess') : t('social.post.card.seeMore') }}
                 </button>
             </p>
-            <p v-else class="text-sm text-muted-foreground italic">{{ t('Empty post', 'Publicación vacía') }}</p>
+            <p v-else class="text-sm text-muted-foreground italic">{{ t('social.post.card.emptyPost') }}</p>
             <PublishingImageGrid v-if="images?.length" :images="images" class="max-w-md" />
             <output v-if="entry.error" class="block text-sm text-destructive">{{ errorLabel(entry.error) }}</output>
         </div>
@@ -107,14 +110,14 @@ const badgeVariant = computed(() => {
             <p class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {{
                     entry.mine
-                        ? t('You created this', 'Lo creaste tú')
-                        : t(`Created by ${entry.author}`, `Creado por ${entry.author}`)
+                        ? t('social.post.card.createdByYou')
+                        : t('social.post.card.createdBy', { author: entry.author })
                 }}
                 <template v-if="entry.external_id"> · {{ entry.external_id }}</template>
             </p>
             <Button size="sm" variant="outline" @click="emit('edit', entry.id)">
                 <SquarePen data-icon="inline-start" />
-                {{ t('Edit', 'Editar') }}
+                {{ t('social.post.card.edit') }}
             </Button>
         </footer>
     </article>

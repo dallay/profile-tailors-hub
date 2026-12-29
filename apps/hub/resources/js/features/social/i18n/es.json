@@ -16,6 +16,53 @@
             "now": "Publicar ahora",
             "next": "Próximo hueco libre",
             "custom": "Elegir fecha"
+        },
+        "mocked": "El modo de prueba aceptó esta publicación; no se creó una publicación pública.",
+        "incomplete": "La configuración del proveedor está incompleta.",
+        "testOnly": "Solo modo de prueba; no se creará una publicación pública.",
+        "simulationOnly": "Solo simulación",
+        "publicOn": "Publicación pública en {channels}",
+        "runTest": "Ejecutar publicación de prueba",
+        "publishNow": "Publicar ahora",
+        "queueTest": "Encolar publicación de prueba",
+        "addToQueue": "Añadir a la cola",
+        "scheduleAction": "Programar",
+        "sendsNow": "Se envía a {channels} al momento.",
+        "nextFreeSlot": "Próximo hueco libre: {slots}",
+        "noFreeSlot": "No hay huecos libres en los próximos 14 días. Elige una fecha.",
+        "needsTimes": "La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.",
+        "overLimit": "{count} carácter por encima del límite de {network} | {count} caracteres por encima del límite de {network}",
+        "editIdea": "Editar idea",
+        "editPost": "Editar publicación · {state}",
+        "createPost": "Crear publicación",
+        "panels": "Paneles del editor",
+        "edit": "Editar",
+        "preview": "Vista previa",
+        "selectChannel": "Selecciona al menos un canal.",
+        "copyPerChannel": "Texto por canal",
+        "shared": "Compartido",
+        "custom": "Propio",
+        "useShared": "Usar texto compartido",
+        "customize": "Personalizar texto",
+        "dropImages": "Suelta las imágenes para añadirlas",
+        "postText": "Texto",
+        "channelPostText": "Texto para {network}",
+        "placeholder": "¿Qué quieres compartir?",
+        "selectPreview": "Selecciona un canal para ver su vista previa.",
+        "onlyAuthor": "Solo {author} puede enviar esta publicación, con su propia conexión.",
+        "channelSeparator": " y ",
+        "connectToSend": "Conecta {channels} para publicar, encolar o programar. Aún puedes guardar como idea o borrador.",
+        "deleteIdea": "Eliminar idea",
+        "deleteDraft": "Eliminar borrador",
+        "cancelDelivery": "Cancelar envío",
+        "saveIdea": "Guardar idea",
+        "saveDraft": "Guardar borrador",
+        "scheduleFor": "Programar para",
+        "confirm": {
+            "title": "¿Publicar ahora en {channels}?",
+            "description": "Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.",
+            "keep": "Seguir editando",
+            "publish": "Publicar ahora"
         }
     },
     "calendar": {
@@ -24,6 +71,460 @@
         "new": "Nueva",
         "createAt": "{day} a las {time}: Nueva",
         "showFewer": "Mostrar menos",
-        "moreScheduled": "+{count} publicaciones programadas más"
+        "moreScheduled": "+{count} publicaciones programadas más",
+        "loading": "Cargando este período…",
+        "empty": "No hay publicaciones programadas en este período.",
+        "partialLabel": "Días no listados del todo",
+        "partialDay": "{day}: se muestran las primeras {shown} de {total} publicaciones.",
+        "openAll": "Abrir Todas para ver cada publicación, página a página",
+        "monthly": "Calendario mensual de publicaciones",
+        "more": "+{count} más",
+        "moreOpenWeek": " publicaciones el {day}; abrir la semana",
+        "createOn": "{day}: Nueva",
+        "undated": {
+            "title": "Borradores sin fecha",
+            "empty": "Todos los borradores tienen hora. Los nuevos sin hora aparecerán aquí.",
+            "partial": "Se listan los {shown} más recientes; Borradores tiene los {total}.",
+            "open": "Abrir Borradores",
+            "openDraft": "Abrir borrador: {body}"
+        }
+    },
+    "post": {
+        "card": {
+            "emptyPost": "Publicación vacía",
+            "byAuthor": "· De {author}",
+            "simulation": "Simulación",
+            "private": "Privada",
+            "seeMore": "ver más",
+            "seeLess": "ver menos",
+            "createdByYou": "Lo creaste tú",
+            "createdBy": "Creado por {author}",
+            "edit": "Editar"
+        },
+        "preview": {
+            "yourProfile": "Tu perfil de {network}",
+            "like": "Recomendar",
+            "comment": "Comentar",
+            "repost": "Compartir",
+            "send": "Enviar",
+            "region": "Vista previa en {network}",
+            "title": "Vista previa de {network}",
+            "nowLinkedin": "Ahora",
+            "nowThreads": "ahora",
+            "more": "más",
+            "placeholder": "Aquí verás la vista previa de tu publicación.",
+            "approximate": "Diseño aproximado. {network} decide el aspecto final."
+        },
+        "timeline": {
+            "unscheduled": "Sin programar",
+            "today": "Hoy",
+            "tomorrow": "Mañana",
+            "noTime": "Sin hora",
+            "draft": "Borrador"
+        }
+    },
+    "queue": {
+        "createPost": "Crear una publicación",
+        "configureTimes": "Configurar horarios",
+        "region": "Cola por día",
+        "needsTimes": "Añadir a la cola necesita horarios. Los huecos libres aparecen aquí cuando se configuran en {preferences}.",
+        "preferences": "Preferencias",
+        "today": "Hoy",
+        "newPostFor": "Nueva publicación para {day}, {time}",
+        "new": "Nueva",
+        "emptyTitle": "La cola está vacía",
+        "emptyDescription": "Las publicaciones pendientes aparecerán aquí."
+    },
+    "preferences": {
+        "title": "Horario de publicación",
+        "intro": "La cola selecciona la próxima hora local habilitada. Se omiten las horas inexistentes o repetidas por el cambio de horario.",
+        "weekly": "Horario semanal",
+        "weeklyHelp": "Elige los días y horas locales disponibles para la cola.",
+        "enable": "Activar horario de publicación",
+        "enableHelp": "La cola usa estos horarios para este canal y miembro del espacio.",
+        "timeZone": "Zona horaria",
+        "timeZoneHelp": "Escribe una zona horaria IANA, como America/Los_Angeles.",
+        "slots": "Horarios disponibles",
+        "slotsHelp": "Cada horario puede utilizarse una vez por semana.",
+        "emptyTitle": "Todavía no hay horarios",
+        "emptyDescription": "Añade un día y una hora antes de activar la cola.",
+        "addSlot": "Añadir horario",
+        "slot": "Horario {number}",
+        "weekday": "Día de la semana",
+        "localTime": "Hora local",
+        "removeSlot": "Eliminar horario {number}",
+        "remove": "Eliminar",
+        "saving": "Guardando horario…",
+        "save": "Guardar horario",
+        "saved": "Horario guardado.",
+        "weekdays": {
+            "1": "Lunes",
+            "2": "Martes",
+            "3": "Miércoles",
+            "4": "Jueves",
+            "5": "Viernes",
+            "6": "Sábado",
+            "7": "Domingo"
+        }
+    },
+    "delivery": {
+        "access_check": "El Hub no pudo confirmar el acceso antes del envío. No se publicó nada; vuelve a ponerla en cola.",
+        "access_revoked": "El acceso a este espacio terminó antes del envío. No se publicó nada.",
+        "author_left": "Su autor dejó el espacio de trabajo antes del envío. No se publicó nada.",
+        "check_provider": "El resultado es desconocido. Revisa la red antes de volver a enviarla.",
+        "container": "La red no pudo preparar la publicación.",
+        "disabled": "La publicación en esta red no está configurada.",
+        "https_required": "Las imágenes requieren que el Hub se sirva por HTTPS.",
+        "image": "La red no aceptó la imagen.",
+        "rate_limit": "La red limitó la frecuencia de publicación.",
+        "reconnect": "La conexión ya no es válida. Vuelve a conectar el canal.",
+        "rejected": "La red rechazó la publicación.",
+        "target_changed": "Cambió el destino; revisa y vuelve a poner en cola."
+    },
+    "accountSharing": {
+        "title": "Cuentas de canal",
+        "description": {
+            "owner": "Una cuenta que conectas es privada para ti. Compártela para que el espacio publique a través de ella; los miembros solo publican cuando tú lo permites.",
+            "member": "Una cuenta que conectas es privada para ti. Puedes pedir a un propietario que la comparta con el espacio; siempre puedes desconectarla."
+        },
+        "yourAccounts": "Tus cuentas",
+        "noOwnAccounts": "No tienes cuentas conectadas aquí. Usa Conectar en la parte superior de esta página.",
+        "sharedWithWorkspace": "Compartida con el espacio",
+        "privateToYou": "Privada para ti",
+        "withdrawRequest": "Retirar solicitud",
+        "shareWithWorkspace": "Compartir con el espacio",
+        "askOwnerToShare": "Pedir a un propietario que la comparta",
+        "sharedAccounts": "Cuentas compartidas",
+        "noSharedAccounts": "Este espacio todavía no comparte ninguna cuenta.",
+        "membersCanPublishThrough": "Los miembros pueden publicar a través de {name}",
+        "ownersAlwaysCan": "Los propietarios siempre pueden. Si está desactivado, no se envían las publicaciones que los miembros programaron a través de ella.",
+        "memberRequests": "Solicitudes de miembros",
+        "noRequestsWaiting": "No hay solicitudes pendientes.",
+        "yourRequests": "Tus solicitudes",
+        "asked": "Pedida el {date}",
+        "answered": "Respondida el {date}",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "confirm": {
+            "title": "¿Compartir {name} con el espacio?",
+            "description": "Los propietarios pueden publicar a través de ella de inmediato. Los miembros solo cuando tú lo permitas. Su horario de publicación se mueve con ella y quien la conectó aún puede desconectarla.",
+            "keepPrivate": "Mantener privada",
+            "share": "Compartir"
+        },
+        "notice": {
+            "requestSent": "Solicitud enviada. Un propietario de este espacio decide.",
+            "shared": "La cuenta ya está compartida.",
+            "rejected": "Solicitud rechazada. La cuenta sigue privada.",
+            "withdrawn": "Solicitud retirada. La cuenta sigue privada."
+        },
+        "name": {
+            "profile": "{name}",
+            "provider": "Cuenta de {provider}",
+            "disconnected": "Una cuenta desconectada"
+        },
+        "status": {
+            "pending": "Esperando a un propietario",
+            "approved": "Compartida",
+            "rejected": "Rechazada",
+            "withdrawn": "Retirada",
+            "cancelled": "Cancelada: la cuenta se desconectó"
+        },
+        "failure": {
+            "conflict": "Esto cambió mientras tanto, o el espacio ya comparte este perfil. La lista ya muestra su estado actual.",
+            "forbidden": "Solo un propietario del espacio puede hacer esto.",
+            "missing": "Esta cuenta o solicitud ya no está disponible.",
+            "other": "No se pudo completar la solicitud. Inténtalo de nuevo."
+        },
+        "rule": {
+            "members": "Los miembros pueden publicar a través de ella",
+            "owners": "Solo los propietarios publican a través de ella"
+        },
+        "switched": {
+            "members": "Los miembros ya pueden publicar a través de {name}.",
+            "owners": "Ahora solo los propietarios pueden publicar a través de {name}. Las publicaciones que los miembros programaron a través de ella no se enviarán."
+        }
+    },
+    "workspaceSharing": {
+        "title": "Compartir con el espacio de trabajo",
+        "description": "Las publicaciones, ideas e imágenes que creaste antes de que existiera compartir son privadas para ti, incluso para los propietarios. Puedes compartirlas con este espacio.",
+        "noPrivate": "No tienes publicaciones, ideas ni imágenes privadas aquí.",
+        "askedToShare": "Pediste compartir {summary}.",
+        "whatToShare": "Qué compartir",
+        "kinds": {
+            "posts": "Publicaciones",
+            "ideas": "Ideas",
+            "media": "Imágenes"
+        },
+        "moves": "Se mueven: {summary}",
+        "connectionsStayPrivate": "Tus conexiones y horarios de publicación siguen privados hasta que lleguen las cuentas de canal.",
+        "ownerApproves": "Un propietario del espacio lo aprueba antes de mover nada.",
+        "preview": "Vista previa",
+        "shareWithWorkspace": "Compartir con el espacio",
+        "askToShare": "Pedir compartir",
+        "requests": "Solicitudes para compartir",
+        "you": "Tú",
+        "asked": "Pedida el {date}",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "undo": "Deshacer",
+        "undoDialog": {
+            "title": "¿Volver a hacerlos privados?",
+            "privateAgainForYou": "Vuelve a ser privado para ti: {items}.",
+            "privateAgainFor": "Vuelve a ser privado para {author}: {items}.",
+            "keepShared": "Mantener compartido",
+            "makePrivate": "Hacer privado"
+        },
+        "failure": {
+            "blocked": "Esta solicitud aún no se puede aprobar. {blockers}",
+            "requestChanged": "Esta solicitud cambió mientras tanto. La lista ya muestra su estado actual.",
+            "previewChanged": "Algo cambió desde la vista previa. Vuelve a revisarla antes de compartir.",
+            "forbidden": "Solo un propietario del espacio puede hacer esto.",
+            "other": "No se pudo completar la solicitud."
+        },
+        "count": {
+            "posts": "1 publicación | {count} publicaciones",
+            "ideas": "1 idea | {count} ideas",
+            "media": "1 imagen | {count} imágenes",
+            "items": "1 elemento | {count} elementos"
+        },
+        "nothing": "Nada",
+        "blocker": {
+            "posts_need_images": "1 publicación usa una imagen privada que no seleccionaste. Selecciona también las imágenes. | {count} publicaciones usan una imagen privada que no seleccionaste. Selecciona también las imágenes.",
+            "images_used_elsewhere": "1 imagen se usa en publicaciones o ideas privadas que no seleccionaste. Selecciónalas también. | {count} imágenes se usan en publicaciones o ideas privadas que no seleccionaste. Selecciónalas también.",
+            "nothing_to_share": "Selecciona al menos un tipo que tenga elementos privados.",
+            "author_left": "Su autor dejó el espacio de trabajo, así que estos elementos siguen compartidos."
+        },
+        "status": {
+            "pending": "Esperando a un propietario",
+            "rejected": "Rechazada",
+            "cancelled": "Cancelada",
+            "applied": "Compartida",
+            "undone": "Deshecha"
+        },
+        "kept": {
+            "changed": "1 elemento cambió desde entonces y sigue compartido. | {count} elementos cambiaron desde entonces y siguen compartidos.",
+            "missing": "1 elemento ya no existe. | {count} elementos ya no existen."
+        }
+    },
+    "media": {
+        "upload": {
+            "onlyImages": "Solo imágenes JPEG y PNG.",
+            "failed": "No se pudo subir {name}. Usa JPEG o PNG de hasta 5 MiB y 4096 px por lado."
+        },
+        "retry": "Reintentar",
+        "cancel": "Cancelar",
+        "searchUnsplash": "Buscar en Unsplash",
+        "loadingImages": "Cargando imágenes…",
+        "noImagesYet": "Todavía no hay imágenes",
+        "addImage": "Añadir imagen",
+        "library": {
+            "title": "Biblioteca de imágenes",
+            "fileToUpload": "Archivo de imagen para subir",
+            "upload": "Subir imagen",
+            "merged": "Se fusionó {count} imagen repetida. | Se fusionaron {count} imágenes repetidas.",
+            "loadFailed": "No se pudieron cargar las imágenes. Inténtalo de nuevo.",
+            "duplicate": "Ya tenías esta imagen, así que se usa la existente.",
+            "uploadFailed": "No se pudo subir. Usa JPEG o PNG de hasta 5 MiB y 4096 px por lado.",
+            "confirmRemove": "¿Eliminar esta imagen?",
+            "removeFailed": "No se puede eliminar. Comprueba si está en uso.",
+            "identicalTitle": "Tienes imágenes repetidas",
+            "identicalDescription": "Algunas imágenes de tu biblioteca son copias exactas. Revísalas para quedarte con una; las publicaciones se seguirán viendo igual.",
+            "pagination": "Paginación de imágenes",
+            "previousPage": "Página anterior",
+            "page": "Página {page}",
+            "nextPage": "Página siguiente",
+            "selectedGone": "La imagen seleccionada ya no está disponible.",
+            "emptyPage": "No hay imágenes en esta página",
+            "shared": "Imágenes compartidas en este espacio",
+            "credit": "Foto de {name} en {unsplash}",
+            "pinned": "Seleccionada de otra página",
+            "visibility": {
+                "private": "Privada",
+                "shared": "Compartida",
+                "author": "De {author}"
+            },
+            "reviewCopies": "Revisar {count} copias iguales de {name}",
+            "copies": "{count} copias",
+            "inUse": "En uso",
+            "remove": "Eliminar {name}"
+        },
+        "merge": {
+            "title": "Estas imágenes son iguales",
+            "description": "Elige con cuál te quedas. Las publicaciones que usan las demás pasarán a usar esta y se verán exactamente igual; las demás se quitan de tu biblioteca.",
+            "loading": "Cargando…",
+            "keep": "Imagen que conservas",
+            "posts": "No está en ninguna publicación | En {count} publicación | En {count} publicaciones",
+            "submit": "Quedarme con esta y fusionar",
+            "loadFailed": "No se pudieron cargar las copias.",
+            "sending": "Se está enviando una publicación con una de estas imágenes. Inténtalo en un minuto.",
+            "failed": "No se pudieron fusionar las imágenes."
+        },
+        "picker": {
+            "title": "Añadir imágenes",
+            "room": "Puedes añadir hasta {room} más.",
+            "full": "Esta publicación ya tiene el máximo de imágenes.",
+            "library": "Biblioteca",
+            "filesToUpload": "Archivos de imagen para subir",
+            "uploadFromComputer": "Subir desde el equipo",
+            "loadFailed": "No se pudieron cargar las imágenes.",
+            "emptyDescription": "Sube desde tu equipo o suelta imágenes sobre la publicación.",
+            "inPost": "En la publicación",
+            "loadMore": "Cargar más",
+            "searchPlaceholder": "Buscar fotos gratuitas",
+            "limited": "Unsplash está saturado para este espacio. Inténtalo en unos minutos.",
+            "unavailable": "Unsplash no respondió. Inténtalo de nuevo.",
+            "adding": "Añadiendo…",
+            "searching": "Buscando…",
+            "credit": "Fotos de {unsplash}.",
+            "copyNotice": "Al elegir una se copia a tu biblioteca con el crédito de su autor.",
+            "over": "Elige como máximo {room}.",
+            "selected": "{count} seleccionadas",
+            "add": "Añadir imagen | Añadir imagen | Añadir {count} imágenes"
+        },
+        "composer": {
+            "tooMany": "Esta publicación admite hasta {max} imágenes.",
+            "images": "Imágenes de la publicación",
+            "position": "Imagen {position} de {total}. Muévela con las flechas.",
+            "remove": "Quitar imagen",
+            "uploading": "Subiendo…",
+            "addMore": "Añadir más",
+            "unsplashTooltip": "Fotos gratis de Unsplash"
+        },
+        "grid": {
+            "images": "{count} imagen | {count} imágenes"
+        }
+    },
+    "page": {
+        "allChannels": "Todos los canales",
+        "postsAcross": "Publicaciones en todos los canales",
+        "postsOn": "Publicaciones en {network}",
+        "title": {
+            "ideas": "Ideas",
+            "drafts": "Borradores",
+            "media": "Biblioteca de medios",
+            "queue": "Cola",
+            "published": "Publicadas",
+            "attention": "Por revisar",
+            "preferences": "Preferencias",
+            "insights": "Estadísticas",
+            "reports": "Informes",
+            "calendar": "Calendario"
+        },
+        "newPost": "Nueva publicación",
+        "driver": {
+            "simulated": "Simulación · sin envíos reales",
+            "disabled": "Solo borradores",
+            "public": "Visibilidad pública"
+        },
+        "connected": "Conectado",
+        "notConnected": "Sin conectar",
+        "disconnect": "Desconectar",
+        "connectSimulator": "Conectar simulador",
+        "connectNetwork": "Conectar {network}",
+        "postLists": "Listas de publicaciones",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "today": "Hoy",
+        "channelFilter": "Filtro de canales",
+        "calendarView": "Vista del calendario",
+        "timeZone": "Zona horaria",
+        "tabs": {
+            "queue": "Cola",
+            "drafts": "Borradores",
+            "published": "Enviadas",
+            "attention": "Por revisar",
+            "list": "Todas"
+        },
+        "empty": {
+            "ideas": {
+                "title": "Todavía no hay ideas",
+                "description": "Guarda una idea para retomarla después."
+            },
+            "drafts": {
+                "title": "Todavía no hay borradores",
+                "description": "Puedes guardar un borrador antes de conectar tu perfil."
+            },
+            "queue": {
+                "title": "La cola está vacía",
+                "description": "Las publicaciones pendientes aparecerán aquí."
+            },
+            "published": {
+                "title": "Todavía no hay publicaciones",
+                "description": "Las publicaciones enviadas aparecerán aquí."
+            },
+            "attention": {
+                "title": "Nada por revisar",
+                "description": "Las publicaciones fallidas o con resultado desconocido aparecerán aquí."
+            },
+            "list": {
+                "title": "Aún no hay publicaciones",
+                "description": "Puedes guardar un borrador antes de conectar tu perfil."
+            }
+        },
+        "emptyActions": {
+            "idea": "Guardar una idea",
+            "draft": "Crear un borrador",
+            "post": "Crear una publicación",
+            "simulator": "Configurar simulador",
+            "connect": "Conectar un perfil"
+        },
+        "attentionHelp": "Una publicación fallida se puede editar y volver a programar. Si el resultado es desconocido, revisa primero la red: el Hub nunca la vuelve a enviar por su cuenta.",
+        "pagination": {
+            "label": "Páginas de publicaciones",
+            "previous": "Página anterior",
+            "next": "Página siguiente",
+            "showing": "Se muestran {shown} de {total} publicaciones"
+        },
+        "recovery": {
+            "refresh": "Actualizar",
+            "retry": "Intentar de nuevo"
+        },
+        "futureTime": "Elige una hora futura sin ambigüedad.",
+        "confirmDisconnect": "¿Desconectar y cancelar las publicaciones pendientes?",
+        "confirmDelete": "¿Eliminar el borrador?"
+    },
+    "insights": {
+        "title": "Actividad de publicación",
+        "description": "Totales históricos para {network}",
+        "emptyTitle": "Todavía no hay datos de publicación",
+        "emptyDescription": "Las métricas aparecerán cuando este canal tenga publicaciones.",
+        "queue": "Publicaciones en cola",
+        "published": "Publicaciones enviadas",
+        "drafts": "Borradores"
+    },
+    "reports": {
+        "title": "Resultados de publicaciones",
+        "description": "Conteos de este espacio y canal únicamente.",
+        "emptyTitle": "Todavía no hay datos para informes",
+        "emptyDescription": "Los resultados aparecerán cuando este canal tenga actividad.",
+        "caption": "Conteos de resultados para {network}",
+        "state": "Estado",
+        "posts": "Publicaciones",
+        "rows": {
+            "drafts": "Borradores",
+            "scheduled": "Programadas",
+            "queued": "En cola",
+            "published": "Publicadas",
+            "failed": "Fallidas",
+            "uncertain": "Por revisar"
+        }
+    },
+    "states": {
+        "ideas": "Ideas",
+        "media": "Imágenes",
+        "draft": "Borrador",
+        "drafts": "Borradores",
+        "queue": "Cola",
+        "scheduled": "Programada",
+        "published": "Publicada",
+        "mocked": "Modo de prueba",
+        "queued": "En cola",
+        "publishing": "Enviando",
+        "failed": "Fallida",
+        "uncertain": "Revisar en la red",
+        "cancelled": "Cancelada",
+        "list": "Lista",
+        "week": "Semana",
+        "month": "Mes"
     }
 }

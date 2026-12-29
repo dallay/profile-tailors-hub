@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Badge } from '@/components/ui/badge';
 import PublishingPostCard, { type PostCardEntry } from '@/features/social/components/PublishingPostCard.vue';
 import { wallTime } from '@/features/social/domain/time';
-import { t } from '@/lib/locale';
 
 type TimelineEntry = PostCardEntry & { network: 'linkedin' | 'threads'; due_at: number | null; media_ids: string[] };
 
@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ edit: [entryId: string] }>();
 
-const locale = computed(() => t('en-US', 'es-ES'));
+const { t, locale } = useI18n();
 const today = computed(() => wallTime(Date.now() / 1000, props.zone).slice(0, 10));
 const tomorrow = computed(() => wallTime(Date.now() / 1000 + 86_400, props.zone).slice(0, 10));
 
@@ -31,12 +31,12 @@ const groups = computed(() => {
 });
 
 function heading(day: string, at: number | null) {
-    if (!day || !at) return { lead: t('Unscheduled', 'Sin programar'), rest: '' };
+    if (!day || !at) return { lead: t('social.post.timeline.unscheduled'), rest: '' };
     const date = new Intl.DateTimeFormat(locale.value, { timeZone: props.zone, month: 'long', day: 'numeric' }).format(
         at * 1000,
     );
-    if (day === today.value) return { lead: t('Today', 'Hoy'), rest: date };
-    if (day === tomorrow.value) return { lead: t('Tomorrow', 'Mañana'), rest: date };
+    if (day === today.value) return { lead: t('social.post.timeline.today'), rest: date };
+    if (day === tomorrow.value) return { lead: t('social.post.timeline.tomorrow'), rest: date };
     const weekday = new Intl.DateTimeFormat(locale.value, { timeZone: props.zone, weekday: 'long' }).format(at * 1000);
     return { lead: weekday.charAt(0).toUpperCase() + weekday.slice(1), rest: date };
 }
@@ -65,10 +65,10 @@ function time(at: number) {
                 >
                     <div class="flex items-center gap-2 sm:flex-col sm:items-start sm:pt-4">
                         <span class="text-sm font-medium tabular-nums">{{
-                            entry.due_at ? time(entry.due_at) : t('No time', 'Sin hora')
+                            entry.due_at ? time(entry.due_at) : t('social.post.timeline.noTime')
                         }}</span>
                         <Badge v-if="!entry.due_at && !entry.idea && entry.state === 'draft'" variant="secondary">{{
-                            t('Draft', 'Borrador')
+                            t('social.post.timeline.draft')
                         }}</Badge>
                     </div>
                     <PublishingPostCard

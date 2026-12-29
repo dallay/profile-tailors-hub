@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { Form } from '@inertiajs/vue3';
 import { nextTick, ref, useId } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Plus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,7 +18,6 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Switch } from '@/components/ui/switch';
-import { t } from '@/lib/locale';
 
 type Schedule = {
     enabled: boolean;
@@ -29,17 +29,10 @@ const props = defineProps<{
     workspaceId: string;
     network: 'linkedin' | 'threads';
 }>();
+const { t } = useI18n();
 const timeZoneListId = useId();
 const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
-const weekdays: { value: string; label: [string, string] }[] = [
-    { value: '1', label: ['Monday', 'Lunes'] },
-    { value: '2', label: ['Tuesday', 'Martes'] },
-    { value: '3', label: ['Wednesday', 'Miércoles'] },
-    { value: '4', label: ['Thursday', 'Jueves'] },
-    { value: '5', label: ['Friday', 'Viernes'] },
-    { value: '6', label: ['Saturday', 'Sábado'] },
-    { value: '7', label: ['Sunday', 'Domingo'] },
-];
+const weekdays = ['1', '2', '3', '4', '5', '6', '7'];
 const enabled = ref(props.schedule.enabled);
 const timeZone = ref(props.schedule.timeZone);
 const slots = ref(
@@ -79,25 +72,15 @@ function focusFirstError(errors: Record<string, string>) {
     >
         <input type="hidden" name="enabled" :value="enabled ? 'true' : 'false'" />
         <h2 id="posting-schedule-title" class="text-xl font-semibold">
-            {{ t('Posting schedule', 'Horario de publicación') }}
+            {{ t('social.preferences.title') }}
         </h2>
         <p class="text-sm text-muted-foreground">
-            {{
-                t(
-                    'Queue selects the next enabled local time. Nonexistent or repeated daylight-saving times are skipped.',
-                    'La cola selecciona la próxima hora local habilitada. Se omiten las horas inexistentes o repetidas por el cambio de horario.',
-                )
-            }}
+            {{ t('social.preferences.intro') }}
         </p>
 
         <FieldSet class="rounded-xl border p-4">
-            <FieldLegend variant="label">{{ t('Weekly schedule', 'Horario semanal') }}</FieldLegend>
-            <FieldDescription>{{
-                t(
-                    'Choose the days and local times available to Queue.',
-                    'Elige los días y horas locales disponibles para la cola.',
-                )
-            }}</FieldDescription>
+            <FieldLegend variant="label">{{ t('social.preferences.weekly') }}</FieldLegend>
+            <FieldDescription>{{ t('social.preferences.weeklyHelp') }}</FieldDescription>
 
             <Field :data-disabled="processing || !slots.length ? 'true' : undefined" orientation="horizontal">
                 <Switch
@@ -110,15 +93,9 @@ function focusFirstError(errors: Record<string, string>) {
                     "
                 />
                 <FieldContent>
-                    <FieldLabel
-                        for="posting-schedule-enabled"
-                        :text="t('Enable posting schedule', 'Activar horario de publicación')"
-                    />
+                    <FieldLabel for="posting-schedule-enabled" :text="t('social.preferences.enable')" />
                     <FieldDescription id="posting-schedule-enabled-help">{{
-                        t(
-                            'Queue uses these slots for this channel and workspace member.',
-                            'La cola usa estos horarios para este canal y miembro del espacio.',
-                        )
+                        t('social.preferences.enableHelp')
                     }}</FieldDescription>
                     <FieldError v-if="errors.enabled" id="posting-schedule-enabled-error" :errors="[errors.enabled]" />
                 </FieldContent>
@@ -128,13 +105,10 @@ function focusFirstError(errors: Record<string, string>) {
                 <FieldLabel
                     id="posting-time-zone-label"
                     for="posting-time-zone"
-                    :text="t('Time zone', 'Zona horaria')"
+                    :text="t('social.preferences.timeZone')"
                 />
                 <FieldDescription id="posting-time-zone-help">{{
-                    t(
-                        'Enter an IANA time zone such as America/Los_Angeles.',
-                        'Escribe una zona horaria IANA, como America/Los_Angeles.',
-                    )
+                    t('social.preferences.timeZoneHelp')
                 }}</FieldDescription>
                 <Input
                     id="posting-time-zone"
@@ -158,19 +132,12 @@ function focusFirstError(errors: Record<string, string>) {
             </Field>
 
             <FieldSet class="rounded-lg border p-4">
-                <FieldLegend variant="label">{{ t('Posting slots', 'Horarios disponibles') }}</FieldLegend>
-                <FieldDescription>{{
-                    t('Each slot can be used once per week.', 'Cada horario puede utilizarse una vez por semana.')
-                }}</FieldDescription>
+                <FieldLegend variant="label">{{ t('social.preferences.slots') }}</FieldLegend>
+                <FieldDescription>{{ t('social.preferences.slotsHelp') }}</FieldDescription>
                 <Empty v-if="!slots.length">
                     <EmptyHeader>
-                        <EmptyTitle>{{ t('No posting times yet', 'Todavía no hay horarios') }}</EmptyTitle>
-                        <EmptyDescription>{{
-                            t(
-                                'Add a day and time before enabling Queue.',
-                                'Añade un día y una hora antes de activar la cola.',
-                            )
-                        }}</EmptyDescription>
+                        <EmptyTitle>{{ t('social.preferences.emptyTitle') }}</EmptyTitle>
+                        <EmptyDescription>{{ t('social.preferences.emptyDescription') }}</EmptyDescription>
                     </EmptyHeader>
                     <EmptyContent>
                         <Button
@@ -182,18 +149,20 @@ function focusFirstError(errors: Record<string, string>) {
                                 clearErrors('slots');
                             "
                         >
-                            <Plus data-icon="inline-start" />{{ t('Add time slot', 'Añadir horario') }}
+                            <Plus data-icon="inline-start" />{{ t('social.preferences.addSlot') }}
                         </Button>
                     </EmptyContent>
                 </Empty>
                 <FieldGroup v-else class="gap-3">
                     <FieldSet v-for="(slot, index) in slots" :key="index" class="rounded-md border p-3">
-                        <FieldLegend variant="label">{{ t('Slot ', 'Horario ') }}{{ index + 1 }}</FieldLegend>
+                        <FieldLegend variant="label">{{
+                            t('social.preferences.slot', { number: index + 1 })
+                        }}</FieldLegend>
                         <FieldGroup class="grid gap-3 sm:grid-cols-2">
                             <Field :data-invalid="errors[`slots.${index}.weekday`] ? 'true' : undefined">
                                 <FieldLabel
                                     :for="`posting-slot-${index}-weekday`"
-                                    :text="t('Day of week', 'Día de la semana')"
+                                    :text="t('social.preferences.weekday')"
                                 />
                                 <NativeSelect
                                     :id="`posting-slot-${index}-weekday`"
@@ -208,8 +177,8 @@ function focusFirstError(errors: Record<string, string>) {
                                     "
                                     @update:model-value="clearErrors(`slots.${index}.weekday`)"
                                 >
-                                    <option v-for="day in weekdays" :key="day.value" :value="day.value">
-                                        {{ t(...day.label) }}
+                                    <option v-for="day in weekdays" :key="day" :value="day">
+                                        {{ t(`social.preferences.weekdays.${day}`) }}
                                     </option>
                                 </NativeSelect>
                                 <FieldError
@@ -221,7 +190,7 @@ function focusFirstError(errors: Record<string, string>) {
                             <Field :data-invalid="errors[`slots.${index}.local_time`] ? 'true' : undefined">
                                 <FieldLabel
                                     :for="`posting-slot-${index}-local_time`"
-                                    :text="t('Local time', 'Hora local')"
+                                    :text="t('social.preferences.localTime')"
                                 />
                                 <Input
                                     :id="`posting-slot-${index}-local_time`"
@@ -248,13 +217,13 @@ function focusFirstError(errors: Record<string, string>) {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            :aria-label="t('Remove slot ', 'Eliminar horario ') + (index + 1)"
+                            :aria-label="t('social.preferences.removeSlot', { number: index + 1 })"
                             @click="
                                 removeSlot(index);
                                 clearErrors('slots');
                             "
                         >
-                            <Trash2 data-icon="inline-start" />{{ t('Remove', 'Eliminar') }}
+                            <Trash2 data-icon="inline-start" />{{ t('social.preferences.remove') }}
                         </Button>
                     </FieldSet>
                 </FieldGroup>
@@ -271,17 +240,17 @@ function focusFirstError(errors: Record<string, string>) {
                         clearErrors('slots');
                     "
                 >
-                    <Plus data-icon="inline-start" />{{ t('Add time slot', 'Añadir horario') }}
+                    <Plus data-icon="inline-start" />{{ t('social.preferences.addSlot') }}
                 </Button>
             </FieldSet>
         </FieldSet>
 
         <div class="flex flex-wrap items-center gap-3">
             <Button type="submit" :disabled="processing">
-                {{ processing ? t('Saving schedule…', 'Guardando horario…') : t('Save schedule', 'Guardar horario') }}
+                {{ processing ? t('social.preferences.saving') : t('social.preferences.save') }}
             </Button>
             <output v-if="wasSuccessful" class="block text-sm text-muted-foreground">
-                {{ t('Schedule saved.', 'Horario guardado.') }}
+                {{ t('social.preferences.saved') }}
             </output>
         </div>
     </Form>

@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import { I18nT, useI18n } from 'vue-i18n';
 import { Copy, ImagePlus, Trash2 } from '@lucide/vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { t } from '@/lib/locale';
 import { post } from '@/lib/workspace-requests';
 import { cn } from '@/lib/utils';
 import MediaMergeDialog from './MediaMergeDialog.vue';
@@ -34,6 +34,7 @@ const props = defineProps<{
     selected?: string;
 }>();
 const emit = defineEmits<{ choose: [id: string | undefined] }>();
+const { t } = useI18n();
 const busy = ref(false),
     message = ref(''),
     notice = ref('');
@@ -72,9 +73,7 @@ const mergeOpen = computed({
 });
 
 function merged(removed: number) {
-    notice.value = removed
-        ? t(`Merged ${removed} duplicate image(s).`, `Se fusionaron ${removed} imagen(es) repetida(s).`)
-        : '';
+    notice.value = removed ? t('social.media.library.merged', { count: removed }, removed) : '';
     props.invalidate(props.path);
 }
 
@@ -121,10 +120,7 @@ async function load(stack: (string | null)[], reset = false) {
         loaded.value = true;
     } catch {
         if (request === controller && mounted && props.path === path && !controller.signal.aborted) {
-            listError.value = t(
-                'Could not load images. Try again.',
-                'No se pudieron cargar las imágenes. Inténtalo de nuevo.',
-            );
+            listError.value = t('social.media.library.loadFailed');
         }
     } finally {
         if (request === controller) loading.value = false;
@@ -178,26 +174,20 @@ async function upload() {
         if (!response.ok) throw new Error(`Image upload failed with ${response.status}`);
         const { id, duplicate } = (await response.json()) as { id: string; duplicate?: boolean };
         if (mounted && props.path === path && duplicate) {
-            notice.value = t(
-                'You already had this image, so the existing one is used.',
-                'Ya tenías esta imagen, así que se usa la existente.',
-            );
+            notice.value = t('social.media.library.duplicate');
         }
         if (mounted && props.path === path && props.picker) emit('choose', id);
         invalidate(path);
     } catch {
         if (!mounted || props.path !== path) return;
-        message.value = t(
-            'Upload failed. Choose a valid JPEG or PNG up to 5 MiB and 4096 px per side.',
-            'No se pudo subir. Usa JPEG o PNG de hasta 5 MiB y 4096 px por lado.',
-        );
+        message.value = t('social.media.library.uploadFailed');
     } finally {
         busy.value = false;
     }
 }
 
 async function remove(file: MediaFile) {
-    if (busy.value || !window.confirm(t('Remove this image?', '¿Eliminar esta imagen?'))) return;
+    if (busy.value || !window.confirm(t('social.media.library.confirmRemove'))) return;
     busy.value = true;
     message.value = '';
     const path = props.path;
@@ -207,10 +197,7 @@ async function remove(file: MediaFile) {
         invalidate(path);
     } catch {
         if (!mounted || props.path !== path) return;
-        message.value = t(
-            'Cannot remove this file. Check whether it is in use.',
-            'No se puede eliminar. Comprueba si está en uso.',
-        );
+        message.value = t('social.media.library.removeFailed');
     } finally {
         busy.value = false;
     }
@@ -220,10 +207,10 @@ async function remove(file: MediaFile) {
     <section class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <component :is="picker ? 'h3' : 'h2'" class="font-semibold">
-                {{ t('Image library', 'Biblioteca de imágenes') }}
+                {{ t('social.media.library.title') }}
             </component>
             <label :for="uploadInputId" class="sr-only">
-                {{ t('Image file to upload', 'Archivo de imagen para subir') }}
+                {{ t('social.media.library.fileToUpload') }}
             </label>
             <input
                 :id="uploadInputId"
@@ -243,32 +230,27 @@ async function remove(file: MediaFile) {
                 @click="input?.click()"
             >
                 <ImagePlus data-icon="inline-start" />
-                {{ t('Upload image', 'Subir imagen') }}
+                {{ t('social.media.library.upload') }}
             </Button>
         </div>
         <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
         <output v-if="notice" class="block text-sm text-muted-foreground">{{ notice }}</output>
         <Alert v-if="!picker && repeated.length" role="note">
             <Copy />
-            <AlertTitle>{{ t('You have identical images', 'Tienes imágenes repetidas') }}</AlertTitle>
+            <AlertTitle>{{ t('social.media.library.identicalTitle') }}</AlertTitle>
             <AlertDescription>
-                {{
-                    t(
-                        'Some images in your library are exact copies. Review them to keep one; posts keep looking the same.',
-                        'Algunas imágenes de tu biblioteca son copias exactas. Revísalas para quedarte con una; las publicaciones se seguirán viendo igual.',
-                    )
-                }}
+                {{ t('social.media.library.identicalDescription') }}
             </AlertDescription>
         </Alert>
         <div v-if="listError" class="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
             {{ listError }}
             <Button :disabled="loading" size="sm" variant="outline" @click="load(retryCursors)"
-                >{{ t('Retry', 'Reintentar') }}
+                >{{ t('social.media.retry') }}
             </Button>
         </div>
         <nav
             v-if="loaded && (cursors.length > 1 || page.next_cursor)"
-            :aria-label="t('Image library pagination', 'Paginación de imágenes')"
+            :aria-label="t('social.media.library.pagination')"
             class="flex flex-wrap items-center justify-between gap-2"
         >
             <Button
@@ -276,36 +258,32 @@ async function remove(file: MediaFile) {
                 size="sm"
                 variant="outline"
                 @click="previousPage"
-                >{{ t('Previous page', 'Página anterior') }}
+                >{{ t('social.media.library.previousPage') }}
             </Button>
-            <span aria-live="polite" class="text-sm text-muted-foreground"
-                >{{ t('Page', 'Página') }} {{ cursors.length }}</span
-            >
+            <span aria-live="polite" class="text-sm text-muted-foreground">{{
+                t('social.media.library.page', { page: cursors.length })
+            }}</span>
             <Button :disabled="busy || loading || !page.next_cursor" size="sm" variant="outline" @click="nextPage"
-                >{{ t('Next page', 'Página siguiente') }}
+                >{{ t('social.media.library.nextPage') }}
             </Button>
         </nav>
         <output v-if="loading && !loaded" class="block text-sm text-muted-foreground">
-            {{ t('Loading images…', 'Cargando imágenes…') }}
+            {{ t('social.media.loadingImages') }}
         </output>
         <p
             v-if="picker && selected && loaded && !loading && !listError && !page.selected"
             class="text-sm text-destructive"
             role="alert"
         >
-            {{ t('The selected image is no longer available.', 'La imagen seleccionada ya no está disponible.') }}
+            {{ t('social.media.library.selectedGone') }}
         </p>
         <Empty v-if="loaded && !files.length && !listError">
             <EmptyHeader>
                 <EmptyTitle
-                    >{{
-                        cursors.length === 1
-                            ? t('No images yet', 'Todavía no hay imágenes')
-                            : t('No images on this page', 'No hay imágenes en esta página')
-                    }}
+                    >{{ cursors.length === 1 ? t('social.media.noImagesYet') : t('social.media.library.emptyPage') }}
                 </EmptyTitle>
                 <EmptyDescription>
-                    {{ t('Images shared with this workspace', 'Imágenes compartidas en este espacio') }}
+                    {{ t('social.media.library.shared') }}
                     · JPEG / PNG · 5 MiB
                 </EmptyDescription>
             </EmptyHeader>
@@ -340,37 +318,42 @@ async function remove(file: MediaFile) {
                     />
                     <span class="block truncate px-2 pt-1 text-sm">{{ file.name }}</span>
                 </button>
-                <p
+                <I18nT
                     v-if="file.credit_name && file.credit_url"
                     class="truncate px-2 pt-0.5 text-xs text-muted-foreground"
+                    keypath="social.media.library.credit"
+                    scope="global"
+                    tag="p"
                 >
-                    {{ t('Photo by', 'Foto de') }}
-                    <a
-                        :href="file.credit_url"
-                        class="underline hover:text-foreground"
-                        rel="noopener noreferrer"
-                        target="_blank"
-                        >{{ file.credit_name }}</a
-                    >
-                    {{ t('on', 'en') }}
-                    <a
-                        class="underline hover:text-foreground"
-                        href="https://unsplash.com/?utm_source=profile_tailors&utm_medium=referral"
-                        rel="noopener noreferrer"
-                        target="_blank"
-                        >Unsplash</a
-                    >
-                </p>
+                    <template #name>
+                        <a
+                            :href="file.credit_url"
+                            class="underline hover:text-foreground"
+                            rel="noopener noreferrer"
+                            target="_blank"
+                            >{{ file.credit_name }}</a
+                        >
+                    </template>
+                    <template #unsplash>
+                        <a
+                            class="underline hover:text-foreground"
+                            href="https://unsplash.com/?utm_source=profile_tailors&utm_medium=referral"
+                            rel="noopener noreferrer"
+                            target="_blank"
+                            >Unsplash</a
+                        >
+                    </template>
+                </I18nT>
                 <p v-if="pinned?.id === file.id" class="px-2 pt-1 text-xs font-medium text-muted-foreground">
-                    {{ t('Selected from another page', 'Seleccionada de otra página') }}
+                    {{ t('social.media.library.pinned') }}
                 </p>
                 <p class="truncate px-2 pb-1 text-xs text-muted-foreground">
                     {{
                         file.visibility === 'private'
-                            ? t('Private', 'Privada')
+                            ? t('social.media.library.visibility.private')
                             : file.mine
-                              ? t('Shared', 'Compartida')
-                              : t(`By ${file.author}`, `De ${file.author}`)
+                              ? t('social.media.library.visibility.shared')
+                              : t('social.media.library.visibility.author', { author: file.author })
                     }}
                 </p>
                 <div
@@ -380,23 +363,18 @@ async function remove(file: MediaFile) {
                     {{ Math.ceil(file.size / 1024) }} KiB
                     <Button
                         v-if="file.mine && file.copies > 1"
-                        :aria-label="
-                            t(
-                                `Review ${file.copies} identical copies of ${file.name}`,
-                                `Revisar ${file.copies} copias iguales de ${file.name}`,
-                            )
-                        "
+                        :aria-label="t('social.media.library.reviewCopies', { count: file.copies, name: file.name })"
                         size="xs"
                         variant="outline"
                         @click="merging = file.id"
                     >
                         <Copy data-icon="inline-start" />
-                        {{ t(`${file.copies} copies`, `${file.copies} copias`) }}
+                        {{ t('social.media.library.copies', { count: file.copies }) }}
                     </Button>
-                    <span v-if="file.attached">{{ t('In use', 'En uso') }}</span>
+                    <span v-if="file.attached">{{ t('social.media.library.inUse') }}</span>
                     <Button
                         v-else-if="file.can_delete"
-                        :aria-label="t('Remove ', 'Eliminar ') + file.name"
+                        :aria-label="t('social.media.library.remove', { name: file.name })"
                         :disabled="busy"
                         size="icon"
                         variant="ghost"

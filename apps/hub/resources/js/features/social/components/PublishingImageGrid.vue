@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
 import { cn } from '@/lib/utils';
 
 const props = defineProps<{
@@ -11,6 +11,8 @@ const props = defineProps<{
     flush?: boolean;
 }>();
 
+const { t } = useI18n();
+
 // A feed shows at most four tiles; the last one counts what does not fit.
 const shown = computed(() => props.images.slice(0, 4));
 const hidden = computed(() => props.images.length - shown.value.length);
@@ -19,7 +21,7 @@ const hidden = computed(() => props.images.length - shown.value.length);
 <template>
     <ul
         v-if="carousel"
-        :aria-label="t(`${images.length} images`, `${images.length} imágenes`)"
+        :aria-label="t('social.media.grid.images', images.length)"
         class="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]"
     >
         <li

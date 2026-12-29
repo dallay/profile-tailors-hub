@@ -80,11 +80,15 @@ test('conventions::message_keys_used_in_code_exist', () => {
     for (const file of sourceFiles()) {
         const source = readFileSync(file, 'utf8');
         if (!source.includes("from 'vue-i18n'")) continue;
-        for (const [, key] of source.matchAll(/\bt\(\s*'([^'\\]*)'/g)) {
+        const keys = [
+            ...source.matchAll(/\bt\(\s*'([^'\\]*)'/g),
+            ...source.matchAll(/<I18nT\b[^>]*\skeypath="([^"]*)"/g),
+        ];
+        for (const [, key] of keys) {
             if (typeof lookup(messages.en, key) !== 'string') missing.push(`${relative(root, file)}: ${key}`);
         }
     }
-    assert.deepEqual(missing, [], 'Every t() key must exist in the message files.');
+    assert.deepEqual(missing, [], 'Every t() key and <I18nT keypath> must exist in the message files.');
 });
 
 test('conventions::root_view_ships_the_same_locales', () => {
