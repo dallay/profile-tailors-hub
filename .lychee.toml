@@ -9,5 +9,4 @@ no_progress = true
 exclude_path = [
     "(^|/)\\.agents(/|$)",
     "(^|/)\\.github/skills(/|$)",
-    "(^|/)apps/web/marketing/dist(/|$)",
 ]
