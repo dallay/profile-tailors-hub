@@ -63,7 +63,7 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   `laravel migrate`) from `apps/hub`, or `pnpm hub <command>` from the workspace root
 - Lint Rust: `cargo clippy --all-targets`
 - Format Rust: `cargo fmt`
-- Typecheck frontend: `pnpm types:check`
+- Typecheck frontend (hub and marketing): `pnpm types:check` (targeted marketing check: `pnpm --filter marketing check`)
 - Lint/format frontend: `pnpm check` / `pnpm check:fix`
 - Build frontend assets: `pnpm build` (or `pnpm build:ssr` for SSR)
 - Check dependency cooldown alignment: `python3 .github/scripts/check-dependency-cooldowns.py`
