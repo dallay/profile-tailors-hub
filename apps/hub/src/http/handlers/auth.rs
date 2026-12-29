@@ -88,7 +88,7 @@ fn private(response: Response) -> Response {
 #[laravel::auth::page(login)]
 pub(crate) async fn show_login() -> Page {
     inertia::render(
-        "Auth/Login",
+        "auth/Login",
         props! {
             registrationOpen => registration_open(),
             socialProviders => social_login::configured(&laravel::config()),
@@ -109,7 +109,7 @@ pub(crate) async fn show_register(auth: Auth<User>) -> laravel::Result<Response>
     let user = auth.user().await?;
     Ok(private(
         inertia::render(
-            "Auth/Register",
+            "auth/Register",
             props! {
                 registrationOpen => registration_open(),
                 authenticated => user.is_some(),
@@ -166,7 +166,7 @@ pub(crate) async fn verification_notice(Authenticated(user): Authenticated<User>
     if user.has_verified_email() {
         return Redirect::to("/workspaces").into_response();
     }
-    private(inertia::render("Auth/VerifyEmail", props! { email => user.email }).into_response())
+    private(inertia::render("auth/VerifyEmail", props! { email => user.email }).into_response())
 }
 
 #[laravel::auth::page(verify_email)]
@@ -191,7 +191,7 @@ pub(crate) async fn logout(auth: Auth<User>, inertia: inertia::Inertia) -> larav
 }
 
 pub(crate) async fn show_forgot() -> Response {
-    private(inertia::render("Auth/ForgotPassword", props! {}).into_response())
+    private(inertia::render("auth/ForgotPassword", props! {}).into_response())
 }
 
 pub(crate) async fn forgot(passwords: Passwords<User>, Valid(form): Valid<Forgot>) -> laravel::Result<Redirect> {
@@ -207,7 +207,7 @@ pub(crate) async fn forgot(passwords: Passwords<User>, Valid(form): Valid<Forgot
 pub(crate) async fn show_reset(Params(params): Params<ResetParams>, Query(query): Query<ResetQuery>) -> Response {
     private(
         inertia::render(
-            "Auth/ResetPassword",
+            "auth/ResetPassword",
             props! { email => query.email, token => params.token },
         )
         .into_response(),

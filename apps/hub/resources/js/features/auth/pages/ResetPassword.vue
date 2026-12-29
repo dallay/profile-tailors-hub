@@ -1,18 +1,16 @@
 <script lang="ts" setup>
 import { Form, Link } from '@inertiajs/vue3';
-import AuthCard from '@/components/auth/AuthCard.vue';
-import AuthField from '@/components/auth/AuthField.vue';
+import AuthCard from '@/features/auth/components/AuthCard.vue';
+import AuthField from '@/features/auth/components/AuthField.vue';
 import { Button } from '@/components/ui/button';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 defineProps<{ email: string; token: string; status?: string }>();
 </script>
 <template>
-    <AuthCard
-        :title="t('Set a new password', 'Establece una contraseña nueva')"
-        :description="t('Use a new password for this account.', 'Usa una contraseña nueva para esta cuenta.')"
-        :status="status"
-    >
+    <AuthCard :title="t('auth.reset.title')" :description="t('auth.reset.description')" :status="status">
         <Form
             action="/reset-password"
             method="post"
@@ -23,7 +21,7 @@ defineProps<{ email: string; token: string; status?: string }>();
             <input type="hidden" name="token" :value="token" />
             <AuthField
                 name="email"
-                :label="t('Email', 'Correo electrónico')"
+                :label="t('auth.email')"
                 type="email"
                 autofill="email"
                 :value="email"
@@ -31,14 +29,14 @@ defineProps<{ email: string; token: string; status?: string }>();
             />
             <AuthField
                 name="password"
-                :label="t('New password', 'Contraseña nueva')"
+                :label="t('auth.reset.newPassword')"
                 type="password"
                 autofill="new-password"
                 :error="errors.password"
             />
             <AuthField
                 name="password_confirmation"
-                :label="t('Confirm new password', 'Confirma la contraseña nueva')"
+                :label="t('auth.reset.confirmNewPassword')"
                 type="password"
                 autofill="new-password"
                 :error="errors.password_confirmation"
@@ -46,11 +44,9 @@ defineProps<{ email: string; token: string; status?: string }>();
             <p v-if="errors.token || errors.form" role="alert" class="text-sm text-destructive">
                 {{ errors.token || errors.form }}
             </p>
-            <Button type="submit" class="w-full" :disabled="processing">{{
-                t('Save new password', 'Guardar contraseña nueva')
-            }}</Button>
+            <Button type="submit" class="w-full" :disabled="processing">{{ t('auth.reset.save') }}</Button>
             <Link href="/login" class="text-sm font-medium underline underline-offset-4">{{
-                t('Back to sign in', 'Volver al inicio de sesión')
+                t('auth.backToSignIn')
             }}</Link>
         </Form>
     </AuthCard>
