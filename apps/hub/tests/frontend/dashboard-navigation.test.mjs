@@ -50,7 +50,7 @@ test('workspace shell separates the product rail from contextual navigation', ()
     assert.match(shell, /<ProductRail\s*\/>/);
     assert.match(sidebar, /contextNavigation\(/);
     assert.match(sidebar, /isContextItemActive\(/);
-    assert.match(sidebar, /<SidebarGroup v-for=/);
+    assert.match(sidebar, /v-for="group in groups"/);
 });
 
 test('Social and Newsletters side navigation stays synced with supported URL state', () => {

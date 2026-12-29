@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import ActionAlert from '@/components/ActionAlert.vue';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
+import ComposerChannelPicker from '@/components/publishing/ComposerChannelPicker.vue';
 import ComposerMedia from '@/components/publishing/ComposerMedia.vue';
 import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
@@ -16,9 +17,11 @@ import { CalendarDate } from '@internationalized/date';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     CalendarDays,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     ImagePlus,
+    Link2,
     LayoutList,
     ListPlus,
     Plus,
@@ -27,7 +30,14 @@ import {
 } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { ButtonGroup } from '@/components/ui/button-group';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import DateTimePicker from '@/components/DateTimePicker.vue';
@@ -301,8 +311,19 @@ const composerDescription = computed(() => {
     }
     return t('Public post on ', 'Publicación pública en ') + (composerChannelNames.value || networkName.value);
 });
-function toggleChannel(network: PublishingChannelKey, checked: boolean | 'indeterminate') {
-    const isChecked = checked === true;
+/** A post goes only through a connected profile; drafts-only channels have nothing to connect. */
+const selectableChannels = computed(() =>
+    ALL_CHANNELS.filter(
+        (network) => props.channels[network].connected || props.channels[network].driver === 'disabled',
+    ),
+);
+const connectableChannels = computed(() =>
+    ALL_CHANNELS.filter((network) => !selectableChannels.value.includes(network)),
+);
+/** Without a connected profile there is nowhere to send a new post. */
+const nothingToPostTo = computed(() => !selected.value && selectableChannels.value.length === 0);
+function toggleChannel(network: PublishingChannelKey) {
+    const isChecked = !selectedChannels.value.includes(network);
     const next = isChecked
         ? ALL_CHANNELS.filter((item) => item === network || selectedChannels.value.includes(item))
         : selectedChannels.value.filter((item) => item !== network);
@@ -352,6 +373,14 @@ const primaryLabel = computed(() => {
         return wiremock ? t('Queue test post', 'Encolar publicación de prueba') : t('Add to queue', 'Añadir a la cola');
     return t('Schedule', 'Programar');
 });
+const scheduleModes = computed(() => [
+    { value: 'now' as const, label: t('Publish now', 'Publicar ahora'), icon: Send },
+    { value: 'next' as const, label: t('Next free slot', 'Próximo hueco libre'), icon: ListPlus },
+    { value: 'custom' as const, label: t('Pick a date', 'Elegir fecha'), icon: CalendarDays },
+]);
+const scheduleModeItem = computed(
+    () => scheduleModes.value.find((mode) => mode.value === scheduleMode.value) ?? scheduleModes.value[2],
+);
 const primaryDisabled = computed(
     () =>
         busy.value ||
@@ -719,6 +748,11 @@ function createAtLocalTime(value: string) {
     local.value = value;
 }
 
+/** A day that has gone by takes no new post, as the week view's past hours do. */
+function isPastDay(day: CalendarDate) {
+    return day.toString() < today();
+}
+
 // A month cell lists this many posts; the rest open in the week view.
 const monthDayLimit = 3;
 const undated = computed(() => undatedDrafts(props.posts));
@@ -817,9 +851,7 @@ function editor(entry?: Entry, day?: string, hour?: number) {
     channelOverrides.value = {};
     selectedChannels.value = entry
         ? [entry.network]
-        : props.network === 'all'
-          ? ['linkedin', 'threads']
-          : [props.network];
+        : selectableChannels.value.filter((network) => props.network === 'all' || network === props.network);
     body.value = entry?.body ?? '';
     local.value = entry?.due_at
         ? wallTime(entry.due_at, zone.value)
@@ -833,6 +865,13 @@ function editor(entry?: Entry, day?: string, hour?: number) {
 function publishNow() {
     if (anyChannelConfirmsPublish(composerChannels.value, props.channels)) confirmPublish.value = true;
     else void submit('publish');
+}
+
+let connectTarget: PublishingChannelKey | undefined;
+function connect(network: PublishingChannelKey) {
+    if (busy.value) return;
+    connectTarget = network;
+    void submit('connect');
 }
 
 function createFromSlot(day: string, hour: number) {
@@ -880,7 +919,8 @@ async function submit(action: string) {
         const isConnectionAction = ['connect', 'disconnect'].includes(action);
         let result: { next?: string; path?: string };
         if (isConnectionAction) {
-            const targetNetwork = props.network === 'threads' ? 'threads' : 'linkedin';
+            const targetNetwork = connectTarget ?? (props.network === 'threads' ? 'threads' : 'linkedin');
+            connectTarget = undefined;
             const data: Record<string, string | number | null> = {
                 action,
                 zone: zone.value,
@@ -1277,8 +1317,13 @@ async function submit(action: string) {
                         <div
                             v-for="day in dates"
                             :key="day.toString()"
-                            :class="cn(!isInCurrentMonth(day) && 'bg-muted/40')"
-                            class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-28 sm:p-2"
+                            :class="
+                                cn(
+                                    !isInCurrentMonth(day) && 'bg-muted/40',
+                                    isPastDay(day) && 'past-day text-muted-foreground',
+                                )
+                            "
+                            class="group/day relative flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-28 sm:p-2"
                         >
                             <Button
                                 :aria-current="isToday(day) ? 'date' : undefined"
@@ -1290,7 +1335,8 @@ async function submit(action: string) {
                                         !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
                                     )
                                 "
-                                class="h-auto w-fit justify-start px-1 text-left font-normal sm:text-sm"
+                                :disabled="isPastDay(day)"
+                                class="h-auto w-fit justify-start px-1 text-left font-normal disabled:opacity-100 sm:text-sm"
                                 size="xs"
                                 variant="ghost"
                                 @click="editor(undefined, day.toString())"
@@ -1332,6 +1378,22 @@ async function submit(action: string) {
                                         ` publicaciones el ${formatCalendarDate(day, { dateStyle: 'full' })}; abrir la semana`,
                                     )
                                 }}</span>
+                            </Button>
+                            <Button
+                                v-if="!isPastDay(day)"
+                                :aria-label="
+                                    t(
+                                        `Create post on ${formatCalendarDate(day, { dateStyle: 'full' })}`,
+                                        `Crear publicación el ${formatCalendarDate(day, { dateStyle: 'full' })}`,
+                                    )
+                                "
+                                class="mt-auto ml-auto opacity-0 transition-opacity group-hover/day:opacity-100 focus-visible:opacity-100 max-sm:hidden"
+                                size="xs"
+                                variant="outline"
+                                @click="editor(undefined, day.toString())"
+                            >
+                                <Plus data-icon="inline-start" />
+                                {{ t('New', 'Nueva') }}
                             </Button>
                             <Button
                                 :aria-label="
@@ -1508,154 +1570,167 @@ async function submit(action: string) {
                             )
                         "
                     >
-                        <fieldset v-if="!selected" class="flex flex-col gap-2">
-                            <legend class="sr-only">{{ t('Channels', 'Canales') }}</legend>
-                            <div class="flex flex-wrap gap-2">
-                                <label
-                                    v-for="ch in ALL_CHANNELS"
-                                    :key="ch"
-                                    :class="
-                                        cn(
-                                            'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50',
-                                            selectedChannels.includes(ch) && 'border-foreground/40 bg-muted',
-                                        )
-                                    "
-                                    :for="'channel-' + ch"
+                        <Empty v-if="nothingToPostTo" class="flex-1 border">
+                            <EmptyHeader>
+                                <EmptyTitle as="h3">{{
+                                    t('Connect a channel to create posts', 'Conecta un canal para crear publicaciones')
+                                }}</EmptyTitle>
+                                <EmptyDescription>{{
+                                    t(
+                                        'Posts are sent through your own connected profiles. Connect LinkedIn or Threads to start writing.',
+                                        'Las publicaciones se envían con tus propios perfiles conectados. Conecta LinkedIn o Threads para empezar a escribir.',
+                                    )
+                                }}</EmptyDescription>
+                            </EmptyHeader>
+                            <div class="flex flex-wrap justify-center gap-2">
+                                <Button
+                                    v-for="network in connectableChannels"
+                                    :key="network"
+                                    :disabled="busy"
+                                    variant="outline"
+                                    @click="connect(network)"
                                 >
-                                    <Checkbox
-                                        :id="'channel-' + ch"
-                                        :model-value="selectedChannels.includes(ch)"
-                                        @update:model-value="toggleChannel(ch, $event)"
-                                    />
-                                    <span class="font-medium">{{ channelDisplayName(ch) }}</span>
-                                    <span v-if="!channels[ch].connected" class="text-xs text-muted-foreground">{{
-                                        t('Not connected', 'Sin conectar')
-                                    }}</span>
-                                </label>
+                                    <Link2 data-icon="inline-start" />
+                                    {{ t('Connect ', 'Conectar ') + channelDisplayName(network) }}
+                                </Button>
                             </div>
-                            <p v-if="!selectedChannels.length" class="text-xs text-destructive">
-                                {{ t('Select at least one channel.', 'Selecciona al menos un canal.') }}
-                            </p>
-                        </fieldset>
-                        <div
-                            v-if="!selected && selectedChannels.length > 1"
-                            class="flex flex-wrap items-center justify-between gap-2"
-                        >
-                            <ToggleGroup
-                                :aria-label="t('Copy per channel', 'Texto por canal')"
-                                :model-value="activeCopyTab"
-                                size="sm"
-                                type="single"
-                                variant="outline"
-                                @update:model-value="(tab) => tab && (activeCopyTab = tab as typeof activeCopyTab)"
-                            >
-                                <ToggleGroupItem value="shared">{{ t('Shared', 'Compartido') }}</ToggleGroupItem>
-                                <ToggleGroupItem
-                                    v-for="evaluation in channelEvaluations"
-                                    :key="evaluation.network"
-                                    :value="evaluation.network"
-                                >
-                                    {{ channelDisplayName(evaluation.network) }}
-                                    <Badge v-if="evaluation.status.over" variant="destructive"
-                                        >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
-                                    >
-                                    <Badge v-else-if="evaluation.customized" variant="secondary">{{
-                                        t('Custom', 'Propio')
-                                    }}</Badge>
-                                </ToggleGroupItem>
-                            </ToggleGroup>
-                            <Button
-                                v-if="activeCopyTab !== 'shared'"
-                                size="xs"
-                                type="button"
-                                variant="ghost"
-                                @click="setChannelOverride(activeCopyTab, !activeTabCustomized)"
-                            >
-                                {{
-                                    activeTabCustomized
-                                        ? t('Use shared copy', 'Usar texto compartido')
-                                        : t('Customize copy', 'Personalizar texto')
-                                }}
-                            </Button>
-                        </div>
-                        <div
-                            :class="
-                                cn(
-                                    'relative flex min-h-72 flex-1 flex-col rounded-xl border bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-                                    activeTextStatus.over &&
-                                        'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
-                                    droppingFiles && 'border-ring ring-3 ring-ring/50',
-                                )
-                            "
-                            @dragenter="dragFiles($event, true)"
-                            @dragleave="leaveDrop"
-                            @dragover="dragFiles($event, true)"
-                            @drop="dropFiles"
-                        >
-                            <div
-                                v-if="droppingFiles"
-                                class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/85 text-sm font-medium"
-                            >
-                                <span class="flex flex-col items-center gap-2">
-                                    <ImagePlus aria-hidden="true" class="size-6" />
-                                    {{ t('Drop images to add them', 'Suelta las imágenes para añadirlas') }}
-                                </span>
-                            </div>
-                            <Textarea
-                                v-model="activeCopyText"
-                                :aria-invalid="activeTextStatus.over || undefined"
-                                :aria-label="
-                                    activeCopyTab === 'shared'
-                                        ? t('Post text', 'Texto')
-                                        : t(
-                                              `${channelDisplayName(activeCopyTab)} post text`,
-                                              `Texto para ${channelDisplayName(activeCopyTab)}`,
-                                          )
-                                "
-                                :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
-                                :readonly="!editable"
-                                aria-describedby="post-text-count"
-                                @paste="pasteImages"
-                                class="min-h-48 flex-1 resize-none rounded-none border-0 bg-transparent p-4 shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
-                            />
-                            <div class="flex flex-wrap items-end gap-3 border-t px-4 py-3">
-                                <ComposerMedia
-                                    ref="composerMedia"
-                                    v-model="mediaIds"
-                                    :csrf="csrfToken"
-                                    :editable="editable"
-                                    :max="maxMedia"
-                                    :path="mediaBase"
-                                    :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
-                                    class="flex-1"
-                                    :invalidate="invalidateMedia"
+                        </Empty>
+                        <template v-else>
+                            <div class="flex flex-col gap-2">
+                                <ComposerChannelPicker
+                                    :accounts="accounts"
+                                    :busy="busy"
+                                    :channels="selected ? [selected.network] : selectableChannels"
+                                    :connectable="connectableChannels"
+                                    :locked="!!selected"
+                                    :selected="composerChannels"
+                                    @connect="connect"
+                                    @toggle="toggleChannel"
                                 />
-                                <p
-                                    id="post-text-count"
-                                    aria-live="polite"
-                                    class="ml-auto flex flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums"
-                                >
-                                    <span
-                                        v-for="evaluation in channelEvaluations"
-                                        :key="evaluation.network"
-                                        :class="cn(evaluation.status.over && 'font-medium text-destructive')"
-                                    >
-                                        <template v-if="channelEvaluations.length > 1"
-                                            >{{ channelDisplayName(evaluation.network) }} </template
-                                        >{{ evaluation.status.count }} / {{ evaluation.status.max }}
-                                        <template v-if="evaluation.status.over">
-                                            ·
-                                            {{
-                                                overLimit(
-                                                    evaluation.network,
-                                                    evaluation.status.count - evaluation.status.max,
-                                                )
-                                            }}
-                                        </template>
-                                    </span>
+                                <p v-if="!selected && !selectedChannels.length" class="text-xs text-muted-foreground">
+                                    {{ t('Select at least one channel.', 'Selecciona al menos un canal.') }}
                                 </p>
                             </div>
-                        </div>
+                            <div
+                                v-if="!selected && selectedChannels.length > 1"
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <ToggleGroup
+                                    :aria-label="t('Copy per channel', 'Texto por canal')"
+                                    :model-value="activeCopyTab"
+                                    size="sm"
+                                    type="single"
+                                    variant="outline"
+                                    @update:model-value="(tab) => tab && (activeCopyTab = tab as typeof activeCopyTab)"
+                                >
+                                    <ToggleGroupItem value="shared">{{ t('Shared', 'Compartido') }}</ToggleGroupItem>
+                                    <ToggleGroupItem
+                                        v-for="evaluation in channelEvaluations"
+                                        :key="evaluation.network"
+                                        :value="evaluation.network"
+                                    >
+                                        {{ channelDisplayName(evaluation.network) }}
+                                        <Badge v-if="evaluation.status.over" variant="destructive"
+                                            >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
+                                        >
+                                        <Badge v-else-if="evaluation.customized" variant="secondary">{{
+                                            t('Custom', 'Propio')
+                                        }}</Badge>
+                                    </ToggleGroupItem>
+                                </ToggleGroup>
+                                <Button
+                                    v-if="activeCopyTab !== 'shared'"
+                                    size="xs"
+                                    type="button"
+                                    variant="ghost"
+                                    @click="setChannelOverride(activeCopyTab, !activeTabCustomized)"
+                                >
+                                    {{
+                                        activeTabCustomized
+                                            ? t('Use shared copy', 'Usar texto compartido')
+                                            : t('Customize copy', 'Personalizar texto')
+                                    }}
+                                </Button>
+                            </div>
+                            <div
+                                :class="
+                                    cn(
+                                        'relative flex min-h-72 flex-1 flex-col rounded-xl border bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
+                                        activeTextStatus.over &&
+                                            'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
+                                        droppingFiles && 'border-ring ring-3 ring-ring/50',
+                                    )
+                                "
+                                @dragenter="dragFiles($event, true)"
+                                @dragleave="leaveDrop"
+                                @dragover="dragFiles($event, true)"
+                                @drop="dropFiles"
+                            >
+                                <div
+                                    v-if="droppingFiles"
+                                    class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/85 text-sm font-medium"
+                                >
+                                    <span class="flex flex-col items-center gap-2">
+                                        <ImagePlus aria-hidden="true" class="size-6" />
+                                        {{ t('Drop images to add them', 'Suelta las imágenes para añadirlas') }}
+                                    </span>
+                                </div>
+                                <Textarea
+                                    v-model="activeCopyText"
+                                    :aria-invalid="activeTextStatus.over || undefined"
+                                    :aria-label="
+                                        activeCopyTab === 'shared'
+                                            ? t('Post text', 'Texto')
+                                            : t(
+                                                  `${channelDisplayName(activeCopyTab)} post text`,
+                                                  `Texto para ${channelDisplayName(activeCopyTab)}`,
+                                              )
+                                    "
+                                    :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
+                                    :readonly="!editable"
+                                    aria-describedby="post-text-count"
+                                    @paste="pasteImages"
+                                    class="min-h-48 flex-1 resize-none rounded-none border-0 bg-transparent p-4 shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+                                />
+                                <div class="flex flex-wrap items-end gap-3 border-t px-4 py-3">
+                                    <ComposerMedia
+                                        ref="composerMedia"
+                                        v-model="mediaIds"
+                                        :csrf="csrfToken"
+                                        :editable="editable"
+                                        :max="maxMedia"
+                                        :path="mediaBase"
+                                        :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
+                                        class="flex-1"
+                                        :invalidate="invalidateMedia"
+                                    />
+                                    <p
+                                        id="post-text-count"
+                                        aria-live="polite"
+                                        class="ml-auto flex flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums"
+                                    >
+                                        <span
+                                            v-for="evaluation in channelEvaluations"
+                                            :key="evaluation.network"
+                                            :class="cn(evaluation.status.over && 'font-medium text-destructive')"
+                                        >
+                                            <template v-if="channelEvaluations.length > 1"
+                                                >{{ channelDisplayName(evaluation.network) }} </template
+                                            >{{ evaluation.status.count }} / {{ evaluation.status.max }}
+                                            <template v-if="evaluation.status.over">
+                                                ·
+                                                {{
+                                                    overLimit(
+                                                        evaluation.network,
+                                                        evaluation.status.count - evaluation.status.max,
+                                                    )
+                                                }}
+                                            </template>
+                                        </span>
+                                    </p>
+                                </div>
+                            </div>
+                        </template>
                         <Alert v-if="selected?.error" variant="destructive">
                             <AlertDescription>{{ errorText(selected.error) }}</AlertDescription>
                         </Alert>
@@ -1689,41 +1764,9 @@ async function submit(action: string) {
                         </div>
                     </div>
                 </div>
-                <footer class="flex flex-col gap-3 border-t px-5 py-4">
-                    <template v-if="editable">
-                        <div v-if="canDeliver" class="flex flex-wrap items-start gap-x-4 gap-y-2">
-                            <ToggleGroup
-                                :aria-label="t('When to publish', 'Cuándo publicar')"
-                                :model-value="scheduleMode"
-                                size="sm"
-                                type="single"
-                                variant="outline"
-                                @update:model-value="(mode) => mode && (scheduleMode = mode as ScheduleMode)"
-                            >
-                                <ToggleGroupItem value="now">
-                                    <Send data-icon="inline-start" />
-                                    {{ t('Now', 'Ahora') }}
-                                </ToggleGroupItem>
-                                <ToggleGroupItem value="next">
-                                    <ListPlus data-icon="inline-start" />
-                                    {{ t('Next slot', 'Próximo hueco') }}
-                                </ToggleGroupItem>
-                                <ToggleGroupItem value="custom">
-                                    <CalendarDays data-icon="inline-start" />
-                                    {{ t('Pick date', 'Elegir fecha') }}
-                                </ToggleGroupItem>
-                            </ToggleGroup>
-                            <DateTimePicker
-                                v-if="scheduleMode === 'custom'"
-                                id="post-schedule"
-                                v-model="local"
-                                :label="t('Schedule for', 'Programar para')"
-                            />
-                            <output v-else class="block self-center text-sm text-muted-foreground">
-                                {{ scheduleHelp }}
-                            </output>
-                        </div>
-                        <p v-else-if="!canSend" class="text-sm text-muted-foreground">
+                <footer class="flex flex-col gap-3 border-t px-5 py-3">
+                    <template v-if="editable && !nothingToPostTo">
+                        <p v-if="!canSend" class="text-sm text-muted-foreground">
                             {{
                                 t(
                                     `Only ${selected?.author} can send this post, through their own connection.`,
@@ -1757,7 +1800,8 @@ async function submit(action: string) {
                             "
                             :disabled="busy"
                             size="icon"
-                            variant="destructive"
+                            variant="ghost"
+                            class="text-destructive hover:text-destructive"
                             @click="submit('delete')"
                         >
                             <Trash2 />
@@ -1769,32 +1813,77 @@ async function submit(action: string) {
                             @click="submit('cancel')"
                             >{{ t('Cancel delivery', 'Cancelar envío') }}
                         </Button>
-                        <template v-if="editable">
+                        <template v-if="editable && !nothingToPostTo">
                             <Button
                                 v-if="!selected || selected.state === 'draft'"
                                 :disabled="busy || unsendable"
+                                class="text-muted-foreground"
                                 variant="ghost"
                                 @click="submit('idea')"
                                 >{{ t('Save idea', 'Guardar idea') }}
                             </Button>
                             <Button
                                 :disabled="busy || unsendable"
-                                :variant="canDeliver ? 'outline' : 'default'"
-                                class="max-sm:flex-1"
+                                :class="
+                                    cn(canDeliver && 'text-muted-foreground', !canDeliver && 'max-sm:flex-1 sm:ml-auto')
+                                "
+                                :variant="canDeliver ? 'ghost' : 'default'"
                                 @click="submit('save')"
                                 >{{ t('Save draft', 'Guardar borrador') }}
                             </Button>
-                            <Button
-                                v-if="canDeliver"
-                                :disabled="primaryDisabled"
-                                class="min-w-36 max-sm:flex-1 sm:ml-auto"
-                                @click="runPrimary"
-                            >
-                                <Spinner v-if="busy" data-icon="inline-start" />
-                                {{ primaryLabel }}
-                            </Button>
+                            <div v-if="canDeliver" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+                                <DateTimePicker
+                                    v-if="scheduleMode === 'custom'"
+                                    id="post-schedule"
+                                    v-model="local"
+                                    :label="t('Schedule for', 'Programar para')"
+                                />
+                                <ButtonGroup class="max-sm:w-full">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger as-child>
+                                            <Button
+                                                :aria-label="t('When to publish', 'Cuándo publicar')"
+                                                variant="outline"
+                                            >
+                                                <component :is="scheduleModeItem.icon" data-icon="inline-start" />
+                                                <span class="max-sm:sr-only">{{ scheduleModeItem.label }}</span>
+                                                <ChevronDown data-icon="inline-end" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuRadioGroup
+                                                :model-value="scheduleMode"
+                                                @update:model-value="(mode) => (scheduleMode = mode as ScheduleMode)"
+                                            >
+                                                <DropdownMenuRadioItem
+                                                    v-for="mode in scheduleModes"
+                                                    :key="mode.value"
+                                                    :value="mode.value"
+                                                >
+                                                    <component :is="mode.icon" />
+                                                    {{ mode.label }}
+                                                </DropdownMenuRadioItem>
+                                            </DropdownMenuRadioGroup>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                    <Button
+                                        :disabled="primaryDisabled"
+                                        class="min-w-36 max-sm:flex-1"
+                                        @click="runPrimary"
+                                    >
+                                        <Spinner v-if="busy" data-icon="inline-start" />
+                                        {{ primaryLabel }}
+                                    </Button>
+                                </ButtonGroup>
+                            </div>
                         </template>
                     </div>
+                    <output
+                        v-if="editable && canDeliver && scheduleMode !== 'custom'"
+                        class="block text-right text-xs text-muted-foreground"
+                    >
+                        {{ scheduleHelp }}
+                    </output>
                 </footer>
             </DialogContent>
         </Dialog>
@@ -1825,3 +1914,15 @@ async function submit(action: string) {
         </AlertDialog>
     </WorkspaceShell>
 </template>
+
+<style scoped>
+/* A day that has gone by cannot take a post: it reads as hatched, like a closed slot. */
+.past-day {
+    background-color: color-mix(in oklab, var(--muted) 45%, var(--background));
+    background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 10px,
+        color-mix(in oklab, var(--border) 70%, transparent) 10px 11px
+    );
+}
+</style>

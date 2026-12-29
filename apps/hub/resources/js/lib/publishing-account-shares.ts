@@ -3,6 +3,9 @@ export type ChannelAccount = {
     id: string;
     provider: string;
     displayName: string | null;
+    avatarUrl?: string | null;
+    /** `connected`, or `needs_reconnect` once the provider rejected its credential. */
+    health?: string;
     visibility: string;
     mine: boolean;
     canShare: boolean;
@@ -11,6 +14,12 @@ export type ChannelAccount = {
     /** Whether the reader may change the switch: owners, on a shared account. */
     canManage: boolean;
 };
+
+/** The reader's own account for a network: the connection their posts are sent through. */
+export function ownAccount(accounts: ChannelAccount[], network: string): ChannelAccount | undefined {
+    const own = accounts.filter((item) => item.provider === network && item.mine);
+    return own.find((item) => item.visibility === 'private') ?? own[0];
+}
 
 export type ShareStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';
 
