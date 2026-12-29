@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxRootEmits, ListboxRootProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { ListboxRoot, useFilter, useForwardPropsEmits } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { reactive, ref, watch } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { provideCommandContext } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<ListboxRootProps & { class?: HTMLAttributes['class'] }>(), {
     modelValue: '',

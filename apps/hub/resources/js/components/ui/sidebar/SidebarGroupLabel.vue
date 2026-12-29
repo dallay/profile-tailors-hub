@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
+import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
-import { Primitive } from 'reka-ui';
 
 const props = defineProps<
     PrimitiveProps & {
@@ -13,8 +13,6 @@ const props = defineProps<
 
 <template>
     <Primitive
-        data-slot="sidebar-group-label"
-        data-sidebar="group-label"
         :as="as"
         :as-child="asChild"
         :class="
@@ -23,6 +21,8 @@ const props = defineProps<
                 props.class,
             )
         "
+        data-sidebar="group-label"
+        data-slot="sidebar-group-label"
     >
         <slot />
     </Primitive>

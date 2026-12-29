@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import type { StepperIndicatorProps } from 'reka-ui';
+import { StepperIndicator, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { StepperIndicator, useForwardProps } from 'reka-ui';
 
 const props = defineProps<StepperIndicatorProps & { class?: HTMLAttributes['class'] }>();
 
@@ -22,9 +22,9 @@ const forwarded = useForwardProps(delegatedProps);
                 // Disabled
                 'group-data-[disabled]:text-muted-foreground group-data-[disabled]:opacity-50',
                 // Active
-                'group-data-[state=active]:bg-primary group-data-[state=active]:text-brand-on-primary',
+                'group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground',
                 // Completed
-                'group-data-[state=completed]:bg-accent group-data-[state=completed]:text-brand-on-primary',
+                'group-data-[state=completed]:bg-accent group-data-[state=completed]:text-accent-foreground',
                 props.class,
             )
         "

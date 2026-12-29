@@ -59,8 +59,8 @@ that file.
 9. In JSX/TSX, keep an expression-only text node expression-shaped with a quoted expression such as
    `{"7 seats"}` rather than raw text. Encode framework-sensitive characters such as `>` validly
    while keeping visible text exact (for example `{"alpha -> beta"}` in JSX/TSX text nodes).
-10. An op with `deleted: true` and `removeElement: true` deletes the whole element from source
-    (children included, never just text). Locate it via `sourceHint`, then `leaf.outerHTML` and
+10. An op with `deleted: true` and `removeElement: true` deletes the whole element from source (children included, never
+    just text). Locate it via `sourceHint`, then `leaf.outerHTML` and
     `originalText`, and remove only its source range with no empty wrapper or dangling markup (for
     loop or data items, remove that item; if ambiguous, fail the entry).
 11. Never copy browser/runtime scaffolding into source: no `contenteditable`, `data-impeccable-*`,

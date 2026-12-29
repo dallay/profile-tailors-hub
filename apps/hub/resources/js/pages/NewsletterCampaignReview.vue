@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -324,7 +324,7 @@ function send() {
                             }}
                         </Label>
                     </div>
-                    <p v-if="sendError" role="alert" class="text-sm text-brand-destructive-text">{{ sendError }}</p>
+                    <p v-if="sendError" role="alert" class="text-sm text-destructive">{{ sendError }}</p>
                     <div class="flex flex-wrap gap-2">
                         <Button type="button" :disabled="!canSend" @click="send">{{
                             t('Send now', 'Enviar ahora')

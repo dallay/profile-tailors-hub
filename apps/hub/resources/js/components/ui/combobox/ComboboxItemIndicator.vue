@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ComboboxItemIndicatorProps } from 'reka-ui';
+import { ComboboxItemIndicator, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { ComboboxItemIndicator, useForwardProps } from 'reka-ui';
 
 const props = defineProps<ComboboxItemIndicatorProps & { class?: HTMLAttributes['class'] }>();
 
@@ -14,9 +14,9 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <ComboboxItemIndicator
+        :class="cn('pointer-events-none absolute right-2 flex size-4 items-center justify-center', props.class)"
         data-slot="combobox-item-indicator"
         v-bind="forwarded"
-        :class="cn('pointer-events-none absolute right-2 flex size-4 items-center justify-center', props.class)"
     >
         <slot />
     </ComboboxItemIndicator>

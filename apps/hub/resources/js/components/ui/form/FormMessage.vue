@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { ErrorMessage } from 'vee-validate';
-import { toValue } from 'vue';
 import { useFormField } from './useFormField';
+import { cn } from 'cn';
+import { toValue } from 'vue';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -15,9 +15,9 @@ const { name, formMessageId } = useFormField();
 <template>
     <ErrorMessage
         :id="formMessageId"
-        data-slot="form-message"
-        as="p"
+        :class="cn('text-destructive text-sm', props.class)"
         :name="toValue(name)"
-        :class="cn('text-brand-destructive-text text-sm', props.class)"
+        as="p"
+        data-slot="form-message"
     />
 </template>

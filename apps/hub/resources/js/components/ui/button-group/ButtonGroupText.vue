@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
+import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { ButtonGroupVariants } from '.';
 import { cn } from 'cn';
-import { Primitive } from 'reka-ui';
 
 interface Props extends PrimitiveProps {
     class?: HTMLAttributes['class'];
@@ -17,8 +17,6 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
     <Primitive
-        role="group"
-        :data-orientation="props.orientation"
         :as="as"
         :as-child="asChild"
         :class="
@@ -27,6 +25,8 @@ const props = withDefaults(defineProps<Props>(), {
                 props.class,
             )
         "
+        :data-orientation="props.orientation"
+        role="group"
     >
         <slot />
     </Primitive>

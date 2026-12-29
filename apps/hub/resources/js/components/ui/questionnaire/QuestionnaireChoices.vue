@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { injectQuestionnaireItemContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<
@@ -21,11 +21,11 @@ const item = injectQuestionnaireItemContext();
 
 <template>
     <Primitive
-        data-slot="questionnaire-choices"
         :as="props.as"
         :as-child="props.asChild"
-        :data-shortcuts="item.shortcuts.value ?? undefined"
         :class="cn('gap-2 group/questionnaire-choices grid min-w-0', props.class)"
+        :data-shortcuts="item.shortcuts.value ?? undefined"
+        data-slot="questionnaire-choices"
     >
         <slot :shortcuts="item.shortcuts.value" />
     </Primitive>

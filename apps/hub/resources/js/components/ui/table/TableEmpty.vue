@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import TableCell from './TableCell.vue';
 import TableRow from './TableRow.vue';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{

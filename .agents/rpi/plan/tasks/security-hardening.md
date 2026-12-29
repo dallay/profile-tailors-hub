@@ -5,18 +5,24 @@ Target branch: `main` (commit `daf24cf`).
 
 ## Acceptance
 
-- Only workspace `owner`s may queue a newsletter campaign or suppress a subscriber. Members keep listing, drafting, and subscriber creation.
-- Unsubscribe capability links stop working after one year, and an expired link produces a friendly page instead of an error.
-- Media image responses send `Referrer-Policy: no-referrer`, so a capability grant in the path never leaks to a third party.
-- The Hub sends a nonce-based `Content-Security-Policy`, plus `Referrer-Policy: strict-origin-when-cross-origin` and `Strict-Transport-Security` on HTTPS responses.
-- Cross-origin access to `api/*` is limited to an explicit origin allowlist, and CORS methods and headers are narrowed to the real set.
+- Only workspace `owner`s may queue a newsletter campaign or suppress a subscriber. Members keep listing, drafting, and
+  subscriber creation.
+- Unsubscribe capability links stop working after one year, and an expired link produces a friendly page instead of an
+  error.
+- Media image responses send `Referrer-Policy: no-referrer`, so a capability grant in the path never leaks to a third
+  party.
+- The Hub sends a nonce-based `Content-Security-Policy`, plus `Referrer-Policy: strict-origin-when-cross-origin` and
+  `Strict-Transport-Security` on HTTPS responses.
+- Cross-origin access to `api/*` is limited to an explicit origin allowlist, and CORS methods and headers are narrowed
+  to the real set.
 - The public redirect service rate-limits anonymous resolutions.
 - The OAuth `state` parameter is compared in constant time.
 - `.env.example` ships `APP_DEBUG=false` and `SESSION_ENCRYPT=true`.
 
 ## Out of scope (product decisions left open)
 
-- F-04: the global short-link slug namespace stays as is; the redirect service resolves by slug alone, so per-workspace uniqueness needs a routing redesign.
+- F-04: the global short-link slug namespace stays as is; the redirect service resolves by slug alone, so per-workspace
+  uniqueness needs a routing redesign.
 - F-10: the waitlist consent flow keeps its current behaviour; it needs a legal basis decision, not a code change.
 
 ## Tasks
@@ -26,10 +32,12 @@ Target branch: `main` (commit `daf24cf`).
 - [x] **RPI-003** — `Referrer-Policy` on media image responses.
 - [x] **RPI-004** — Constant-time comparison for the OAuth `state` parameter.
 - [x] **RPI-005** — CORS origin allowlist from `CORS_ALLOWED_ORIGINS`, with narrowed methods and headers.
-- [x] **RPI-006** — Content-Security-Policy with per-request nonce, plus `Referrer-Policy` and `Strict-Transport-Security`.
+- [x] **RPI-006** — Content-Security-Policy with per-request nonce, plus `Referrer-Policy` and
+  `Strict-Transport-Security`.
 - [x] **RPI-007** — Rate limit for the public redirect service.
 - [x] **RPI-008** — Safer defaults in `.env.example`.
-- [x] **RPI-009** — Correct F-03 in the audit report and the threat model: the framework already sends `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff` globally.
+- [x] **RPI-009** — Correct F-03 in the audit report and the threat model: the framework already sends
+  `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff` globally.
 - [x] **RPI-010** — Run the verification suite.
 
 ## Evidence
@@ -67,8 +75,8 @@ Target branch: `main` (commit `daf24cf`).
 - `apps/hub/src/config/cors.rs` — `#[config::section] fn cors(env: &Env) -> Cors` reads
   `CORS_ALLOWED_ORIGINS`, allows `GET`, `POST`, `OPTIONS` and the headers `accept` and
   `content-type`, and keeps credentials off. The default is same-origin only.
-- `apps/hub/tests/api.rs` — 3 tests, including that an unlisted origin gets no shared answer
-  (the request is still answered) and that a listed origin does.
+- `apps/hub/tests/api.rs` — 3 tests, including that an unlisted origin gets no shared answer (the request is still
+  answered) and that a listed origin does.
 
 ### RPI-006 — Security response headers
 
@@ -112,14 +120,14 @@ Target branch: `main` (commit `daf24cf`).
 
 Run from the repository root on 2026-12-20, against `main` at `daf24cf` with the changes applied.
 
-| Command | Result |
-| --- | --- |
-| `cargo fmt --all -- --check` | clean |
-| `cargo clippy --all-targets -- -D warnings` | clean |
-| `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5433/laravel cargo test --workspace` | exit 0, 31 test binaries, 0 failures |
-| `apps/hub/node_modules/.bin/vue-tsc --noEmit` | clean |
-| `apps/hub/node_modules/.bin/vp check` | 542 files formatted, no lint warnings |
-| `node --test tests/frontend/*.test.mjs` (from `apps/hub`) | 48 tests, 48 pass, 0 fail |
+| Command                                                                                   | Result                                |
+|-------------------------------------------------------------------------------------------|---------------------------------------|
+| `cargo fmt --all -- --check`                                                              | clean                                 |
+| `cargo clippy --all-targets -- -D warnings`                                               | clean                                 |
+| `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5433/profiletailors cargo test --workspace` | exit 0, 31 test binaries, 0 failures  |
+| `apps/hub/node_modules/.bin/vue-tsc --noEmit`                                             | clean                                 |
+| `apps/hub/node_modules/.bin/vp check`                                                     | 542 files formatted, no lint warnings |
+| `node --test tests/frontend/*.test.mjs` (from `apps/hub`)                                 | 48 tests, 48 pass, 0 fail             |
 
 Not run: `bun check`, the first half of `pnpm types:check`, because `bun` is not installed in this
 environment. The pnpm scripts themselves were not used, because the installed pnpm is 12.26.0 and

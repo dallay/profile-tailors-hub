@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
+import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { BubbleVariants } from '.';
-import { cn } from 'cn';
-import { Primitive } from 'reka-ui';
 import { bubbleVariants } from '.';
+import { cn } from 'cn';
 
 interface Props extends PrimitiveProps {
     variant?: BubbleVariants['variant'];
@@ -21,12 +21,12 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
     <Primitive
-        data-slot="bubble"
-        :data-variant="variant"
-        :data-align="align"
         :as="as"
         :as-child="asChild"
         :class="cn(bubbleVariants({ variant }), props.class)"
+        :data-align="align"
+        :data-variant="variant"
+        data-slot="bubble"
     >
         <slot />
     </Primitive>

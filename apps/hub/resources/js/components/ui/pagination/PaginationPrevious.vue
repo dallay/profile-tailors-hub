@@ -1,13 +1,13 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PaginationPrevProps } from 'reka-ui';
+import { PaginationPrev, useForwardProps } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { ChevronLeftIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { PaginationPrev, useForwardProps } from 'reka-ui';
-import { buttonVariants } from '@/components/ui/button';
 
 const props = withDefaults(
     defineProps<
@@ -27,12 +27,12 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <PaginationPrev
-        data-slot="pagination-previous"
         :class="cn(buttonVariants({ variant: 'ghost', size }), 'pl-1.5!', props.class)"
+        data-slot="pagination-previous"
         v-bind="forwarded"
     >
         <slot>
-            <ChevronLeftIcon data-icon="inline-start" class="cn-rtl-flip" />
+            <ChevronLeftIcon class="cn-rtl-flip" data-icon="inline-start" />
             <span class="hidden sm:block">Previous</span>
         </slot>
     </PaginationPrev>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Form } from '@inertiajs/vue3';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,7 @@ defineProps<{ status?: string }>();
                 v-slot="{ errors, processing }"
                 class="grid gap-2"
             >
-                <p v-if="errors.email" role="alert" class="text-sm text-brand-destructive-text">{{ errors.email }}</p>
+                <p v-if="errors.email" role="alert" class="text-sm text-destructive">{{ errors.email }}</p>
                 <Button type="submit" class="w-full" :disabled="processing">{{
                     t('Resend verification email', 'Reenviar correo de verificación')
                 }}</Button>

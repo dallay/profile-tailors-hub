@@ -1,15 +1,9 @@
 <script lang="ts" setup>
 import type { CalendarRootEmits, CalendarRootProps, DateValue } from 'reka-ui';
-import type { HTMLAttributes, Ref } from 'vue';
-import type { LayoutTypes } from '.';
-import { getLocalTimeZone, today } from '@internationalized/date';
-import { createReusableTemplate, reactiveOmit, useVModel } from '@vueuse/core';
-import { cn } from 'cn';
 import { CalendarRoot, useDateFormatter, useForwardPropsEmits, useLocale } from 'reka-ui';
-import { createYear, createYearRange, toDate } from 'reka-ui/date';
+import type { HTMLAttributes, Ref } from 'vue';
 import { computed, toRaw, toRef, watch } from 'vue';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { t } from '@/lib/locale';
+import type { LayoutTypes } from '.';
 import {
     CalendarCell,
     CalendarCellTrigger,
@@ -23,6 +17,12 @@ import {
     CalendarNextButton,
     CalendarPrevButton,
 } from '.';
+import { getLocalTimeZone, today } from '@internationalized/date';
+import { createReusableTemplate, reactiveOmit, useVModel } from '@vueuse/core';
+import { createYear, createYearRange, toDate } from 'reka-ui/date';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { t } from '@/lib/locale';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<
@@ -79,8 +79,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     {{ formatter.custom(toDate(date), { month: 'short', calendar: date.calendar.identifier }) }}
                 </div>
                 <NativeSelect
-                    class="text-xs h-8 pr-6 pl-2 text-transparent relative"
                     :aria-label="t('Month', 'Mes')"
+                    class="text-xs h-8 pr-6 pl-2 text-transparent relative"
                     @change="
                         (e: Event) => {
                             placeholder = placeholder.set({
@@ -92,8 +92,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     <NativeSelectOption
                         v-for="month in createYear({ dateObj: date })"
                         :key="month.toString()"
-                        :value="month.month"
                         :selected="date.month === month.month"
+                        :value="month.month"
                     >
                         {{
                             formatter.custom(toDate(month), {
@@ -114,8 +114,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     {{ formatter.custom(toDate(date), { year: 'numeric', calendar: date.calendar.identifier }) }}
                 </div>
                 <NativeSelect
-                    class="text-xs h-8 pr-6 pl-2 text-transparent relative"
                     :aria-label="t('Year', 'Año')"
+                    class="text-xs h-8 pr-6 pl-2 text-transparent relative"
                     @change="
                         (e: Event) => {
                             placeholder = placeholder.set({
@@ -127,8 +127,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     <NativeSelectOption
                         v-for="year in yearRange"
                         :key="year.toString()"
-                        :value="year.year"
                         :selected="date.year === year.year"
+                        :value="year.year"
                     >
                         {{
                             formatter.custom(toDate(year), {
@@ -155,7 +155,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         "
     >
         <CalendarHeader class="pt-0">
-            <slot name="calendar-heading" :date="date" :month="ReuseMonthTemplate" :year="ReuseYearTemplate">
+            <slot :date="date" :month="ReuseMonthTemplate" :year="ReuseYearTemplate" name="calendar-heading">
                 <template v-if="layout === 'month-and-year'">
                     <div class="flex items-center justify-center gap-1">
                         <ReuseMonthTemplate :date="date" />

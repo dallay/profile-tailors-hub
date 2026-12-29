@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -9,13 +9,13 @@ const props = defineProps<{
 
 <template>
     <span
-        data-slot="command-shortcut"
         :class="
             cn(
                 'text-muted-foreground group-data-highlighted/command-item:text-foreground ml-auto text-xs tracking-widest',
                 props.class,
             )
         "
+        data-slot="command-shortcut"
     >
         <slot />
     </span>

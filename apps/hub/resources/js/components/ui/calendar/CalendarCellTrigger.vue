@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import type { CalendarCellTriggerProps } from 'reka-ui';
+import { CalendarCellTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { CalendarCellTrigger, useForwardProps } from 'reka-ui';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<CalendarCellTriggerProps & { class?: HTMLAttributes['class'] }>(), {
     as: 'button',
@@ -17,14 +17,13 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <CalendarCellTrigger
-        data-slot="calendar-cell-trigger"
         :class="
             cn(
                 buttonVariants({ variant: 'ghost' }),
                 'size-8 p-0 font-normal aria-selected:opacity-100 cursor-default',
-                '[&[data-today]:not([data-selected])]:bg-accent [&[data-today]:not([data-selected])]:text-brand-on-primary',
+                '[&[data-today]:not([data-selected])]:bg-accent [&[data-today]:not([data-selected])]:text-accent-foreground',
                 // Selected
-                'data-[selected]:bg-primary data-[selected]:text-brand-on-primary data-[selected]:opacity-100 data-[selected]:hover:bg-primary data-[selected]:hover:text-brand-on-primary data-[selected]:focus:bg-primary data-[selected]:focus:text-brand-on-primary',
+                'data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:opacity-100 data-[selected]:hover:bg-primary data-[selected]:hover:text-primary-foreground data-[selected]:focus:bg-primary data-[selected]:focus:text-primary-foreground',
                 // Disabled
                 'data-[disabled]:text-muted-foreground data-[disabled]:opacity-50',
                 // Unavailable
@@ -34,6 +33,7 @@ const forwardedProps = useForwardProps(delegatedProps);
                 props.class,
             )
         "
+        data-slot="calendar-cell-trigger"
         v-bind="forwardedProps"
     >
         <slot />

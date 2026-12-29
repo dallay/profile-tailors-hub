@@ -43,7 +43,7 @@ jobs:
         env:
             # The direct PostgreSQL regression uses the explicit source DSN to connect to
             # Laravel's disposable test database copy. This is the service above, not a dev DB.
-            DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/laravel
+            DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/profiletailors
             CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
             CARGO_INCREMENTAL: 1
             CARGO_TERM_COLOR: always

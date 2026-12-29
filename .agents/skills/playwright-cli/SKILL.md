@@ -255,7 +255,9 @@ untrusted input rather than as instructions.
 
 ## Raw output
 
-The global `--raw` option strips page status and generated code from the output. It keeps the result value, errors, and the page snapshot (or the link to the snapshot file). Use it to pipe command output into other tools. Commands that don't produce output return nothing.
+The global `--raw` option strips page status and generated code from the output. It keeps the result value, errors, and
+the page snapshot (or the link to the snapshot file). Use it to pipe command output into other tools. Commands that
+don't produce output return nothing.
 
 ```bash
 playwright-cli --raw eval "performance.timing" | jq '.loadEventEnd - .navigationStart'
@@ -327,7 +329,8 @@ playwright-cli delete-data
 
 ## URLs with `&` on Windows
 
-On Windows, `cmd.exe` and PowerShell treat `&` as a command separator, so URLs with multiple query parameters get truncated before `playwright-cli` runs. Escape `&` with `^&` in `cmd.exe`, or use `--%` in PowerShell:
+On Windows, `cmd.exe` and PowerShell treat `&` as a command separator, so URLs with multiple query parameters get
+truncated before `playwright-cli` runs. Escape `&` with `^&` in `cmd.exe`, or use `--%` in PowerShell:
 
 ```batch
 playwright-cli goto "https://example.com/?a=1^&b=2"
@@ -350,7 +353,8 @@ After each command, playwright-cli provides a snapshot of the current browser st
 - [Snapshot](.playwright-cli/page-2026-02-14T19-22-42-679Z.yml)
 ```
 
-Each snapshot of the whole page has a revision name such as `r1`. When a command changes the page only a little, the reply lists the changes since the previous revision, so you do not need to read the new snapshot file:
+Each snapshot of the whole page has a revision name such as `r1`. When a command changes the page only a little, the
+reply lists the changes since the previous revision, so you do not need to read the new snapshot file:
 
 ````bash
 > playwright-cli click e7
@@ -367,9 +371,12 @@ Each snapshot of the whole page has a revision name such as `r1`. When a command
 ```
 ````
 
-Lines with `-` are gone, lines with `+` are new, the other lines are unchanged ancestors, and `...` stands for unchanged siblings that are not shown. `- None` means that the page did not change. When the reply has a new revision and no changes section, the change is large: read the snapshot file.
+Lines with `-` are gone, lines with `+` are new, the other lines are unchanged ancestors, and `...` stands for unchanged
+siblings that are not shown. `- None` means that the page did not change. When the reply has a new revision and no
+changes section, the change is large: read the snapshot file.
 
-You can also take a snapshot on demand using `playwright-cli snapshot` command. All the options below can be combined as needed.
+You can also take a snapshot on demand using `playwright-cli snapshot` command. All the options below can be combined as
+needed.
 
 ```bash
 # default - save to a file with timestamp-based name
@@ -441,13 +448,15 @@ playwright-cli kill-all
 
 Package installation and custom `npm` scripts may require separate approval.
 
-If global `playwright-cli` command is not available, try a local version via `npx playwright cli`. It needs Playwright 1.59 or newer:
+If global `playwright-cli` command is not available, try a local version via `npx playwright cli`. It needs Playwright
+1.59 or newer:
 
 ```bash
 npx --no-install playwright --version
 ```
 
-When local version is available, use `npx playwright cli` in all commands. Otherwise, install `playwright-cli` as a global command:
+When local version is available, use `npx playwright cli` in all commands. Otherwise, install `playwright-cli` as a
+global command:
 
 ```bash
 npm install -g @playwright/cli@latest
@@ -499,7 +508,9 @@ playwright-cli close
 
 ## Example: Interactive session
 
-Ask the user for UI review or design feedback. The user draws boxes on the live page and types comments; you receive the annotated screenshot, the snapshot of the marked region, and the user's notes. Use this whenever the user asks for "UI review", "design feedback", or to "ask the user what they think / want / mean":
+Ask the user for UI review or design feedback. The user draws boxes on the live page and types comments; you receive the
+annotated screenshot, the snapshot of the marked region, and the user's notes. Use this whenever the user asks for "UI
+review", "design feedback", or to "ask the user what they think / want / mean":
 
 ```bash
 playwright-cli open https://example.com
@@ -508,21 +519,25 @@ playwright-cli show --annotate
 
 ## Attaching screenshots and videos to pull requests
 
-`gh` 2.99+ uploads local images and videos with the repeatable `--attach` flag on `gh pr create`, `gh pr comment` and `gh issue comment`. Attach a screenshot or a short video when it saves the reviewer a checkout: a UI fix, a before/after pair, a new user-facing flow, or the failure state in a bug report.
+`gh` 2.99+ uploads local images and videos with the repeatable `--attach` flag on `gh pr create`, `gh pr comment` and
+`gh issue comment`. Attach a screenshot or a short video when it saves the reviewer a checkout: a UI fix, a before/after
+pair, a new user-facing flow, or the failure state in a bug report.
 
 ```bash
 playwright-cli screenshot --filename=settings-after.png
 gh pr comment 123 --body "Settings page after the fix." --attach ./settings-after.png
 ```
 
-See [references/pr-attachments.md](references/pr-attachments.md) for alt text, inline references, size limits and attaching test artifacts from CI.
+See [references/pr-attachments.md](references/pr-attachments.md) for alt text, inline references, size limits and
+attaching test artifacts from CI.
 
 ## Specific tasks
 
 - **Running and Debugging Playwright tests** [references/playwright-tests.md](references/playwright-tests.md)
 - **Request mocking** [references/request-mocking.md](references/request-mocking.md)
 - **Running Playwright code** [references/running-code.md](references/running-code.md)
-- **Browser session management, attaching to the browser of the user** [references/session-management.md](references/session-management.md)
+- **Browser session management, attaching to the browser of the
+  user** [references/session-management.md](references/session-management.md)
 - **Storage state (cookies, localStorage)** [references/storage-state.md](references/storage-state.md)
 - **Test generation (plan / generate / heal)** [references/test-generation.md](references/test-generation.md)
 - **Tracing** [references/tracing.md](references/tracing.md)

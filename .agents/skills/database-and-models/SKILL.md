@@ -13,16 +13,15 @@ Consult the installed framework docs (locate via
 ## Models & Relationships
 
 - Annotate model structs with `#[model]`; the macro derives `Clone`, `Debug`, and `Serialize` for
-  you.
-  **Why**: Re-deriving the same traits is redundant and hides what the macro already provides.
+  you. **Why**: Re-deriving the same traits is redundant and hides what the macro already provides.
   Enforced by: cargo test · conventions::models_do_not_rederive_framework_derives
 - Mark columns that have database defaults with `#[default]` so `create!` lets you omit them and
   returns the database-assigned values. Wrap nullable columns in `Option<T>`.
 - Keep each model, its model-specific enums, its authorization policy, and its factory together in
   the same `src/models/<model>.rs` file—ordered top-down as model, then policy, then factory—and
   re-export them from `src/models/mod.rs`.
-- Filter and order with typed model columns
-  (`Post::votes.gt(100) & Post::published_at.is_not_null()`, `Post::published_at.desc()`) so column
+- Filter and order with typed model columns (`Post::votes.gt(100) & Post::published_at.is_not_null()`,
+  `Post::published_at.desc()`) so column
   names and types are checked at compile time.
 - Write records with `create!` and `update!`, using `#[laravel::input(fills = Post)]` fill structs
   for request data so untrusted fields can never be mass-assigned.
@@ -69,8 +68,8 @@ pub struct Post {
 - Migrations are forward-only—there is no `down` function or rollback command. Never edit or rename
   a migration that has already run in a shared or production environment; write a new forward
   migration instead. During local development before deploy, you can edit an unshipped migration and
-  rebuild with `laravel migrate:fresh`.
-  **Why**: The repository ships no rollback path, so a deployed migration stays unchanged and the
+  rebuild with `laravel migrate:fresh`. **Why**: The repository ships no rollback path, so a deployed migration stays
+  unchanged and the
   schema moves forward through a new migration. A forward migration may also replace a constraint,
   as `2026_12_18_030000_newsletter_consent.rs` does.
   Enforced by: cargo test · conventions::migrations_are_forward_only

@@ -133,7 +133,7 @@ into Tailwind v4 `@theme inline` (`--color-background: var(--background)`):
 ## Typography
 
 | Role        | Font Stack                                              | Use                                   |
-| ----------- | ------------------------------------------------------- | ------------------------------------- |
+|-------------|---------------------------------------------------------|---------------------------------------|
 | **UI/Body** | `'Inter', 'Inter Variable', ui-sans-serif, system-ui`   | Headings, navigation, controls, body  |
 | **Mono**    | `'Space Mono', ui-monospace, SFMono-Regular, monospace` | Technical metadata, shortcuts, hashes |
 
@@ -146,11 +146,11 @@ into Tailwind v4 `@theme inline` (`--color-background: var(--background)`):
   `DropdownMenuSub` for nested settings (theme, language), `DropdownMenuSeparator`, and subtle
   `DropdownMenuLabel` sections. Keep overlays lightweight and scannable (Linear-inspired density).
 - **Feedback & Interrupts:**
-  - Use `vue-sonner` (`<Toaster />` from `@/components/ui/sonner` + `vue-sonner/style.css`) for
-    transient notifications.
-  - Use `Alert` for persistent inline status or prerequisite callouts (e.g., no channels connected).
-  - Use `AlertDialog` for blocking prerequisites or destructive confirmations with a clear primary
-    action (`[Verb] + [Noun]`).
+    - Use `vue-sonner` (`<Toaster />` from `@/components/ui/sonner` + `vue-sonner/style.css`) for
+      transient notifications.
+    - Use `Alert` for persistent inline status or prerequisite callouts (e.g., no channels connected).
+    - Use `AlertDialog` for blocking prerequisites or destructive confirmations with a clear primary
+      action (`[Verb] + [Noun]`).
 - **Icons:** `@lucide/vue`, inheriting text color; let shadcn-vue component CSS manage icon sizing.
 - **Spacing & Layout:** Prefer `flex` + `gap-*` over `space-y-*` / `space-x-*`, and `size-*` for
   equal dimensions.

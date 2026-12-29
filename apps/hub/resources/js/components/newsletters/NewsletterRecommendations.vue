@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref, toRefs } from 'vue';
 import { Form } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
@@ -36,9 +36,9 @@ function deleteRecommendation(id: string) {
                 }}
             </p>
         </div>
-        <Button v-if="isOwner" type="button" @click="recommendationDialog = true">{{
-            t('Add recommendation', 'Añadir recomendación')
-        }}</Button>
+        <Button v-if="isOwner" type="button" @click="recommendationDialog = true"
+            >{{ t('Add recommendation', 'Añadir recomendación') }}
+        </Button>
     </header>
     <p v-if="!isOwner" class="rounded-lg border p-4 text-sm text-muted-foreground">
         {{
@@ -51,12 +51,14 @@ function deleteRecommendation(id: string) {
     <Empty v-else-if="!recommendations.length">
         <EmptyHeader>
             <EmptyTitle>{{ t('No recommendations yet', 'Todavía no hay recomendaciones') }}</EmptyTitle>
-            <EmptyDescription>{{
-                t(
-                    'Add an HTTPS newsletter link for your readers.',
-                    'Añade un enlace HTTPS a un boletín para tus lectores.',
-                )
-            }}</EmptyDescription>
+            <EmptyDescription
+                >{{
+                    t(
+                        'Add an HTTPS newsletter link for your readers.',
+                        'Añade un enlace HTTPS a un boletín para tus lectores.',
+                    )
+                }}
+            </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -69,19 +71,19 @@ function deleteRecommendation(id: string) {
                 <CardContent>
                     <a
                         :href="recommendation.url"
-                        target="_blank"
-                        rel="noopener noreferrer"
                         class="break-all text-brand-red-text underline"
+                        rel="noopener noreferrer"
+                        target="_blank"
                     >
                         {{ recommendation.url }}
                     </a>
                 </CardContent>
                 <CardFooter v-if="isOwner">
                     <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
                         :disabled="busy"
+                        size="sm"
+                        type="button"
+                        variant="outline"
                         @click="deleteRecommendation(recommendation.id)"
                     >
                         {{ t('Remove recommendation', 'Quitar recomendación') }}
@@ -93,80 +95,80 @@ function deleteRecommendation(id: string) {
     <Dialog v-model:open="recommendationDialog">
         <DialogContent>
             <DialogHeader>
-                <DialogTitle id="recommendation-dialog-title">{{
-                    t('Add recommendation', 'Añadir recomendación')
-                }}</DialogTitle>
-                <DialogDescription>{{
-                    t('Only HTTPS newsletter links are accepted.', 'Solo se aceptan enlaces HTTPS a boletines.')
-                }}</DialogDescription>
+                <DialogTitle id="recommendation-dialog-title"
+                    >{{ t('Add recommendation', 'Añadir recomendación') }}
+                </DialogTitle>
+                <DialogDescription
+                    >{{ t('Only HTTPS newsletter links are accepted.', 'Solo se aceptan enlaces HTTPS a boletines.') }}
+                </DialogDescription>
             </DialogHeader>
             <Form
+                v-slot="{ errors, processing }"
                 :action="mutationUrl(path + '/recommendations', 'recommendations')"
-                method="post"
                 aria-labelledby="recommendation-dialog-title"
                 class="grid gap-4"
-                v-slot="{ errors, processing }"
+                method="post"
                 @success="recommendationDialog = false"
             >
                 <Field :data-invalid="errors.name ? 'true' : undefined">
                     <FieldLabel
                         id="recommendation-name-label"
-                        for="recommendation-name"
                         :text="t('Newsletter name', 'Nombre del boletín')"
+                        for="recommendation-name"
                     />
                     <Input
                         id="recommendation-name"
+                        :aria-invalid="Boolean(errors.name)"
+                        :disabled="processing"
                         aria-labelledby="recommendation-name-label"
+                        maxlength="120"
                         name="name"
                         required
-                        maxlength="120"
-                        :disabled="processing"
-                        :aria-invalid="Boolean(errors.name)"
                     />
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <Field :data-invalid="errors.url ? 'true' : undefined">
                     <FieldLabel
                         id="recommendation-url-label"
-                        for="recommendation-url"
                         :text="t('HTTPS URL', 'URL HTTPS')"
+                        for="recommendation-url"
                     />
                     <Input
                         id="recommendation-url"
+                        :aria-invalid="Boolean(errors.url)"
+                        :disabled="processing"
                         aria-labelledby="recommendation-url-label"
+                        maxlength="2048"
                         name="url"
-                        type="url"
                         pattern="https://.*"
                         required
-                        maxlength="2048"
-                        :disabled="processing"
-                        :aria-invalid="Boolean(errors.url)"
+                        type="url"
                     />
                     <FieldError v-if="errors.url" :errors="[errors.url]" />
                 </Field>
                 <Field :data-invalid="errors.description ? 'true' : undefined">
                     <FieldLabel
                         id="recommendation-description-label"
-                        for="recommendation-description"
                         :text="t('Description', 'Descripción')"
+                        for="recommendation-description"
                     />
                     <Textarea
                         id="recommendation-description"
+                        :aria-invalid="Boolean(errors.description)"
+                        :disabled="processing"
                         aria-labelledby="recommendation-description-label"
+                        maxlength="500"
                         name="description"
                         rows="3"
-                        maxlength="500"
-                        :disabled="processing"
-                        :aria-invalid="Boolean(errors.description)"
                     />
                     <FieldError v-if="errors.description" :errors="[errors.description]" />
                 </Field>
-                <p v-if="errors.newsletter" role="alert" class="text-sm text-brand-destructive-text">
+                <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                     {{ errors.newsletter }}
                 </p>
-                <Button type="submit" :disabled="processing">{{
-                    t('Save recommendation', 'Guardar recomendación')
-                }}</Button>
+                <Button :disabled="processing" type="submit"
+                    >{{ t('Save recommendation', 'Guardar recomendación') }}
+                </Button>
             </Form>
         </DialogContent>
     </Dialog>

@@ -1,13 +1,13 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PaginationFirstProps } from 'reka-ui';
+import { PaginationFirst, useForwardProps } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { ChevronsLeftIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { PaginationFirst, useForwardProps } from 'reka-ui';
-import { buttonVariants } from '@/components/ui/button';
 
 const props = withDefaults(
     defineProps<
@@ -27,8 +27,8 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <PaginationFirst
-        data-slot="pagination-first"
         :class="cn(buttonVariants({ variant: 'ghost', size }), '', props.class)"
+        data-slot="pagination-first"
         v-bind="forwarded"
     >
         <slot>

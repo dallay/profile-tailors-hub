@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <li data-slot="breadcrumb-item" :class="cn('gap-1 inline-flex items-center', props.class)">
+    <li :class="cn('gap-1 inline-flex items-center', props.class)" data-slot="breadcrumb-item">
         <slot />
     </li>
 </template>

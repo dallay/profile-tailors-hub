@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TabsTriggerProps } from 'reka-ui';
+import { TabsTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { TabsTrigger, useForwardProps } from 'reka-ui';
 
 const props = defineProps<TabsTriggerProps & { class?: HTMLAttributes['class'] }>();
 
@@ -14,7 +14,6 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <TabsTrigger
-        data-slot="tabs-trigger"
         :class="
             cn(
                 'gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg:not([class*=size-])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0',
@@ -24,6 +23,7 @@ const forwardedProps = useForwardProps(delegatedProps);
                 props.class,
             )
         "
+        data-slot="tabs-trigger"
         v-bind="forwardedProps"
     >
         <slot />

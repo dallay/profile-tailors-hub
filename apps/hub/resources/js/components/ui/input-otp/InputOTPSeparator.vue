@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 
 import { MinusIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { useForwardProps } from 'reka-ui';
+import { cn } from 'cn';
 
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();
 
@@ -14,10 +14,10 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <div
+        :class="cn('[&_svg:not([class*=size-])]:size-4 flex items-center', props.class)"
         data-slot="input-otp-separator"
         role="separator"
         v-bind="forwarded"
-        :class="cn('[&_svg:not([class*=size-])]:size-4 flex items-center', props.class)"
     >
         <slot>
             <MinusIcon />

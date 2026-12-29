@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref, toRefs } from 'vue';
 import { Form, Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { t } from '@/lib/locale';
-import { useNewsletterWorkspace, type Segment } from './workspace';
+import { type Segment, useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
@@ -52,9 +52,9 @@ function deleteSegment(id: string) {
                 }}
             </p>
         </div>
-        <Button v-if="isOwner" type="button" @click="segmentDialog = true">{{
-            t('New segment', 'Nuevo segmento')
-        }}</Button>
+        <Button v-if="isOwner" type="button" @click="segmentDialog = true"
+            >{{ t('New segment', 'Nuevo segmento') }}
+        </Button>
     </header>
     <p v-if="!isOwner" class="rounded-lg border p-4 text-sm text-muted-foreground">
         {{
@@ -67,12 +67,14 @@ function deleteSegment(id: string) {
     <Empty v-else-if="!segments.length">
         <EmptyHeader>
             <EmptyTitle>{{ t('No saved segments yet', 'Todavía no hay segmentos') }}</EmptyTitle>
-            <EmptyDescription>{{
-                t(
-                    'Save a status or consent-source filter for this publication.',
-                    'Guarda un filtro de estado o fuente de consentimiento para esta publicación.',
-                )
-            }}</EmptyDescription>
+            <EmptyDescription
+                >{{
+                    t(
+                        'Save a status or consent-source filter for this publication.',
+                        'Guarda un filtro de estado o fuente de consentimiento para esta publicación.',
+                    )
+                }}
+            </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -92,7 +94,7 @@ function deleteSegment(id: string) {
                     <Button as-child size="sm" variant="outline">
                         <Link :href="segmentHref(segment)">{{ t('View subscribers', 'Ver suscriptores') }}</Link>
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" :disabled="busy" @click="deleteSegment(segment.id)">
+                    <Button :disabled="busy" size="sm" type="button" variant="ghost" @click="deleteSegment(segment.id)">
                         {{ t('Delete', 'Eliminar') }}
                     </Button>
                 </CardFooter>
@@ -103,18 +105,20 @@ function deleteSegment(id: string) {
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{ t('New segment', 'Nuevo segmento') }}</DialogTitle>
-                <DialogDescription>{{
-                    t(
-                        'Filter by the consent fields already recorded for subscribers.',
-                        'Filtra con los datos de consentimiento ya registrados.',
-                    )
-                }}</DialogDescription>
+                <DialogDescription
+                    >{{
+                        t(
+                            'Filter by the consent fields already recorded for subscribers.',
+                            'Filtra con los datos de consentimiento ya registrados.',
+                        )
+                    }}
+                </DialogDescription>
             </DialogHeader>
             <Form
-                :action="mutationUrl(path + '/segments', 'segments')"
-                method="post"
-                class="grid gap-4"
                 v-slot="{ errors, processing }"
+                :action="mutationUrl(path + '/segments', 'segments')"
+                class="grid gap-4"
+                method="post"
                 @success="
                     segmentDialog = false;
                     segmentStatus = 'subscribed';
@@ -124,29 +128,29 @@ function deleteSegment(id: string) {
                 <Field :data-invalid="errors.name ? 'true' : undefined">
                     <FieldLabel
                         id="segment-name-label"
-                        for="segment-name"
                         :text="t('Segment name', 'Nombre del segmento')"
+                        for="segment-name"
                     />
                     <Input
                         id="segment-name"
-                        aria-labelledby="segment-name-label"
-                        name="name"
-                        required
-                        maxlength="120"
                         :aria-invalid="Boolean(errors.name)"
                         :disabled="processing"
+                        aria-labelledby="segment-name-label"
+                        maxlength="120"
+                        name="name"
+                        required
                     />
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <Field :data-invalid="errors.status ? 'true' : undefined">
-                    <FieldLabel for="segment-status" :text="t('Subscriber status', 'Estado del suscriptor')" />
+                    <FieldLabel :text="t('Subscriber status', 'Estado del suscriptor')" for="segment-status" />
                     <NativeSelect
                         id="segment-status"
                         v-model="segmentStatus"
-                        name="status"
-                        :required="!segmentConsentSource.trim()"
                         :aria-invalid="Boolean(errors.status)"
                         :disabled="processing"
+                        :required="!segmentConsentSource.trim()"
+                        name="status"
                     >
                         <option value="">{{ t('Any status', 'Cualquier estado') }}</option>
                         <option value="subscribed">{{ t('Subscribed', 'Suscrito') }}</option>
@@ -160,21 +164,21 @@ function deleteSegment(id: string) {
                 <Field :data-invalid="errors.consent_source ? 'true' : undefined">
                     <FieldLabel
                         id="segment-consent-source-label"
-                        for="segment-consent-source"
                         :text="t('Consent source', 'Fuente de consentimiento')"
+                        for="segment-consent-source"
                     />
                     <Input
                         id="segment-consent-source"
-                        aria-labelledby="segment-consent-source-label"
                         v-model="segmentConsentSource"
-                        name="consent_source"
-                        maxlength="500"
                         :aria-invalid="Boolean(errors.consent_source)"
                         :disabled="processing"
+                        aria-labelledby="segment-consent-source-label"
+                        maxlength="500"
+                        name="consent_source"
                     />
                     <FieldError v-if="errors.consent_source" :errors="[errors.consent_source]" />
                 </Field>
-                <Button type="submit" :disabled="processing">{{ t('Save segment', 'Guardar segmento') }}</Button>
+                <Button :disabled="processing" type="submit">{{ t('Save segment', 'Guardar segmento') }}</Button>
             </Form>
         </DialogContent>
     </Dialog>

@@ -11,9 +11,15 @@ use laravel::{
 };
 use support::create_workspace;
 
-fn png() -> Vec<u8> {
+/// A tiny PNG whose pixels come from `name`, so each named upload is a distinct image: the library
+/// returns an author's existing file when they upload the same bytes again.
+fn png(name: &str) -> Vec<u8> {
+    let seed = name
+        .bytes()
+        .fold(7u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(byte.into()));
+    let [r, g, b, _] = seed.to_le_bytes();
     let mut buffer = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::new_rgb8(2, 2)
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb([r, g, b])))
         .write_to(&mut buffer, image::ImageFormat::Png)
         .unwrap();
     buffer.into_inner()
@@ -44,7 +50,7 @@ async fn draft_with_image(
     let revision = post.value::<i64>("revision").await?.expect("revision");
     app.post(format!("/w/{workspace}/media"))
         .acting_as(user)
-        .attach("image", Attachment::from_data(png(), format!("{key}.png")))
+        .attach("image", Attachment::from_data(png(key), format!("{key}.png")))
         .await
         .assert_ok();
     let image = db::table("media_files")
@@ -113,7 +119,7 @@ async fn private_social_rows_stay_with_their_author_even_for_owners(app: Applica
     // Attaching someone else's image to your own post is refused the same way.
     app.post(format!("{root}/publishing/posts"))
         .acting_as(&owner)
-        .json(json!({"request_key":"owner-steals-image","action":"save","body":"Mine","media_id":image}))
+        .json(json!({"request_key":"owner-steals-image","action":"save","body":"Mine","media_ids":[image]}))
         .await
         .assert_not_found();
 
@@ -161,7 +167,7 @@ async fn tampered_social_ids_answer_not_found(app: Application) -> laravel::Resu
         .assert_not_found();
     app.post(format!("/w/{second}/publishing/posts"))
         .acting_as(&user)
-        .json(json!({"request_key":"second-draft","action":"save","body":"Second","media_id":image}))
+        .json(json!({"request_key":"second-draft","action":"save","body":"Second","media_ids":[image]}))
         .await
         .assert_not_found();
     app.assert_database_has("posts", json!({"id":post,"body":"Draft first-draft"}))
@@ -213,7 +219,7 @@ async fn a_removed_member_reaches_no_social_path(app: Application) -> laravel::R
         .assert_not_found();
     app.post(format!("{root}/media"))
         .acting_as(&member)
-        .attach("image", Attachment::from_data(png(), "late.png"))
+        .attach("image", Attachment::from_data(png("late.png"), "late.png"))
         .await
         .assert_not_found();
     app.get(format!("{root}/media/{image}"))

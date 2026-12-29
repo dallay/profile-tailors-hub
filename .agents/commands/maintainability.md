@@ -26,8 +26,8 @@ Evaluate these five questions separately, using concrete change scenarios.
    control, fixture cost, isolation and coupling to private calls. Identify tests that pass despite
    broken behavior.
 3. Do abstractions earn their cost? Check cohesion and reasons to change, real extension points,
-   substitutability of implementations, unused interface obligations and dependency direction
-   (SOLID). Distinguish duplicated knowledge from coincidental similarity (DRY). Compare any pattern
+   substitutability of implementations, unused interface obligations and dependency direction (SOLID). Distinguish
+   duplicated knowledge from coincidental similarity (DRY). Compare any pattern
    to the simplest direct design using a real variation or change request. Recommend removing
    speculative layers where warranted.
 4. Is intent explicit? Follow the happy path and one failure. Check domain names, hidden mutation,

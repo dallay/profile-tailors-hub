@@ -1,6 +1,6 @@
-<script setup lang="ts">
-import { useTemplateRef } from "vue";
-import { useWaitlistForm } from "./useWaitlistForm";
+<script lang="ts" setup>
+import {useTemplateRef} from "vue";
+import {useWaitlistForm} from "./useWaitlistForm";
 
 const root = useTemplateRef<HTMLElement>("root");
 useWaitlistForm(root);
@@ -8,6 +8,6 @@ useWaitlistForm(root);
 
 <template>
   <div ref="root" class="contents">
-    <slot />
+    <slot/>
   </div>
 </template>

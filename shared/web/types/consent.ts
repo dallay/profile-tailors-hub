@@ -11,18 +11,18 @@ export type ConsentCategory = (typeof CONSENT_CATEGORIES)[number];
 export type ConsentSource = (typeof CONSENT_SOURCES)[number];
 
 export interface ConsentCategories {
-  necessary: true;
-  analytics: boolean;
+    necessary: true;
+    analytics: boolean;
 }
 
 export interface ConsentReceipt {
-  consentVersion: typeof CURRENT_CONSENT_VERSION;
-  policyVersion: typeof CURRENT_POLICY_VERSION;
-  timestamp: string;
-  region: "EU";
-  categories: ConsentCategories;
-  dnt: boolean;
-  source: ConsentSource;
+    consentVersion: typeof CURRENT_CONSENT_VERSION;
+    policyVersion: typeof CURRENT_POLICY_VERSION;
+    timestamp: string;
+    region: "EU";
+    categories: ConsentCategories;
+    dnt: boolean;
+    source: ConsentSource;
 }
 
 /** localStorage key */

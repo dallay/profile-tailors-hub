@@ -29,6 +29,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         "ALTER TABLE social_connections DROP CONSTRAINT social_connections_pkey,
            ADD COLUMN network text NOT NULL DEFAULT 'linkedin',
            ADD PRIMARY KEY(workspace_id,user_id,network)",
-    ] { tx.query(sql).statement().await?; }
+    ] {
+        tx.query(sql).statement().await?;
+    }
     Ok(())
 }

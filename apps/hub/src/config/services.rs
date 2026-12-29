@@ -98,3 +98,11 @@ pub struct NewsletterOneClick {
     #[env("NEWSLETTER_ONE_CLICK_ENABLED", default = true)]
     pub enabled: bool,
 }
+
+#[derive(Clone, Section)]
+pub struct Unsplash {
+    #[env("UNSPLASH_ACCESS_KEY")]
+    pub access_key: Option<String>,
+    #[env("UNSPLASH_API_BASE_URL")]
+    pub api_base_url: Option<String>,
+}

@@ -1,9 +1,9 @@
-<script setup lang="ts" generic="Type extends 'text' | 'number' = 'text'">
+<script generic="Type extends 'text' | 'number' = 'text'" lang="ts" setup>
 import type { PinInputRootEmits, PinInputRootProps } from 'reka-ui';
+import { PinInputRoot, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { PinInputRoot, useForwardPropsEmits } from 'reka-ui';
 
 const props = withDefaults(defineProps<PinInputRootProps<Type> & { class?: HTMLAttributes['class'] }>(), {
     otp: true,
@@ -17,10 +17,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 <template>
     <PinInputRoot
+        :class="cn('flex items-center gap-2 has-disabled:opacity-50 disabled:cursor-not-allowed', props.class)"
         :otp="props.otp"
         data-slot="pin-input"
         v-bind="forwarded"
-        :class="cn('flex items-center gap-2 has-disabled:opacity-50 disabled:cursor-not-allowed', props.class)"
     >
         <slot />
     </PinInputRoot>

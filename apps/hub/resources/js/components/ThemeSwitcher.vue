@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Monitor, Moon, Sun } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,7 +27,7 @@ function selectTheme(value: unknown) {
 <template>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
-            <Button type="button" variant="outline" size="icon-sm" :aria-label="t('Change theme', 'Cambiar tema')">
+            <Button :aria-label="t('Change theme', 'Cambiar tema')" size="icon-sm" type="button" variant="outline">
                 <Moon v-if="dark" aria-hidden="true" />
                 <Sun v-else aria-hidden="true" />
             </Button>

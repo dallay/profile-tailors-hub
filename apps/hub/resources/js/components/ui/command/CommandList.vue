@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxContentProps } from 'reka-ui';
+import { ListboxContent, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { ListboxContent, useForwardProps } from 'reka-ui';
 
 const props = defineProps<ListboxContentProps & { class?: HTMLAttributes['class'] }>();
 
@@ -14,9 +14,9 @@ const forwarded = useForwardProps(delegatedProps);
 
 <template>
     <ListboxContent
+        :class="cn('no-scrollbar max-h-72 scroll-py-1 outline-none overflow-x-hidden overflow-y-auto', props.class)"
         data-slot="command-list"
         v-bind="forwarded"
-        :class="cn('no-scrollbar max-h-72 scroll-py-1 outline-none overflow-x-hidden overflow-y-auto', props.class)"
     >
         <div role="presentation">
             <slot />

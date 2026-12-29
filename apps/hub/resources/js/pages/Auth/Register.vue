@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Form, Link, router } from '@inertiajs/vue3';
 import { onMounted, ref } from 'vue';
 import AuthCard from '@/components/auth/AuthCard.vue';
@@ -66,7 +66,7 @@ onMounted(() => {
                         )
                     }}
                 </p>
-                <p v-if="joinError" role="alert" class="text-sm text-brand-destructive-text">{{ joinError }}</p>
+                <p v-if="joinError" role="alert" class="text-sm text-destructive">{{ joinError }}</p>
                 <Button :disabled="joining" @click="acceptInvite">{{
                     t('Accept invitation', 'Aceptar invitación')
                 }}</Button>
@@ -112,7 +112,7 @@ onMounted(() => {
                 autofill="new-password"
                 :error="errors.password_confirmation"
             />
-            <p v-if="errors.form" role="alert" class="text-sm text-brand-destructive-text">{{ errors.form }}</p>
+            <p v-if="errors.form" role="alert" class="text-sm text-destructive">{{ errors.form }}</p>
             <Button type="submit" class="w-full" :disabled="processing">{{
                 processing ? t('Please wait…', 'Espera…') : t('Create an account', 'Crear una cuenta')
             }}</Button>

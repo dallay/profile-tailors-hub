@@ -7,7 +7,7 @@ CARGO ?= cargo
 DOCKER_COMPOSE ?= docker compose
 PNPM ?= pnpm
 
-.PHONY: help setup dev dev-stack dev-server dev-queue dev-scheduler dev-vite dev-links dev-marketing
+.PHONY: help setup dev dev-stack downdev-server dev-queue dev-scheduler dev-vite dev-links dev-marketing
 .PHONY: db-up db-down db-logs migrate
 .PHONY: check clippy fmt fmt-check lint lint-markdown lint-links lint-yaml lint-actions types-check
 .PHONY: test test-rust test-frontend test-e2e
@@ -32,6 +32,9 @@ dev: ## Start the Hub, queue, scheduler, Vite, links, and marketing services
 dev-stack: ## Start PostgreSQL, then all development services
 	sh scripts/ensure-compose-env.sh
 	$(DOCKER_COMPOSE) up -d db && $(PNPM) dev
+
+down: ## Stop all development processes and every Docker Compose service, keeping data volumes
+	bash scripts/dev-down.sh
 
 dev-server: ## Start only the Hub server
 	$(PNPM) run dev:server

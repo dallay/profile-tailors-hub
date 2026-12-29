@@ -1,25 +1,40 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import ActionAlert from '@/components/ActionAlert.vue';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
+import ComposerMedia from '@/components/publishing/ComposerMedia.vue';
 import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
 import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
 import PublishingPostPreview from '@/components/publishing/PublishingPostPreview.vue';
 import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
+import PublishingTimeline from '@/components/publishing/PublishingTimeline.vue';
 import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
 import WorkspaceSharing from '@/components/publishing/WorkspaceSharing.vue';
 import type { TransferOverview } from '@/lib/publishing-transfers';
 import type { ChannelAccount, ShareRequest } from '@/lib/publishing-account-shares';
 import { CalendarDate } from '@internationalized/date';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronLeft, ChevronRight, Plus, X } from '@lucide/vue';
-import { computed, ref, shallowRef, onUnmounted, onMounted, watch } from 'vue';
-import { Button, buttonVariants } from '@/components/ui/button';
+import {
+    CalendarDays,
+    ChevronLeft,
+    ChevronRight,
+    ImagePlus,
+    LayoutList,
+    ListPlus,
+    Plus,
+    Send,
+    Trash2,
+} from '@lucide/vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import DateTimePicker from '@/components/DateTimePicker.vue';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Pagination, PaginationContent, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import {
     AlertDialog,
@@ -31,7 +46,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -65,7 +80,7 @@ import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 
 type Entry = {
     idea: boolean;
-    media_id: string | null;
+    media_ids: string[];
     id: string;
     network: PublishingChannelKey;
     revision: number;
@@ -105,14 +120,48 @@ const props = defineProps<{
     schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
     upcomingSlots: number[];
     capabilities: PublishingCapability;
+    /** Whether the server can search Unsplash. */
+    unsplash?: boolean;
 }>();
 const page = usePage();
 const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
 const mediaBase = computed(() => '/w/' + props.activeWorkspace.id + '/media');
-const mediaId = ref<string>();
+const mediaIds = ref<string[]>([]);
+const composerMedia = ref<InstanceType<typeof ComposerMedia>>();
+const droppingFiles = ref(false);
 const mediaRefresh = ref(0);
 // An in-flight media mutation can complete after the composer unmounts. Only invalidate
 // the current workspace, while keeping picker selection local to the originating component.
+/** Files dragged from the desktop; images reordered inside the post are not uploads. */
+function carriesFiles(event: DragEvent) {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+}
+
+function dragFiles(event: DragEvent, entering: boolean) {
+    if (!editable.value || !carriesFiles(event)) return;
+    event.preventDefault();
+    droppingFiles.value = entering;
+}
+
+function leaveDrop(event: DragEvent) {
+    const card = event.currentTarget as HTMLElement;
+    if (!card.contains(event.relatedTarget as Node | null)) droppingFiles.value = false;
+}
+
+function dropFiles(event: DragEvent) {
+    if (!editable.value || !carriesFiles(event)) return;
+    event.preventDefault();
+    droppingFiles.value = false;
+    void composerMedia.value?.upload(Array.from(event.dataTransfer?.files ?? []));
+}
+
+function pasteImages(event: ClipboardEvent) {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!editable.value || !files.length) return;
+    event.preventDefault();
+    void composerMedia.value?.upload(files);
+}
+
 function invalidateMedia(path: string) {
     if (path === mediaBase.value) mediaRefresh.value++;
 }
@@ -125,6 +174,7 @@ const networkFilterOptions: { value: PublishingNetworkFilter; label: () => strin
     { value: 'threads', label: () => 'Threads' },
 ];
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
+const calendarModeIcons = { list: LayoutList, week: CalendarDays, month: CalendarDays } as const;
 type ActionErrorState = {
     message: string;
     recovery: RequestErrorRecovery;
@@ -276,6 +326,8 @@ function setChannelOverride(network: PublishingChannelKey, enabled: boolean) {
 /** A post is sent through its author's own connection, so only the author sends it. */
 const canSend = computed(() => !selected.value || selected.value.can_publish);
 const composerPanel = ref<'edit' | 'preview'>('edit');
+type ScheduleMode = 'now' | 'next' | 'custom';
+const scheduleMode = ref<ScheduleMode>('custom');
 const confirmPublish = ref(false);
 const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
 let requestKey = '';
@@ -283,15 +335,80 @@ const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
+const authorName = computed(() =>
+    selected.value && !selected.value.mine ? selected.value.author : String(page.props.accountName ?? ''),
+);
+/** The composer can send only an editable post of the reader's own, through connected profiles. */
+const canDeliver = computed(() => editable.value && canSend.value && allSelectedConnected.value);
+/** Images every selected channel accepts. */
+const maxMedia = computed(() =>
+    Math.min(...composerChannels.value.map((network) => props.channels[network].capabilities.maxMedia ?? 1), 20),
+);
+const primaryLabel = computed(() => {
+    const wiremock = anySelectedWiremock.value;
+    if (scheduleMode.value === 'now')
+        return wiremock ? t('Run test post', 'Ejecutar publicación de prueba') : t('Publish now', 'Publicar ahora');
+    if (scheduleMode.value === 'next')
+        return wiremock ? t('Queue test post', 'Encolar publicación de prueba') : t('Add to queue', 'Añadir a la cola');
+    return t('Schedule', 'Programar');
+});
+const primaryDisabled = computed(
+    () =>
+        busy.value ||
+        unsendable.value ||
+        (scheduleMode.value === 'next' && !allSelectedQueueable.value) ||
+        (scheduleMode.value === 'custom' && !local.value),
+);
+const scheduleHelp = computed(() => {
+    if (scheduleMode.value === 'now')
+        return t(
+            `Sends to ${composerChannelNames.value} right away.`,
+            `Se envía a ${composerChannelNames.value} al momento.`,
+        );
+    if (allSelectedQueueable.value)
+        return (
+            t('Next free slot: ', 'Próximo hueco libre: ') +
+            composerNextSlots.value
+                .map((item) => {
+                    const when = wallTime(item.slot!, zone.value).replace('T', ' ');
+                    return composerNextSlots.value.length > 1 ? `${channelDisplayName(item.network)} ${when}` : when;
+                })
+                .join(' · ')
+        );
+    if (composerNextSlots.value.some((item) => item.slot === undefined && item.scheduleEnabled))
+        return t(
+            'No free posting slot in the next 14 days. Pick a date instead.',
+            'No hay huecos libres en los próximos 14 días. Elige una fecha.',
+        );
+    return t(
+        'The queue needs posting times for every selected channel. Set them in Preferences.',
+        'La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.',
+    );
+});
+
+function overLimit(network: PublishingChannelKey, over: number) {
+    return t(
+        `${over} ${over === 1 ? 'character' : 'characters'} over the ${channelDisplayName(network)} limit`,
+        `${over} ${over === 1 ? 'carácter' : 'caracteres'} por encima del límite de ${channelDisplayName(network)}`,
+    );
+}
+
+function runPrimary() {
+    if (scheduleMode.value === 'now') publishNow();
+    else void submit(scheduleMode.value === 'next' ? 'queue' : 'schedule');
+}
+
 watch(
     () => page.url,
     (url) => {
         view.value = publishingViewFromUrl(url);
     },
 );
+
 function queryValue(url: string, key: string): string | null {
     return new URL(url, 'http://localhost').searchParams.get(key);
 }
+
 const listView = computed<ListView>(
     () =>
         (['ideas', 'drafts', 'queue', 'published', 'attention'] as const).find(
@@ -320,6 +437,7 @@ const listTotal = computed(() => {
 const pagerPage = computed(() => (props.prevCursor ? 2 : 1));
 const pagerPages = computed(() => pagerPage.value + (props.nextCursor ? 1 : 0));
 const paging = ref(false);
+
 function showPage(key: 'after' | 'before', cursor: string) {
     if (paging.value) return;
     paging.value = true;
@@ -333,17 +451,26 @@ function showPage(key: 'after' | 'before', cursor: string) {
         { preserveState: true, preserveScroll: true, onFinish: () => (paging.value = false) },
     );
 }
+
 function nextPage() {
     if (props.nextCursor) showPage('after', props.nextCursor);
 }
+
 function previousPage() {
     if (props.prevCursor) showPage('before', props.prevCursor);
 }
+
 const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
+
 function listTabClass(tab: (typeof listTabViews)[number]) {
-    const variant = view.value === tab ? 'outline' : 'ghost';
-    return cn(buttonVariants({ variant, size: 'sm' }), 'gap-1.5');
+    return cn(
+        'inline-flex h-10 items-center gap-2 border-b-2 px-1 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+        view.value === tab
+            ? 'border-foreground text-foreground'
+            : 'border-transparent text-muted-foreground hover:text-foreground',
+    );
 }
+
 function listTabLabel(tab: (typeof listTabViews)[number]) {
     const labels = {
         queue: t('Queue', 'Cola'),
@@ -354,6 +481,7 @@ function listTabLabel(tab: (typeof listTabViews)[number]) {
     };
     return labels[tab];
 }
+
 const hasLocalMetrics = computed(() => props.postCounts.measured > 0);
 const insightsMetrics = computed(() => [
     {
@@ -508,7 +636,11 @@ const periodLabel = computed(() => {
     if (first.year === last.year && first.month === last.month) {
         return `${formatCalendarDate(first, { month: 'short' })} ${first.day} – ${last.day}, ${last.year}`;
     }
-    return `${formatCalendarDate(first, { month: 'short', day: 'numeric' })} – ${formatCalendarDate(last, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    return `${formatCalendarDate(first, { month: 'short', day: 'numeric' })} – ${formatCalendarDate(last, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    })}`;
 });
 const todayDate = computed(() => calendarDate(today()));
 const calendar = computed(() => {
@@ -573,9 +705,11 @@ watch(
     },
     { immediate: true },
 );
+
 function move(n: number) {
     cursor.value = movePlannerDate(cursor.value, view.value === 'month' ? 'month' : 'week', n);
 }
+
 function createAtLocalTime(value: string) {
     if (!value) {
         editor();
@@ -584,21 +718,26 @@ function createAtLocalTime(value: string) {
     editor(undefined, value.slice(0, 10));
     local.value = value;
 }
+
 // A month cell lists this many posts; the rest open in the week view.
 const monthDayLimit = 3;
 const undated = computed(() => undatedDrafts(props.posts));
 const undatedTotal = computed(() => props.calendar?.undated ?? undated.value.length);
+
 function previewOf(day: CalendarDate) {
     const key = day.toString();
     return dayPreview(calendar.value.get(key) ?? [], monthDayLimit, dayTotals.value.get(key));
 }
+
 function showWeekOf(day: CalendarDate) {
     cursor.value = day;
     setView('week');
 }
+
 function goToday() {
     cursor.value = todayDate.value;
 }
+
 function setView(next: PublishingView) {
     // A calendar view asks for its window in the same visit, so switching never shows it empty.
     const window =
@@ -611,6 +750,7 @@ function setView(next: PublishingView) {
         { preserveState: true, preserveScroll: true },
     );
 }
+
 function setNetwork(next: PublishingNetworkFilter) {
     const window =
         view.value === 'week' || view.value === 'month'
@@ -625,16 +765,20 @@ function setNetwork(next: PublishingNetworkFilter) {
 function formatCalendarDate(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
     return new Intl.DateTimeFormat(t('en-US', 'es-ES'), { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
 }
+
 function isInCurrentMonth(date: CalendarDate) {
     return view.value !== 'month' || (date.year === cursor.value.year && date.month === cursor.value.month);
 }
+
 function isToday(date: CalendarDate) {
     return date.compare(todayDate.value) === 0;
 }
+
 function calendarDate(value: string) {
     const [year, month, day] = value.split('-').map(Number);
     return new CalendarDate(year, month, day);
 }
+
 function label(state: string) {
     const labels: Record<string, [string, string]> = {
         ideas: ['Ideas', 'Ideas'],
@@ -657,13 +801,15 @@ function label(state: string) {
     const translation = labels[state];
     return translation ? t(...translation) : state.charAt(0).toUpperCase() + state.slice(1);
 }
+
 function errorText(value: string) {
     const text = deliveryError(value);
     return text ? t(...text) : value;
 }
+
 function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
-    mediaId.value = entry?.media_id ?? undefined;
+    mediaIds.value = [...(entry?.media_ids ?? [])];
     requestKey = crypto.randomUUID();
     error.value = null;
     composerPanel.value = 'edit';
@@ -680,22 +826,28 @@ function editor(entry?: Entry, day?: string, hour?: number) {
         : day
           ? `${day}T${String(hour ?? 9).padStart(2, '0')}:00`
           : '';
+    scheduleMode.value = entry?.due_at || day || !allSelectedQueueable.value ? 'custom' : 'next';
     open.value = true;
 }
+
 function publishNow() {
     if (anyChannelConfirmsPublish(composerChannels.value, props.channels)) confirmPublish.value = true;
     else void submit('publish');
 }
+
 function createFromSlot(day: string, hour: number) {
     editor(undefined, day, hour);
 }
+
 function editEntry(id: string) {
     const entry = props.posts.find((item) => item.id === id);
     if (entry) editor(entry);
 }
+
 function refresh() {
     refreshPublishingData((options) => router.reload(options));
 }
+
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
     timer = setInterval(() => {
@@ -703,6 +855,7 @@ onMounted(() => {
     }, 15000);
 });
 onUnmounted(() => clearInterval(timer));
+
 async function submit(action: string) {
     if (busy.value) return;
     const due = instant(local.value, zone.value);
@@ -742,7 +895,7 @@ async function submit(action: string) {
         } else if (selected.value) {
             const entryNetwork = selected.value.network;
             const channelMeta = props.channels[entryNetwork];
-            const data: Record<string, string | number | null> = {
+            const data: Record<string, string | number | string[] | null> = {
                 action,
                 body: body.value,
                 zone: zone.value,
@@ -750,7 +903,7 @@ async function submit(action: string) {
                 driver: channelMeta.driver,
                 id: selected.value.id,
                 revision: selected.value.revision,
-                media_id: mediaId.value ?? null,
+                media_ids: mediaIds.value,
             };
             if (due) data.due = due;
             result = await submitPublishingRequest(
@@ -766,7 +919,7 @@ async function submit(action: string) {
                     body: body.value,
                     zone: zone.value,
                     request_key: requestKey,
-                    media_id: mediaId.value ?? null,
+                    media_ids: mediaIds.value,
                     due: due ?? null,
                     channels: composerChannels.value.map((network) => ({
                         network,
@@ -816,23 +969,31 @@ async function submit(action: string) {
 </script>
 <template>
     <WorkspaceShell :title="pageTitle">
-        <template #toolbar
-            ><Button size="sm" @click="editor()"><Plus />{{ t('New post', 'Nueva publicación') }}</Button></template
-        >
-        <section class="flex flex-wrap items-center justify-between gap-4">
-            <div>
+        <template #toolbar>
+            <Button size="sm" @click="editor()">
+                <Plus />
+                {{ t('New post', 'Nueva publicación') }}
+            </Button>
+        </template>
+        <section class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
                 <h1 class="text-2xl font-semibold tracking-tight">
                     {{ pageTitle }}
                 </h1>
-                <p class="mt-1 text-sm text-muted-foreground">
-                    {{ activeWorkspace.name }} ·
-                    {{
+                <p class="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+                    <span>{{ activeWorkspace.name }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                        :class="cn('size-1.5 rounded-full bg-muted-foreground/50', connected && 'bg-chart-2')"
+                        aria-hidden="true"
+                    />
+                    <span>{{
                         driver === 'simulated'
                             ? t('Simulation · nothing is sent', 'Simulación · sin envíos reales')
                             : driver === 'disabled'
                               ? t('Drafts only', 'Solo borradores')
                               : t('Public visibility', 'Visibilidad pública')
-                    }}
+                    }}</span>
                 </p>
             </div>
             <div v-if="network === 'all'" class="flex flex-wrap items-center gap-2">
@@ -843,8 +1004,8 @@ async function submit(action: string) {
             </div>
             <Button
                 v-else-if="driver !== 'disabled'"
-                variant="outline"
                 :disabled="busy"
+                variant="outline"
                 @click="submit(connected ? 'disconnect' : 'connect')"
                 >{{
                     connected
@@ -852,8 +1013,8 @@ async function submit(action: string) {
                         : driver === 'simulated'
                           ? t('Connect simulator', 'Conectar simulador')
                           : t('Connect ', 'Conectar ') + networkName
-                }}</Button
-            >
+                }}
+            </Button>
         </section>
         <ActionAlert
             v-if="error && !open"
@@ -864,77 +1025,86 @@ async function submit(action: string) {
         />
         <div
             v-if="view !== 'media' && view !== 'preferences'"
-            class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
+            class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b"
         >
             <nav
                 v-if="showListTabs"
                 :aria-label="t('Post lists', 'Listas de publicaciones')"
-                class="-mx-1 max-w-full overflow-x-auto px-1"
+                class="-mx-1 -mb-px max-w-full overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none]"
             >
-                <div class="flex w-max rounded-lg bg-muted p-1 text-foreground">
+                <div class="flex w-max gap-5">
                     <Link
                         v-for="tab in listTabs"
                         :key="tab.view"
-                        :href="`/w/${activeWorkspace.id}/publishing?view=${tab.view}&network=${network}`"
-                        preserve-state
-                        preserve-scroll
                         :aria-current="view === tab.view ? 'page' : undefined"
                         :class="listTabClass(tab.view)"
-                        >{{ listTabLabel(tab.view)
-                        }}<span class="text-xs text-muted-foreground tabular-nums">{{ tab.count }}</span></Link
+                        :href="`/w/${activeWorkspace.id}/publishing?view=${tab.view}&network=${network}`"
+                        preserve-scroll
+                        preserve-state
+                        >{{ listTabLabel(tab.view) }}
+                        <Badge class="h-5 min-w-5 px-1.5 tabular-nums" variant="secondary">{{ tab.count }}</Badge></Link
                     >
                 </div>
             </nav>
-            <div v-else-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1">
-                <Button size="icon" variant="ghost" :aria-label="t('Previous', 'Anterior')" @click="move(-1)">
+            <div v-else-if="view === 'week' || view === 'month'" class="flex min-w-0 flex-wrap items-center gap-1 pb-3">
+                <Button :aria-label="t('Previous', 'Anterior')" size="icon-sm" variant="ghost" @click="move(-1)">
                     <ChevronLeft />
                 </Button>
-                <span data-testid="calendar-period" aria-live="polite" class="min-w-0 px-1 text-sm font-medium sm:px-2">
-                    {{ periodLabel }}
-                </span>
-                <Button size="icon" variant="ghost" :aria-label="t('Next', 'Siguiente')" @click="move(1)">
+                <Button :aria-label="t('Next', 'Siguiente')" size="icon-sm" variant="ghost" @click="move(1)">
                     <ChevronRight />
                 </Button>
-                <Button variant="outline" size="sm" @click="goToday">{{ t('Today', 'Hoy') }}</Button>
+                <span
+                    aria-live="polite"
+                    class="min-w-0 px-1 text-base font-semibold sm:px-2"
+                    data-testid="calendar-period"
+                >
+                    {{ periodLabel }}
+                </span>
+                <Button size="sm" variant="outline" @click="goToday">{{ t('Today', 'Hoy') }}</Button>
             </div>
-            <div class="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
-                <div
-                    class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground"
-                    role="group"
+            <div class="flex flex-wrap items-center gap-2 pb-3 sm:ml-auto sm:justify-end">
+                <fieldset
                     :aria-label="t('Channel filter', 'Filtro de canales')"
+                    class="inline-flex rounded-lg border bg-background p-0.5"
                 >
                     <Button
                         v-for="option in networkFilterOptions"
                         :key="option.value"
-                        :variant="network === option.value ? 'outline' : 'ghost'"
-                        size="sm"
                         :aria-pressed="network === option.value"
+                        :class="cn('text-muted-foreground', network === option.value && 'bg-muted text-foreground')"
+                        size="sm"
+                        variant="ghost"
                         @click="setNetwork(option.value)"
-                        >{{ option.label() }}</Button
-                    >
-                </div>
-                <div v-if="showCalendarModes" class="flex flex-wrap rounded-lg bg-muted p-1 text-foreground">
+                        >{{ option.label() }}
+                    </Button>
+                </fieldset>
+                <fieldset
+                    v-if="showCalendarModes"
+                    :aria-label="t('Calendar view', 'Vista del calendario')"
+                    class="inline-flex rounded-lg border bg-background p-0.5"
+                >
                     <Button
                         v-for="mode in calendarModes"
                         :key="mode"
-                        :variant="view === mode ? 'outline' : 'ghost'"
-                        size="sm"
                         :aria-pressed="view === mode"
+                        :class="cn('text-muted-foreground', view === mode && 'bg-muted text-foreground')"
+                        size="sm"
+                        variant="ghost"
                         @click="setView(mode)"
-                        >{{ label(mode) }}</Button
-                    >
-                </div>
-                <NativeSelect v-model="zone" class="max-w-full" :aria-label="t('Time zone', 'Zona horaria')">
+                        ><component :is="calendarModeIcons[mode]" data-icon="inline-start" />{{ label(mode) }}
+                    </Button>
+                </fieldset>
+                <NativeSelect v-model="zone" :aria-label="t('Time zone', 'Zona horaria')" class="max-w-56" size="sm">
                     <NativeSelectOption v-for="item in zones" :key="item" :value="item">{{ item }}</NativeSelectOption>
                 </NativeSelect>
             </div>
         </div>
         <MediaLibrary
             v-if="view === 'media'"
-            :path="mediaBase"
             :csrf="csrfToken"
-            :refresh="mediaRefresh"
             :invalidate="invalidateMedia"
+            :path="mediaBase"
+            :refresh="mediaRefresh"
         />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
             <PublishingPreferences
@@ -944,16 +1114,16 @@ async function submit(action: string) {
             />
             <AccountSharing
                 :accounts="accounts"
+                :csrf="csrfToken"
+                :owner="activeWorkspace.role === 'owner'"
                 :requests="accountShares"
                 :workspace-id="activeWorkspace.id"
-                :csrf="csrfToken"
-                :owner="activeWorkspace.role === 'owner'"
             />
             <WorkspaceSharing
-                :transfers="transfers"
-                :workspace-id="activeWorkspace.id"
                 :csrf="csrfToken"
                 :owner="activeWorkspace.role === 'owner'"
+                :transfers="transfers"
+                :workspace-id="activeWorkspace.id"
             />
         </div>
         <section v-else-if="view === 'insights'" class="grid gap-4">
@@ -961,22 +1131,24 @@ async function submit(action: string) {
                 <Card>
                     <CardHeader>
                         <CardTitle as="h2">{{ t('Publishing activity', 'Actividad de publicación') }}</CardTitle>
-                        <CardDescription>{{
-                            t('Historical totals for ', 'Totales históricos para ') + networkName
-                        }}</CardDescription>
+                        <CardDescription
+                            >{{ t('Historical totals for ', 'Totales históricos para ') + networkName }}
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <Empty v-if="!hasLocalMetrics">
                             <EmptyHeader>
-                                <EmptyTitle as="h3">{{
-                                    t('No publishing data yet', 'Todavía no hay datos de publicación')
-                                }}</EmptyTitle>
-                                <EmptyDescription>{{
-                                    t(
-                                        'Metrics appear when this channel has posts.',
-                                        'Las métricas aparecerán cuando este canal tenga publicaciones.',
-                                    )
-                                }}</EmptyDescription>
+                                <EmptyTitle as="h3"
+                                    >{{ t('No publishing data yet', 'Todavía no hay datos de publicación') }}
+                                </EmptyTitle>
+                                <EmptyDescription
+                                    >{{
+                                        t(
+                                            'Metrics appear when this channel has posts.',
+                                            'Las métricas aparecerán cuando este canal tenga publicaciones.',
+                                        )
+                                    }}
+                                </EmptyDescription>
                             </EmptyHeader>
                         </Empty>
                         <dl v-else class="grid gap-4 sm:grid-cols-3">
@@ -994,25 +1166,29 @@ async function submit(action: string) {
                 <Card>
                     <CardHeader>
                         <CardTitle as="h2">{{ t('Post outcomes', 'Resultados de publicaciones') }}</CardTitle>
-                        <CardDescription>{{
-                            t(
-                                'Counts from this workspace and channel only.',
-                                'Conteos de este espacio y canal únicamente.',
-                            )
-                        }}</CardDescription>
+                        <CardDescription
+                            >{{
+                                t(
+                                    'Counts from this workspace and channel only.',
+                                    'Conteos de este espacio y canal únicamente.',
+                                )
+                            }}
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <Empty v-if="!hasLocalMetrics">
                             <EmptyHeader>
-                                <EmptyTitle as="h3">{{
-                                    t('No report data yet', 'Todavía no hay datos para informes')
-                                }}</EmptyTitle>
-                                <EmptyDescription>{{
-                                    t(
-                                        'Post outcomes will appear when this channel has activity.',
-                                        'Los resultados aparecerán cuando este canal tenga actividad.',
-                                    )
-                                }}</EmptyDescription>
+                                <EmptyTitle as="h3"
+                                    >{{ t('No report data yet', 'Todavía no hay datos para informes') }}
+                                </EmptyTitle>
+                                <EmptyDescription
+                                    >{{
+                                        t(
+                                            'Post outcomes will appear when this channel has activity.',
+                                            'Los resultados aparecerán cuando este canal tenga actividad.',
+                                        )
+                                    }}
+                                </EmptyDescription>
                             </EmptyHeader>
                         </Empty>
                         <Table v-else>
@@ -1022,9 +1198,9 @@ async function submit(action: string) {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead scope="col">{{ t('State', 'Estado') }}</TableHead>
-                                    <TableHead scope="col" class="text-right">{{
-                                        t('Posts', 'Publicaciones')
-                                    }}</TableHead>
+                                    <TableHead class="text-right" scope="col"
+                                        >{{ t('Posts', 'Publicaciones') }}
+                                    </TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -1042,17 +1218,17 @@ async function submit(action: string) {
             v-else-if="view === 'week' || view === 'month'"
             class="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_16rem]"
         >
-            <div class="min-w-0" :aria-busy="calendarLoading">
-                <p v-if="calendarLoading" class="mb-2 text-sm text-muted-foreground" role="status">
+            <div :aria-busy="calendarLoading" class="min-w-0">
+                <output v-if="calendarLoading" class="block mb-2 text-sm text-muted-foreground">
                     {{ t('Loading this period…', 'Cargando este período…') }}
-                </p>
-                <p v-else-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
+                </output>
+                <output v-else-if="!hasVisibleCalendarEntries" class="block mb-2 text-sm text-muted-foreground">
                     {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
-                </p>
+                </output>
                 <ul
                     v-if="view === 'week' && partialDays.length"
-                    class="mb-2 grid gap-1 text-sm text-muted-foreground"
                     :aria-label="t('Days not fully listed', 'Días no listados del todo')"
+                    class="mb-2 grid gap-1 text-sm text-muted-foreground"
                 >
                     <li v-for="day in partialDays" :key="day.date.toString()">
                         {{
@@ -1063,26 +1239,28 @@ async function submit(action: string) {
                         }}
                     </li>
                     <li>
-                        <Button variant="link" size="sm" class="h-auto p-0" @click="setView('list')">{{
-                            t(
-                                'Open All posts to see every post, page by page',
-                                'Abrir Todas para ver cada publicación, página a página',
-                            )
-                        }}</Button>
+                        <Button class="h-auto p-0" size="sm" variant="link" @click="setView('list')"
+                            >{{
+                                t(
+                                    'Open All posts to see every post, page by page',
+                                    'Abrir Todas para ver cada publicación, página a página',
+                                )
+                            }}
+                        </Button>
                     </li>
                 </ul>
                 <PublishingWeekCalendar
                     v-if="view === 'week'"
                     :dates="dates"
                     :entries="entries"
-                    :zone="zone"
                     :network-name="networkName"
                     :state-label="label"
+                    :zone="zone"
                     @create="createFromSlot"
                     @edit="editEntry"
                 />
                 <template v-else>
-                    <div class="mb-1 grid grid-cols-7 gap-px" aria-hidden="true">
+                    <div aria-hidden="true" class="mb-1 grid grid-cols-7 gap-px">
                         <div
                             v-for="weekday in weekdays"
                             :key="weekday"
@@ -1092,27 +1270,29 @@ async function submit(action: string) {
                         </div>
                     </div>
                     <div
+                        :aria-label="t('Monthly publishing calendar', 'Calendario mensual de publicaciones')"
                         class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border"
                         role="region"
-                        :aria-label="t('Monthly publishing calendar', 'Calendario mensual de publicaciones')"
                     >
                         <div
                             v-for="day in dates"
                             :key="day.toString()"
-                            class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-24 sm:p-2"
+                            :class="cn(!isInCurrentMonth(day) && 'bg-muted/40')"
+                            class="flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-28 sm:p-2"
                         >
                             <Button
-                                variant="ghost"
-                                size="xs"
-                                class="h-auto w-fit justify-start px-1 text-left font-normal sm:text-sm"
+                                :aria-current="isToday(day) ? 'date' : undefined"
                                 :class="
                                     cn(
-                                        isToday(day) && 'font-bold text-brand-red-text',
+                                        isToday(day) &&
+                                            'bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground',
                                         !isToday(day) && isInCurrentMonth(day) && 'text-foreground',
                                         !isToday(day) && !isInCurrentMonth(day) && 'text-muted-foreground',
                                     )
                                 "
-                                :aria-current="isToday(day) ? 'date' : undefined"
+                                class="h-auto w-fit justify-start px-1 text-left font-normal sm:text-sm"
+                                size="xs"
+                                variant="ghost"
                                 @click="editor(undefined, day.toString())"
                             >
                                 {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' })
@@ -1121,26 +1301,28 @@ async function submit(action: string) {
                             <button
                                 v-for="entry in previewOf(day).shown"
                                 :key="entry.id"
+                                class="block w-full min-w-0 overflow-hidden rounded-md border bg-card px-1.5 py-1 text-left text-xs text-foreground shadow-xs hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                                 type="button"
-                                class="block w-full min-w-0 overflow-hidden rounded bg-primary/10 px-1 py-1 text-left text-xs text-foreground hover:bg-primary/15 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                                 @click="editor(entry)"
                             >
                                 <span class="sr-only">{{ formatCalendarDate(day, { dateStyle: 'full' }) }}, </span>
-                                <span class="flex min-w-0 items-center gap-1">
+                                <span class="flex min-w-0 items-center gap-1 text-muted-foreground tabular-nums">
                                     <span class="truncate"
                                         >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
                                     >
-                                    <span class="shrink-0 rounded bg-primary/15 px-1 text-[10px] font-medium">{{
-                                        channelDisplayName(entry.network)
-                                    }}</span>
+                                    <span
+                                        v-if="network === 'all'"
+                                        class="shrink-0 rounded bg-muted px-1 text-[10px] font-medium text-foreground"
+                                        >{{ channelDisplayName(entry.network) }}</span
+                                    >
                                 </span>
                                 <span class="block truncate text-foreground">{{ entry.body }}</span>
                             </button>
                             <Button
                                 v-if="previewOf(day).more"
-                                variant="ghost"
-                                size="xs"
                                 class="w-fit justify-start px-1 text-muted-foreground"
+                                size="xs"
+                                variant="ghost"
                                 @click="showWeekOf(day)"
                             >
                                 {{ t('+{n} more', '+{n} más').replace('{n}', String(previewOf(day).more))
@@ -1152,13 +1334,13 @@ async function submit(action: string) {
                                 }}</span>
                             </Button>
                             <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                class="mt-auto self-start text-muted-foreground"
                                 :aria-label="
                                     t('Create draft for ', 'Crear borrador para ') +
                                     formatCalendarDate(day, { dateStyle: 'full' })
                                 "
+                                class="mt-auto self-start text-muted-foreground"
+                                size="icon-xs"
+                                variant="ghost"
                                 @click="editor(undefined, day.toString())"
                             >
                                 <Plus />
@@ -1167,7 +1349,10 @@ async function submit(action: string) {
                     </div>
                 </template>
             </div>
-            <aside class="grid content-start gap-2" :aria-label="t('Drafts without a date', 'Borradores sin fecha')">
+            <aside
+                :aria-label="t('Drafts without a date', 'Borradores sin fecha')"
+                class="grid content-start gap-2 rounded-xl border bg-muted/30 p-3"
+            >
                 <h2 class="text-sm font-semibold">
                     {{ t('Drafts without a date', 'Borradores sin fecha') }}
                     <span class="font-normal text-muted-foreground tabular-nums">{{ undatedTotal }}</span>
@@ -1187,16 +1372,16 @@ async function submit(action: string) {
                             `Se listan los ${undated.length} más recientes; Borradores tiene los ${undatedTotal}.`,
                         )
                     }}
-                    <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="setView('drafts')">{{
-                        t('Open Drafts', 'Abrir Borradores')
-                    }}</Button>
+                    <Button class="h-auto p-0 text-xs" size="sm" variant="link" @click="setView('drafts')"
+                        >{{ t('Open Drafts', 'Abrir Borradores') }}
+                    </Button>
                 </p>
                 <ul v-if="undated.length" class="grid max-h-[28rem] gap-1 overflow-y-auto">
                     <li v-for="entry in undated" :key="entry.id">
                         <button
-                            type="button"
-                            class="w-full rounded-md border bg-background px-2 py-1.5 text-left text-sm hover:bg-muted"
                             :aria-label="t('Open draft: ', 'Abrir borrador: ') + entry.body"
+                            class="w-full rounded-lg border bg-card px-3 py-2 text-left text-sm shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            type="button"
                             @click="editor(entry)"
                         >
                             <Badge variant="outline" class="mb-1 text-[10px]">{{
@@ -1211,56 +1396,42 @@ async function submit(action: string) {
         <PublishingQueue
             v-else-if="view === 'queue'"
             :entries="entries"
-            :slots="prevCursor || network === 'all' ? [] : upcomingSlots"
-            :held="network === 'all' ? [] : heldSlots"
-            :zone="zone"
-            :schedule-enabled="network === 'all' ? true : schedule.enabled && schedule.slots.length > 0"
-            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${network === 'threads' ? 'threads' : 'linkedin'}`"
-            :state-label="label"
             :error-label="errorText"
+            :held="network === 'all' ? [] : heldSlots"
+            :media-base="mediaBase"
+            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${network === 'threads' ? 'threads' : 'linkedin'}`"
+            :schedule-enabled="network === 'all' ? true : schedule.enabled && schedule.slots.length > 0"
+            :slots="prevCursor || network === 'all' ? [] : upcomingSlots"
+            :state-label="label"
+            :zone="zone"
             @create="createAtLocalTime"
             @edit="editEntry"
         />
-        <div v-else class="grid min-w-0 gap-3">
-            <p v-if="view === 'attention' && entries.length" class="text-sm text-muted-foreground">
-                {{
+        <div v-else class="flex min-w-0 flex-col gap-4">
+            <Alert v-if="view === 'attention' && entries.length" class="mx-auto max-w-3xl">
+                <AlertDescription>{{
                     t(
                         'A failed post can be edited and scheduled again. When the result is unknown, check the network first: the Hub never sends it again on its own.',
                         'Una publicación fallida se puede editar y volver a programar. Si el resultado es desconocido, revisa primero la red: el Hub nunca la vuelve a enviar por su cuenta.',
                     )
-                }}
-            </p>
-            <button
-                v-for="entry in entries"
-                :key="entry.id"
-                class="flex w-full min-w-0 items-center justify-between gap-3 rounded-lg border p-4 text-left hover:bg-muted/50"
-                @click="editor(entry)"
-            >
-                <span class="min-w-0 flex-1"
-                    ><span class="block truncate font-medium">{{ entry.body }}</span>
-                    <span class="text-xs text-muted-foreground"
-                        >{{ entry.due_at ? wallTime(entry.due_at, zone).replace('T', ' ') : '—' }}
-                        {{ entry.driver === 'simulated' ? t('· Simulation', '· Simulación') : '' }}
-                        {{ entry.error ? `· ${errorText(entry.error)}` : '' }}
-                        {{ entry.mine ? '' : t(`· By ${entry.author}`, `· De ${entry.author}`) }}
-                        {{ entry.external_id }}</span
-                    ></span
-                >
-                <span class="flex shrink-0 flex-wrap items-center gap-2">
-                    <Badge variant="outline">{{ channelDisplayName(entry.network) }}</Badge>
-                    <Badge v-if="entry.visibility === 'private'" variant="outline">{{ t('Private', 'Privada') }}</Badge>
-                    <Badge :variant="entry.state === 'failed' ? 'destructive' : 'secondary'">{{
-                        entry.idea ? 'Idea' : label(entry.state)
-                    }}</Badge>
-                </span>
-            </button>
+                }}</AlertDescription>
+            </Alert>
+            <PublishingTimeline
+                v-if="entries.length"
+                :entries="entries"
+                :error-label="errorText"
+                :media-base="mediaBase"
+                :state-label="label"
+                :zone="zone"
+                @edit="editEntry"
+            />
             <ActionEmptyState
-                v-if="!entries.length"
-                class="rounded-xl border"
-                title-as="h2"
-                :title="emptyState[0]"
-                :description="emptyState[1]"
+                v-else
                 :actions="emptyListActions"
+                :description="emptyState[1]"
+                :title="emptyState[0]"
+                class="mx-auto w-full max-w-3xl rounded-xl border border-dashed"
+                title-as="h2"
             />
         </div>
         <nav
@@ -1268,160 +1439,136 @@ async function submit(action: string) {
                 ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'].includes(view) &&
                 (prevCursor || nextCursor)
             "
-            class="flex flex-wrap items-center justify-end gap-2"
             :aria-label="t('Post pages', 'Páginas de publicaciones')"
+            class="flex flex-wrap items-center justify-end gap-2"
         >
             <Pagination
+                :disabled="busy || paging"
+                :items-per-page="pageSize"
                 :page="pagerPage"
                 :total="pagerPages * pageSize"
-                :items-per-page="pageSize"
-                :disabled="busy || paging"
                 class="mx-0 w-auto justify-end"
                 @update:page="(target: number) => (target > pagerPage ? nextPage() : previousPage())"
             >
                 <PaginationContent>
                     <PaginationPrevious size="sm">
-                        <ChevronLeft data-icon="inline-start" />{{ t('Previous page', 'Página anterior') }}
+                        <ChevronLeft data-icon="inline-start" />
+                        {{ t('Previous page', 'Página anterior') }}
                     </PaginationPrevious>
-                    <span class="px-2 text-sm text-muted-foreground tabular-nums" aria-live="polite">{{
+                    <span aria-live="polite" class="px-2 text-sm text-muted-foreground tabular-nums">{{
                         t(
                             `Showing ${posts.length} of ${listTotal} posts`,
                             `Se muestran ${posts.length} de ${listTotal} publicaciones`,
                         )
                     }}</span>
                     <PaginationNext size="sm">
-                        {{ t('Next page', 'Página siguiente') }}<ChevronRight data-icon="inline-end" />
+                        {{ t('Next page', 'Página siguiente') }}
+                        <ChevronRight data-icon="inline-end" />
                     </PaginationNext>
                 </PaginationContent>
             </Pagination>
         </nav>
-        <Dialog v-model:open="open"
-            ><DialogContent class="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-5xl">
-                <DialogHeader class="border-b p-4 pr-12"
-                    ><DialogTitle>{{
-                        selected ? (selected.idea ? 'Idea' : label(selected.state)) : t('New post', 'Nueva publicación')
-                    }}</DialogTitle>
-                    <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription></DialogHeader
-                >
-                <div
-                    class="flex gap-1 border-b px-4 py-2 lg:hidden"
-                    role="group"
+        <Dialog v-model:open="open">
+            <DialogContent
+                class="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl lg:h-[min(92dvh,48rem)]"
+            >
+                <DialogHeader class="border-b px-5 py-4 pr-12">
+                    <DialogTitle
+                        >{{
+                            selected
+                                ? selected.idea
+                                    ? t('Edit idea', 'Editar idea')
+                                    : t('Edit post', 'Editar publicación') + ' · ' + label(selected.state)
+                                : t('Create post', 'Crear publicación')
+                        }}
+                    </DialogTitle>
+                    <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription>
+                </DialogHeader>
+                <fieldset
                     :aria-label="t('Composer panels', 'Paneles del editor')"
+                    class="flex gap-1 border-b px-4 py-2 lg:hidden"
                 >
                     <Button
                         v-for="panel in ['edit', 'preview'] as const"
                         :key="panel"
-                        size="sm"
-                        :variant="composerPanel === panel ? 'outline' : 'ghost'"
-                        :class="cn(composerPanel === panel && 'font-semibold')"
                         :aria-pressed="composerPanel === panel"
+                        :class="cn('text-muted-foreground', composerPanel === panel && 'bg-muted text-foreground')"
+                        size="sm"
+                        variant="ghost"
                         @click="composerPanel = panel"
-                        >{{ panel === 'edit' ? t('Edit', 'Editar') : t('Preview', 'Vista previa') }}</Button
+                        >{{ panel === 'edit' ? t('Edit', 'Editar') : t('Preview', 'Vista previa') }}
+                    </Button>
+                </fieldset>
+                <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden">
+                    <div
+                        :class="
+                            cn(
+                                'flex min-w-0 flex-col gap-4 p-5 lg:overflow-y-auto',
+                                composerPanel !== 'edit' && 'hidden lg:flex',
+                            )
+                        "
                     >
-                </div>
-                <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
-                    <div :class="cn('grid content-start gap-4 p-4', composerPanel !== 'edit' && 'hidden lg:grid')">
-                        <fieldset v-if="!selected" class="grid gap-2">
-                            <legend class="text-sm font-medium">
-                                {{ t('Channels', 'Canales') }}
-                            </legend>
-                            <div class="flex flex-wrap gap-3">
+                        <fieldset v-if="!selected" class="flex flex-col gap-2">
+                            <legend class="sr-only">{{ t('Channels', 'Canales') }}</legend>
+                            <div class="flex flex-wrap gap-2">
                                 <label
                                     v-for="ch in ALL_CHANNELS"
                                     :key="ch"
-                                    class="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/50"
-                                    :class="cn(selectedChannels.includes(ch) && 'border-primary bg-primary/5')"
+                                    :class="
+                                        cn(
+                                            'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50',
+                                            selectedChannels.includes(ch) && 'border-foreground/40 bg-muted',
+                                        )
+                                    "
+                                    :for="'channel-' + ch"
                                 >
                                     <Checkbox
+                                        :id="'channel-' + ch"
                                         :model-value="selectedChannels.includes(ch)"
-                                        :aria-label="channelDisplayName(ch)"
                                         @update:model-value="toggleChannel(ch, $event)"
                                     />
                                     <span class="font-medium">{{ channelDisplayName(ch) }}</span>
-                                    <Badge
-                                        :variant="channels[ch].connected ? 'secondary' : 'outline'"
-                                        class="text-[11px]"
-                                    >
-                                        {{
-                                            channels[ch].connected
-                                                ? t('Connected', 'Conectado')
-                                                : t('Not connected', 'Sin conectar')
-                                        }}
-                                    </Badge>
+                                    <span v-if="!channels[ch].connected" class="text-xs text-muted-foreground">{{
+                                        t('Not connected', 'Sin conectar')
+                                    }}</span>
                                 </label>
                             </div>
-                            <p v-if="!selectedChannels.length" class="text-xs text-brand-destructive-text">
+                            <p v-if="!selectedChannels.length" class="text-xs text-destructive">
                                 {{ t('Select at least one channel.', 'Selecciona al menos un canal.') }}
                             </p>
                         </fieldset>
-                        <div v-else class="flex items-center gap-2 text-sm">
-                            <Badge variant="outline">{{ channelDisplayName(selected.network) }}</Badge>
-                        </div>
-
                         <div
                             v-if="!selected && selectedChannels.length > 1"
-                            class="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1"
-                            role="tablist"
-                            :aria-label="t('Copy per channel', 'Texto por canal')"
+                            class="flex flex-wrap items-center justify-between gap-2"
                         >
-                            <Button
-                                type="button"
+                            <ToggleGroup
+                                :aria-label="t('Copy per channel', 'Texto por canal')"
+                                :model-value="activeCopyTab"
                                 size="sm"
-                                role="tab"
-                                :variant="activeCopyTab === 'shared' ? 'outline' : 'ghost'"
-                                :aria-selected="activeCopyTab === 'shared'"
-                                @click="activeCopyTab = 'shared'"
-                            >
-                                {{ t('Shared', 'Compartido') }}
-                            </Button>
-                            <Button
-                                v-for="evaluation in channelEvaluations"
-                                :key="evaluation.network"
-                                type="button"
-                                size="sm"
-                                role="tab"
-                                :variant="activeCopyTab === evaluation.network ? 'outline' : 'ghost'"
-                                :aria-selected="activeCopyTab === evaluation.network"
-                                class="gap-1.5"
-                                @click="activeCopyTab = evaluation.network"
-                            >
-                                {{ channelDisplayName(evaluation.network) }}
-                                <span
-                                    v-if="evaluation.status.over"
-                                    class="rounded bg-destructive/15 px-1 text-[10px] font-medium text-brand-destructive-text"
-                                >
-                                    {{ evaluation.status.count }}/{{ evaluation.status.max }}
-                                </span>
-                                <span
-                                    v-else-if="evaluation.customized"
-                                    class="rounded bg-primary/15 px-1 text-[10px] font-medium"
-                                >
-                                    {{ t('Custom', 'Propio') }}
-                                </span>
-                            </Button>
-                        </div>
-
-                        <div
-                            v-if="!selected && activeCopyTab !== 'shared'"
-                            class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs"
-                        >
-                            <span>
-                                {{
-                                    activeTabCustomized
-                                        ? t(
-                                              `Using custom copy for ${channelDisplayName(activeCopyTab)}.`,
-                                              `Usando texto personalizado para ${channelDisplayName(activeCopyTab)}.`,
-                                          )
-                                        : t(
-                                              `Using shared copy for ${channelDisplayName(activeCopyTab)}. Type below or customize to tailor it.`,
-                                              `Usando texto compartido para ${channelDisplayName(activeCopyTab)}. Escribe abajo o personalízalo.`,
-                                          )
-                                }}
-                            </span>
-                            <Button
-                                type="button"
-                                size="xs"
+                                type="single"
                                 variant="outline"
+                                @update:model-value="(tab) => tab && (activeCopyTab = tab as typeof activeCopyTab)"
+                            >
+                                <ToggleGroupItem value="shared">{{ t('Shared', 'Compartido') }}</ToggleGroupItem>
+                                <ToggleGroupItem
+                                    v-for="evaluation in channelEvaluations"
+                                    :key="evaluation.network"
+                                    :value="evaluation.network"
+                                >
+                                    {{ channelDisplayName(evaluation.network) }}
+                                    <Badge v-if="evaluation.status.over" variant="destructive"
+                                        >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
+                                    >
+                                    <Badge v-else-if="evaluation.customized" variant="secondary">{{
+                                        t('Custom', 'Propio')
+                                    }}</Badge>
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                            <Button
+                                v-if="activeCopyTab !== 'shared'"
+                                size="xs"
+                                type="button"
+                                variant="ghost"
                                 @click="setChannelOverride(activeCopyTab, !activeTabCustomized)"
                             >
                                 {{
@@ -1431,129 +1578,152 @@ async function submit(action: string) {
                                 }}
                             </Button>
                         </div>
-
-                        <Textarea
-                            v-model="activeCopyText"
-                            rows="7"
-                            :readonly="!editable"
-                            :aria-label="
-                                activeCopyTab === 'shared'
-                                    ? t('Post text', 'Texto')
-                                    : t(
-                                          `${channelDisplayName(activeCopyTab)} post text`,
-                                          `Texto para ${channelDisplayName(activeCopyTab)}`,
-                                      )
-                            "
-                            :aria-invalid="activeTextStatus.over || undefined"
-                            aria-describedby="post-text-count"
-                            class="min-h-40"
-                            :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
-                        />
                         <div
-                            id="post-text-count"
-                            aria-live="polite"
-                            class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+                            :class="
+                                cn(
+                                    'relative flex min-h-72 flex-1 flex-col rounded-xl border bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
+                                    activeTextStatus.over &&
+                                        'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
+                                    droppingFiles && 'border-ring ring-3 ring-ring/50',
+                                )
+                            "
+                            @dragenter="dragFiles($event, true)"
+                            @dragleave="leaveDrop"
+                            @dragover="dragFiles($event, true)"
+                            @drop="dropFiles"
                         >
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span
-                                    v-for="evaluation in channelEvaluations"
-                                    :key="evaluation.network"
-                                    :class="
-                                        cn(
-                                            'tabular-nums',
-                                            evaluation.status.over && 'font-medium text-brand-destructive-text',
-                                        )
-                                    "
-                                >
-                                    <template v-if="channelEvaluations.length > 1"
-                                        >{{ channelDisplayName(evaluation.network) }}: </template
-                                    >{{ evaluation.status.count }} /
-                                    {{ evaluation.status.max }}
-                                </span>
-                            </div>
-                            <span v-if="overLimitEvaluations.length" class="font-medium text-brand-destructive-text">
-                                {{
-                                    overLimitEvaluations
-                                        .map((item) => {
-                                            const over = item.status.count - item.status.max;
-                                            return t(
-                                                `${over} ${over === 1 ? 'character' : 'characters'} over the ${channelDisplayName(item.network)} limit`,
-                                                `${over} ${over === 1 ? 'carácter' : 'caracteres'} por encima del límite de ${channelDisplayName(item.network)}`,
-                                            );
-                                        })
-                                        .join(' · ')
-                                }}
-                            </span>
-                        </div>
-                        <template v-if="editable">
-                            <label v-if="canSend" class="grid min-w-0 gap-2 text-sm"
-                                >{{ t('Schedule for', 'Programar para')
-                                }}<Input v-model="local" type="datetime-local" class="min-w-0"
-                            /></label>
                             <div
-                                v-if="mediaId"
-                                class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                                v-if="droppingFiles"
+                                class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/85 text-sm font-medium"
                             >
-                                <span class="text-muted-foreground">
-                                    {{
-                                        t(
-                                            '1 image attached (shared across selected channels)',
-                                            '1 imagen adjunta (compartida entre los canales seleccionados)',
-                                        )
-                                    }}
+                                <span class="flex flex-col items-center gap-2">
+                                    <ImagePlus aria-hidden="true" class="size-6" />
+                                    {{ t('Drop images to add them', 'Suelta las imágenes para añadirlas') }}
                                 </span>
-                                <Button type="button" size="sm" variant="outline" @click="mediaId = undefined">
-                                    <X class="size-4" />{{ t('Remove image', 'Quitar imagen') }}
-                                </Button>
                             </div>
-                            <MediaLibrary
-                                :path="mediaBase"
-                                :refresh="mediaRefresh"
-                                :invalidate="invalidateMedia"
-                                :csrf="csrfToken"
-                                picker
-                                :selected="mediaId"
-                                @choose="mediaId = $event"
+                            <Textarea
+                                v-model="activeCopyText"
+                                :aria-invalid="activeTextStatus.over || undefined"
+                                :aria-label="
+                                    activeCopyTab === 'shared'
+                                        ? t('Post text', 'Texto')
+                                        : t(
+                                              `${channelDisplayName(activeCopyTab)} post text`,
+                                              `Texto para ${channelDisplayName(activeCopyTab)}`,
+                                          )
+                                "
+                                :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
+                                :readonly="!editable"
+                                aria-describedby="post-text-count"
+                                @paste="pasteImages"
+                                class="min-h-48 flex-1 resize-none rounded-none border-0 bg-transparent p-4 shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
                             />
-                        </template>
+                            <div class="flex flex-wrap items-end gap-3 border-t px-4 py-3">
+                                <ComposerMedia
+                                    ref="composerMedia"
+                                    v-model="mediaIds"
+                                    :csrf="csrfToken"
+                                    :editable="editable"
+                                    :max="maxMedia"
+                                    :path="mediaBase"
+                                    :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
+                                    class="flex-1"
+                                    :invalidate="invalidateMedia"
+                                />
+                                <p
+                                    id="post-text-count"
+                                    aria-live="polite"
+                                    class="ml-auto flex flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums"
+                                >
+                                    <span
+                                        v-for="evaluation in channelEvaluations"
+                                        :key="evaluation.network"
+                                        :class="cn(evaluation.status.over && 'font-medium text-destructive')"
+                                    >
+                                        <template v-if="channelEvaluations.length > 1"
+                                            >{{ channelDisplayName(evaluation.network) }} </template
+                                        >{{ evaluation.status.count }} / {{ evaluation.status.max }}
+                                        <template v-if="evaluation.status.over">
+                                            ·
+                                            {{
+                                                overLimit(
+                                                    evaluation.network,
+                                                    evaluation.status.count - evaluation.status.max,
+                                                )
+                                            }}
+                                        </template>
+                                    </span>
+                                </p>
+                            </div>
+                        </div>
+                        <Alert v-if="selected?.error" variant="destructive">
+                            <AlertDescription>{{ errorText(selected.error) }}</AlertDescription>
+                        </Alert>
                     </div>
                     <div
                         :class="
                             cn(
-                                'grid content-start gap-6 bg-muted/30 p-4 lg:border-l',
-                                composerPanel !== 'preview' && 'hidden lg:grid',
+                                'flex min-h-0 min-w-0 flex-col bg-muted/30 lg:border-l',
+                                composerPanel !== 'preview' && 'hidden lg:flex',
                             )
                         "
                     >
-                        <PublishingPostPreview
-                            v-for="evaluation in channelEvaluations"
-                            :key="evaluation.network"
-                            :network="evaluation.network"
-                            :body="evaluation.body"
-                            :image-src="mediaId ? mediaBase + '/' + mediaId : undefined"
-                            :when="previewWhen"
-                        />
-                        <p v-if="!channelEvaluations.length" class="text-sm text-muted-foreground">
-                            {{
-                                t(
-                                    'Select a channel to see its preview.',
-                                    'Selecciona un canal para ver su vista previa.',
-                                )
-                            }}
-                        </p>
+                        <div class="flex flex-1 flex-col gap-6 p-5 lg:overflow-y-auto">
+                            <PublishingPostPreview
+                                v-for="evaluation in channelEvaluations"
+                                :key="evaluation.network"
+                                :author="authorName"
+                                :body="evaluation.body"
+                                :images="mediaIds.map((id) => mediaBase + '/' + id)"
+                                :network="evaluation.network"
+                                :when="previewWhen"
+                            />
+                            <p v-if="!channelEvaluations.length" class="text-sm text-muted-foreground">
+                                {{
+                                    t(
+                                        'Select a channel to see its preview.',
+                                        'Selecciona un canal para ver su vista previa.',
+                                    )
+                                }}
+                            </p>
+                        </div>
                     </div>
                 </div>
-                <footer class="grid gap-3 border-t p-4">
-                    <p v-if="selected?.error" role="status" class="text-sm">{{ errorText(selected.error) }}</p>
-                    <ActionAlert
-                        v-if="error"
-                        :message="error.message"
-                        :action-label="errorActionLabel"
-                        :action-disabled="busy"
-                        @action="recoverFromError"
-                    />
+                <footer class="flex flex-col gap-3 border-t px-5 py-4">
                     <template v-if="editable">
-                        <p v-if="!canSend" class="text-sm text-muted-foreground">
+                        <div v-if="canDeliver" class="flex flex-wrap items-start gap-x-4 gap-y-2">
+                            <ToggleGroup
+                                :aria-label="t('When to publish', 'Cuándo publicar')"
+                                :model-value="scheduleMode"
+                                size="sm"
+                                type="single"
+                                variant="outline"
+                                @update:model-value="(mode) => mode && (scheduleMode = mode as ScheduleMode)"
+                            >
+                                <ToggleGroupItem value="now">
+                                    <Send data-icon="inline-start" />
+                                    {{ t('Now', 'Ahora') }}
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="next">
+                                    <ListPlus data-icon="inline-start" />
+                                    {{ t('Next slot', 'Próximo hueco') }}
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="custom">
+                                    <CalendarDays data-icon="inline-start" />
+                                    {{ t('Pick date', 'Elegir fecha') }}
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                            <DateTimePicker
+                                v-if="scheduleMode === 'custom'"
+                                id="post-schedule"
+                                v-model="local"
+                                :label="t('Schedule for', 'Programar para')"
+                            />
+                            <output v-else class="block self-center text-sm text-muted-foreground">
+                                {{ scheduleHelp }}
+                            </output>
+                        </div>
+                        <p v-else-if="!canSend" class="text-sm text-muted-foreground">
                             {{
                                 t(
                                     `Only ${selected?.author} can send this post, through their own connection.`,
@@ -1561,7 +1731,7 @@ async function submit(action: string) {
                                 )
                             }}
                         </p>
-                        <p v-else-if="disconnectedSelected.length" class="text-sm">
+                        <p v-else-if="disconnectedSelected.length" class="text-sm text-muted-foreground">
                             {{
                                 t(
                                     `Connect ${disconnectedSelected.map(channelDisplayName).join(' & ')} to publish, queue, or schedule. You can still save as an idea or draft.`,
@@ -1569,128 +1739,87 @@ async function submit(action: string) {
                                 )
                             }}
                         </p>
-                        <p
-                            v-else-if="allSelectedQueueable && composerNextSlots.length"
-                            class="text-sm text-muted-foreground"
-                        >
-                            {{
-                                t(
-                                    'Add to queue uses the next free slot: ',
-                                    'Añadir a la cola usa el próximo hueco libre: ',
-                                )
-                            }}{{
-                                composerNextSlots
-                                    .map(
-                                        (item) =>
-                                            `${channelDisplayName(item.network)} ${wallTime(item.slot!, zone).replace('T', ' ')}`,
-                                    )
-                                    .join(' · ')
-                            }}
-                        </p>
-                        <p
-                            v-else-if="
-                                composerNextSlots.some((item) => item.slot === undefined && item.scheduleEnabled)
-                            "
-                            role="status"
-                            class="text-sm"
-                        >
-                            {{
-                                t(
-                                    'No free posting slot in the next 14 days for one or more selected channels. Schedule an exact time instead.',
-                                    'No hay huecos libres en los próximos 14 días para uno o más canales seleccionados. Programa una hora exacta.',
-                                )
-                            }}
-                        </p>
-                        <p v-else-if="composerChannels.length" role="status" class="text-sm">
-                            {{
-                                t(
-                                    'Add to queue needs posting times for every selected channel. Set them in Preferences.',
-                                    'Añadir a la cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.',
-                                )
-                            }}
-                        </p>
-                        <div class="flex flex-wrap gap-2">
-                            <Button
-                                v-if="!selected || selected.state === 'draft'"
-                                variant="outline"
-                                :disabled="busy || unsendable"
-                                @click="submit('idea')"
-                                >{{ t('Save idea', 'Guardar idea') }}</Button
-                            >
-                            <Button variant="outline" :disabled="busy || unsendable" @click="submit('save')">{{
-                                t('Save draft', 'Guardar borrador')
-                            }}</Button>
-                            <Button
-                                v-if="canSend"
-                                variant="outline"
-                                :disabled="busy || unsendable || !allSelectedQueueable"
-                                @click="submit('queue')"
-                                >{{
-                                    anySelectedWiremock
-                                        ? t('Queue test post', 'Encolar publicación de prueba')
-                                        : t('Add to queue', 'Añadir a la cola')
-                                }}</Button
-                            >
-                            <Button
-                                v-if="canSend"
-                                variant="outline"
-                                :disabled="busy || !allSelectedConnected || unsendable"
-                                @click="publishNow"
-                                >{{
-                                    anySelectedWiremock
-                                        ? t('Run test post', 'Ejecutar publicación de prueba')
-                                        : t('Publish now', 'Publicar ahora')
-                                }}</Button
-                            >
-                            <Button
-                                v-if="canSend"
-                                :disabled="busy || !allSelectedConnected || !local || unsendable"
-                                @click="submit('schedule')"
-                                >{{ t('Schedule', 'Programar') }}</Button
-                            >
-                        </div>
                     </template>
-                    <div class="flex flex-wrap gap-2 empty:hidden">
-                        <Button
-                            v-if="selected?.can_cancel && ['scheduled', 'queued'].includes(selected.state)"
-                            variant="ghost"
-                            :disabled="busy"
-                            @click="submit('cancel')"
-                            >{{ t('Cancel delivery', 'Cancelar envío') }}</Button
-                        >
+                    <ActionAlert
+                        v-if="error"
+                        :action-disabled="busy"
+                        :action-label="errorActionLabel"
+                        :message="error.message"
+                        @action="recoverFromError"
+                    />
+                    <div class="flex flex-wrap items-center gap-2">
                         <Button
                             v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
-                            variant="ghost"
-                            :disabled="busy"
-                            @click="submit('delete')"
-                            >{{
+                            :aria-label="
                                 selected?.idea
                                     ? t('Delete idea', 'Eliminar idea')
                                     : t('Delete draft', 'Eliminar borrador')
-                            }}</Button
+                            "
+                            :disabled="busy"
+                            size="icon"
+                            variant="destructive"
+                            @click="submit('delete')"
                         >
+                            <Trash2 />
+                        </Button>
+                        <Button
+                            v-if="selected?.can_cancel && ['scheduled', 'queued'].includes(selected.state)"
+                            :disabled="busy"
+                            variant="outline"
+                            @click="submit('cancel')"
+                            >{{ t('Cancel delivery', 'Cancelar envío') }}
+                        </Button>
+                        <template v-if="editable">
+                            <Button
+                                v-if="!selected || selected.state === 'draft'"
+                                :disabled="busy || unsendable"
+                                variant="ghost"
+                                @click="submit('idea')"
+                                >{{ t('Save idea', 'Guardar idea') }}
+                            </Button>
+                            <Button
+                                :disabled="busy || unsendable"
+                                :variant="canDeliver ? 'outline' : 'default'"
+                                class="max-sm:flex-1"
+                                @click="submit('save')"
+                                >{{ t('Save draft', 'Guardar borrador') }}
+                            </Button>
+                            <Button
+                                v-if="canDeliver"
+                                :disabled="primaryDisabled"
+                                class="min-w-36 max-sm:flex-1 sm:ml-auto"
+                                @click="runPrimary"
+                            >
+                                <Spinner v-if="busy" data-icon="inline-start" />
+                                {{ primaryLabel }}
+                            </Button>
+                        </template>
                     </div>
                 </footer>
-            </DialogContent></Dialog
-        >
+            </DialogContent>
+        </Dialog>
         <AlertDialog v-model:open="confirmPublish">
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{{
-                        t(`Publish on ${composerChannelNames} now?`, `¿Publicar ahora en ${composerChannelNames}?`)
-                    }}</AlertDialogTitle>
-                    <AlertDialogDescription>{{
-                        t(
-                            'This creates a public post on your profile. It cannot be recalled from here once it is sent.',
-                            'Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.',
-                        )
-                    }}</AlertDialogDescription>
+                    <AlertDialogTitle
+                        >{{
+                            t(`Publish on ${composerChannelNames} now?`, `¿Publicar ahora en ${composerChannelNames}?`)
+                        }}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription
+                        >{{
+                            t(
+                                'This creates a public post on your profile. It cannot be recalled from here once it is sent.',
+                                'Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.',
+                            )
+                        }}
+                    </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel>{{ t('Keep editing', 'Seguir editando') }}</AlertDialogCancel>
-                    <AlertDialogAction @click="submit('publish')">{{
-                        t('Publish now', 'Publicar ahora')
-                    }}</AlertDialogAction>
+                    <AlertDialogAction @click="submit('publish')"
+                        >{{ t('Publish now', 'Publicar ahora') }}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

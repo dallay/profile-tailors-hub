@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes, VNode } from 'vue';
-import { cn } from 'cn';
-import { Primitive } from 'reka-ui';
 import { Comment, Fragment, Text, useSlots } from 'vue';
+import { Primitive } from 'reka-ui';
 import CodeBlockLine from './CodeBlockLine.vue';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -48,24 +48,24 @@ function getLines() {
 
 <template>
     <Primitive
-        as="pre"
-        data-slot="code-block-content"
-        :data-wrap="wrap || undefined"
-        :data-numbered="lineNumbers || undefined"
-        dir="ltr"
-        tabindex="0"
-        :style="{ counterReset: `line ${startLine - 1}` }"
         :class="
             cn(
                 'px-3 py-3 leading-relaxed group-has-data-[slot=code-block-header]/code-block:pt-2 group-has-data-[slot=code-block-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto text-start font-mono outline-none data-wrap:scroll-fade-y data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap',
                 props.class,
             )
         "
+        :data-numbered="lineNumbers || undefined"
+        :data-wrap="wrap || undefined"
+        :style="{ counterReset: `line ${startLine - 1}` }"
+        as="pre"
+        data-slot="code-block-content"
+        dir="ltr"
+        tabindex="0"
     >
         <Primitive
             as="code"
-            data-slot="code-block-code"
             class="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
+            data-slot="code-block-code"
         >
             <template v-for="(lines, i) in [getLines()]" :key="i">
                 <template v-if="lines">

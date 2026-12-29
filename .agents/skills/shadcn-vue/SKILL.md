@@ -73,8 +73,7 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 ### Component Structure → [composition.md](./rules/composition.md)
 
 - **Each UI component lives in its own folder** under `resources/js/components/ui/`, with an
-  `index.ts` entry point.
-  **Why**: The shadcn-vue registry adds every component as a folder, and the project imports the
+  `index.ts` entry point. **Why**: The shadcn-vue registry adds every component as a folder, and the project imports the
   component through that folder.
   Enforced by: cargo test · conventions::ui_components_live_in_dedicated_subdirectories
 - **Items always inside their Group.** `SelectItem` → `SelectGroup`. `DropdownMenuItem` →
@@ -168,7 +167,7 @@ the linked rule files above.
 ## Component Selection
 
 | Need                       | Use                                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------- |
+|----------------------------|---------------------------------------------------------------------------------------------------------|
 | Button/action              | `Button` with appropriate variant                                                                       |
 | Form inputs                | `Input`, `Select`, `Combobox`, `Switch`, `Checkbox`, `RadioGroup`, `Textarea`, `InputOTP`, `Slider`     |
 | Toggle between 2–7 options | `ToggleGroup` + `ToggleGroupItem`                                                                       |
@@ -256,16 +255,16 @@ rather than guessing.
    specifying `@shadcn`, etc.), ask which registry to use. Never default to a registry on behalf of
    the user.
 9. **Switching presets** — Ask the user first: **overwrite**, **merge**, or **skip**?
-   - **Overwrite**: `npx shadcn-vue@latest apply <code>`. Overwrites detected components, fonts,
-     and CSS variables.
-   - **Merge**: `npx shadcn-vue@latest init --preset <code> --force` (updates `components.json` and
-     CSS only — `init` never touches existing components), then [smart merge](#updating-components)
-     each installed component against the new style.
-   - **Skip**: `npx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS,
-     leaves components as-is.
-   - **Important**: Always run preset commands inside the user's project directory. `apply` only
-     works in an existing project with a `components.json` file and keeps the base from the current
-     `style`.
+    - **Overwrite**: `npx shadcn-vue@latest apply <code>`. Overwrites detected components, fonts,
+      and CSS variables.
+    - **Merge**: `npx shadcn-vue@latest init --preset <code> --force` (updates `components.json` and
+      CSS only — `init` never touches existing components), then [smart merge](#updating-components)
+      each installed component against the new style.
+    - **Skip**: `npx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS,
+      leaves components as-is.
+    - **Important**: Always run preset commands inside the user's project directory. `apply` only
+      works in an existing project with a `components.json` file and keeps the base from the current
+      `style`.
 
 ## Updating Components
 
@@ -280,10 +279,10 @@ to intelligently merge. **NEVER fetch raw files from GitHub manually — always 
 2. For each component, run `npx shadcn-vue@latest diff <component>` to see the line diff between the
    registry version (for the project's current `style`) and the local file.
 3. Decide per file based on the diff:
-   - No local changes → safe to overwrite with `npx shadcn-vue@latest add <component> --overwrite`.
-   - Has local changes → read the local file, analyze the diff, and apply upstream updates by hand
-     while preserving local modifications.
-   - User says "just update everything" → use `--overwrite`, but confirm first.
+    - No local changes → safe to overwrite with `npx shadcn-vue@latest add <component> --overwrite`.
+    - Has local changes → read the local file, analyze the diff, and apply upstream updates by hand
+      while preserving local modifications.
+    - User says "just update everything" → use `--overwrite`, but confirm first.
 4. **Never use `--overwrite` without the user's explicit approval.**
 
 `diff` only covers components from the default shadcn-vue registry. For items from other registries,
@@ -322,8 +321,8 @@ npx shadcn-vue@latest add owner/repo/item#v1.0.0
 ```
 
 **Named presets:** `nova`, `vega`, `maia`, `lyra`, `mira`, `luma`, `sera`. The `rhea` style has no
-named preset — use a preset code from [shadcn-vue.com/create](https://shadcn-vue.com/create).
-**Templates:** `nuxt`, `vite`, `astro` and `laravel`
+named preset — use a preset code from [shadcn-vue.com/create](https://shadcn-vue.com/create). **Templates:** `nuxt`,
+`vite`, `astro` and `laravel`
 **Preset codes:** Version-prefixed base62 strings (e.g. `a2r6bw`),
 from [shadcn-vue.com](https://shadcn-vue.com).
 

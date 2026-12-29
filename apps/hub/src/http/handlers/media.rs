@@ -50,22 +50,23 @@ pub(crate) async fn upload(
     Params(scope): Params<Scope>,
     Valid(form): Valid<Upload>,
 ) -> laravel::Result<Response> {
-    let id = media::upload(
+    let stored = media::store(
         scope.author(&user),
         form.image.client_name().to_owned(),
         form.image.bytes().await?,
+        None,
     )
     .await?;
-    Ok(Json(serde_json::json!({"id":id})).into_response())
+    Ok(Json(stored).into_response())
 }
 
 #[derive(Deserialize)]
 pub(crate) struct Asset {
     workspace: uuid::Uuid,
-    file: uuid::Uuid,
+    pub(super) file: uuid::Uuid,
 }
 impl Asset {
-    fn author(&self, user: &User) -> Author {
+    pub(super) fn author(&self, user: &User) -> Author {
         Scope {
             workspace: self.workspace,
         }

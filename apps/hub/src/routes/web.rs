@@ -4,13 +4,13 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns, newsletter_domain_verifications,
-    newsletter_domains, newsletter_publication_appearance, newsletter_publications, newsletter_recommendations,
-    newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
-    newsletter_sequences, newsletter_subscriber_import_errors, newsletter_subscriber_import_previews,
-    newsletter_subscriber_imports, newsletter_templates, newsletters, platform, publishing,
-    publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
-    publishing_transfer_undos, publishing_transfers, welcome, workspaces,
+    media_duplicates, media_merges, newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns,
+    newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance, newsletter_publications,
+    newsletter_recommendations, newsletter_resend_accounts, newsletter_segments, newsletter_senders,
+    newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
+    newsletter_subscriber_import_previews, newsletter_subscriber_imports, newsletter_templates, newsletters, platform,
+    publishing, publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
+    publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
 };
 use crate::http::middleware::throttle_unsubscribe;
 
@@ -114,6 +114,12 @@ pub fn routes(route: &mut Router) {
         route
             .post("/reset-password", auth::reset)
             .middleware(Throttle::per_minute(5).bucket("reset-password"));
+        route
+            .get("/auth/{provider}/redirect", social_logins::create)
+            .middleware(Throttle::per_minute(10).bucket("social-login"));
+        route
+            .get("/auth/{provider}/callback", social_logins::store)
+            .middleware(Throttle::per_minute(10).bucket("social-login-callback"));
     });
 
     route.middleware(Authenticate).group(|route| {
@@ -291,6 +297,14 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/media", media::upload);
             route.get("/w/{workspace}/media/{file}", media::show);
             route.post("/w/{workspace}/media/{file}/delete", media::remove);
+            route.get("/w/{workspace}/media/{file}/duplicates", media_duplicates::index);
+            route.post("/w/{workspace}/media/{file}/merge", media_merges::store);
+            route
+                .get("/w/{workspace}/unsplash-photos", unsplash_photos::index)
+                .middleware(Throttle::per_minute(30).bucket("unsplash-search"));
+            route
+                .post("/w/{workspace}/unsplash-photos", unsplash_photos::store)
+                .middleware(Throttle::per_minute(30).bucket("unsplash-import"));
             route.get("/workspaces", workspaces::index);
             route.get("/workspaces/archived", workspaces::archived);
             route

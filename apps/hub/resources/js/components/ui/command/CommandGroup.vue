@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxGroupProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { ListboxGroup, ListboxGroupLabel, useId } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { computed, onMounted, onUnmounted } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { provideCommandGroupContext, useCommand } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<
     ListboxGroupProps & {
@@ -43,7 +43,7 @@ onUnmounted(() => {
         "
         :hidden="isRender ? undefined : true"
     >
-        <ListboxGroupLabel v-if="heading" data-slot="command-group-heading" class="">
+        <ListboxGroupLabel v-if="heading" class="" data-slot="command-group-heading">
             {{ heading }}
         </ListboxGroupLabel>
         <slot />

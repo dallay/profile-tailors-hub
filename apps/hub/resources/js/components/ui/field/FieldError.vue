@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { computed } from 'vue';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -31,9 +31,9 @@ const content = computed(() => {
 <template>
     <div
         v-if="$slots.default || content"
-        role="alert"
+        :class="cn('text-destructive text-sm font-normal', props.class)"
         data-slot="field-error"
-        :class="cn('text-brand-destructive-text text-sm font-normal', props.class)"
+        role="alert"
     >
         <slot v-if="$slots.default" />
 

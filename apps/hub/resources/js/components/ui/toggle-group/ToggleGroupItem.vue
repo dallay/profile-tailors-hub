@@ -1,12 +1,12 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { VariantProps } from 'class-variance-authority';
 import type { ToggleGroupItemProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { ToggleGroupItem, useForwardProps } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { inject } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { toggleVariants } from '@/components/ui/toggle';
+import { cn } from 'cn';
 
 type ToggleGroupVariants = VariantProps<typeof toggleVariants> & {
     spacing?: number;

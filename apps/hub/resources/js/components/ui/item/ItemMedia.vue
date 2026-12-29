@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { ItemMediaVariants } from '.';
-import { cn } from 'cn';
 import { itemMediaVariants } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -11,7 +11,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="item-media" :data-variant="props.variant" :class="cn(itemMediaVariants({ variant }), props.class)">
+    <div :class="cn(itemMediaVariants({ variant }), props.class)" :data-variant="props.variant" data-slot="item-media">
         <slot />
     </div>
 </template>

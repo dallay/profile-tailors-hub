@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="popover-header" :class="cn('flex flex-col gap-0.5 text-sm', props.class)">
+    <div :class="cn('flex flex-col gap-0.5 text-sm', props.class)" data-slot="popover-header">
         <slot />
     </div>
 </template>

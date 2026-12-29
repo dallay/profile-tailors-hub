@@ -24,10 +24,10 @@ links-core = { path = "../../crates/links-core" }
 media-dedup = { path = "../../crates/media-dedup" }
 mimalloc = "0.1"
 reqwest = { version = "0.13", default-features = false, features = [
-  "form",
-  "json",
-  "query",
-  "rustls",
+    "form",
+    "json",
+    "query",
+    "rustls",
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

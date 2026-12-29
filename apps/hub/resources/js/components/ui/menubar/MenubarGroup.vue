@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { MenubarGroupProps } from 'reka-ui';
 import { MenubarGroup } from 'reka-ui';
 

@@ -56,14 +56,14 @@ pre-push:
 post-checkout:
     commands:
         agentsync-apply:
-            run: pnpm dlx @dallay/agentsync@latest apply || true
+            run: pnpm dlx @dallay/agentsync@latest apply
 
 post-merge:
     commands:
         agentsync-apply:
-            run: pnpm dlx @dallay/agentsync@latest apply || true
+            run: pnpm dlx @dallay/agentsync@latest apply
 
 post-rewrite:
     commands:
         agentsync-apply:
-            run: pnpm dlx @dallay/agentsync@latest apply || true
+            run: pnpm dlx @dallay/agentsync@latest apply

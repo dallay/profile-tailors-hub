@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { DialogTitleProps } from 'reka-ui';
+import { DialogTitle } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { DialogTitle } from 'reka-ui';
 
 const props = defineProps<DialogTitleProps & { class?: HTMLAttributes['class'] }>();
 
@@ -12,8 +12,8 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <DialogTitle
-        data-slot="sheet-title"
         :class="cn('text-foreground text-base font-medium cn-font-heading', props.class)"
+        data-slot="sheet-title"
         v-bind="delegatedProps"
     >
         <slot />

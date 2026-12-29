@@ -1,12 +1,12 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import type { ButtonVariants } from '@/components/ui/button';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { computed } from 'vue';
+import type { ButtonVariants } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button';
 import { injectQuestionnaireRootContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<
@@ -51,12 +51,17 @@ function handleClick(event: MouseEvent) {
 
 <template>
     <Primitive
-        data-slot="questionnaire-skip"
-        type="button"
-        :aria-hidden="!visible || undefined"
         :aria-disabled="props.disabled || undefined"
+        :aria-hidden="!visible || undefined"
         :as="props.as"
         :as-child="props.asChild"
+        :class="
+            cn(
+                buttonVariants({ size: props.size, variant: props.variant }),
+                'col-start-2 row-start-1 min-h-11 justify-self-end sm:min-h-0',
+                props.class,
+            )
+        "
         :data-disabled="props.disabled ? '' : undefined"
         :data-hidden="visible ? undefined : ''"
         :data-size="props.size"
@@ -67,13 +72,8 @@ function handleClick(event: MouseEvent) {
         :hidden="!visible"
         :inert="!visible"
         :tabindex="visible ? undefined : -1"
-        :class="
-            cn(
-                buttonVariants({ size: props.size, variant: props.variant }),
-                'col-start-2 row-start-1 min-h-11 justify-self-end sm:min-h-0',
-                props.class,
-            )
-        "
+        data-slot="questionnaire-skip"
+        type="button"
         @click="handleClick"
     >
         <slot>Skip</slot>

@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { DialogRootEmits, DialogRootProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { useForwardPropsEmits } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import Command from './Command.vue';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

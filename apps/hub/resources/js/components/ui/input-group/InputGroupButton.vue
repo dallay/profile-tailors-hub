@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { InputGroupButtonProps } from '.';
-import { cn } from 'cn';
-import { Button } from '@/components/ui/button';
 import { inputGroupButtonVariants } from '.';
+import { Button } from '@/components/ui/button';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<InputGroupButtonProps>(), {
     size: 'xs',
@@ -12,10 +12,10 @@ const props = withDefaults(defineProps<InputGroupButtonProps>(), {
 
 <template>
     <Button
-        type="button"
+        :class="cn(inputGroupButtonVariants({ size: props.size }), props.class)"
         :data-size="props.size"
         :variant="props.variant"
-        :class="cn(inputGroupButtonVariants({ size: props.size }), props.class)"
+        type="button"
     >
         <slot />
     </Button>

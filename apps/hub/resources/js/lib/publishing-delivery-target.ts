@@ -1,5 +1,5 @@
 type DeliveryTarget = 'live' | 'wiremock' | 'simulated' | null;
-type PublishingRequest = Record<string, string | number | null>;
+type PublishingRequest = Record<string, string | number | string[] | null>;
 
 export function refreshPublishingData(reload: (options: { only: string[] }) => void) {
     reload({

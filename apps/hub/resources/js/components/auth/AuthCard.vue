@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Head, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-
 import { escapeHeadText } from '@/lib/head-text';
 
 const props = defineProps<{ title: string; description: string; status?: string }>();
@@ -18,7 +17,7 @@ const notice = computed(() => (typeof page.flash?.status === 'string' ? page.fla
         <Card class="w-full max-w-sm">
             <CardHeader>
                 <div class="mb-2 flex items-center gap-2 font-semibold">
-                    <img :src="'/brand/isotype.svg'" alt="" width="28" height="28" />
+                    <img :src="'/brand/isotype.svg'" alt="" height="28" width="28" />
                     <span>Profile Tailors</span>
                 </div>
                 <CardTitle>

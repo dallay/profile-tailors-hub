@@ -12,7 +12,10 @@
       "version": "v0.3.18",
       "title": "Workspace shortlinks and click analytics",
       "summary": "New posts automatically shorten distinct URLs on submission, with non-blocking failure warnings and paginated workspace click analytics.",
-      "categories": ["feature", "improvement"],
+      "categories": [
+        "feature",
+        "improvement"
+      ],
       "image": "https://profiletailors.com/changelog/shortlinks.svg",
       "imageAlt": "Preview of Profile Tailors workspace shortlinks showing an original URL converted into a short link alongside total clicks and active link counters.",
       "url": "https://profiletailors.com/changelog/2026-10-09-workspace-shortlinks-and-click-analytics/",
@@ -47,7 +50,9 @@
       "version": "v0.3.14",
       "title": "Threads integration and multi-channel calendar filtering",
       "summary": "Connect personal Threads profiles alongside LinkedIn and filter your week, day, month, and list views by channel.",
-      "categories": ["feature"],
+      "categories": [
+        "feature"
+      ],
       "image": "https://profiletailors.com/changelog/threads.svg",
       "imageAlt": "Preview of the Profile Tailors sidebar showing LinkedIn and Threads channels with queued counts next to a filtered week calendar view.",
       "url": "https://profiletailors.com/changelog/2026-10-02-threads-integration-and-multi-channel-filtering/",
@@ -82,7 +87,10 @@
       "version": "v0.3.10",
       "title": "Media Library and non-blocking upload progress",
       "summary": "Upload, browse, and attach visual assets from a dedicated workspace Media Library with live background progress feedback.",
-      "categories": ["feature", "improvement"],
+      "categories": [
+        "feature",
+        "improvement"
+      ],
       "image": "https://profiletailors.com/changelog/media-library.svg",
       "imageAlt": "Preview of the Profile Tailors Media Library grid with asset cards and a bottom upload progress bar.",
       "url": "https://profiletailors.com/changelog/2026-09-24-media-library-and-upload-progress/",
@@ -117,7 +125,10 @@
       "version": "v0.3.6",
       "title": "Calendar workspace and BFF session security",
       "summary": "Plan LinkedIn content across week, day, month, and list views backed by Keycloak BFF authentication and HttpOnly session cookies.",
-      "categories": ["feature", "security"],
+      "categories": [
+        "feature",
+        "security"
+      ],
       "image": "https://profiletailors.com/changelog/calendar-security.svg",
       "imageAlt": "Overview of the Profile Tailors publishing pipeline alongside BFF HttpOnly session security indicators.",
       "url": "https://profiletailors.com/changelog/2026-09-15-calendar-workspace-and-security-foundation/",

@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import { SCROLL_KEYS, useMessageScrollerContext } from './useMessageScroller';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -57,22 +57,22 @@ onBeforeUnmount(() => {
 <template>
     <div
         ref="viewport"
-        data-slot="message-scroller-viewport"
-        role="region"
-        aria-label="Messages"
-        :tabindex="0"
-        :data-scrollable="scrollableAttr"
-        :data-autoscrolling="autoscrolling ? '' : undefined"
         :class="
             cn(
                 'size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent',
                 props.class,
             )
         "
-        @scroll="syncAfterScroll()"
-        @wheel="userScrollIntent()"
-        @touchmove="userScrollIntent()"
+        :data-autoscrolling="autoscrolling ? '' : undefined"
+        :data-scrollable="scrollableAttr"
+        :tabindex="0"
+        aria-label="Messages"
+        data-slot="message-scroller-viewport"
+        role="region"
         @keydown="onKeyDown"
+        @scroll="syncAfterScroll()"
+        @touchmove="userScrollIntent()"
+        @wheel="userScrollIntent()"
     >
         <slot />
     </div>

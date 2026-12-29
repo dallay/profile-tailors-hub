@@ -6,212 +6,216 @@
 /* Compatibility names for the existing Astro templates. All surfaces and
    text derive from the same canonical theme as the Hub. */
 :root {
-  --bg-primary: var(--background);
-  --bg-secondary: var(--muted);
-  --bg-surface: var(--card);
-  --text-display: var(--foreground);
-  --text-body: var(--foreground);
-  --text-secondary: var(--brand-muted-text);
-  --text-muted: var(--brand-muted-text);
-  --border-visible: var(--brand-strong-border);
-  --error-text: var(--brand-destructive-text);
-  --status-success: #166534;
-  --status-warning: #854d0e;
-  --status-error: var(--brand-destructive-text);
+    --bg-primary: var(--background);
+    --bg-secondary: var(--muted);
+    --bg-surface: var(--card);
+    --text-display: var(--foreground);
+    --text-body: var(--foreground);
+    --text-secondary: var(--brand-muted-text);
+    --text-muted: var(--brand-muted-text);
+    --border-visible: var(--brand-strong-border);
+    --error-text: var(--brand-destructive-text);
+    --status-success: #166534;
+    --status-warning: #854d0e;
+    --status-error: var(--brand-destructive-text);
 }
 
 .dark {
-  --status-success: #86efac;
-  --status-warning: #fde68a;
+    --status-success: #86efac;
+    --status-warning: #fde68a;
 }
 
 body[data-surface="marketing-home"] {
-  overflow-wrap: anywhere;
+    overflow-wrap: anywhere;
 }
 
 .marketing-feature-art--social {
-  background-color: color-mix(in srgb, var(--primary) 10%, var(--background));
+    background-color: color-mix(in srgb, var(--primary) 10%, var(--background));
 }
+
 .marketing-feature-art--newsletter {
-  background-color: var(--card);
+    background-color: var(--card);
 }
+
 .marketing-feature-art--media {
-  background-color: color-mix(in srgb, #62748e 16%, var(--background));
+    background-color: color-mix(in srgb, #62748e 16%, var(--background));
 }
+
 .marketing-feature-art--links {
-  background-color: var(--secondary);
+    background-color: var(--secondary);
 }
+
 .marketing-cta-panel {
-  background-color: var(--muted);
+    background-color: var(--muted);
 }
+
 .marketing-hero-panel {
-  background-color: var(--card);
-  border: 1px solid var(--border);
+    background-color: var(--card);
+    border: 1px solid var(--border);
 }
+
 body[data-surface="marketing-home"] footer[data-marketing-home="true"] {
-  background-color: var(--background);
-  color: var(--text-body);
-  border-top: 1px solid var(--border);
+    background-color: var(--background);
+    color: var(--text-body);
+    border-top: 1px solid var(--border);
 }
 
 @theme inline {
-  --color-bg-primary: var(--bg-primary);
-  --color-bg-secondary: var(--bg-secondary);
-  --color-bg-surface: var(--bg-surface);
-  --color-text-display: var(--text-display);
-  --color-text-body: var(--text-body);
-  --color-text-secondary: var(--text-secondary);
-  --color-text-muted: var(--text-muted);
-  --color-border-visible: var(--border-visible);
-  --color-error-text: var(--error-text);
-  --color-status-success: var(--status-success);
-  --color-status-warning: var(--status-warning);
-  --color-status-error: var(--status-error);
-  --font-display: var(--font-sans);
-  --font-doto: var(--font-mono);
+    --color-bg-primary: var(--bg-primary);
+    --color-bg-secondary: var(--bg-secondary);
+    --color-bg-surface: var(--bg-surface);
+    --color-text-display: var(--text-display);
+    --color-text-body: var(--text-body);
+    --color-text-secondary: var(--text-secondary);
+    --color-text-muted: var(--text-muted);
+    --color-border-visible: var(--border-visible);
+    --color-error-text: var(--error-text);
+    --color-status-success: var(--status-success);
+    --color-status-warning: var(--status-warning);
+    --color-status-error: var(--status-error);
+    --font-display: var(--font-sans);
+    --font-doto: var(--font-mono);
 }
 
 *,
 *::before,
 *::after {
-  box-sizing: border-box;
+    box-sizing: border-box;
 }
 
 html {
-  background-color: var(--bg-primary);
-  color: var(--text-body);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+    background-color: var(--bg-primary);
+    color: var(--text-body);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  margin: 0;
-  min-height: 100vh;
-  background-color: var(--bg-primary);
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-primary);
 }
 
 @keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .fade-in {
-    animation: fade-in 0.6s ease forwards;
-  }
+    .fade-in {
+        animation: fade-in 0.6s ease forwards;
+    }
 }
 
 [data-animate-scroll] {
-  opacity: 0;
-  transform: translateY(16px);
-  transition:
-    opacity 0.5s ease,
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.5s ease,
     transform 0.5s ease;
 }
 
 [data-animate-scroll].is-visible {
-  opacity: 1;
-  transform: translateY(0);
+    opacity: 1;
+    transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-animate-scroll] {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
+    [data-animate-scroll] {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
 }
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+    animation: none;
+    mix-blend-mode: normal;
 }
 
 input {
-  font-family: inherit;
+    font-family: inherit;
 }
 
 .skip-link {
-  position: absolute;
-  top: -100%;
-  left: 0;
-  z-index: 9999;
-  padding: 0.75rem 1.25rem;
-  background: var(--accent);
-  color: var(--brand-on-primary);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-decoration: none;
+    position: absolute;
+    top: -100%;
+    left: 0;
+    z-index: 9999;
+    padding: 0.75rem 1.25rem;
+    background: var(--accent);
+    color: var(--brand-on-primary);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-decoration: none;
 }
 
 .skip-link:focus-visible {
-  top: 0;
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+    top: 0;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 ::selection {
-  background-color: var(--accent);
-  color: var(--brand-on-primary);
+    background-color: var(--accent);
+    color: var(--brand-on-primary);
 }
 
 .dot-grid {
-  background-image: radial-gradient(circle, var(--border-visible) 1px, transparent 1px);
-  background-size: 16px 16px;
+    background-image: radial-gradient(circle, var(--border-visible) 1px, transparent 1px);
+    background-size: 16px 16px;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow:
-    0 0 0 2px var(--bg-primary),
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--bg-primary),
     0 0 0 4px var(--accent);
 }
 
 :focus:not(:focus-visible) {
-  outline: none;
+    outline: none;
 }
 
 /* Theme changes do not affect navigation transitions. */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-theme-transition]::view-transition-group(root),
-  :root[data-theme-transition]::view-transition-old(root) {
-    animation: none;
-  }
+    :root[data-theme-transition]::view-transition-group(root),
+    :root[data-theme-transition]::view-transition-old(root) {
+        animation: none;
+    }
 
-  :root[data-theme-transition]::view-transition-old(root),
-  :root[data-theme-transition]::view-transition-new(root) {
-    mix-blend-mode: normal;
-  }
+    :root[data-theme-transition]::view-transition-old(root),
+    :root[data-theme-transition]::view-transition-new(root) {
+        mix-blend-mode: normal;
+    }
 
-  :root[data-theme-transition]::view-transition-new(root) {
-    animation: theme-wipe 600ms ease-in-out both;
-  }
+    :root[data-theme-transition]::view-transition-new(root) {
+        animation: theme-wipe 600ms ease-in-out both;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme-transition]::view-transition-group(root),
-  :root[data-theme-transition]::view-transition-old(root),
-  :root[data-theme-transition]::view-transition-new(root) {
-    animation: none;
-  }
+    :root[data-theme-transition]::view-transition-group(root),
+    :root[data-theme-transition]::view-transition-old(root),
+    :root[data-theme-transition]::view-transition-new(root) {
+        animation: none;
+    }
 }
 
 @keyframes theme-wipe {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
+    from {
+        clip-path: inset(0 0 100% 0);
+    }
+    to {
+        clip-path: inset(0);
+    }
 }

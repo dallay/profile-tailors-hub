@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { ComponentPublicInstance, HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { ComponentPublicInstance, HTMLAttributes } from 'vue';
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import { injectQuestionnaireItemContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<

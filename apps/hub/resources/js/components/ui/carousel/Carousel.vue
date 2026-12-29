@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { CarouselEmits, CarouselProps, WithClassAsProps } from './interface';
-import { cn } from 'cn';
 import { useProvideCarousel } from './useCarousel';
+import { cn } from 'cn';
 
 const props = withDefaults(defineProps<CarouselProps & WithClassAsProps>(), {
     orientation: 'horizontal',
@@ -44,10 +44,10 @@ function onKeyDown(event: KeyboardEvent) {
 
 <template>
     <div
-        data-slot="carousel"
         :class="cn('relative', props.class)"
-        role="region"
         aria-roledescription="carousel"
+        data-slot="carousel"
+        role="region"
         tabindex="0"
         @keydown="onKeyDown"
     >

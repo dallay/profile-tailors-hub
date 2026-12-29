@@ -24,6 +24,10 @@ dev-stack:
     sh scripts/ensure-compose-env.sh
     docker compose up -d db && pnpm dev
 
+# Stop all development processes and every Docker Compose service, keeping data volumes.
+down:
+    bash scripts/dev-down.sh
+
 # Start only the Hub server.
 dev-server:
     pnpm run dev:server

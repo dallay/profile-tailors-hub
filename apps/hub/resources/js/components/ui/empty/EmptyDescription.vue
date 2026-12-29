@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -9,13 +9,13 @@ const props = defineProps<{
 
 <template>
     <p
-        data-slot="empty-description"
         :class="
             cn(
-                'text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-brand-red-text',
+                'text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary',
                 props.class,
             )
         "
+        data-slot="empty-description"
     >
         <slot />
     </p>

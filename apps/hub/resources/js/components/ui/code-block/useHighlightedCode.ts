@@ -1,7 +1,7 @@
 import type { GrammarState } from 'shiki/core';
 import type { MaybeRefOrGetter } from 'vue';
-import type { HighlightedToken, Highlighter } from './highlighter';
 import { computed, shallowRef, toValue, watch } from 'vue';
+import type { HighlightedToken, Highlighter } from './highlighter';
 import { loadHighlighter } from './highlighter';
 
 export function useHighlightedCode(value: MaybeRefOrGetter<string>, language: MaybeRefOrGetter<string>) {

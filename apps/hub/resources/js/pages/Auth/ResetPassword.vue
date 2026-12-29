@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Form, Link } from '@inertiajs/vue3';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthField from '@/components/auth/AuthField.vue';
@@ -43,7 +43,7 @@ defineProps<{ email: string; token: string; status?: string }>();
                 autofill="new-password"
                 :error="errors.password_confirmation"
             />
-            <p v-if="errors.token || errors.form" role="alert" class="text-sm text-brand-destructive-text">
+            <p v-if="errors.token || errors.form" role="alert" class="text-sm text-destructive">
                 {{ errors.token || errors.form }}
             </p>
             <Button type="submit" class="w-full" :disabled="processing">{{

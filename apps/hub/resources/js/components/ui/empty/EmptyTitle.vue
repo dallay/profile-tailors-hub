@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -14,8 +14,8 @@ const props = withDefaults(
 <template>
     <component
         :is="props.as"
-        data-slot="empty-title"
         :class="cn('text-sm font-medium tracking-tight cn-font-heading', props.class)"
+        data-slot="empty-title"
     >
         <slot />
     </component>

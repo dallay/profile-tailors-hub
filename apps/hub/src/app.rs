@@ -20,6 +20,9 @@ pub fn configure() -> ApplicationBuilder {
                 .add_mailer("workspace_resend", MailerConfig::custom("workspace_resend"));
         })
         .with_services(|app| {
+            app.social().extend(crate::identity::social_login::LINKEDIN, |_| {
+                crate::identity::social_login::LinkedIn
+            });
             app.mail().extend("workspace_resend", async |app, _mailer| {
                 let api_base_url = app.config().section::<ResendReconciliation>().api_base_url.clone();
                 Ok(WorkspaceResendTransport::new(api_base_url))

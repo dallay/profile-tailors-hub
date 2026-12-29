@@ -1,13 +1,13 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
+import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
 import { XIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
 import { Button } from '@/components/ui/button';
 import DialogOverlay from './DialogOverlay.vue';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -41,8 +41,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         >
             <slot />
 
-            <DialogClose v-if="showCloseButton" data-slot="dialog-close" as-child>
-                <Button variant="ghost" class="absolute top-2 right-2" size="icon-sm">
+            <DialogClose v-if="showCloseButton" as-child data-slot="dialog-close">
+                <Button class="absolute top-2 right-2" size="icon-sm" variant="ghost">
                     <XIcon />
                     <span class="sr-only">Close</span>
                 </Button>

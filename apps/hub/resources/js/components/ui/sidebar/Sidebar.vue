@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { SidebarProps } from '.';
-import { cn } from 'cn';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import SheetDescription from '@/components/ui/sheet/SheetDescription.vue';
 import SheetHeader from '@/components/ui/sheet/SheetHeader.vue';
 import SheetTitle from '@/components/ui/sheet/SheetTitle.vue';
 import { SIDEBAR_WIDTH_MOBILE, useSidebar } from './utils';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -23,8 +23,8 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 <template>
     <div
         v-if="collapsible === 'none'"
-        data-slot="sidebar"
         :class="cn('bg-sidebar text-sidebar-foreground flex w-(--sidebar-width) flex-col', props.class)"
+        data-slot="sidebar"
         v-bind="$attrs"
     >
         <slot />
@@ -32,14 +32,14 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
     <Sheet v-else-if="isMobile" :open="openMobile" v-bind="$attrs" @update:open="setOpenMobile">
         <SheetContent
-            data-sidebar="sidebar"
-            data-slot="sidebar"
-            data-mobile="true"
             :side="side"
-            class="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
             :style="{
                 '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
             }"
+            class="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
+            data-mobile="true"
+            data-sidebar="sidebar"
+            data-slot="sidebar"
         >
             <SheetHeader class="sr-only">
                 <SheetTitle>Sidebar</SheetTitle>
@@ -53,16 +53,15 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
     <div
         v-else
+        :data-collapsible="state === 'collapsed' ? collapsible : ''"
+        :data-side="side"
+        :data-state="state"
+        :data-variant="variant"
         class="group peer text-sidebar-foreground hidden md:block"
         data-slot="sidebar"
-        :data-state="state"
-        :data-collapsible="state === 'collapsed' ? collapsible : ''"
-        :data-variant="variant"
-        :data-side="side"
     >
         <!-- This is what handles the sidebar gap on desktop  -->
         <div
-            data-slot="sidebar-gap"
             :class="
                 cn(
                     'transition-[width] duration-200 ease-linear relative w-(--sidebar-width) bg-transparent',
@@ -73,10 +72,9 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
                         : 'group-data-[collapsible=icon]:w-(--sidebar-width-icon)',
                 )
             "
+            data-slot="sidebar-gap"
         />
         <div
-            data-slot="sidebar-container"
-            :data-side="side"
             :class="
                 cn(
                     'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex',
@@ -90,12 +88,14 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
                     props.class,
                 )
             "
+            :data-side="side"
+            data-slot="sidebar-container"
             v-bind="$attrs"
         >
             <div
+                class="bg-sidebar group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 flex size-full flex-col"
                 data-sidebar="sidebar"
                 data-slot="sidebar-inner"
-                class="bg-sidebar group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 flex size-full flex-col"
             >
                 <slot />
             </div>

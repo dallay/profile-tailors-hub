@@ -12,32 +12,39 @@ TypeScript, Zod 4, localStorage API, `window`-global contract for analytics gate
 
 ## Users
 
-No direct users — this is a shared library consumed by both the marketing Astro site and the Vue 3 dashboard app. It defines the consent contract once so both surfaces stay in sync.
+No direct users — this is a shared library consumed by both the marketing Astro site and the Vue 3 dashboard app. It
+defines the consent contract once so both surfaces stay in sync.
 
 ## Product Purpose
 
-Provide a canonical, versioned definition of the GDPR-inspired consent model used across the Profile Tailors product family. Encodes: consent receipt schema, validation rules, localStorage persistence, privacy signal detection (DNT/GPC), and the `window.__PT_CONSENT_ANALYTICS` global that analytics scripts must check before loading.
+Provide a canonical, versioned definition of the GDPR-inspired consent model used across the Profile Tailors product
+family. Encodes: consent receipt schema, validation rules, localStorage persistence, privacy signal detection (DNT/GPC),
+and the `window.__PT_CONSENT_ANALYTICS` global that analytics scripts must check before loading.
 
 ## Positioning
 
-Infrastructure, not a product. Positioning is defined by the surfaces that consume it. Any change to this library is a cross-cutting concern that must be validated against both the marketing site and the dashboard app simultaneously.
+Infrastructure, not a product. Positioning is defined by the surfaces that consume it. Any change to this library is a
+cross-cutting concern that must be validated against both the marketing site and the dashboard app simultaneously.
 
 ## Operating Context
 
 - Consumed at build time by `apps/marketing/`
 - Exported as `@profiletailors/shared-web` via the pnpm workspace
-- Consent version (`CURRENT_CONSENT_VERSION`) and policy version (`CURRENT_POLICY_VERSION`) are the source of truth — both surfaces must agree on these values
+- Consent version (`CURRENT_CONSENT_VERSION`) and policy version (`CURRENT_POLICY_VERSION`) are the source of truth —
+  both surfaces must agree on these values
 - Invalid or missing receipts degrade gracefully: no consent is assumed, banner re-shown
 - DNT/GPC signals pre-disable the analytics toggle when detected by `detectPrivacySignals()`
 
 ## Capabilities and Constraints
 
-- `ConsentReceipt` interface: version, policy, timestamp, region (EU), categories (necessary + analytics), DNT flag, source (banner | settings-panel)
+- `ConsentReceipt` interface: version, policy, timestamp, region (EU), categories (necessary + analytics), DNT flag,
+  source (banner | settings-panel)
 - Zod validation schema (`validateConsentReceipt()`) with graceful degradation
 - localStorage persistence via `loadConsent()` / `saveConsent()` / `clearConsent()`
 - Privacy signal detection: DNT (Do Not Track) and GPC (Global Privacy Control)
 - Window global: `window.__PT_CONSENT_ANALYTICS` set by inline script after consent is validated
-- Version upgrade path: increment `EXPECTED_CONSENT_VERSION` in `validation/consent.ts` — old receipts fail validation, banner re-shows
+- Version upgrade path: increment `EXPECTED_CONSENT_VERSION` in `validation/consent.ts` — old receipts fail validation,
+  banner re-shows
 
 **Constraints:**
 

@@ -1,7 +1,7 @@
 # Newsletter send review and confirmation
 
-- **Status:** Proposed for slice P0-4 of `docs/evidence/newsletter-core-sdd.md`, under decision D3
-  (approved by the maintainer on 2026-12-24, design direction only: members prepare drafts, only a
+- **Status:** Proposed for slice P0-4 of `docs/evidence/newsletter-core-sdd.md`, under decision D3 (approved by the
+  maintainer on 2026-12-24, design direction only: members prepare drafts, only a
   workspace owner sends). This record is reviewed with the pull request that implements it.
 - **Scope:** sending a newsletter issue to its publication's subscribers. Welcome sequence emails,
   scheduling (P1-3), audience segments (P1-5) and one-click unsubscribe (P0-5) are out of scope.
@@ -75,8 +75,8 @@ moment it is confirmed. A confirmation must therefore prove which review the own
 - **The recipient count is an estimate.** The page says so. Fewer recipients at confirmation than at
   review is accepted: people who left or were suppressed in between are not sent to, and the record
   keeps the number actually queued. More is refused, because the owner never saw that audience.
-- **No race with a sender change.** Confirming locks the workspace and membership rows
-  (`authorize_owner`), and so does changing the sender, so one waits for the other.
+- **No race with a sender change.** Confirming locks the workspace and membership rows (`authorize_owner`), and so does
+  changing the sender, so one waits for the other.
 - **A token is not reusable.** Once the issue is queued it isn't a draft, so replaying the same
   token gets 409 and queues nothing more.
 
@@ -92,12 +92,12 @@ revision that was reviewed, and the review from decision 2. Inside its transacti
    transaction is rolled back with the no-recipients error; if it inserts more than the review
    showed, it is rolled back with 409. The count recorded is the one actually inserted.
 5. Marks the issue queued and records on it:
-   - `confirmed_at` and `confirmed_by`;
-   - `confirmed_revision`, the reviewed revision;
-   - `audience_rule`, a stable name for the rule above (`publication_subscribed_not_suppressed`);
-   - `recipient_count`;
-   - `sender_from_name`, `sender_from_email` and `sender_domain_id`, all null when the platform
-     sender is used.
+    - `confirmed_at` and `confirmed_by`;
+    - `confirmed_revision`, the reviewed revision;
+    - `audience_rule`, a stable name for the rule above (`publication_subscribed_not_suppressed`);
+    - `recipient_count`;
+    - `sender_from_name`, `sender_from_email` and `sender_domain_id`, all null when the platform
+      sender is used.
 
 The UI never decides any of this. A request that skips the review page has no sealed review and is
 refused. The dispatcher still checks every address against suppressions and its subscription just

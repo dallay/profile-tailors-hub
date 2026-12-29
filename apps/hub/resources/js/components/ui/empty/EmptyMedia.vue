@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { EmptyMediaVariants } from '.';
-import { cn } from 'cn';
 import { emptyMediaVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -16,7 +16,7 @@ const props = withDefaults(
 </script>
 
 <template>
-    <div data-slot="empty-icon" :data-variant="variant" :class="cn(emptyMediaVariants({ variant }), props.class)">
+    <div :class="cn(emptyMediaVariants({ variant }), props.class)" :data-variant="variant" data-slot="empty-icon">
         <slot />
     </div>
 </template>

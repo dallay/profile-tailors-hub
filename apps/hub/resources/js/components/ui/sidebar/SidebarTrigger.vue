@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 
 import { PanelLeftIcon } from '@lucide/vue';
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { useSidebar } from './utils';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -15,11 +15,11 @@ const { toggleSidebar } = useSidebar();
 
 <template>
     <Button
+        :class="cn('', props.class)"
         data-sidebar="trigger"
         data-slot="sidebar-trigger"
-        variant="ghost"
         size="icon-sm"
-        :class="cn('', props.class)"
+        variant="ghost"
         @click="toggleSidebar"
     >
         <PanelLeftIcon class="cn-rtl-flip" />

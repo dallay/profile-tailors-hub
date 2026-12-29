@@ -94,7 +94,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         };
         let Some(row) = tx
             .query(
-                "SELECT p.workspace_id,p.network,p.media_id,p.body,p.created_by,p.visibility,d.subject,d.driver,d.delivery_target,
+                "SELECT p.workspace_id,p.network,(SELECT string_agg(i.media_id::text,',' ORDER BY i.position) FROM post_media i WHERE i.post_id=p.id) AS media_ids,p.body,p.created_by,p.visibility,d.subject,d.driver,d.delivery_target,
                     c.delivery_target AS connection_target,c.credential,c.id AS account_id
             FROM publications d JOIN posts p ON p.id=d.post_id
             LEFT JOIN social_accounts c ON c.id=$3 AND c.workspace_id=p.workspace_id
@@ -165,7 +165,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
                     &row.try_get::<String>("body")?,
                     &credential,
                     delivery.clone(),
-                    row.try_get("media_id")?,
+                    crate::media::ids(row.try_get("media_ids")?),
                 )
                 .await;
                 if matches!(outcome, Outcome::Failed("reconnect")) {

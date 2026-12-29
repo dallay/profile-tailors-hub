@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Form, Link } from '@inertiajs/vue3';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthField from '@/components/auth/AuthField.vue';

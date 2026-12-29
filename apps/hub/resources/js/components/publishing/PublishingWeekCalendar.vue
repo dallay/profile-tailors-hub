@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
-import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 type CalendarEntry = {
     id: string;
@@ -200,119 +200,120 @@ onUnmounted(() => clearInterval(clockTimer));
 <template>
     <div
         ref="viewport"
-        class="min-h-96 max-h-[70vh] overflow-auto rounded-lg border"
-        role="region"
         :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
+        class="min-h-96 max-h-[70vh] overflow-auto rounded-xl border bg-background"
+        role="region"
     >
-        <div
-            role="table"
-            class="min-w-[888px]"
+        <table
             :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
+            class="block min-w-[888px]"
         >
-            <div
-                role="row"
-                class="sticky top-0 z-30 grid border-b bg-background"
-                :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
-            >
-                <div role="columnheader" class="sticky left-0 z-40 border-r bg-background">
-                    <span class="sr-only">{{ t('Time', 'Hora') }}</span>
-                </div>
-                <div
-                    v-for="date in dates"
-                    :key="date.toString()"
-                    role="columnheader"
-                    class="min-w-0 border-r p-2 text-center last:border-r-0"
-                    :aria-current="isToday(date) ? 'date' : undefined"
-                    :class="
-                        cn(
-                            isToday(date) && 'border-b-2 border-b-primary bg-muted/40 text-brand-red-text',
-                            !isToday(date) && 'text-muted-foreground',
-                        )
-                    "
+            <thead class="sticky top-0 z-30 block bg-background">
+                <tr
+                    :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
+                    class="grid border-b"
                 >
-                    <span class="block truncate font-medium">
-                        {{ formatDate(date, { weekday: 'long', day: 'numeric' }) }}
-                    </span>
-                </div>
-            </div>
-            <div
-                v-for="hour in TIMELINE_HOURS"
-                :key="hour"
-                role="row"
-                class="grid h-24 border-b last:border-b-0"
-                :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
-            >
-                <div
-                    role="rowheader"
-                    class="sticky left-0 z-20 border-r bg-background pr-1 pt-1 text-right text-xs text-muted-foreground"
+                    <th class="sticky left-0 z-40 border-r bg-background font-normal" scope="col">
+                        <span class="sr-only">{{ t('Time', 'Hora') }}</span>
+                    </th>
+                    <th
+                        v-for="date in dates"
+                        :key="date.toString()"
+                        :aria-current="isToday(date) ? 'date' : undefined"
+                        :class="
+                            cn(
+                                isToday(date) && 'border-b-2 border-b-foreground font-semibold text-foreground',
+                                !isToday(date) && 'text-muted-foreground',
+                            )
+                        "
+                        class="min-w-0 border-r p-2 text-center font-normal last:border-r-0"
+                        scope="col"
+                    >
+                        <span class="block truncate font-medium">
+                            {{ formatDate(date, { weekday: 'long', day: 'numeric' }) }}
+                        </span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody class="block">
+                <tr
+                    v-for="hour in TIMELINE_HOURS"
+                    :key="hour"
+                    :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
+                    class="grid h-24 border-b last:border-b-0"
                 >
-                    <span v-if="hour % 2 === 0">{{ formatHour(hour) }}</span>
-                    <span v-else class="sr-only">{{ formatHour(hour) }}</span>
-                </div>
-                <div
-                    v-for="date in dates"
-                    :key="`${date.toString()}-${hour}`"
-                    role="cell"
-                    class="relative min-w-0 border-r last:border-r-0"
-                    :class="
-                        cn(
-                            isToday(date) && 'bg-primary/[0.02]',
-                            !isToday(date) && 'bg-background',
-                            isExpanded(date, hour) && 'overflow-y-auto',
-                        )
-                    "
-                >
-                    <button
-                        type="button"
-                        class="absolute inset-0 z-0 size-full rounded-none bg-transparent p-0 hover:bg-muted/30 focus-visible:z-20 focus-visible:ring-inset"
-                        :aria-label="slotLabel(date, hour)"
-                        :data-calendar-slot="`${date.toString()}-${hour}`"
-                        :disabled="isPastSlot(date, hour)"
-                        :tabindex="slotTabIndex(date, hour)"
-                        @click="emit('create', date.toString(), hour)"
-                        @keydown="moveSlotFocus($event, date, hour)"
-                    />
-                    <div
-                        v-if="isToday(date) && currentHour === hour"
-                        aria-hidden="true"
-                        class="pointer-events-none absolute inset-x-0 z-[5] border-t border-primary/70"
-                        :style="{ top: `${(currentMinute * 96) / 60}px` }"
-                    />
+                    <th
+                        class="sticky left-0 z-20 border-r bg-background pr-1 pt-1 text-right align-top text-xs font-normal text-muted-foreground"
+                        scope="row"
+                    >
+                        <span v-if="hour % 2 === 0">{{ formatHour(hour) }}</span>
+                        <span v-else class="sr-only">{{ formatHour(hour) }}</span>
+                    </th>
+                    <td
+                        v-for="date in dates"
+                        :key="`${date.toString()}-${hour}`"
+                        :class="
+                            cn(
+                                isToday(date) && 'bg-muted/30',
+                                !isToday(date) && 'bg-background',
+                                isExpanded(date, hour) && 'overflow-y-auto',
+                            )
+                        "
+                        class="relative min-w-0 border-r p-0 last:border-r-0"
+                    >
+                        <button
+                            :aria-label="slotLabel(date, hour)"
+                            :data-calendar-slot="`${date.toString()}-${hour}`"
+                            :disabled="isPastSlot(date, hour)"
+                            :tabindex="slotTabIndex(date, hour)"
+                            class="absolute inset-0 z-0 size-full rounded-none bg-transparent p-0 hover:bg-muted/30 focus-visible:z-20 focus-visible:ring-inset"
+                            type="button"
+                            @click="emit('create', date.toString(), hour)"
+                            @keydown="moveSlotFocus($event, date, hour)"
+                        />
+                        <div
+                            v-if="isToday(date) && currentHour === hour"
+                            :style="{ top: `${(currentMinute * 96) / 60}px` }"
+                            aria-hidden="true"
+                            class="pointer-events-none absolute inset-x-0 z-[5] border-t-2 border-primary"
+                        />
 
-                    <button
-                        v-for="entry in visibleEntries(date, hour)"
-                        :key="entry.id"
-                        type="button"
-                        class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-2 py-1 text-left text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                        @click.stop="emit('edit', entry.id)"
-                    >
-                        <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
-                        <span class="flex min-w-0 items-center gap-1 text-muted-foreground group-hover:text-foreground">
-                            <span class="shrink-0 rounded bg-primary/10 px-1 text-[10px] text-foreground">{{
-                                entry.network ? (entry.network === 'threads' ? 'Threads' : 'LinkedIn') : networkName
-                            }}</span>
-                            <span class="truncate">{{ formatEntryTime(entry) }}</span>
-                        </span>
-                        <span class="line-clamp-2 font-medium leading-4 text-foreground">
-                            {{ stateLabel(entry.state) }} · {{ entry.body }}
-                        </span>
-                    </button>
-                    <Button
-                        v-if="hiddenEntryCount(date, hour)"
-                        variant="ghost"
-                        size="xs"
-                        class="relative z-10 mx-1 text-muted-foreground"
-                        :aria-expanded="isExpanded(date, hour)"
-                        @click.stop="toggleSlot(date, hour)"
-                    >
-                        <template v-if="isExpanded(date, hour)">{{ t('Show fewer', 'Mostrar menos') }}</template>
-                        <template v-else>
-                            +{{ hiddenEntryCount(date, hour) }}
-                            {{ t('more scheduled posts', 'publicaciones programadas más') }}
-                        </template>
-                    </Button>
-                </div>
-            </div>
-        </div>
+                        <button
+                            v-for="entry in visibleEntries(date, hour)"
+                            :key="entry.id"
+                            class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border bg-card px-2 py-1.5 text-left text-xs shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            type="button"
+                            @click.stop="emit('edit', entry.id)"
+                        >
+                            <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
+                            <span
+                                class="flex min-w-0 items-center gap-1 text-muted-foreground group-hover:text-foreground"
+                            >
+                                <span class="truncate font-medium tabular-nums">{{ formatEntryTime(entry) }}</span>
+                                <span class="truncate">· {{ stateLabel(entry.state) }}</span>
+                                <span class="ml-auto shrink-0 text-[10px]">{{
+                                    entry.network ? (entry.network === 'threads' ? 'Threads' : 'LinkedIn') : networkName
+                                }}</span>
+                            </span>
+                            <span class="line-clamp-2 leading-4 text-foreground">{{ entry.body }}</span>
+                        </button>
+                        <Button
+                            v-if="hiddenEntryCount(date, hour)"
+                            :aria-expanded="isExpanded(date, hour)"
+                            class="relative z-10 mx-1 text-muted-foreground"
+                            size="xs"
+                            variant="ghost"
+                            @click.stop="toggleSlot(date, hour)"
+                        >
+                            <template v-if="isExpanded(date, hour)">{{ t('Show fewer', 'Mostrar menos') }}</template>
+                            <template v-else>
+                                +{{ hiddenEntryCount(date, hour) }}
+                                {{ t('more scheduled posts', 'publicaciones programadas más') }}
+                            </template>
+                        </Button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>
 </template>

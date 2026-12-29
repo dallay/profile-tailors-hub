@@ -14,16 +14,21 @@ fn development_origins() -> Option<(String, String)> {
 /// carry.
 fn content_security_policy(nonce: &str) -> String {
     let mut connect = String::from("'self'");
+    let mut font = String::from("'self' data: https://fonts.bunny.net");
+    let mut style = String::from("'self' 'unsafe-inline' https://fonts.bunny.net");
     if laravel::config().app.debug
         && let Some((origin, socket)) = development_origins()
     {
         connect.push_str(&format!(" {origin} {socket}"));
+        // In development the stylesheets, and the fonts they reference, come from Vite.
+        font.push_str(&format!(" {origin}"));
+        style.push_str(&format!(" {origin}"));
     }
     format!(
         "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; \
          form-action 'self'; script-src 'self' 'nonce-{nonce}' 'strict-dynamic'; \
-         style-src 'self' 'unsafe-inline' https://fonts.bunny.net; img-src 'self' data: blob:; \
-         font-src 'self' data: https://fonts.bunny.net; connect-src {connect}"
+         style-src {style}; img-src 'self' data: blob:; \
+         font-src {font}; connect-src {connect}"
     )
 }
 

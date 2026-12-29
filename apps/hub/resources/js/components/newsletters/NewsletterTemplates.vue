@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, toRefs } from 'vue';
 import { Form } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
-import { useNewsletterWorkspace, type Template } from './workspace';
+import { type Template, useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { campaignForm, campaignHasUnsavedChanges, editCampaign, busy, isOwner, path, mutationUrl, postAction, setTab } =
@@ -56,12 +56,14 @@ function deleteTemplate(id: string) {
     <Empty v-if="!templates.length">
         <EmptyHeader>
             <EmptyTitle>{{ t('No templates yet', 'Todavía no hay plantillas') }}</EmptyTitle>
-            <EmptyDescription>{{
-                t(
-                    'Save reusable subject and body content for this publication.',
-                    'Guarda asuntos y contenido reutilizables para esta publicación.',
-                )
-            }}</EmptyDescription>
+            <EmptyDescription
+                >{{
+                    t(
+                        'Save reusable subject and body content for this publication.',
+                        'Guarda asuntos y contenido reutilizables para esta publicación.',
+                    )
+                }}
+            </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -77,15 +79,15 @@ function deleteTemplate(id: string) {
                     </p>
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" @click="useTemplate(template)">{{
-                        t('Use template', 'Usar plantilla')
-                    }}</Button>
+                    <Button size="sm" type="button" @click="useTemplate(template)"
+                        >{{ t('Use template', 'Usar plantilla') }}
+                    </Button>
                     <Button
                         v-if="isOwner"
-                        type="button"
-                        size="sm"
-                        variant="outline"
                         :disabled="busy"
+                        size="sm"
+                        type="button"
+                        variant="outline"
                         @click="deleteTemplate(template.id)"
                     >
                         {{ t('Delete', 'Eliminar') }}
@@ -98,18 +100,20 @@ function deleteTemplate(id: string) {
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{ t('New template', 'Nueva plantilla') }}</DialogTitle>
-                <DialogDescription>{{
-                    t(
-                        'Templates can be used to start a new issue.',
-                        'Las plantillas permiten iniciar una edición nueva.',
-                    )
-                }}</DialogDescription>
+                <DialogDescription
+                    >{{
+                        t(
+                            'Templates can be used to start a new issue.',
+                            'Las plantillas permiten iniciar una edición nueva.',
+                        )
+                    }}
+                </DialogDescription>
             </DialogHeader>
             <Form
-                :action="mutationUrl(path + '/templates', 'templates')"
-                method="post"
-                class="grid gap-4"
                 v-slot="{ errors, processing }"
+                :action="mutationUrl(path + '/templates', 'templates')"
+                class="grid gap-4"
+                method="post"
                 @success="
                     templateDialog = false;
                     templateBody = '';
@@ -118,48 +122,48 @@ function deleteTemplate(id: string) {
                 <Field :data-invalid="errors.name ? 'true' : undefined">
                     <FieldLabel
                         id="template-name-label"
-                        for="template-name"
                         :text="t('Template name', 'Nombre de la plantilla')"
+                        for="template-name"
                     />
                     <Input
                         id="template-name"
-                        aria-labelledby="template-name-label"
-                        name="name"
-                        required
-                        maxlength="120"
                         :aria-invalid="Boolean(errors.name)"
                         :disabled="processing"
+                        aria-labelledby="template-name-label"
+                        maxlength="120"
+                        name="name"
+                        required
                     />
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <Field :data-invalid="errors.subject ? 'true' : undefined">
-                    <FieldLabel id="template-subject-label" for="template-subject" :text="t('Subject', 'Asunto')" />
+                    <FieldLabel id="template-subject-label" :text="t('Subject', 'Asunto')" for="template-subject" />
                     <Input
                         id="template-subject"
-                        aria-labelledby="template-subject-label"
-                        name="subject"
-                        required
-                        maxlength="200"
                         :aria-invalid="Boolean(errors.subject)"
                         :disabled="processing"
+                        aria-labelledby="template-subject-label"
+                        maxlength="200"
+                        name="subject"
+                        required
                     />
                     <FieldError v-if="errors.subject" :errors="[errors.subject]" />
                 </Field>
                 <Field :data-invalid="Boolean(errors.body) || Boolean(templateBodyError) ? 'true' : undefined">
-                    <FieldLabel id="template-body-label" for="template-body" :text="t('Content', 'Contenido')" />
+                    <FieldLabel id="template-body-label" :text="t('Content', 'Contenido')" for="template-body" />
                     <Textarea
                         id="template-body"
-                        aria-labelledby="template-body-label"
                         v-model="templateBody"
+                        :aria-invalid="Boolean(errors.body) || Boolean(templateBodyError)"
+                        :disabled="processing"
+                        aria-labelledby="template-body-label"
                         name="body"
                         required
                         rows="7"
-                        :aria-invalid="Boolean(errors.body) || Boolean(templateBodyError)"
-                        :disabled="processing"
                     />
                     <FieldError v-if="errors.body || templateBodyError" :errors="[errors.body ?? templateBodyError]" />
                 </Field>
-                <Button type="submit" :disabled="processing || Boolean(templateBodyError)">
+                <Button :disabled="processing || Boolean(templateBodyError)" type="submit">
                     {{ t('Save template', 'Guardar plantilla') }}
                 </Button>
             </Form>

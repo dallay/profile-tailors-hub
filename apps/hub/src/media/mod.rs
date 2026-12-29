@@ -1,5 +1,8 @@
 //! A logical file has an author and is shared with the workspace or private to that author.
 //! The exact bytes are stored once per workspace.
+pub(crate) mod duplicates;
+pub(crate) mod unsplash;
+
 use crate::publishing::{
     access::{self, Access, Action, Row},
     application::Author,
@@ -18,6 +21,13 @@ pub(crate) struct Listed {
     visibility: String,
     /// The uploader's display name; attribution only.
     author: String,
+    /// Where an imported image came from and whom to credit, as the provider requires.
+    provider: Option<String>,
+    credit_name: Option<String>,
+    credit_url: Option<String>,
+    /// How many of the author's files with the same visibility hold these exact bytes. More than
+    /// one means duplicates from before uploads reused files; the author may merge them.
+    copies: i64,
     #[serde(skip)]
     created_by: uuid::Uuid,
 }
@@ -55,6 +65,18 @@ async fn row(tx: &mut db::Transaction<'_>, workspace: uuid::Uuid, id: uuid::Uuid
     Ok((row, found.try_get("digest")?))
 }
 
+/// Image ids from a comma-separated SQL aggregate, in order. A missing aggregate is no images.
+pub(crate) fn ids(list: Option<String>) -> Vec<uuid::Uuid> {
+    list.iter()
+        .flat_map(|list| list.split(','))
+        .filter_map(|id| uuid::Uuid::parse_str(id).ok())
+        .collect()
+}
+
+pub(crate) fn serialize_ids<S: serde::Serializer>(list: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(ids(list.clone()))
+}
+
 /// Largest upload, in bytes.
 pub(crate) const MAX_BYTES: u64 = 5 * 1024 * 1024;
 /// Largest width or height, in pixels.
@@ -80,7 +102,33 @@ fn inspect(workspace: uuid::Uuid, bytes: &[u8]) -> Option<(ContentId, &'static s
     Some((identity, mime))
 }
 
+/// The stock provider an imported image came from, and the photographer it credits.
+pub(crate) struct Credit {
+    pub provider: &'static str,
+    pub provider_id: String,
+    pub name: String,
+    pub url: String,
+}
+
+#[cfg(test)]
 pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> laravel::Result<uuid::Uuid> {
+    Ok(store(author, name, bytes, None).await?.id)
+}
+
+/// The library file an upload resolved to.
+#[derive(Serialize)]
+pub(crate) struct Stored {
+    pub id: uuid::Uuid,
+    /// The author already had these exact bytes, so their existing file was returned.
+    pub duplicate: bool,
+}
+
+pub(crate) async fn store(
+    author: Author,
+    name: String,
+    bytes: Vec<u8>,
+    credit: Option<Credit>,
+) -> laravel::Result<Stored> {
     if name.trim().is_empty() || name.len() > 255 || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
         return Err(laravel::abort(422));
     }
@@ -104,7 +152,43 @@ pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> lara
             .await?;
         match existing {
             Some(false) => return Err(laravel::abort(409)),
-            Some(true) => {}
+            Some(true) => {
+                // The same author uploading the same bytes again gets the file they already have,
+                // so the library never lists one image twice. Only a shared file is reused: that
+                // is what a new upload would be, and a private one could not go on shared posts.
+                // Another member's copy stays theirs: each author owns and deletes their own.
+                let own = tx
+                    .query(
+                        "SELECT id,provider FROM media_files
+                         WHERE workspace_id=$1 AND created_by=$2 AND digest=$3 AND visibility='workspace'
+                         ORDER BY id LIMIT 1",
+                    )
+                    .bind(author.workspace)
+                    .bind(author.user)
+                    .bind(identity.digest())
+                    .select_one()
+                    .await?;
+                if let Some(own) = own {
+                    let id: uuid::Uuid = own.try_get("id")?;
+                    // An image first uploaded by hand and later picked on Unsplash gains the
+                    // photographer's credit, which the provider requires wherever it is shown.
+                    if let Some(credit) = credit.as_ref().filter(|_| own.try_get::<Option<String>>("provider").ok().flatten().is_none()) {
+                        tx.query(
+                            "UPDATE media_files SET provider=$2,provider_id=$3,credit_name=$4,credit_url=$5,updated_by=$6
+                             WHERE id=$1",
+                        )
+                        .bind(id)
+                        .bind(credit.provider)
+                        .bind(credit.provider_id.as_str())
+                        .bind(credit.name.as_str())
+                        .bind(credit.url.as_str())
+                        .bind(author.user)
+                        .statement()
+                        .await?;
+                    }
+                    return Ok(Stored { id, duplicate: true });
+                }
+            }
             None => {
                 tx.query("INSERT INTO media_blobs(workspace_id,digest,content,mime) VALUES($1,$2,$3,$4)")
                     .bind(identity.workspace_id())
@@ -116,15 +200,21 @@ pub(crate) async fn upload(author: Author, name: String, bytes: Vec<u8>) -> lara
             }
         }
         tx.query(
-            "INSERT INTO media_files(workspace_id,user_id,digest,name,created_by,updated_by,visibility)
-             VALUES($1,$2,$3,$4,$2,$2,'workspace') RETURNING id",
+            "INSERT INTO media_files(workspace_id,user_id,digest,name,created_by,updated_by,visibility,
+                provider,provider_id,credit_name,credit_url)
+             VALUES($1,$2,$3,$4,$2,$2,'workspace',$5,$6,$7,$8) RETURNING id",
         )
         .bind(author.workspace)
         .bind(author.user)
         .bind(identity.digest())
         .bind(name)
+        .bind(credit.as_ref().map(|credit| credit.provider))
+        .bind(credit.as_ref().map(|credit| credit.provider_id.as_str()))
+        .bind(credit.as_ref().map(|credit| credit.name.as_str()))
+        .bind(credit.as_ref().map(|credit| credit.url.as_str()))
         .scalar()
         .await?
+        .map(|id| Stored { id, duplicate: false })
         .ok_or_else(|| laravel::abort(500))
     })
     .await
@@ -149,16 +239,20 @@ pub(crate) async fn list(
     db::transaction(async move |tx| {
         let access = access::authorize_read(tx, author).await?;
         // Bound the file rows before their metadata joins. The per-file LIMIT 1 uses the existing
-        // attached_images index instead of hashing every post just to mark a small page as in use.
+        // post_media_media index instead of hashing every post just to mark a small page as in use.
         let mut files = tx
             .query(
                 "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
-            COALESCE(a.attached,false) AS attached,f.visibility,f.created_by,u.name AS author
-            FROM (SELECT id,workspace_id,digest,name,visibility,created_by FROM media_files
+            COALESCE(a.attached,false) AS attached,f.visibility,f.created_by,u.name AS author,
+            f.provider,f.credit_name,f.credit_url,c.copies
+            FROM (SELECT id,workspace_id,digest,name,visibility,created_by,provider,credit_name,credit_url FROM media_files
                 WHERE workspace_id=$1 AND (visibility='workspace' OR created_by=$2)
                     AND ($3::uuid IS NULL OR id<$3) ORDER BY id DESC LIMIT $4) f
             JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
-            LEFT JOIN LATERAL (SELECT TRUE AS attached FROM posts p WHERE p.media_id=f.id LIMIT 1) a ON TRUE
+            LEFT JOIN LATERAL (SELECT TRUE AS attached FROM post_media p WHERE p.media_id=f.id LIMIT 1) a ON TRUE
+            LEFT JOIN LATERAL (SELECT count(*) AS copies FROM media_files d
+                WHERE d.workspace_id=f.workspace_id AND d.digest=f.digest
+                    AND d.created_by=f.created_by AND d.visibility=f.visibility) c ON TRUE
             ORDER BY f.id DESC",
             )
             .bind(author.workspace)
@@ -180,9 +274,13 @@ pub(crate) async fn list(
             Some(id) => tx
                 .query(
                     "SELECT f.id,f.name,octet_length(b.content)::bigint AS size,
-            COALESCE(a.attached,false) AS attached,f.visibility,f.created_by,u.name AS author
+            COALESCE(a.attached,false) AS attached,f.visibility,f.created_by,u.name AS author,
+            f.provider,f.credit_name,f.credit_url,c.copies
             FROM media_files f JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
-            LEFT JOIN LATERAL (SELECT TRUE AS attached FROM posts p WHERE p.media_id=f.id LIMIT 1) a ON TRUE
+            LEFT JOIN LATERAL (SELECT TRUE AS attached FROM post_media p WHERE p.media_id=f.id LIMIT 1) a ON TRUE
+            LEFT JOIN LATERAL (SELECT count(*) AS copies FROM media_files d
+                WHERE d.workspace_id=f.workspace_id AND d.digest=f.digest
+                    AND d.created_by=f.created_by AND d.visibility=f.visibility) c ON TRUE
             WHERE f.workspace_id=$1 AND (f.visibility='workspace' OR f.created_by=$2) AND f.id=$3",
                 )
                 .bind(author.workspace)
@@ -213,7 +311,7 @@ pub(crate) async fn remove(author: Author, id: uuid::Uuid) -> laravel::Result<()
         let (file, _) = row(tx, author.workspace, id).await?;
         access.row(Action::DeleteMedia, file)?;
         let linked = tx
-            .query("SELECT EXISTS(SELECT FROM posts WHERE media_id=$1)")
+            .query("SELECT EXISTS(SELECT FROM post_media WHERE media_id=$1)")
             .bind(id)
             .scalar::<bool>()
             .await?;

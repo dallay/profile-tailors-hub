@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -15,9 +15,9 @@ const props = withDefaults(
 
 <template>
     <legend
-        data-slot="field-legend"
-        :data-variant="variant"
         :class="cn('mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base', props.class)"
+        :data-variant="variant"
+        data-slot="field-legend"
     >
         <slot />
     </legend>

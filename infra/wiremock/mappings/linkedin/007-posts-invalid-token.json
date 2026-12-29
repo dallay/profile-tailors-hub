@@ -4,12 +4,16 @@
     "method": "POST",
     "urlPath": "/rest/posts",
     "headers": {
-      "Authorization": { "equalTo": "Bearer invalid-token" }
+      "Authorization": {
+        "equalTo": "Bearer invalid-token"
+      }
     }
   },
   "response": {
     "status": 401,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "message": "Mocked LinkedIn invalid token",
       "status": 401,

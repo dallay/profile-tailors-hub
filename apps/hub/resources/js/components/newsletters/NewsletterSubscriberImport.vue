@@ -318,7 +318,7 @@ function toggleErrors(jobId: string) {
             <output v-if="statusNotice" class="rounded-md border bg-muted/40 px-3 py-2 text-sm">
                 {{ statusNotice }}
             </output>
-            <p v-if="errorMessage" role="alert" class="text-sm text-brand-destructive-text">
+            <p v-if="errorMessage" role="alert" class="text-sm text-destructive">
                 {{ errorMessage }}
             </p>
 
@@ -336,7 +336,7 @@ function toggleErrors(jobId: string) {
                         class="rounded-md border bg-background p-2 text-sm"
                         @change="onFileChange"
                     />
-                    <p v-if="fieldErrors.file" role="alert" class="text-sm text-brand-destructive-text">
+                    <p v-if="fieldErrors.file" role="alert" class="text-sm text-destructive">
                         {{ fieldErrors.file }}
                     </p>
                 </div>
@@ -356,7 +356,7 @@ function toggleErrors(jobId: string) {
                                 {{ header }}
                             </option>
                         </select>
-                        <p v-if="fieldErrors.email_column" role="alert" class="text-sm text-brand-destructive-text">
+                        <p v-if="fieldErrors.email_column" role="alert" class="text-sm text-destructive">
                             {{ fieldErrors.email_column }}
                         </p>
                     </div>
@@ -375,7 +375,7 @@ function toggleErrors(jobId: string) {
                                 {{ header }}
                             </option>
                         </select>
-                        <p v-if="fieldErrors.status_column" role="alert" class="text-sm text-brand-destructive-text">
+                        <p v-if="fieldErrors.status_column" role="alert" class="text-sm text-destructive">
                             {{ fieldErrors.status_column }}
                         </p>
                     </div>
@@ -495,7 +495,7 @@ function toggleErrors(jobId: string) {
                                 )
                             "
                         />
-                        <p v-if="fieldErrors.consent_source" role="alert" class="text-sm text-brand-destructive-text">
+                        <p v-if="fieldErrors.consent_source" role="alert" class="text-sm text-destructive">
                             {{ fieldErrors.consent_source }}
                         </p>
                     </div>
@@ -517,10 +517,10 @@ function toggleErrors(jobId: string) {
                             }}
                         </label>
                     </div>
-                    <p v-if="fieldErrors.confirmed" role="alert" class="text-sm text-brand-destructive-text">
+                    <p v-if="fieldErrors.confirmed" role="alert" class="text-sm text-destructive">
                         {{ fieldErrors.confirmed }}
                     </p>
-                    <p v-if="fieldErrors.preview_token" role="alert" class="text-sm text-brand-destructive-text">
+                    <p v-if="fieldErrors.preview_token" role="alert" class="text-sm text-destructive">
                         {{ fieldErrors.preview_token }}
                     </p>
 

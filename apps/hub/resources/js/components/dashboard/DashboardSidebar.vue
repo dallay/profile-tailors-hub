@@ -1,24 +1,24 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     CalendarDays,
+    ChevronsUpDown,
     CircleCheck,
     Clock3,
-    ChevronsUpDown,
     FileText,
     Image,
-    Link2,
+    LayoutDashboard,
     Lightbulb,
+    Link2,
+    LogOut,
     Mail,
     MessageCircle,
-    LayoutDashboard,
-    LogOut,
     Send,
     Settings2,
     ShieldCheck,
     UsersRound,
 } from '@lucide/vue';
-import { computed, ref, type Component } from 'vue';
+import { type Component, computed, ref } from 'vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -47,10 +47,10 @@ import { message, post } from '@/lib/workspace-requests';
 import {
     contextNavigation,
     isContextItemActive,
+    type NavigationIcon,
     platformAdminNavigationItem,
     productForUrl,
     publishingNetworkFromUrl,
-    type NavigationIcon,
 } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 
@@ -102,6 +102,7 @@ const initials = computed(() =>
         .join('')
         .toUpperCase(),
 );
+
 function createWorkspace() {
     setOpenMobile(false);
     createOpen.value = true;
@@ -124,31 +125,33 @@ async function selectWorkspace(id: string) {
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="sidebar" class="md:left-16">
+    <Sidebar class="md:left-16" collapsible="icon" variant="sidebar">
         <SidebarHeader>
             <WorkspaceSwitcher
                 :active="page.props.activeWorkspace"
-                :workspaces="page.props.workspaces ?? []"
                 :busy="busy"
-                @select="selectWorkspace"
+                :workspaces="page.props.workspaces ?? []"
                 @create="createWorkspace"
+                @select="selectWorkspace"
             />
-            <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
+            <Alert v-if="error" variant="destructive">
+                <AlertDescription>{{ error }}</AlertDescription>
+            </Alert>
         </SidebarHeader>
-        <SidebarContent role="navigation" :aria-label="t('Product navigation', 'Navegación del producto')">
+        <SidebarContent :aria-label="t('Product navigation', 'Navegación del producto')" role="navigation">
             <SidebarGroup v-for="group in groups" :key="group.id">
                 <SidebarGroupLabel>{{ t(...group.label) }}</SidebarGroupLabel>
                 <SidebarMenu>
                     <SidebarMenuItem v-for="item in group.items" :key="item.id">
                         <SidebarMenuButton
-                            as-child
-                            :tooltip="t(...item.label)"
                             :is-active="isContextItemActive(page.url, item)"
+                            :tooltip="t(...item.label)"
+                            as-child
                         >
                             <Link
-                                :href="item.href"
-                                :aria-label="t(...item.label)"
                                 :aria-current="isContextItemActive(page.url, item) ? 'page' : undefined"
+                                :aria-label="t(...item.label)"
+                                :href="item.href"
                                 :on-success="() => setOpenMobile(false)"
                             >
                                 <component :is="icons[item.icon]" aria-hidden="true" />
@@ -164,26 +167,28 @@ async function selectWorkspace(id: string) {
                 <SidebarMenuItem>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <SidebarMenuButton size="lg" class="data-[state=open]:bg-sidebar-accent">
+                            <SidebarMenuButton class="data-[state=open]:bg-sidebar-accent" size="lg">
                                 <span class="sr-only">{{ t('Open account menu', 'Abrir menú de cuenta') }}</span>
-                                <Avatar class="size-8 rounded-lg"
-                                    ><AvatarFallback>{{ initials }}</AvatarFallback></Avatar
-                                >
+                                <Avatar class="size-8 rounded-lg">
+                                    <AvatarFallback>{{ initials }}</AvatarFallback>
+                                </Avatar>
                                 <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
                                     page.props.accountName
                                 }}</span>
-                                <ChevronsUpDown class="ml-auto" aria-hidden="true" />
+                                <ChevronsUpDown aria-hidden="true" class="ml-auto" />
                             </SidebarMenuButton>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" :side="isMobile ? 'bottom' : 'right'" class="min-w-48">
+                        <DropdownMenuContent :side="isMobile ? 'bottom' : 'right'" align="end" class="min-w-48">
                             <DropdownMenuGroup>
                                 <DropdownMenuItem v-if="platformAdminItem" as-child>
                                     <Link :href="platformAdminItem.href" :on-success="() => setOpenMobile(false)">
-                                        <ShieldCheck aria-hidden="true" />{{ t(...platformAdminItem.label) }}
+                                        <ShieldCheck aria-hidden="true" />
+                                        {{ t(...platformAdminItem.label) }}
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem @select="router.post('/logout')">
-                                    <LogOut />{{ t('Sign out', 'Cerrar sesión') }}
+                                    <LogOut />
+                                    {{ t('Sign out', 'Cerrar sesión') }}
                                 </DropdownMenuItem>
                             </DropdownMenuGroup>
                         </DropdownMenuContent>

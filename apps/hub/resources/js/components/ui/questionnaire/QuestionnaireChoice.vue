@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 
 import { CheckIcon } from '@lucide/vue';
-import { cn } from 'cn';
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { getAnswerKeyShortcuts, injectQuestionnaireItemContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -156,13 +156,6 @@ onBeforeUnmount(() => {
 
 <template>
     <label
-        data-slot="questionnaire-choice"
-        :data-checked="checked ? '' : undefined"
-        :data-disabled="disabled ? '' : undefined"
-        :data-invalid="item.invalid.value ? '' : undefined"
-        :data-shortcut="shortcut ?? undefined"
-        :data-type="type"
-        :data-unchecked="checked ? undefined : ''"
         :class="
             cn(
                 'border-input dark:bg-input/20 hover:bg-muted/50 data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted data-invalid:border-destructive has-[>input:focus-visible]:border-ring has-[>input:focus-visible]:ring-ring/50 gap-2.5 rounded-lg border bg-transparent px-3 py-2.5 text-sm has-[>input:focus-visible]:ring-3 group/questionnaire-choice relative flex min-h-11 cursor-pointer items-start text-start transition-colors outline-none select-none',
@@ -170,12 +163,17 @@ onBeforeUnmount(() => {
                 props.class,
             )
         "
+        :data-checked="checked ? '' : undefined"
+        :data-disabled="disabled ? '' : undefined"
+        :data-invalid="item.invalid.value ? '' : undefined"
+        :data-shortcut="shortcut ?? undefined"
+        :data-type="type"
+        :data-unchecked="checked ? undefined : ''"
+        data-slot="questionnaire-choice"
     >
         <input
             :id="answerId"
             ref="inputElement"
-            data-slot="questionnaire-choice-input"
-            class="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
             :aria-invalid="item.invalid.value || undefined"
             :aria-keyshortcuts="getAnswerKeyShortcuts(shortcut, !disabled && checked)"
             :checked="checked"
@@ -186,30 +184,32 @@ onBeforeUnmount(() => {
             :required="item.required.value && !item.multiple.value && !item.hasInputAnswer.value"
             :type="type"
             :value="props.value"
+            class="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+            data-slot="questionnaire-choice-input"
             @change="handleChange"
         />
         <span
             aria-hidden="true"
+            class="border-input dark:bg-input/30 group-data-checked/questionnaire-choice:bg-primary dark:group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground group-data-checked/questionnaire-choice:border-primary size-4 translate-y-[--spacing(0.45)] group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 rounded-[4px] pointer-events-none relative flex shrink-0 items-center justify-center border group-data-[type=radio]/questionnaire-choice:rounded-full"
             data-slot="questionnaire-choice-indicator"
-            class="border-input dark:bg-input/30 group-data-checked/questionnaire-choice:bg-primary dark:group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-brand-on-primary group-data-checked/questionnaire-choice:border-primary size-4 translate-y-[--spacing(0.45)] group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 rounded-[4px] pointer-events-none relative flex shrink-0 items-center justify-center border group-data-[type=radio]/questionnaire-choice:rounded-full"
         >
             <span
-                data-slot="questionnaire-choice-indicator-dot"
                 class="bg-primary-foreground size-2 hidden rounded-full group-data-[type=checkbox]/questionnaire-choice:hidden group-data-checked/questionnaire-choice:block"
+                data-slot="questionnaire-choice-indicator-dot"
             />
             <CheckIcon
-                data-slot="questionnaire-choice-indicator-check"
                 class="size-3.5 hidden group-data-[type=radio]/questionnaire-choice:hidden group-data-checked/questionnaire-choice:block"
+                data-slot="questionnaire-choice-indicator-check"
             />
         </span>
-        <span data-slot="questionnaire-choice-label" class="gap-0.5 flex min-w-0 flex-1 flex-col leading-snug">
+        <span class="gap-0.5 flex min-w-0 flex-1 flex-col leading-snug" data-slot="questionnaire-choice-label">
             <slot :checked="checked" :disabled="disabled" :shortcut="shortcut" :type="type" />
         </span>
         <span
             v-if="shortcut"
             aria-hidden="true"
-            data-slot="questionnaire-choice-shortcut"
             class="border-input bg-background text-muted-foreground size-5 translate-y-[--spacing(0.45)] group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 items-center justify-center rounded-md border font-mono text-[0.625rem] font-medium leading-none pointer-events-none ms-auto hidden shrink-0 group-data-[shortcut]/questionnaire-choice:inline-flex"
+            data-slot="questionnaire-choice-shortcut"
         >
             {{ shortcut }}
         </span>

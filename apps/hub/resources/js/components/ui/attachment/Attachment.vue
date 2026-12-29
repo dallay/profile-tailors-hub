@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { AttachmentVariants } from '.';
-import { cn } from 'cn';
 import { attachmentVariants } from '.';
+import { cn } from 'cn';
 
 interface Props {
     size?: AttachmentVariants['size'];
@@ -20,11 +20,11 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
     <div
-        data-slot="attachment"
-        :data-state="state"
-        :data-size="size"
-        :data-orientation="orientation"
         :class="cn(attachmentVariants({ size, orientation }), props.class)"
+        :data-orientation="orientation"
+        :data-size="size"
+        :data-state="state"
+        data-slot="attachment"
     >
         <slot />
     </div>

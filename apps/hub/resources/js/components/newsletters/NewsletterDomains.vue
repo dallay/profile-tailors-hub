@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref, toRefs } from 'vue';
 import { Form } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { t } from '@/lib/locale';
-import { useNewsletterWorkspace, type NewsletterDomain } from './workspace';
+import { type NewsletterDomain, useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
@@ -42,9 +42,9 @@ function domainStatusLabel(status: string) {
                 }}
             </p>
         </div>
-        <Button v-if="isOwner && resendAccount.configured" type="button" @click="domainDialog = true">{{
-            t('Add domain', 'Añadir dominio')
-        }}</Button>
+        <Button v-if="isOwner && resendAccount.configured" type="button" @click="domainDialog = true"
+            >{{ t('Add domain', 'Añadir dominio') }}
+        </Button>
     </header>
     <p v-if="!resendAccount.configured" class="rounded-lg border p-4 text-sm text-muted-foreground">
         {{
@@ -57,12 +57,14 @@ function domainStatusLabel(status: string) {
     <Empty v-else-if="!domains.length">
         <EmptyHeader>
             <EmptyTitle>{{ t('No sending domains yet', 'Todavía no hay dominios de envío') }}</EmptyTitle>
-            <EmptyDescription>{{
-                t(
-                    'Add a domain to publish DNS records and verify it through Resend.',
-                    'Añade un dominio para obtener registros DNS y verificarlo con Resend.',
-                )
-            }}</EmptyDescription>
+            <EmptyDescription
+                >{{
+                    t(
+                        'Add a domain to publish DNS records and verify it through Resend.',
+                        'Añade un dominio para obtener registros DNS y verificarlo con Resend.',
+                    )
+                }}
+            </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -73,9 +75,9 @@ function domainStatusLabel(status: string) {
                     <CardDescription>{{ domain.region }}</CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-3">
-                    <Badge :variant="domain.status === 'verified' ? 'secondary' : 'outline'">{{
-                        domainStatusLabel(domain.status)
-                    }}</Badge>
+                    <Badge :variant="domain.status === 'verified' ? 'secondary' : 'outline'"
+                        >{{ domainStatusLabel(domain.status) }}
+                    </Badge>
                     <ul v-if="domain.records.length" class="grid gap-2">
                         <li
                             v-for="record in domain.records"
@@ -101,30 +103,30 @@ function domainStatusLabel(status: string) {
                 <CardFooter class="flex flex-wrap gap-2">
                     <Button
                         v-if="isOwner && domain.status !== 'verified'"
-                        type="button"
-                        size="sm"
                         :disabled="busy"
+                        size="sm"
+                        type="button"
                         @click="domainAction(domain, 'verify')"
-                        >{{ t('Verify domain', 'Verificar dominio') }}</Button
-                    >
+                        >{{ t('Verify domain', 'Verificar dominio') }}
+                    </Button>
                     <Button
                         v-if="isOwner"
-                        type="button"
-                        size="sm"
-                        variant="outline"
                         :disabled="busy"
+                        size="sm"
+                        type="button"
+                        variant="outline"
                         @click="domainAction(domain, 'refresh')"
-                        >{{ t('Refresh status', 'Actualizar estado') }}</Button
-                    >
+                        >{{ t('Refresh status', 'Actualizar estado') }}
+                    </Button>
                     <Button
                         v-if="isOwner"
-                        type="button"
-                        size="sm"
-                        variant="ghost"
                         :disabled="busy || domain.inUse"
+                        size="sm"
+                        type="button"
+                        variant="ghost"
                         @click="domainAction(domain, 'delete')"
-                        >{{ t('Delete domain', 'Eliminar dominio') }}</Button
-                    >
+                        >{{ t('Delete domain', 'Eliminar dominio') }}
+                    </Button>
                 </CardFooter>
             </Card>
         </article>
@@ -132,22 +134,24 @@ function domainStatusLabel(status: string) {
     <Dialog v-model:open="domainDialog">
         <DialogContent>
             <DialogHeader>
-                <DialogTitle id="newsletter-domain-title">{{
-                    t('Add sending domain', 'Añadir dominio de envío')
-                }}</DialogTitle>
-                <DialogDescription>{{
-                    t(
-                        'Resend will return the DNS records required for verification.',
-                        'Resend devolverá los registros DNS requeridos para verificarlo.',
-                    )
-                }}</DialogDescription>
+                <DialogTitle id="newsletter-domain-title"
+                    >{{ t('Add sending domain', 'Añadir dominio de envío') }}
+                </DialogTitle>
+                <DialogDescription
+                    >{{
+                        t(
+                            'Resend will return the DNS records required for verification.',
+                            'Resend devolverá los registros DNS requeridos para verificarlo.',
+                        )
+                    }}
+                </DialogDescription>
             </DialogHeader>
             <Form
+                v-slot="{ errors, processing }"
                 :action="mutationUrl(path + '/domains', 'domains')"
-                method="post"
                 aria-labelledby="newsletter-domain-title"
                 class="grid gap-4"
-                v-slot="{ errors, processing }"
+                method="post"
                 @success="
                     domainDialog = false;
                     domainName = '';
@@ -156,35 +160,35 @@ function domainStatusLabel(status: string) {
                 <Field :data-invalid="errors.name ? 'true' : undefined">
                     <FieldLabel
                         id="newsletter-domain-name-label"
-                        for="newsletter-domain-name"
                         :text="t('Domain name', 'Nombre del dominio')"
+                        for="newsletter-domain-name"
                     />
                     <Input
                         id="newsletter-domain-name"
-                        aria-labelledby="newsletter-domain-name-label"
                         v-model="domainName"
+                        :aria-invalid="Boolean(errors.name)"
+                        :disabled="processing"
+                        aria-labelledby="newsletter-domain-name-label"
+                        maxlength="253"
                         name="name"
                         required
-                        maxlength="253"
-                        :disabled="processing"
-                        :aria-invalid="Boolean(errors.name)"
                     />
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <Field :data-invalid="errors.region ? 'true' : undefined">
                     <FieldLabel
                         id="newsletter-domain-region-label"
-                        for="newsletter-domain-region"
                         :text="t('Sending region', 'Región de envío')"
+                        for="newsletter-domain-region"
                     />
                     <select
                         id="newsletter-domain-region"
-                        aria-labelledby="newsletter-domain-region-label"
                         v-model="domainRegion"
+                        :disabled="processing"
+                        aria-labelledby="newsletter-domain-region-label"
+                        class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                         name="region"
                         required
-                        :disabled="processing"
-                        class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                     >
                         <option value="us-east-1">US East</option>
                         <option value="eu-west-1">EU West</option>
@@ -193,10 +197,10 @@ function domainStatusLabel(status: string) {
                     </select>
                     <FieldError v-if="errors.region" :errors="[errors.region]" />
                 </Field>
-                <p v-if="errors.newsletter" role="alert" class="text-sm text-brand-destructive-text">
+                <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                     {{ errors.newsletter }}
                 </p>
-                <Button type="submit" :disabled="processing">{{ t('Add domain', 'Añadir dominio') }}</Button>
+                <Button :disabled="processing" type="submit">{{ t('Add domain', 'Añadir dominio') }}</Button>
             </Form>
         </DialogContent>
     </Dialog>

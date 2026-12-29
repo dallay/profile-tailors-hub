@@ -11,10 +11,10 @@ const props = defineProps<{
 
 <template>
     <li
+        :class="cn('[&>svg]:size-3.5', props.class)"
+        aria-hidden="true"
         data-slot="breadcrumb-separator"
         role="presentation"
-        aria-hidden="true"
-        :class="cn('[&>svg]:size-3.5', props.class)"
     >
         <slot>
             <ChevronRightIcon class="cn-rtl-flip" />

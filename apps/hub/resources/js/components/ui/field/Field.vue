@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { FieldVariants } from '.';
-import { cn } from 'cn';
 import { fieldVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -17,9 +17,9 @@ const props = withDefaults(
 
 <template>
     <fieldset
-        data-slot="field"
-        :data-orientation="orientation"
         :class="cn(fieldVariants({ orientation }), props.class)"
+        :data-orientation="orientation"
+        data-slot="field"
     >
         <slot />
     </fieldset>

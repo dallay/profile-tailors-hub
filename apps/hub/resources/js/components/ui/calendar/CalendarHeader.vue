@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import type { CalendarHeaderProps } from 'reka-ui';
+import { CalendarHeader, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { CalendarHeader, useForwardProps } from 'reka-ui';
 
 const props = defineProps<CalendarHeaderProps & { class?: HTMLAttributes['class'] }>();
 
@@ -14,8 +14,8 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
     <CalendarHeader
-        data-slot="calendar-header"
         :class="cn('flex justify-center pt-1 relative items-center w-full px-8', props.class)"
+        data-slot="calendar-header"
         v-bind="forwardedProps"
     >
         <slot />

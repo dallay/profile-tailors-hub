@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div data-slot="card-description" :class="cn('text-muted-foreground text-sm', props.class)">
+    <div :class="cn('text-muted-foreground text-sm', props.class)" data-slot="card-description">
         <slot />
     </div>
 </template>

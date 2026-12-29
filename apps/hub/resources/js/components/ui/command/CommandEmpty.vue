@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
-import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
 import { Primitive } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
 import { computed } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { useCommand } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<PrimitiveProps & { class?: HTMLAttributes['class'] }>();
 
@@ -18,9 +18,9 @@ const isRender = computed(() => !!filterState.search && filterState.filtered.cou
 <template>
     <Primitive
         v-if="isRender"
+        :class="cn('py-6 text-center text-sm', props.class)"
         data-slot="command-empty"
         v-bind="delegatedProps"
-        :class="cn('py-6 text-center text-sm', props.class)"
     >
         <slot />
     </Primitive>

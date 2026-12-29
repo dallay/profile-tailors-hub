@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { InputGroupVariants } from '.';
-import { cn } from 'cn';
 import { inputGroupAddonVariants } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -39,12 +39,12 @@ function handleInputGroupAddonKeydown(e: KeyboardEvent) {
 
 <template>
     <div
+        :aria-hidden="props.decorative ? true : undefined"
+        :class="cn(inputGroupAddonVariants({ align: props.align }), props.class)"
+        :data-align="props.align"
         :role="props.decorative ? undefined : 'group'"
         :tabindex="props.decorative ? undefined : 0"
-        :aria-hidden="props.decorative ? true : undefined"
         data-slot="input-group-addon"
-        :data-align="props.align"
-        :class="cn(inputGroupAddonVariants({ align: props.align }), props.class)"
         @click="handleInputGroupAddonClick"
         @keydown.enter.space="handleInputGroupAddonKeydown"
     >

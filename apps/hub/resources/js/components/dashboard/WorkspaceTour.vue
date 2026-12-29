@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
 .driver-popover.workspace-tour-popover .driver-popover-next-btn {
     border-color: var(--primary) !important;
     background: var(--primary) !important;
-    color: var(--brand-on-primary) !important;
+    color: var(--primary-foreground) !important;
 }
 
 .driver-popover.workspace-tour-popover .driver-popover-prev-btn {

@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { AttachmentMediaVariants } from '.';
-import { cn } from 'cn';
 import { attachmentMediaVariants } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -12,9 +12,9 @@ const props = defineProps<{
 
 <template>
     <div
-        data-slot="attachment-media"
-        :data-variant="variant"
         :class="cn(attachmentMediaVariants({ variant }), props.class)"
+        :data-variant="variant"
+        data-slot="attachment-media"
     >
         <slot />
     </div>

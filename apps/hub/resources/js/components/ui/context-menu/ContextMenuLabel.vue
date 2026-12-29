@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ContextMenuLabelProps } from 'reka-ui';
+import { ContextMenuLabel } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { ContextMenuLabel } from 'reka-ui';
 
 const props = defineProps<ContextMenuLabelProps & { class?: HTMLAttributes['class']; inset?: boolean }>();
 
@@ -12,10 +12,10 @@ const delegatedProps = reactiveOmit(props, 'class');
 
 <template>
     <ContextMenuLabel
-        data-slot="context-menu-label"
-        :data-inset="inset ? '' : undefined"
-        v-bind="delegatedProps"
         :class="cn('text-muted-foreground px-1.5 py-1 text-xs font-medium data-inset:pl-7', props.class)"
+        :data-inset="inset ? '' : undefined"
+        data-slot="context-menu-label"
+        v-bind="delegatedProps"
     >
         <slot />
     </ContextMenuLabel>

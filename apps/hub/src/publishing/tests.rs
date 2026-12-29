@@ -383,7 +383,7 @@ async fn linkedin_publish_uses_the_wiremock_rest_posts_contract() {
         "mock-linkedin-token",
         "mock-linkedin-user",
         "A post sent through WireMock",
-        None,
+        &[],
     )
     .await;
 
@@ -401,6 +401,75 @@ async fn linkedin_publish_uses_the_wiremock_rest_posts_contract() {
     assert_eq!(payload["commentary"], "A post sent through WireMock");
     assert_eq!(payload["visibility"], "PUBLIC");
     assert_eq!(payload["lifecycleState"], "PUBLISHED");
+}
+
+#[tokio::test]
+async fn linkedin_sends_one_image_as_media_and_several_as_a_multi_image_post() {
+    let mock = MockServer::start().await;
+    for images in [
+        vec!["urn:li:image:a".to_owned()],
+        vec!["urn:li:image:a".into(), "urn:li:image:b".into()],
+    ] {
+        let outcome = infrastructure::linkedin_publish(
+            &Client::new(),
+            &mock.base_url,
+            "202611",
+            "mock-linkedin-token",
+            "mock-linkedin-user",
+            "With images",
+            &images,
+        )
+        .await;
+        assert!(matches!(outcome, Outcome::Accepted(_)), "{outcome:?}");
+    }
+    let requests = mock.requests().await;
+    let single: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
+    assert_eq!(single["content"], json!({"media":{"id":"urn:li:image:a"}}));
+    let multi: serde_json::Value = serde_json::from_str(&requests[1].body).unwrap();
+    assert_eq!(
+        multi["content"],
+        json!({"multiImage":{"images":[{"id":"urn:li:image:a"},{"id":"urn:li:image:b"}]}})
+    );
+}
+
+#[tokio::test]
+async fn threads_sends_several_images_as_a_carousel_of_item_containers() {
+    let mock = MockServer::start().await;
+    let images = ["https://hub.example/a".to_owned(), "https://hub.example/b".to_owned()];
+    let id = threads::carousel(
+        &Client::new(),
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Two photos",
+        &images,
+        &async || Ok(()),
+    )
+    .await;
+    assert_eq!(id.ok().as_deref(), Some("local-wiremock-container-123"));
+    let created: Vec<_> = mock
+        .requests()
+        .await
+        .into_iter()
+        .filter(|request| request.method == "POST")
+        .map(|request| request.body)
+        .collect();
+    assert_eq!(created.len(), 3, "{created:?}");
+    for (item, image) in created.iter().zip(&images) {
+        assert!(item.contains("is_carousel_item=true"), "{item}");
+        assert!(item.contains(&format!("image_url={}", urlencoding(image))), "{item}");
+    }
+    assert!(created[2].contains("media_type=CAROUSEL"), "{}", created[2]);
+    assert!(
+        created[2].contains("children=local-wiremock-container-123%2Clocal-wiremock-container-123"),
+        "{}",
+        created[2]
+    );
+    assert!(created[2].contains("text=Two+photos"), "{}", created[2]);
+}
+
+fn urlencoding(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 #[tokio::test]
@@ -447,7 +516,7 @@ async fn threads_publish_uses_wiremock_paths_tokens_and_nonnumeric_container_ids
             workspace: uuid::Uuid::from_u128(1),
             threads: true,
         },
-        None,
+        &[],
         async || Ok(()),
     )
     .await;
@@ -492,7 +561,7 @@ async fn a_denied_fresh_check_stops_the_final_provider_call() {
         "mock-linkedin-user",
         "Never sent",
         author,
-        None,
+        &[],
         async || Err("access_revoked"),
     )
     .await;
@@ -510,7 +579,7 @@ async fn a_denied_fresh_check_stops_the_final_provider_call() {
             threads: true,
             ..author
         },
-        None,
+        &[],
         async || Err("access_check"),
     )
     .await;
@@ -665,7 +734,7 @@ async fn linkedin_with_revocation_mid_upload(
     revoke: impl AsyncFnOnce(&crate::models::User, Author) -> laravel::Result<()>,
 ) -> laravel::Result<(Outcome, Vec<String>)> {
     let checked = delivery(app, &user, author, &subject).await?;
-    let image = crate::media::upload(author, "in-flight.png".into(), png()).await?;
+    let image = [crate::media::upload(author, "in-flight.png".into(), png()).await?];
     let (mock, pause) = MockServer::paused_at(at).await;
     let http = Client::new();
     let delivery = infrastructure::linkedin_deliver(
@@ -676,7 +745,7 @@ async fn linkedin_with_revocation_mid_upload(
         &subject,
         "Sent after an upload",
         author,
-        Some(image),
+        &image,
         async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || revoke(&user, author).await));
@@ -729,7 +798,7 @@ async fn access_revoked_while_a_threads_container_is_prepared_stops_the_post(app
         "local-wiremock-threads-user-001",
         "Sent after a container",
         author,
-        None,
+        &[],
         async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || archive(author.workspace).await));
@@ -755,7 +824,7 @@ async fn an_allowed_fresh_check_lets_the_linkedin_post_through(app: Application)
         &subject,
         "Sent with an image",
         author,
-        Some(image),
+        &[image],
         async || access::recheck_delivery(checked.clone()).await,
     )
     .await;
@@ -1018,7 +1087,7 @@ async fn linkedin_answers_a_revoked_token_with_reconnect() {
             workspace: uuid::Uuid::from_u128(1),
             threads: false,
         },
-        None,
+        &[],
         async || Ok(()),
     )
     .await;

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <tfoot data-slot="table-footer" :class="cn('bg-muted/50 border-t font-medium [&>tr]:last:border-b-0', props.class)">
+    <tfoot :class="cn('bg-muted/50 border-t font-medium [&>tr]:last:border-b-0', props.class)" data-slot="table-footer">
         <slot />
     </tfoot>
 </template>

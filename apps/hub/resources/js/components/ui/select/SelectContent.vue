@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { SelectContentEmits, SelectContentProps } from 'reka-ui';
+import { SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } from 'reka-ui';
 import { SelectScrollDownButton, SelectScrollUpButton } from '.';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,
@@ -38,12 +38,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         >
             <SelectScrollUpButton />
             <SelectViewport
-                :data-position="position"
                 :class="
                     cn(
                         'data-[position=popper]:h-(--reka-select-trigger-height) data-[position=popper]:w-full data-[position=popper]:min-w-(--reka-select-trigger-width)',
                     )
                 "
+                :data-position="position"
             >
                 <slot />
             </SelectViewport>

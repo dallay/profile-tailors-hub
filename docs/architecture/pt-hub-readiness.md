@@ -8,7 +8,8 @@ customers, track subscriptions, or ship product-specific data.
 ## Acceptance checks
 
 - The fresh database migrates and the first operator can bootstrap without opening
-  public enrollment. Local Compose requests a loopback binding; verify your Docker engine honors it. The smoke never publishes a PostgreSQL port.
+  public enrollment. Local Compose requests a loopback binding; verify your Docker engine honors it. The smoke never
+  publishes a PostgreSQL port.
 - The operator can verify their mailbox and create a shared workspace.
 - An invitee can enroll with an email-bound invite, verify independently, and see the
   shared workspace without seeing or selecting a private workspace that is not theirs.
@@ -68,14 +69,14 @@ The migration is additive, but neither failure is corrected by completing the ro
    uses transactional PostgreSQL index builds for atomicity. It permits reads but
    holds a table lock that blocks subscriber writes until commit. Its five-second
    lock timeout bounds lock acquisition, not index build duration. Rehearse on an
-   isolated data-size representative copy and schedule a write-drain window
-   (including newsletter workers and webhooks) if the build would affect availability.
+   isolated data-size representative copy and schedule a write-drain window (including newsletter workers and webhooks)
+   if the build would affect availability.
    A lock timeout rolls back both indexes; retry only once the blocker is understood.
 3. Run a web process, a queue worker for mail and a scheduler for the outbox and
    workspace retention. Use a real authenticated mail transport instead of the log
    mailer; verify delivery on the deployed instance with approved test addresses.
-4. Monitor health, failed queue jobs, old undispatched outbox events and dead letters
-   (`outbox_events.failed_at`). Only replay a failed event after correcting the consumer;
+4. Monitor health, failed queue jobs, old undispatched outbox events and dead letters (`outbox_events.failed_at`). Only
+   replay a failed event after correcting the consumer;
    local projection writes are idempotent. Do not expose database, logs, or operational
    commands publicly.
 5. Define retention for backups and operator logs. Do not log invitation or password
@@ -140,8 +141,8 @@ This is a coordinated deployment, not a rolling mixed-version upgrade:
    A privately executed classifier must authenticate/decrypt it with the configured
    application key or configured previous key and match the exact
    `newsletter_confirmation=public_signup` tag and `newsletter_delivery` reference
-   to an existing confirmation outbox row. A generic mail job type alone is
-   **not** sufficient: verification, password reset and other mail share it.
+   to an existing confirmation outbox row. A generic mail job type alone is **not** sufficient: verification, password
+   reset and other mail share it.
    Report counts only; never export plaintext, encrypted payload, tokens, addresses,
    references or keys. Verify classifier behavior on synthetic fixtures before use.
    If a payload, key, backend, reference, lease or replay path cannot be classified

@@ -1,6 +1,6 @@
 ---
 name: Profile Tailors
-version: "3.1"
+version: "3.2"
 description: "Shared Profile Tailors brand and shadcn-vue design system for marketing and Hub."
 
 preset:
@@ -11,72 +11,72 @@ preset:
 
 colors:
   light:
-    background: "oklch(0.9850 0 0)"
-    foreground: "oklch(0.1450 0 0)"
-    card: "oklch(0.9950 0 0)"
-    card-foreground: "oklch(0.1450 0 0)"
-    popover: "oklch(0.9950 0 0)"
-    popover-foreground: "oklch(0.1450 0 0)"
-    primary: "oklch(0.6370 0.2370 25.3310)"
+    background: "oklch(0.9900 0 0)"
+    foreground: "oklch(0.1800 0 0)"
+    card: "oklch(1.0000 0 0)"
+    card-foreground: "oklch(0.1800 0 0)"
+    popover: "oklch(1.0000 0 0)"
+    popover-foreground: "oklch(0.1800 0 0)"
+    primary: "oklch(0.5450 0.2050 25.0000)"
     primary-foreground: "oklch(0.9850 0 0)"
-    secondary: "oklch(0.9700 0 0)"
-    secondary-foreground: "oklch(0.2690 0 0)"
-    muted: "oklch(0.9680 0.0070 247.8960)"
-    muted-foreground: "oklch(0.5540 0.0460 257.4170)"
-    accent: "oklch(0.6370 0.2370 25.3310)"
-    accent-foreground: "oklch(0.9850 0 0)"
-    destructive: "oklch(0.5770 0.2450 27.3250)"
-    destructive-foreground: "oklch(1.0000 0 0)"
-    border: "oklch(0.9290 0.0130 255.5080)"
-    input: "oklch(0.9290 0.0130 255.5080)"
-    ring: "oklch(0.6370 0.2370 25.3310)"
-    chart-1: "oklch(0.6370 0.2370 25.3310)"
-    chart-2: "oklch(0.7000 0.2000 60)"
-    chart-3: "oklch(0.6200 0.1800 200)"
-    chart-4: "oklch(0.5800 0.2200 140)"
-    chart-5: "oklch(0.6500 0.1500 280)"
-    sidebar: "oklch(0.9700 0 0)"
-    sidebar-foreground: "oklch(0.1450 0 0)"
-    sidebar-primary: "oklch(0.6370 0.2370 25.3310)"
+    secondary: "oklch(0.9600 0 0)"
+    secondary-foreground: "oklch(0.2100 0 0)"
+    muted: "oklch(0.9650 0 0)"
+    muted-foreground: "oklch(0.5200 0 0)"
+    accent: "oklch(0.9550 0 0)"
+    accent-foreground: "oklch(0.2100 0 0)"
+    destructive: "oklch(0.5500 0.2200 27.0000)"
+    destructive-foreground: "oklch(0.9850 0 0)"
+    border: "oklch(0.9150 0 0)"
+    input: "oklch(0.8950 0 0)"
+    ring: "oklch(0.7080 0 0)"
+    chart-1: "oklch(0.5450 0.2050 25.0000)"
+    chart-2: "oklch(0.6000 0.1300 185.0000)"
+    chart-3: "oklch(0.5500 0.1500 255.0000)"
+    chart-4: "oklch(0.7500 0.1500 75.0000)"
+    chart-5: "oklch(0.5500 0.1500 300.0000)"
+    sidebar: "oklch(0.9750 0 0)"
+    sidebar-foreground: "oklch(0.1800 0 0)"
+    sidebar-primary: "oklch(0.5450 0.2050 25.0000)"
     sidebar-primary-foreground: "oklch(0.9850 0 0)"
-    sidebar-accent: "oklch(0.9290 0.0130 255.5080)"
-    sidebar-accent-foreground: "oklch(0.1450 0 0)"
-    sidebar-border: "oklch(0.9290 0.0130 255.5080)"
-    sidebar-ring: "oklch(0.6370 0.2370 25.3310)"
+    sidebar-accent: "oklch(0.9300 0 0)"
+    sidebar-accent-foreground: "oklch(0.1800 0 0)"
+    sidebar-border: "oklch(0.9150 0 0)"
+    sidebar-ring: "oklch(0.7080 0 0)"
     shadow-color: "oklch(0 0 0)"
   dark:
-    background: "oklch(0.1450 0 0)"
-    foreground: "oklch(0.9850 0 0)"
-    card: "oklch(0.2100 0.0060 285.8850)"
-    card-foreground: "oklch(0.9850 0 0)"
-    popover: "oklch(0.2690 0 0)"
-    popover-foreground: "oklch(0.9850 0 0)"
-    primary: "oklch(0.6370 0.2370 25.3310)"
+    background: "oklch(0.2150 0 0)"
+    foreground: "oklch(0.9600 0 0)"
+    card: "oklch(0.2450 0 0)"
+    card-foreground: "oklch(0.9600 0 0)"
+    popover: "oklch(0.2650 0 0)"
+    popover-foreground: "oklch(0.9600 0 0)"
+    primary: "oklch(0.5750 0.2000 25.0000)"
     primary-foreground: "oklch(0.9850 0 0)"
-    secondary: "oklch(0.2690 0 0)"
-    secondary-foreground: "oklch(0.9850 0 0)"
-    muted: "oklch(0.2740 0.0060 286.0330)"
-    muted-foreground: "oklch(0.9230 0.0030 48.7170)"
-    accent: "oklch(0.6370 0.2370 25.3310)"
-    accent-foreground: "oklch(0.9850 0 0)"
+    secondary: "oklch(0.2900 0 0)"
+    secondary-foreground: "oklch(0.9600 0 0)"
+    muted: "oklch(0.2800 0 0)"
+    muted-foreground: "oklch(0.7200 0 0)"
+    accent: "oklch(0.3000 0 0)"
+    accent-foreground: "oklch(0.9600 0 0)"
     destructive: "oklch(0.7040 0.1910 22.2160)"
     destructive-foreground: "oklch(0.9850 0 0)"
-    border: "oklch(0.3710 0 0)"
-    input: "oklch(0.3710 0 0)"
-    ring: "oklch(0.6370 0.2370 25.3310)"
-    chart-1: "oklch(0.7500 0.2200 25)"
-    chart-2: "oklch(0.7800 0.1800 60)"
-    chart-3: "oklch(0.7000 0.1700 200)"
-    chart-4: "oklch(0.6800 0.1900 140)"
-    chart-5: "oklch(0.7200 0.1400 280)"
-    sidebar: "oklch(0.2050 0 0)"
-    sidebar-foreground: "oklch(0.9850 0 0)"
-    sidebar-primary: "oklch(0.7040 0.1910 22.2160)"
+    border: "oklch(0.3200 0 0)"
+    input: "oklch(0.3500 0 0)"
+    ring: "oklch(0.5560 0 0)"
+    chart-1: "oklch(0.6500 0.1900 25.0000)"
+    chart-2: "oklch(0.7000 0.1200 185.0000)"
+    chart-3: "oklch(0.6800 0.1400 255.0000)"
+    chart-4: "oklch(0.8000 0.1400 75.0000)"
+    chart-5: "oklch(0.6800 0.1400 300.0000)"
+    sidebar: "oklch(0.1950 0 0)"
+    sidebar-foreground: "oklch(0.9600 0 0)"
+    sidebar-primary: "oklch(0.5750 0.2000 25.0000)"
     sidebar-primary-foreground: "oklch(0.9850 0 0)"
-    sidebar-accent: "oklch(0.2690 0 0)"
-    sidebar-accent-foreground: "oklch(0.9220 0 0)"
-    sidebar-border: "oklch(0.3710 0 0)"
-    sidebar-ring: "oklch(0.7040 0.1910 22.2160)"
+    sidebar-accent: "oklch(0.2800 0 0)"
+    sidebar-accent-foreground: "oklch(0.9600 0 0)"
+    sidebar-border: "oklch(0.2900 0 0)"
+    sidebar-ring: "oklch(0.5560 0 0)"
     shadow-color: "oklch(0 0 0)"
 
 typography:
@@ -98,11 +98,17 @@ radius:
 
 # Profile Tailors — Design System
 
-The approved v3.1 identity is authoritative for both `apps/marketing` and `apps/hub`.
-Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md), the [exact a5S8EIeu theme](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
-Both frontends import the same runtime theme and locally hosted Inter, JetBrains Mono and Noto Serif Georgian fonts. Prefer semantic Tailwind utilities and the derived contrast-safe text roles over raw colors.
+The v3.3 identity is authoritative for both `apps/marketing` and `apps/hub`.
+Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md),
+the [v3.2 theme (a5S8EIeu base, recolored)](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and
+the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
+Both frontends import the same runtime theme and locally hosted Inter, JetBrains Mono and Noto Serif Georgian fonts.
+Prefer semantic Tailwind utilities and the derived contrast-safe text roles over raw colors.
 
-Use the approved P mark, module illustrations and The Stitch (Media → Social → Newsletter → Links). Maintain the accessible Lucide navigation, existing theme and language behavior, and auth layout without preference controls. The suite claim is “Tailored content. Everywhere it matters.” Do not imply availability of integrations still under validation. Preserve consent, legal copy, responsive layout and keyboard access.
+Use the approved P mark, module illustrations and The Stitch (Media → Social → Newsletter → Links). Maintain the
+accessible Lucide navigation, existing theme and language behavior, and auth layout without preference controls. The
+suite claim is “Tailored content. Everywhere it matters.” Do not imply availability of integrations still under
+validation. Preserve consent, legal copy, responsive layout and keyboard access.
 
 ## Philosophy
 
@@ -119,7 +125,14 @@ Use the approved P mark, module illustrations and The Stitch (Media → Social �
 
 ## Color and typography
 
-Use the exact source palette in both modes. Primary and accent are red; sidebar accent remains neutral. Use the `brand-on-primary`, `brand-red-text`, `brand-muted-text`, and `brand-destructive-text` contrast roles where appropriate. Inter is the UI and display family; JetBrains Mono is the technical family; Noto Serif Georgian is the serif family. Keep the approved radius and shadow tokens.
+Surfaces, accent, ring and borders are neutral in both modes; red is reserved for the brand mark and the primary
+call to action (`bg-primary text-primary-foreground`, white text at WCAG AA). Hover, selection and focus states use the
+neutral `accent`/`ring` tokens, never red. Destructive actions use the `destructive` variant plus an explicit label and
+icon. Use `brand-red-text` only for small red text on neutral surfaces (it lightens in dark mode).
+The mark is `#CD1F2A` on light surfaces and `#F75D59` on dark ones (v3.3); use the shared adaptive SVGs and keep the
+page `color-scheme` in step with the theme so they pick the right one.
+Inter is the UI and display family; JetBrains Mono is the technical family; Noto Serif Georgian is the serif family.
+Keep the approved radius and shadow tokens.
 
 ## Component Conventions
 
@@ -127,11 +140,11 @@ Use the exact source palette in both modes. Primary and accent are red; sidebar 
   `DropdownMenuSub` for nested settings (theme, language), `DropdownMenuSeparator`, and subtle
   `DropdownMenuLabel` sections. Keep overlays lightweight and scannable (Linear-inspired density).
 - **Feedback & Interrupts:**
-  - Use `vue-sonner` (`<Toaster />` from `@/components/ui/sonner` + `vue-sonner/style.css`) for
-    transient notifications.
-  - Use `Alert` for persistent inline status or prerequisite callouts (e.g., no channels connected).
-  - Use `AlertDialog` for blocking prerequisites or destructive confirmations with a clear primary
-    action (`[Verb] + [Noun]`).
+    - Use `vue-sonner` (`<Toaster />` from `@/components/ui/sonner` + `vue-sonner/style.css`) for
+      transient notifications.
+    - Use `Alert` for persistent inline status or prerequisite callouts (e.g., no channels connected).
+    - Use `AlertDialog` for blocking prerequisites or destructive confirmations with a clear primary
+      action (`[Verb] + [Noun]`).
 - **Icons:** `@lucide/vue`, inheriting text color; let shadcn-vue component CSS manage icon sizing.
 - **Spacing & Layout:** Prefer `flex` + `gap-*` over `space-y-*` / `space-x-*`, and `size-*` for
   equal dimensions.
@@ -142,7 +155,8 @@ Use the exact source palette in both modes. Primary and accent are red; sidebar 
   rings (`outline-ring/50`).
 - Respect `prefers-reduced-motion: reduce`.
 - Interactive buttons and `[role="button"]` use `cursor: pointer` (`pointer: true`).
-- Bilingual EN/ES marketing copy lives in `apps/marketing/src/i18n/`; Hub uses its existing translation helper. Never hardcode user-facing untranslated strings
+- Bilingual EN/ES marketing copy lives in `apps/marketing/src/i18n/`; Hub uses its existing translation helper. Never
+  hardcode user-facing untranslated strings
   and avoid fixed-width containers that truncate Spanish labels.
 
 ## Voice & Content

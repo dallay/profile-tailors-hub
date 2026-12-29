@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <caption data-slot="table-caption" :class="cn('text-muted-foreground mt-4 text-sm', props.class)">
+    <caption :class="cn('text-muted-foreground mt-4 text-sm', props.class)" data-slot="table-caption">
         <slot />
     </caption>
 </template>

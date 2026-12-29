@@ -58,8 +58,7 @@ For positive, negative, or status indicators, use Badge variants, semantic token
 ```
 
 If you need a success/positive color that doesn't exist as a semantic token, use a Badge variant or
-ask the user about adding a custom CSS variable to the theme
-(see [customization.md](../customization.md)).
+ask the user about adding a custom CSS variable to the theme (see [customization.md](../customization.md)).
 
 ---
 
@@ -104,8 +103,7 @@ To customize a component's appearance, prefer these approaches in order:
 
 1. **Built-in variants** — `variant="outline"`, `variant="destructive"`, etc.
 2. **Semantic color tokens** — `bg-primary`, `text-muted-foreground`.
-3. **CSS variables** — define custom colors in the global CSS file
-   (see [customization.md](../customization.md)).
+3. **CSS variables** — define custom colors in the global CSS file (see [customization.md](../customization.md)).
 
 ---
 

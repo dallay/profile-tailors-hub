@@ -12,7 +12,8 @@ the main data, HTTP, and event contracts.
 
 ## Product and architecture
 
-- [Business identifiers](architecture/business-identifiers.md) — UUIDv7 keys, newsletter isolation and upgrade procedure.
+- [Business identifiers](architecture/business-identifiers.md) — UUIDv7 keys, newsletter isolation and upgrade
+  procedure.
 - [System overview](architecture/system-overview.md) — current product scope, C4 context/container/
   component views, module boundaries, and contract map.
 - [Profile Tailors Hub architecture](architecture/profile-tailors-rust-suite.md) — product decisions,

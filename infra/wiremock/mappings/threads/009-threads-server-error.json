@@ -4,16 +4,24 @@
     "method": "POST",
     "urlPathPattern": "/v1.0/[a-zA-Z0-9-]+/threads",
     "headers": {
-      "Authorization": { "matches": "Bearer mock-threads-.+" }
+      "Authorization": {
+        "matches": "Bearer mock-threads-.+"
+      }
     },
     "bodyPatterns": [
-      { "matches": ".*access_token=mock-threads-.+.*" },
-      { "matches": ".*text=.*THREADS_SERVER_ERROR_TEST.*" }
+      {
+        "matches": ".*access_token=mock-threads-.+.*"
+      },
+      {
+        "matches": ".*text=.*THREADS_SERVER_ERROR_TEST.*"
+      }
     ]
   },
   "response": {
     "status": 500,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "error": {
         "message": "Mocked Threads internal server error",

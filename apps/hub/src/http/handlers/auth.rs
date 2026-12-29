@@ -13,6 +13,7 @@ use serde::Deserialize;
 use crate::identity::application::{self, Registration, RegistrationError};
 use crate::identity::domain::{Enrollment, normalize_email, valid_password_length};
 use crate::identity::laravel_adapter::LaravelEnrollmentStore;
+use crate::identity::social_login;
 use crate::models::User;
 
 #[derive(Clone, Section)]
@@ -86,7 +87,13 @@ fn private(response: Response) -> Response {
 
 #[laravel::auth::page(login)]
 pub(crate) async fn show_login() -> Page {
-    inertia::render("Auth/Login", props! { registrationOpen => registration_open() })
+    inertia::render(
+        "Auth/Login",
+        props! {
+            registrationOpen => registration_open(),
+            socialProviders => social_login::configured(&laravel::config()),
+        },
+    )
 }
 
 pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {

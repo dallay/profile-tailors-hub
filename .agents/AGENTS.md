@@ -80,8 +80,8 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   functions to an existing resource. **Why**: One verb per operation keeps a resource module short
   and makes its routes obvious.
   Enforced by: cargo test · conventions::handler_modules_expose_only_crud_verbs
-- Keep `shared/web/` framework-agnostic: no Vue, Inertia, or `@/` imports, and validate with Zod.
-  **Why**: The package is consumed by the app and by other surfaces, so it cannot depend on the app
+- Keep `shared/web/` framework-agnostic: no Vue, Inertia, or `@/` imports, and validate with Zod. **Why**: The package
+  is consumed by the app and by other surfaces, so it cannot depend on the app
   framework.
   Enforced by: node --test · conventions::shared_web_stays_framework_agnostic
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and

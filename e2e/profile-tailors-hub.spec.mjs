@@ -67,6 +67,25 @@ async function localDateTime(page, offsetMinutes) {
   }, offsetMinutes);
 }
 
+/** Picks a wall time in the composer's date picker, switching it to an exact date first. */
+async function pickSchedule(page, value, english = false) {
+  const exactDate = page.getByRole("button", { name: english ? "Pick date" : "Elegir fecha", exact: true });
+  if ((await exactDate.getAttribute("aria-pressed")) !== "true") await exactDate.click();
+  const picker = schedulePicker(page, english);
+  await picker.getByRole("button").first().click();
+  const cells = page.locator('[data-slot="calendar-cell-trigger"]:not([data-outside-view])');
+  await expect(cells.first()).toBeVisible();
+  const day = cells.and(page.locator(`[data-value="${value.slice(0, 10)}"]`));
+  if (!(await day.count())) await page.locator('[data-slot="calendar-next-button"]').click();
+  await day.click();
+  await picker.getByLabel(english ? "Time" : "Hora", { exact: true }).fill(value.slice(11, 16));
+  await expect(picker).toHaveAttribute("data-value", value);
+}
+
+function schedulePicker(page, english = false) {
+  return page.getByRole("group", { name: english ? "Schedule for" : "Programar para", exact: true });
+}
+
 test("two accounts share an invited workspace without leaking the owner’s private space", async ({
   browser,
 }) => {
@@ -157,13 +176,13 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await draft.click();
     await member.getByLabel("Texto", { exact: true }).fill("Publicación editada para LinkedIn");
     const past = await localDateTime(member, -2);
-    await member.getByLabel("Programar para").fill(past.value);
+    await pickSchedule(member, past.value);
     await member.getByRole("button", { name: "Programar", exact: true }).click();
     await expect(member.getByRole("alert")).toContainText("Elige una hora futura sin ambigüedad.");
 
     // The test must own the publication boundary, not race the scheduler at the next minute.
     const scheduled = await localDateTime(member, 10);
-    await member.getByLabel("Programar para").fill(scheduled.value);
+    await pickSchedule(member, scheduled.value);
     await member.getByRole("button", { name: "Programar", exact: true }).click();
     const calendarEntry = member.getByRole("button", { name: /Publicación editada para LinkedIn/ });
     await expect(calendarEntry).toBeVisible();
@@ -172,9 +191,9 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       name: "Calendario semanal de publicaciones",
     });
     await expect(weekCalendar.getByRole("rowheader")).toHaveCount(24);
-    await expect(weekCalendar.locator('[role="columnheader"]')).toHaveCount(8);
+    await expect(weekCalendar.getByRole("columnheader")).toHaveCount(8);
     if (scheduled.crossesWeek) await member.getByRole("button", { name: "Hoy", exact: true }).click();
-    await expect(weekCalendar.locator('[role="columnheader"][aria-current="date"]')).toHaveCount(1);
+    await expect(weekCalendar.locator('th[aria-current="date"]')).toHaveCount(1);
     if (scheduled.crossesWeek) await member.getByRole("button", { name: "Siguiente", exact: true }).click();
     await expect(calendarEntry).toBeVisible();
     await expect(calendarEntry.locator("xpath=..").locator("[data-calendar-slot]")).toHaveAttribute(
@@ -194,7 +213,8 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     );
     expect(nextSlot).not.toBeNull();
     await nextWeekSlot.click();
-    await expect(member.getByLabel("Programar para")).toHaveValue(
+    await expect(schedulePicker(member)).toHaveAttribute(
+      "data-value",
       `${nextSlot[1]}T${String(nextSlot[2]).padStart(2, "0")}:00`,
     );
     await member.keyboard.press("Escape");
@@ -280,7 +300,7 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       composer.getByText("Only Invited Member can send this post, through their own connection."),
     ).toBeVisible();
     await expect(composer.getByRole("button", { name: "Schedule", exact: true })).toHaveCount(0);
-    await expect(composer.getByLabel("Schedule for")).toHaveCount(0);
+    await expect(schedulePicker(composer, true)).toHaveCount(0);
     await expect(composer.getByRole("button", { name: "Publish now" })).toHaveCount(0);
     await expect(composer.getByRole("button", { name: "Save draft" })).toBeVisible();
     await expect(composer.getByRole("button", { name: "Delete draft" })).toBeVisible();
@@ -922,14 +942,12 @@ test("Social queue lists queued posts and open posting slots by day", async ({ p
     await openSlots.first().click();
     const composer = page.getByRole("dialog");
     await expect(composer).toBeVisible();
-    await expect(composer.getByLabel(english ? "Schedule for" : "Programar para")).toHaveValue(
+    await expect(schedulePicker(composer, english)).toHaveAttribute(
+      "data-value",
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
     );
-    await expect(
-      composer.getByText(
-        english ? /^Add to queue uses the next free slot: / : /^Añadir a la cola usa el próximo hueco libre: /,
-      ),
-    ).toBeVisible();
+    await composer.getByRole("button", { name: english ? "Next slot" : "Próximo hueco", exact: true }).click();
+    await expect(composer.getByText(english ? /^Next free slot: / : /^Próximo hueco libre: /)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(composer).toHaveCount(0);
   }
@@ -985,7 +1003,6 @@ test("Social composer counts characters like the server and previews the post", 
       const previewPanel = composer.getByRole("button", { name: english ? "Preview" : "Vista previa", exact: true });
       await previewPanel.click();
       await expect(previewPanel).toHaveAttribute("aria-pressed", "true");
-      await expect(previewPanel).toHaveAttribute("data-variant", "outline");
       await expect(
         composer.getByRole("button", { name: english ? "Edit" : "Editar", exact: true }),
       ).toHaveAttribute("aria-pressed", "false");
@@ -1404,9 +1421,14 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   await page.getByRole("button", { name: "New post", exact: true }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Post text", { exact: true }).fill("Idea created in the editor");
-  const mediaChoice = editor.getByRole("button", { name: "media-library.png", exact: true });
+  await editor.getByRole("button", { name: "Add image", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Add images", exact: true });
+  const mediaChoice = picker.getByRole("button", { name: "media-library.png", exact: true });
   await mediaChoice.click();
   await expect(mediaChoice).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: "Add image", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(editor.getByRole("list", { name: "Post images" }).locator("img")).toHaveCount(1);
   await editor.getByRole("button", { name: "Save idea", exact: true }).click();
   await expect(page).toHaveURL(/view=ideas/);
   await expect(page.getByRole("button", { name: /Idea created in the editor/ })).toBeVisible();

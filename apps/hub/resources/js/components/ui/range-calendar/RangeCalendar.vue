@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { RangeCalendarRootEmits, RangeCalendarRootProps } from 'reka-ui';
+import { RangeCalendarRoot, useForwardPropsEmits } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from 'cn';
-import { RangeCalendarRoot, useForwardPropsEmits } from 'reka-ui';
 import {
     RangeCalendarCell,
     RangeCalendarCellTrigger,
@@ -17,6 +16,7 @@ import {
     RangeCalendarNextButton,
     RangeCalendarPrevButton,
 } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<RangeCalendarRootProps & { class?: HTMLAttributes['class'] }>();
 
@@ -30,8 +30,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
     <RangeCalendarRoot
         v-slot="{ grid, weekDays }"
-        data-slot="range-calendar"
         :class="cn('p-3', props.class)"
+        data-slot="range-calendar"
         v-bind="forwarded"
     >
         <RangeCalendarHeader>

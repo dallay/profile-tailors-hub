@@ -1,10 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { post } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 import { language, t } from '@/lib/locale';
+
 type Entry = {
     id: string;
     email: string;
@@ -44,6 +45,7 @@ const props = defineProps<{
 const error = ref(''),
     busy = ref(false),
     tab = ref('waitlist');
+
 async function change(entry: Entry, action: string) {
     if (busy.value) return;
     if (
@@ -113,10 +115,10 @@ function statusLabel(value: string) {
                 :key="item"
                 :variant="tab === item ? 'default' : 'outline'"
                 @click="tab = item"
-                >{{ tabLabel(item) }}</Button
-            >
+                >{{ tabLabel(item) }}
+            </Button>
         </div>
-        <p v-if="error" role="alert" class="text-brand-destructive-text">{{ error }}</p>
+        <p v-if="error" class="text-destructive" role="alert">{{ error }}</p>
         <div v-if="tab === 'waitlist'" class="divide-y rounded-lg border">
             <p v-if="!waitlist.length" class="p-6 text-muted-foreground">
                 {{ t('No waitlist entries yet.', 'Todavía no hay solicitudes.') }}
@@ -138,18 +140,19 @@ function statusLabel(value: string) {
                 </div>
                 <div class="flex gap-2">
                     <Button
+                        :disabled="busy"
                         size="sm"
                         variant="outline"
-                        :disabled="busy"
                         @click="change(entry, entry.status === 'waiting' ? 'invited' : 'waiting')"
                         >{{
                             entry.status === 'waiting'
                                 ? t('Mark invited', 'Marcar como invitado')
                                 : t('Mark waiting', 'Marcar en espera')
-                        }}</Button
-                    ><Button size="sm" variant="ghost" :disabled="busy" @click="change(entry, 'delete')">{{
-                        t('Delete', 'Eliminar')
-                    }}</Button>
+                        }}
+                    </Button>
+                    <Button :disabled="busy" size="sm" variant="ghost" @click="change(entry, 'delete')"
+                        >{{ t('Delete', 'Eliminar') }}
+                    </Button>
                 </div>
             </div>
         </div>
@@ -172,7 +175,7 @@ function statusLabel(value: string) {
                 {{ event.actor_id ?? 'CLI' }} · {{ event.subject_id }}
             </div>
         </div>
-        <section v-else-if="deliveryHealth" class="space-y-4 rounded-lg border p-4" aria-labelledby="delivery-heading">
+        <section v-else-if="deliveryHealth" aria-labelledby="delivery-heading" class="space-y-4 rounded-lg border p-4">
             <div>
                 <h2 id="delivery-heading" class="font-semibold">
                     {{ t('Newsletter delivery', 'Envíos de newsletters') }}

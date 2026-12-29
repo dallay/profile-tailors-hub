@@ -1,13 +1,13 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ListboxItemEmits, ListboxItemProps } from 'reka-ui';
+import { ListboxItem, useForwardPropsEmits, useId } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { CheckIcon } from '@lucide/vue';
 import { reactiveOmit, useCurrentElement } from '@vueuse/core';
-import { cn } from 'cn';
-import { ListboxItem, useForwardPropsEmits, useId } from 'reka-ui';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useCommand, useCommandGroup } from '.';
+import { cn } from 'cn';
 
 const props = defineProps<ListboxItemProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<ListboxItemEmits>();

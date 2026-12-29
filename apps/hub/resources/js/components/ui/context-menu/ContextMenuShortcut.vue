@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -9,13 +9,13 @@ const props = defineProps<{
 
 <template>
     <span
-        data-slot="context-menu-shortcut"
         :class="
             cn(
-                'text-muted-foreground group-focus/context-menu-item:text-brand-on-primary ml-auto text-xs tracking-widest',
+                'text-muted-foreground group-focus/context-menu-item:text-accent-foreground ml-auto text-xs tracking-widest',
                 props.class,
             )
         "
+        data-slot="context-menu-shortcut"
     >
         <slot />
     </span>

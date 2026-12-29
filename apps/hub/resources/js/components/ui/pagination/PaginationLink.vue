@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
-import { cn } from 'cn';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -20,9 +20,6 @@ const props = withDefaults(
 
 <template>
     <a
-        :href="href"
-        data-slot="pagination-link"
-        :data-active="isActive ? '' : undefined"
         :aria-current="isActive ? 'page' : undefined"
         :class="
             cn(
@@ -34,6 +31,9 @@ const props = withDefaults(
                 props.class,
             )
         "
+        :data-active="isActive ? '' : undefined"
+        :href="href"
+        data-slot="pagination-link"
     >
         <slot />
     </a>

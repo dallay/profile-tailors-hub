@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TagsInputItemProps } from 'reka-ui';
+import { TagsInputItem, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { TagsInputItem, useForwardProps } from 'reka-ui';
 
 const props = defineProps<TagsInputItemProps & { class?: HTMLAttributes['class'] }>();
 

@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { AvatarFallbackProps } from 'reka-ui';
+import { AvatarFallback } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { AvatarFallback } from 'reka-ui';
 
 const props = defineProps<AvatarFallbackProps & { class?: HTMLAttributes['class'] }>();
 
@@ -16,7 +16,7 @@ const delegatedProps = reactiveOmit(props, 'class');
         v-bind="delegatedProps"
         :class="
             cn(
-                'bg-muted text-brand-muted-text rounded-full flex size-full items-center justify-center text-sm group-data-[size=sm]/avatar:text-xs',
+                'bg-muted text-muted-foreground rounded-full flex size-full items-center justify-center text-sm group-data-[size=sm]/avatar:text-xs',
                 props.class,
             )
         "

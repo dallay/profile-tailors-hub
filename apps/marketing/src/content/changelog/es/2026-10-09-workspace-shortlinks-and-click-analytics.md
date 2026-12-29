@@ -14,14 +14,18 @@ imageAlt: "Vista previa de enlaces cortos en Profile Tailors mostrando una URL o
 
 ## Acortado automático de URLs en nuevas publicaciones
 
-Al crear y enviar una nueva publicación desde el editor, Profile Tailors detecta ahora las URLs distintas en tu texto y las sustituye automáticamente por enlaces cortos del espacio de trabajo.
+Al crear y enviar una nueva publicación desde el editor, Profile Tailors detecta ahora las URLs distintas en tu texto y
+las sustituye automáticamente por enlaces cortos del espacio de trabajo.
 
-- El acortado funciona en modo best-effort: si un enlace falla al acortarse, la URL original permanece intacta y el editor muestra un aviso no bloqueante.
-- Las publicaciones existentes nunca se reescriben al editarlas, manteniendo intacto el texto publicado y las redirecciones previas.
+- El acortado funciona en modo best-effort: si un enlace falla al acortarse, la URL original permanece intacta y el
+  editor muestra un aviso no bloqueante.
+- Las publicaciones existentes nunca se reescriben al editarlas, manteniendo intacto el texto publicado y las
+  redirecciones previas.
 
 ## Analítica paginada de clics del espacio de trabajo
 
-Cada enlace acortado registra los conteos de redirección dentro de tu espacio de trabajo. Puedes consultar el rendimiento desde la vista autenticada de enlaces cortos con paginación y totales claros por enlace.
+Cada enlace acortado registra los conteos de redirección dentro de tu espacio de trabajo. Puedes consultar el
+rendimiento desde la vista autenticada de enlaces cortos con paginación y totales claros por enlace.
 
 - Consulta clics totales y enlaces activos sin salir del panel.
 - Todos los conteos permanecen aislados en tu espacio de trabajo y alojados en infraestructura de la UE en Fráncfort.

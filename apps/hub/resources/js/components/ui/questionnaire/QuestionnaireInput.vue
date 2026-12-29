@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import type { QuestionnaireInputType } from './useQuestionnaire';
-import { cn } from 'cn';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import type { QuestionnaireInputType } from './useQuestionnaire';
 import { getAnswerKeyShortcuts, hasInputValue, injectQuestionnaireItemContext } from './useQuestionnaire';
+import { cn } from 'cn';
 
 defineOptions({
     // The wrapper is the root element, so attributes have to reach the input.
@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div data-slot="questionnaire-input-wrapper" class="w-full group/questionnaire-input relative min-w-0">
+    <div class="w-full group/questionnaire-input relative min-w-0" data-slot="questionnaire-input-wrapper">
         <input
             v-bind="$attrs"
             :id="answerId"
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
             :class="
                 cn(
                     'dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 disabled:bg-input/50 dark:disabled:bg-input/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base focus-visible:ring-3 aria-invalid:ring-3 md:text-sm min-h-11 w-full min-w-0 transition-[color,box-shadow,background-color] outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0',
-                    'selection:bg-primary selection:text-brand-on-primary placeholder:text-muted-foreground',
+                    'selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground',
                     props.class,
                 )
             "

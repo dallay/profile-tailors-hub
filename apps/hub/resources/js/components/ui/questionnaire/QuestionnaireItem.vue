@@ -1,8 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import type { AnswerControlRegistration, QuestionnaireItemStatus } from './useQuestionnaire';
-import { cn } from 'cn';
 import { computed, onBeforeUnmount, ref, shallowRef, useAttrs, watch } from 'vue';
+import type { AnswerControlRegistration, QuestionnaireItemStatus } from './useQuestionnaire';
 import {
     compareDocumentOrder,
     getShortcutByChoiceValue,
@@ -14,6 +13,7 @@ import {
     isTextEntryTarget,
     provideQuestionnaireItemContext,
 } from './useQuestionnaire';
+import { cn } from 'cn';
 
 defineOptions({
     inheritAttrs: false,

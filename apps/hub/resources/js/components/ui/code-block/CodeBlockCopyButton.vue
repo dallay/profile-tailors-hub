@@ -1,12 +1,12 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { CheckIcon, CopyIcon } from '@lucide/vue';
 import { useClipboard } from '@vueuse/core';
 import { cn } from 'cn';
-import { Button } from '@/components/ui/button';
 
 defineOptions({ inheritAttrs: false });
 

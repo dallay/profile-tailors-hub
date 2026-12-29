@@ -13,14 +13,16 @@ imageAlt: "Preview of the Profile Tailors sidebar showing LinkedIn and Threads c
 
 ## Threads personal profile connection
 
-Threads joins LinkedIn as the second integrated platform in early access. You can initiate personal profile OAuth from Settings or directly from the sidebar Channels section.
+Threads joins LinkedIn as the second integrated platform in early access. You can initiate personal profile OAuth from
+Settings or directly from the sidebar Channels section.
 
 - Provider OAuth callbacks stay isolated from human authentication flows.
 - Publishing remains gated while platform integrations complete early-access validation.
 
 ## Channel filtering and queued counts
 
-The sidebar now displays live queued counts per connected provider and lets you switch between all channels or a single account without losing your current calendar view.
+The sidebar now displays live queued counts per connected provider and lets you switch between all channels or a single
+account without losing your current calendar view.
 
 - Filter week, day, month, and list surfaces by one or more channels.
 - URL query state preserves your active channel filter when reloading or sharing a workspace link.

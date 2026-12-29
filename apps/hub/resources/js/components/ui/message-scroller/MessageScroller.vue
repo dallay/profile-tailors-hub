@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { useMessageScrollerContext } from './useMessageScroller';
+import { cn } from 'cn';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -12,10 +12,10 @@ const { autoscrolling, scrollableAttr } = useMessageScrollerContext();
 
 <template>
     <div
-        data-slot="message-scroller"
-        :data-scrollable="scrollableAttr"
-        :data-autoscrolling="autoscrolling ? '' : undefined"
         :class="cn('group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden', props.class)"
+        :data-autoscrolling="autoscrolling ? '' : undefined"
+        :data-scrollable="scrollableAttr"
+        data-slot="message-scroller"
     >
         <slot />
     </div>

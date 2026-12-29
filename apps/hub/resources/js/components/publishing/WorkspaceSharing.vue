@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { router } from '@inertiajs/vue3';
 import { computed, reactive, ref, useId, watch } from 'vue';
 import {
@@ -169,17 +169,19 @@ const undo = () =>
 </script>
 
 <template>
-    <Card class="max-w-3xl" aria-labelledby="workspace-sharing-title">
+    <Card aria-labelledby="workspace-sharing-title" class="max-w-3xl">
         <CardHeader>
-            <CardTitle id="workspace-sharing-title" as="h2">{{
-                t('Workspace sharing', 'Compartir con el espacio de trabajo')
-            }}</CardTitle>
-            <CardDescription>{{
-                t(
-                    'Posts, ideas and images you made before sharing existed are private to you, owners included. You can share them with this workspace.',
-                    'Las publicaciones, ideas e imágenes que creaste antes de que existiera compartir son privadas para ti, incluso para los propietarios. Puedes compartirlas con este espacio.',
-                )
-            }}</CardDescription>
+            <CardTitle id="workspace-sharing-title" as="h2"
+                >{{ t('Workspace sharing', 'Compartir con el espacio de trabajo') }}
+            </CardTitle>
+            <CardDescription
+                >{{
+                    t(
+                        'Posts, ideas and images you made before sharing existed are private to you, owners included. You can share them with this workspace.',
+                        'Las publicaciones, ideas e imágenes que creaste antes de que existiera compartir son privadas para ti, incluso para los propietarios. Puedes compartirlas con este espacio.',
+                    )
+                }}
+            </CardDescription>
         </CardHeader>
         <CardContent class="grid gap-5">
             <p v-if="!hasPrivate" class="text-sm text-muted-foreground">
@@ -211,19 +213,15 @@ const undo = () =>
                             />
                             <FieldLabel
                                 :for="choice.id"
-                                class="font-normal"
                                 :text="`${choice.label} (${choice.count})`"
+                                class="font-normal"
                             />
                         </Field>
                     </FieldGroup>
                 </FieldSet>
-                <div v-if="preview" class="grid gap-2 rounded-lg border p-3 text-sm" aria-live="polite">
+                <div v-if="preview" aria-live="polite" class="grid gap-2 rounded-lg border p-3 text-sm">
                     <p>{{ t('Moves: ', 'Se mueven: ') + words(movedSummary(preview)) }}</p>
-                    <ul
-                        v-if="preview.blockers.length"
-                        role="alert"
-                        class="grid list-disc gap-1 ps-5 text-brand-destructive-text"
-                    >
+                    <ul v-if="preview.blockers.length" class="grid list-disc gap-1 ps-5 text-destructive" role="alert">
                         <li v-for="item in preview.blockers" :key="item.code">{{ blocker(item) }}</li>
                     </ul>
                     <p v-if="preview.connections + preview.schedules > 0" class="text-muted-foreground">
@@ -244,18 +242,20 @@ const undo = () =>
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" :disabled="busy" @click="askPreview">{{
-                        t('Preview', 'Vista previa')
-                    }}</Button>
-                    <Button type="button" :disabled="busy || !preview || preview.blockers.length > 0" @click="share">{{
-                        owner
-                            ? t('Share with workspace', 'Compartir con el espacio')
-                            : t('Ask to share', 'Pedir compartir')
-                    }}</Button>
+                    <Button :disabled="busy" type="button" variant="outline" @click="askPreview"
+                        >{{ t('Preview', 'Vista previa') }}
+                    </Button>
+                    <Button :disabled="busy || !preview || preview.blockers.length > 0" type="button" @click="share"
+                        >{{
+                            owner
+                                ? t('Share with workspace', 'Compartir con el espacio')
+                                : t('Ask to share', 'Pedir compartir')
+                        }}
+                    </Button>
                 </div>
             </div>
 
-            <p v-if="message" role="alert" class="text-sm text-brand-destructive-text">{{ message }}</p>
+            <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
 
             <ItemGroup
                 v-if="transfers.requests.length"
@@ -265,36 +265,36 @@ const undo = () =>
                     v-for="request in transfers.requests"
                     :key="request.id"
                     role="listitem"
-                    variant="outline"
                     size="sm"
+                    variant="outline"
                 >
                     <ItemContent>
                         <ItemTitle>{{ request.mine ? t('You', 'Tú') : request.author }}</ItemTitle>
                         <ItemDescription class="flex flex-wrap items-center gap-2">
                             <span>{{ words(movedSummary(request.preview)) }}</span>
-                            <Badge :variant="request.status === 'pending' ? 'secondary' : 'outline'">{{
-                                words(statusText(request.status))
-                            }}</Badge>
+                            <Badge :variant="request.status === 'pending' ? 'secondary' : 'outline'"
+                                >{{ words(statusText(request.status)) }}
+                            </Badge>
                             <span>{{ t('Asked ', 'Pedida el ') + date(request.requested_at) }}</span>
                         </ItemDescription>
                     </ItemContent>
                     <ItemActions v-if="request.can_decide || request.can_undo" class="flex-wrap">
                         <template v-if="request.can_decide">
-                            <Button size="sm" :disabled="busy" @click="decide(request, true)">{{
-                                t('Approve', 'Aprobar')
-                            }}</Button>
-                            <Button size="sm" variant="outline" :disabled="busy" @click="decide(request, false)">{{
-                                t('Reject', 'Rechazar')
-                            }}</Button>
+                            <Button :disabled="busy" size="sm" @click="decide(request, true)"
+                                >{{ t('Approve', 'Aprobar') }}
+                            </Button>
+                            <Button :disabled="busy" size="sm" variant="outline" @click="decide(request, false)"
+                                >{{ t('Reject', 'Rechazar') }}
+                            </Button>
                         </template>
                         <Button
                             v-if="request.can_undo"
+                            :disabled="busy"
                             size="sm"
                             variant="outline"
-                            :disabled="busy"
                             @click="previewUndo(request)"
-                            >{{ t('Undo', 'Deshacer') }}</Button
-                        >
+                            >{{ t('Undo', 'Deshacer') }}
+                        </Button>
                     </ItemActions>
                 </Item>
             </ItemGroup>
@@ -304,9 +304,9 @@ const undo = () =>
     <AlertDialog :open="!!undoing" @update:open="(open) => !open && (undoing = undefined)">
         <AlertDialogContent v-if="undoing">
             <AlertDialogHeader>
-                <AlertDialogTitle>{{
-                    t('Make these private again?', '¿Volver a hacerlos privados?')
-                }}</AlertDialogTitle>
+                <AlertDialogTitle
+                    >{{ t('Make these private again?', '¿Volver a hacerlos privados?') }}
+                </AlertDialogTitle>
                 <AlertDialogDescription class="grid gap-2">
                     <span>{{
                         t(
@@ -318,17 +318,17 @@ const undo = () =>
                     <span
                         v-for="item in undoing.preview.blockers"
                         :key="item.code"
+                        class="text-destructive"
                         role="alert"
-                        class="text-brand-destructive-text"
                         >{{ blocker(item) }}</span
                     >
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel>{{ t('Keep shared', 'Mantener compartido') }}</AlertDialogCancel>
-                <AlertDialogAction :disabled="undoing.preview.blockers.length > 0" @click="undo">{{
-                    t('Make private', 'Hacer privado')
-                }}</AlertDialogAction>
+                <AlertDialogAction :disabled="undoing.preview.blockers.length > 0" @click="undo"
+                    >{{ t('Make private', 'Hacer privado') }}
+                </AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
     </AlertDialog>

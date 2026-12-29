@@ -1,8 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
-import { cn } from 'cn';
 import { computed, onMounted, ref } from 'vue';
 import { useChart } from '.';
+import { cn } from 'cn';
 
 const props = withDefaults(
     defineProps<{
@@ -47,10 +47,10 @@ onMounted(() => {
             <component :is="itemConfig?.icon" v-if="itemConfig?.icon" />
             <div
                 v-else
-                class="h-2 w-2 shrink-0 rounded-xs"
                 :style="{
                     backgroundColor: itemConfig?.color,
                 }"
+                class="h-2 w-2 shrink-0 rounded-xs"
             />
 
             {{ itemConfig?.label }}

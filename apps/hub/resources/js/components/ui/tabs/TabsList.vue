@@ -1,11 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TabsListProps } from 'reka-ui';
+import { TabsList } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { TabsListVariants } from '.';
+import { tabsListVariants } from '.';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
-import { TabsList } from 'reka-ui';
-import { tabsListVariants } from '.';
 
 const props = withDefaults(
     defineProps<
@@ -24,10 +24,10 @@ const delegatedProps = reactiveOmit(props, 'class', 'variant');
 
 <template>
     <TabsList
-        data-slot="tabs-list"
-        :data-variant="variant"
-        v-bind="delegatedProps"
         :class="cn(tabsListVariants({ variant }), props.class)"
+        :data-variant="variant"
+        data-slot="tabs-list"
+        v-bind="delegatedProps"
     >
         <slot />
     </TabsList>

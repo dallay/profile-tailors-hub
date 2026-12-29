@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
 
@@ -10,5 +10,5 @@ const props = defineProps<SkeletonProps>();
 </script>
 
 <template>
-    <div data-slot="skeleton" :class="cn('bg-muted rounded-md animate-pulse', props.class)" />
+    <div :class="cn('bg-muted rounded-md animate-pulse', props.class)" data-slot="skeleton" />
 </template>

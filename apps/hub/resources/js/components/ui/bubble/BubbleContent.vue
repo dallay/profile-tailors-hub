@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import type { PrimitiveProps } from 'reka-ui';
+import { Primitive } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
-import { Primitive } from 'reka-ui';
 
 interface Props extends PrimitiveProps {
     class?: HTMLAttributes['class'];
@@ -15,7 +15,6 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
     <Primitive
-        data-slot="bubble-content"
         :as="as"
         :as-child="asChild"
         :class="
@@ -24,6 +23,7 @@ const props = withDefaults(defineProps<Props>(), {
                 props.class,
             )
         "
+        data-slot="bubble-content"
     >
         <slot />
     </Primitive>

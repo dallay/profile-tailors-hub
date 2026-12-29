@@ -4,16 +4,24 @@
     "method": "POST",
     "urlPath": "/rest/videos",
     "queryParameters": {
-      "action": { "equalTo": "initializeUpload" }
+      "action": {
+        "equalTo": "initializeUpload"
+      }
     },
     "bodyPatterns": [
-      { "matchesJsonPath": "$.initializeUploadRequest.owner" },
-      { "matchesJsonPath": "$.initializeUploadRequest.fileSizeBytes" }
+      {
+        "matchesJsonPath": "$.initializeUploadRequest.owner"
+      },
+      {
+        "matchesJsonPath": "$.initializeUploadRequest.fileSizeBytes"
+      }
     ]
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "value": {
         "uploadUrlsExpireAt": 4102444800000,
@@ -28,6 +36,8 @@
         "uploadToken": "local-wiremock-upload-token"
       }
     },
-    "transformers": ["response-template"]
+    "transformers": [
+      "response-template"
+    ]
   }
 }

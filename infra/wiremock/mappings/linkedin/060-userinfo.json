@@ -4,12 +4,16 @@
     "method": "GET",
     "urlPath": "/v2/userinfo",
     "headers": {
-      "Authorization": { "matches": "Bearer .+" }
+      "Authorization": {
+        "matches": "Bearer .+"
+      }
     }
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json" },
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "sub": "local-wiremock-user-001",
       "name": "WireMock Dev User",
