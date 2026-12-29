@@ -325,16 +325,31 @@ async fn detail(
     CampaignDetail,
 )> {
     let row = tx
-            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
-            c.confirmed_at,u.name AS confirmed_by,c.confirmed_revision,c.recipient_count,c.sender_from_name,c.sender_from_email,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c JOIN newsletter_publications p ON p.id=c.publication_id AND p.workspace_id=c.workspace_id
-            LEFT JOIN users u ON u.id=c.confirmed_by
-            WHERE c.id=$1 AND c.workspace_id=$2 AND c.is_automation=false")
+            .query(
+                "WITH delivery_counts AS (
+                     SELECT d.campaign_id,
+                            COUNT(*) FILTER (WHERE d.state='sent') AS sent,
+                            COUNT(*) FILTER (WHERE d.state IN ('pending','sending')) AS pending,
+                            COUNT(*) FILTER (WHERE d.state='uncertain') AS uncertain,
+                            COUNT(*) FILTER (WHERE d.state='suppressed') AS suppressed,
+                            COUNT(*) FILTER (WHERE d.state='failed') AS failed
+                     FROM newsletter_deliveries d
+                     WHERE d.campaign_id=$1
+                     GROUP BY d.campaign_id
+                 )
+                 SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
+                        c.confirmed_at,u.name AS confirmed_by,c.confirmed_revision,c.recipient_count,c.sender_from_name,c.sender_from_email,
+                        COALESCE(d.sent,0) AS sent,
+                        COALESCE(d.pending,0) AS pending,
+                        COALESCE(d.uncertain,0) AS uncertain,
+                        COALESCE(d.suppressed,0) AS suppressed,
+                        COALESCE(d.failed,0) AS failed
+                 FROM newsletter_campaigns c
+                 JOIN newsletter_publications p ON p.id=c.publication_id AND p.workspace_id=c.workspace_id
+                 LEFT JOIN users u ON u.id=c.confirmed_by
+                 LEFT JOIN delivery_counts d ON d.campaign_id=c.id
+                 WHERE c.id=$1 AND c.workspace_id=$2 AND c.is_automation=false",
+            )
             .bind(id)
             .bind(workspace)
             .select_one()
@@ -492,15 +507,37 @@ pub(crate) async fn list(
             None
         };
         let campaign_rows = tx
-            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state,c.updated_at,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c WHERE c.workspace_id=$1 AND c.publication_id=$2 AND c.is_automation=false
-            AND ($3='all' OR ($3='issues' AND c.state<>'draft') OR ($3='drafts' AND c.state='draft'))
-            ORDER BY c.id DESC LIMIT $4 OFFSET $5")
+            .query(
+                "WITH page_campaigns AS (
+                     SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state,c.updated_at
+                     FROM newsletter_campaigns c
+                     WHERE c.workspace_id=$1 AND c.publication_id=$2 AND c.is_automation=false
+                       AND ($3='all' OR ($3='issues' AND c.state<>'draft') OR ($3='drafts' AND c.state='draft'))
+                     ORDER BY c.id DESC
+                     LIMIT $4 OFFSET $5
+                 ),
+                 delivery_counts AS (
+                     SELECT d.campaign_id,
+                            COUNT(*) FILTER (WHERE d.state='sent') AS sent,
+                            COUNT(*) FILTER (WHERE d.state IN ('pending','sending')) AS pending,
+                            COUNT(*) FILTER (WHERE d.state='uncertain') AS uncertain,
+                            COUNT(*) FILTER (WHERE d.state='suppressed') AS suppressed,
+                            COUNT(*) FILTER (WHERE d.state='failed') AS failed
+                     FROM newsletter_deliveries d
+                     JOIN page_campaigns pc ON pc.id=d.campaign_id
+                     WHERE d.publication_id=$2
+                     GROUP BY d.campaign_id
+                 )
+                 SELECT c.id,c.subject,c.body,c.body_format,c.body_document,c.revision,c.state,c.updated_at,
+                        COALESCE(d.sent,0) AS sent,
+                        COALESCE(d.pending,0) AS pending,
+                        COALESCE(d.uncertain,0) AS uncertain,
+                        COALESCE(d.suppressed,0) AS suppressed,
+                        COALESCE(d.failed,0) AS failed
+                 FROM page_campaigns c
+                 LEFT JOIN delivery_counts d ON d.campaign_id=c.id
+                 ORDER BY c.id DESC",
+            )
             .bind(workspace)
             .bind(active_publication.id)
             .bind(campaign_filter)
