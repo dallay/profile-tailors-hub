@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { message, post, RequestError } from '@/lib/workspace-requests';
@@ -85,6 +86,27 @@ watch(
 );
 const shortName = computed(() => normalizeLinkSlug(slug.value));
 const path = '/w/' + props.activeWorkspace.id + '/links';
+const domainEmptyActions = computed<EmptyStateAction[]>(() =>
+    isOwner.value
+        ? [
+              {
+                  label: t('Add custom domain', 'Añadir dominio personalizado'),
+                  onClick: () => (domainDialog.value = true),
+              },
+          ]
+        : [],
+);
+const collectionEmptyActions = computed<EmptyStateAction[]>(() =>
+    isOwner.value
+        ? [{ label: t('Create a collection', 'Crear una colección'), onClick: () => (collectionDialog.value = true) }]
+        : [],
+);
+const analyticsEmptyActions = computed<EmptyStateAction[]>(() => [
+    { label: t('Create a short link', 'Crear un enlace corto'), href: `${path}?view=short-links` },
+]);
+const shortLinksEmptyActions = computed<EmptyStateAction[]>(() => [
+    { label: t('Create your first link', 'Crear primer enlace'), onClick: () => edit() },
+]);
 function edit(link?: ShortLink) {
     selected.value = link;
     slug.value = link?.slug ?? '';
@@ -302,17 +324,18 @@ async function savePreferences() {
                 {{ domainMessage }}
             </p>
             <p v-if="domainError" role="alert" class="text-sm text-brand-destructive-text">{{ domainError }}</p>
-            <Empty v-if="!domains.length">
-                <EmptyHeader>
-                    <EmptyTitle>{{ t('No custom domains yet', 'Todavía no hay dominios personalizados') }}</EmptyTitle>
-                    <EmptyDescription>{{
-                        t(
-                            'Add a domain to get a DNS TXT record to verify ownership.',
-                            'Añade un dominio para recibir un registro DNS TXT y verificar su propiedad.',
-                        )
-                    }}</EmptyDescription>
-                </EmptyHeader>
-            </Empty>
+            <ActionEmptyState
+                v-if="!domains.length"
+                class="rounded-xl border"
+                :title="t('No custom domains yet', 'Todavía no hay dominios personalizados')"
+                :description="
+                    t(
+                        'Add a domain to get a DNS TXT record to verify ownership.',
+                        'Añade un dominio para recibir un registro DNS TXT y verificar su propiedad.',
+                    )
+                "
+                :actions="domainEmptyActions"
+            />
             <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
                 <article v-for="domain in domains" :key="domain.id">
                     <Card>
@@ -417,17 +440,18 @@ async function savePreferences() {
             <p v-if="collectionError" role="alert" class="text-sm text-brand-destructive-text">
                 {{ collectionError }}
             </p>
-            <p
+            <ActionEmptyState
                 v-if="!collections.length"
-                class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
-            >
-                {{
+                class="rounded-xl border"
+                :title="t('No collections yet', 'Todavía no hay colecciones')"
+                :description="
                     t(
-                        'No collections yet. Create one to group links.',
-                        'Todavía no hay colecciones. Crea una para agrupar enlaces.',
+                        'Create a collection to group short links in this workspace.',
+                        'Crea una colección para agrupar enlaces cortos en este espacio.',
                     )
-                }}
-            </p>
+                "
+                :actions="collectionEmptyActions"
+            />
             <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
                 <article v-for="collection in collections" :key="collection.id">
                     <Card>
@@ -559,12 +583,18 @@ async function savePreferences() {
                     }}
                 </p>
             </header>
-            <p
+            <ActionEmptyState
                 v-if="!analytics.totalLinks"
-                class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
-            >
-                {{ t('No link analytics yet.', 'Todavía no hay analítica de enlaces.') }}
-            </p>
+                class="rounded-xl border"
+                :title="t('No link analytics yet', 'Todavía no hay analítica de enlaces')"
+                :description="
+                    t(
+                        'Create a short link to start recording redirect clicks.',
+                        'Crea un enlace corto para empezar a registrar clics de redirección.',
+                    )
+                "
+                :actions="analyticsEmptyActions"
+            />
             <template v-else>
                 <div class="grid min-w-0 gap-4 @lg/main:grid-cols-4">
                     <Card
@@ -678,14 +708,13 @@ async function savePreferences() {
                     >
                 </div>
             </div>
-            <p v-else class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-                {{
-                    t(
-                        'No links yet. Create one to share a destination.',
-                        'Todavía no hay enlaces. Crea uno para compartir un destino.',
-                    )
-                }}
-            </p>
+            <ActionEmptyState
+                v-else
+                class="rounded-xl border"
+                :title="t('No links yet', 'Todavía no hay enlaces')"
+                :description="t('Create one to share a destination.', 'Crea uno para compartir un destino.')"
+                :actions="shortLinksEmptyActions"
+            />
             <Dialog v-model:open="open"
                 ><DialogContent>
                     <DialogHeader
