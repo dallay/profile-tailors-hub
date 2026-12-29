@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, toRefs, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Form } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
@@ -9,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { t } from '@/lib/locale';
 import { useNewsletterWorkspace } from './workspace';
 
+const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
 const { resendAccount, sender, domains, activePublication } = toRefs(workspace.props);
@@ -32,8 +35,15 @@ function resetSender() {
 watch(activePublication, resetSender);
 watch(sender, resetSender);
 
+const confirmDeleteKey = ref(false);
+
 function deleteResendKey() {
-    postAction(path + '/providers/resend/delete', 'sending');
+    if (busy.value) return;
+    postAction(path + '/providers/resend/delete', 'sending', {
+        onFinish: () => {
+            confirmDeleteKey.value = false;
+        },
+    });
 }
 </script>
 
@@ -131,7 +141,7 @@ function deleteResendKey() {
                         type="button"
                         variant="outline"
                         :disabled="busy || !canRotateResendKey"
-                        @click="deleteResendKey"
+                        @click="confirmDeleteKey = true"
                     >
                         {{ t('Remove Resend key', 'Quitar clave Resend') }}
                     </Button>
@@ -273,4 +283,13 @@ function deleteResendKey() {
             </Card>
         </article>
     </div>
+    <ConfirmActionDialog
+        v-model:open="confirmDeleteKey"
+        :busy="busy"
+        :confirm-label="tr('common.confirm.newsletters.deleteResendKeyConfirm')"
+        :description="tr('common.confirm.newsletters.deleteResendKeyDescription')"
+        :title="tr('common.confirm.newsletters.deleteResendKeyTitle')"
+        confirm-variant="destructive"
+        @confirm="deleteResendKey"
+    />
 </template>

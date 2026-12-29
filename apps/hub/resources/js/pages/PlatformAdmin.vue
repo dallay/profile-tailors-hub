@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { router } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { post } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
@@ -42,19 +44,14 @@ const props = defineProps<{
     deliveryHealth: DeliveryHealth | null;
     csrfToken: string;
 }>();
+const { t: tr } = useI18n();
 const error = ref(''),
     busy = ref(false),
     tab = ref('waitlist');
+const pendingDelete = ref<Entry | null>(null);
 
 async function change(entry: Entry, action: string) {
     if (busy.value) return;
-    if (
-        action === 'delete' &&
-        !window.confirm(
-            t('Delete this waitlist entry and its request record?', '¿Eliminar esta solicitud y su registro asociado?'),
-        )
-    )
-        return;
     busy.value = true;
     error.value = '';
     try {
@@ -68,6 +65,13 @@ async function change(entry: Entry, action: string) {
     } finally {
         busy.value = false;
     }
+}
+
+async function confirmDelete() {
+    const entry = pendingDelete.value;
+    if (!entry || busy.value) return;
+    await change(entry, 'delete');
+    pendingDelete.value = null;
 }
 
 function tabLabel(value: string) {
@@ -150,7 +154,7 @@ function statusLabel(value: string) {
                                 : t('Mark waiting', 'Marcar en espera')
                         }}
                     </Button>
-                    <Button :disabled="busy" size="sm" variant="ghost" @click="change(entry, 'delete')"
+                    <Button :disabled="busy" size="sm" variant="ghost" @click="pendingDelete = entry"
                         >{{ t('Delete', 'Eliminar') }}
                     </Button>
                 </div>
@@ -262,5 +266,20 @@ function statusLabel(value: string) {
                 )
             }}
         </p>
+        <ConfirmActionDialog
+            :busy="busy"
+            :confirm-label="tr('common.confirm.platformAdmin.deleteWaitlistConfirm')"
+            :description="tr('common.confirm.platformAdmin.deleteWaitlistDescription')"
+            :open="Boolean(pendingDelete)"
+            :title="
+                pendingDelete
+                    ? tr('common.confirm.platformAdmin.deleteWaitlistTitle', { email: pendingDelete.email })
+                    : ''
+            "
+            confirm-variant="destructive"
+            @cancel="pendingDelete = null"
+            @confirm="confirmDelete"
+            @update:open="(value) => !value && (pendingDelete = null)"
+        />
     </WorkspaceShell>
 </template>
