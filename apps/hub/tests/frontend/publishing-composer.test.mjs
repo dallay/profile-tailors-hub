@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { postText } = await import('../../resources/js/lib/publishing-composer.ts');
+const { postText } = await import('../../resources/js/features/social/domain/composer.ts');
 
 const threads = {
     network: 'threads',
@@ -27,7 +27,7 @@ test('composer ignores surrounding whitespace the server trims', () => {
 });
 
 test('publish now asks for confirmation only when it creates a public post', async () => {
-    const { confirmsBeforePublishing } = await import('../../resources/js/lib/publishing-composer.ts');
+    const { confirmsBeforePublishing } = await import('../../resources/js/features/social/domain/composer.ts');
     assert.equal(confirmsBeforePublishing('live'), true);
     for (const target of ['simulated', 'wiremock', null]) {
         assert.equal(confirmsBeforePublishing(target), false);
@@ -43,7 +43,8 @@ const linkedin = {
 const capabilities = { linkedin, threads };
 
 test('evaluateChannels flags Threads over 500 chars while LinkedIn stays valid, and respects per-channel override', async () => {
-    const { effectiveChannelBody, evaluateChannels } = await import('../../resources/js/lib/publishing-composer.ts');
+    const { effectiveChannelBody, evaluateChannels } =
+        await import('../../resources/js/features/social/domain/composer.ts');
     const shared = 'a'.repeat(600);
 
     const withoutOverride = evaluateChannels(['linkedin', 'threads'], shared, {}, capabilities);
@@ -70,7 +71,7 @@ test('evaluateChannels flags Threads over 500 chars while LinkedIn stays valid, 
 
 test('partial channel readiness identifies disconnected, unqueueable, and live-confirmation channels', async () => {
     const { anyChannelConfirmsPublish, disconnectedChannels, unqueueableChannels } =
-        await import('../../resources/js/lib/publishing-composer.ts');
+        await import('../../resources/js/features/social/domain/composer.ts');
     const channels = {
         linkedin: {
             connected: true,
@@ -95,7 +96,7 @@ test('partial channel readiness identifies disconnected, unqueueable, and live-c
 });
 
 test('formatBatchErrors formats per-channel and general batch validation errors', async () => {
-    const { formatBatchErrors } = await import('../../resources/js/lib/publishing-composer.ts');
+    const { formatBatchErrors } = await import('../../resources/js/features/social/domain/composer.ts');
     assert.equal(
         formatBatchErrors({
             errors: {

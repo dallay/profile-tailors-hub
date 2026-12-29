@@ -1,20 +1,20 @@
 <script lang="ts" setup>
 import ActionAlert from '@/components/ActionAlert.vue';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
-import ComposerChannelPicker from '@/components/publishing/ComposerChannelPicker.vue';
-import ComposerNoChannels from '@/components/publishing/ComposerNoChannels.vue';
-import ComposerScheduleMenu, { type ScheduleMode } from '@/components/publishing/ComposerScheduleMenu.vue';
-import ComposerMedia from '@/components/publishing/ComposerMedia.vue';
-import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
-import AccountSharing from '@/components/publishing/AccountSharing.vue';
-import PublishingPreferences from '@/components/publishing/PublishingPreferences.vue';
-import PublishingPostPreview from '@/components/publishing/PublishingPostPreview.vue';
-import PublishingQueue from '@/components/publishing/PublishingQueue.vue';
-import PublishingTimeline from '@/components/publishing/PublishingTimeline.vue';
-import PublishingWeekCalendar from '@/components/publishing/PublishingWeekCalendar.vue';
-import WorkspaceSharing from '@/components/publishing/WorkspaceSharing.vue';
-import type { TransferOverview } from '@/lib/publishing-transfers';
-import type { ChannelAccount, ShareRequest } from '@/lib/publishing-account-shares';
+import ComposerChannelPicker from '@/features/social/components/ComposerChannelPicker.vue';
+import ComposerNoChannels from '@/features/social/components/ComposerNoChannels.vue';
+import ComposerScheduleMenu, { type ScheduleMode } from '@/features/social/components/ComposerScheduleMenu.vue';
+import ComposerMedia from '@/features/social/components/ComposerMedia.vue';
+import MediaLibrary from '@/features/social/components/MediaLibrary.vue';
+import AccountSharing from '@/features/social/components/AccountSharing.vue';
+import PublishingPreferences from '@/features/social/components/PublishingPreferences.vue';
+import PublishingPostPreview from '@/features/social/components/PublishingPostPreview.vue';
+import PublishingQueue from '@/features/social/components/PublishingQueue.vue';
+import PublishingTimeline from '@/features/social/components/PublishingTimeline.vue';
+import PublishingWeekCalendar from '@/features/social/components/PublishingWeekCalendar.vue';
+import WorkspaceSharing from '@/features/social/components/WorkspaceSharing.vue';
+import type { TransferOverview } from '@/features/social/domain/transfers';
+import type { ChannelAccount, ShareRequest } from '@/features/social/domain/account-shares';
 import { CalendarDate } from '@internationalized/date';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
@@ -57,12 +57,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { post, RequestError } from '@/lib/workspace-requests';
 import { formatRequestError, type RequestErrorRecovery } from '@/lib/request-errors';
-import { calendarWindow, dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
-import { instant, wallTime } from '@/lib/publishing-time';
-import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
-import { deliveryError } from '@/lib/publishing-errors';
-import { nextFreeSlot as queueSlotAfter, type Hold } from '@/lib/publishing-queue';
-import { listTabViews, postList, postListTabs, type ListView, type PostCounts } from '@/lib/publishing-lists';
+import {
+    calendarWindow,
+    dayPreview,
+    movePlannerDate,
+    plannerDates,
+    undatedDrafts,
+} from '@/features/social/domain/calendar';
+import { instant, wallTime } from '@/features/social/domain/time';
+import { refreshPublishingData, submitPublishingRequest } from '@/features/social/domain/delivery-target';
+import { deliveryError } from '@/features/social/domain/errors';
+import { nextFreeSlot as queueSlotAfter, type Hold } from '@/features/social/domain/queue';
+import { listTabViews, postList, postListTabs, type ListView, type PostCounts } from '@/features/social/domain/lists';
 import {
     ALL_CHANNELS,
     anyChannelConfirmsPublish,
@@ -77,11 +83,11 @@ import {
     type PublishingCapability,
     type PublishingChannelKey,
     type PublishingNetworkFilter,
-} from '@/lib/publishing-composer';
+} from '@/features/social/domain/composer';
 import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
-import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
+import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
 
 type Entry = {
     idea: boolean;

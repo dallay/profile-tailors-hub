@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { firstOpenMinute, hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
-import { instant, wallTime } from '@/lib/publishing-time';
+import { firstOpenMinute, hourForLocalTime, TIMELINE_HOURS } from '@/features/social/domain/calendar';
+import { instant, wallTime } from '@/features/social/domain/time';
 import { useI18n } from 'vue-i18n';
 import { Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';

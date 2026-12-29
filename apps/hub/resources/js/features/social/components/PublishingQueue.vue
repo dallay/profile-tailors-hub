@@ -3,9 +3,9 @@ import { Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
-import PublishingPostCard, { type PostCardEntry } from '@/components/publishing/PublishingPostCard.vue';
-import { type Hold, queueDays } from '@/lib/publishing-queue';
-import { wallTime } from '@/lib/publishing-time';
+import PublishingPostCard, { type PostCardEntry } from '@/features/social/components/PublishingPostCard.vue';
+import { type Hold, queueDays } from '@/features/social/domain/queue';
+import { wallTime } from '@/features/social/domain/time';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 

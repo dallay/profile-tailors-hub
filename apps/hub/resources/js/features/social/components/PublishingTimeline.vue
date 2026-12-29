@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
-import PublishingPostCard, { type PostCardEntry } from '@/components/publishing/PublishingPostCard.vue';
-import { wallTime } from '@/lib/publishing-time';
+import PublishingPostCard, { type PostCardEntry } from '@/features/social/components/PublishingPostCard.vue';
+import { wallTime } from '@/features/social/domain/time';
 import { t } from '@/lib/locale';
 
 type TimelineEntry = PostCardEntry & { network: 'linkedin' | 'threads'; due_at: number | null; media_ids: string[] };

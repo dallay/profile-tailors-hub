@@ -27,7 +27,7 @@ import {
     shareStatusText,
     switchNotice,
     waitingFor,
-} from '@/lib/publishing-account-shares';
+} from '@/features/social/domain/account-shares';
 import { post, RequestError } from '@/lib/workspace-requests';
 
 const props = defineProps<{

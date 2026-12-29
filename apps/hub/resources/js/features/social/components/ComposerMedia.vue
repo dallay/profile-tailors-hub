@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { t } from '@/lib/locale';
-import { imageFiles, uploadImage } from '@/lib/publishing-media';
+import { imageFiles, uploadImage } from '@/features/social/domain/media';
 import { cn } from '@/lib/utils';
 import MediaPickerDialog from './MediaPickerDialog.vue';
 

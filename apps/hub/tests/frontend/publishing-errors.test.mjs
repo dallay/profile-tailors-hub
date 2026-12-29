@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { deliveryError } = await import('../../resources/js/lib/publishing-errors.ts');
+const { deliveryError } = await import('../../resources/js/features/social/domain/errors.ts');
 
 // Every code the worker and delivery guard store on a publication.
 const stored = [

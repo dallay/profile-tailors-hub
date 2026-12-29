@@ -10,8 +10,8 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ownAccount, type ChannelAccount } from '@/lib/publishing-account-shares';
-import { channelDisplayName, type PublishingChannelKey } from '@/lib/publishing-composer';
+import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import { channelDisplayName, type PublishingChannelKey } from '@/features/social/domain/composer';
 import { useI18n } from 'vue-i18n';
 import { cn } from '@/lib/utils';
 

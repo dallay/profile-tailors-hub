@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { postList, postListTabs } = await import('../../resources/js/lib/publishing-lists.ts');
+const { postList, postListTabs } = await import('../../resources/js/features/social/domain/lists.ts');
 
 const posts = [
     { id: 'idea', idea: true, state: 'draft' },

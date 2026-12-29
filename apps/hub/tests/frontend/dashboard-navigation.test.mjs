@@ -10,7 +10,7 @@ function source(path) {
 }
 
 const applicationNavigation = await import('../../resources/js/lib/application-navigation.ts').catch(() => ({}));
-const publishingDeliveryTarget = await import('../../resources/js/lib/publishing-delivery-target.ts');
+const publishingDeliveryTarget = await import('../../resources/js/features/social/domain/delivery-target.ts');
 
 test('workspace settings use the product rail and platform controls stay account scoped', () => {
     const navigation = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
@@ -54,7 +54,7 @@ test('workspace shell separates the product rail from contextual navigation', ()
 });
 
 test('Social and Newsletters side navigation stays synced with supported URL state', () => {
-    const publishing = source('../../resources/js/pages/Publishing.vue');
+    const publishing = source('../../resources/js/features/social/pages/Publishing.vue');
     const newsletters = source('../../resources/js/components/newsletters/workspace.ts');
     assert.match(publishing, /WorkspaceShell :title="pageTitle"/);
     assert.match(publishing, /publishingViewFromUrl\(page\.url\)/);
@@ -64,7 +64,7 @@ test('Social and Newsletters side navigation stays synced with supported URL sta
 });
 
 test('Publishing refreshes and submits the current delivery target', async () => {
-    const publishing = source('../../resources/js/pages/Publishing.vue');
+    const publishing = source('../../resources/js/features/social/pages/Publishing.vue');
     assert.match(publishing, /refreshPublishingData\(\(options\) => router\.reload\(options\)\)/);
     assert.match(
         publishing,

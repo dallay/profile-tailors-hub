@@ -1,4 +1,4 @@
-import type { Hold } from './publishing-queue';
+import type { Hold } from './queue';
 
 export type PublishingChannelKey = 'linkedin' | 'threads';
 export type PublishingNetworkFilter = PublishingChannelKey | 'all';

@@ -15,7 +15,13 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { t } from '@/lib/locale';
-import { imageFiles, type LibraryImage, type LibraryPage, type StockPhoto, uploadImage } from '@/lib/publishing-media';
+import {
+    imageFiles,
+    type LibraryImage,
+    type LibraryPage,
+    type StockPhoto,
+    uploadImage,
+} from '@/features/social/domain/media';
 import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 

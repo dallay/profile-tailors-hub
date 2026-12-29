@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const { accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor } =
-    await import('../../resources/js/lib/publishing-account-shares.ts');
+    await import('../../resources/js/features/social/domain/account-shares.ts');
 
 test('an account is named by its profile, or by its provider when the profile has no name', () => {
     assert.deepEqual(accountName({ provider: 'linkedin', displayName: 'Ana Pérez' }), ['Ana Pérez', 'Ana Pérez']);

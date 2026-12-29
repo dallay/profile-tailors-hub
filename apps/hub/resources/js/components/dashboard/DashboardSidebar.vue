@@ -21,7 +21,7 @@ import {
 import { type Component, computed, ref } from 'vue';
 import SidebarChannels from '@/components/dashboard/SidebarChannels.vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
-import type { ChannelAccount } from '@/lib/publishing-account-shares';
+import type { ChannelAccount } from '@/features/social/domain/account-shares';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import CreateWorkspaceDialog from '@/components/dashboard/CreateWorkspaceDialog.vue';

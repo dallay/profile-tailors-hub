@@ -3,7 +3,7 @@ import { Link2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { channelDisplayName, type PublishingChannelKey } from '@/lib/publishing-composer';
+import { channelDisplayName, type PublishingChannelKey } from '@/features/social/domain/composer';
 
 defineProps<{ connectable: PublishingChannelKey[]; busy?: boolean }>();
 const emit = defineEmits<{ connect: [network: PublishingChannelKey] }>();

@@ -29,7 +29,7 @@ import {
     type TransferOverview,
     type TransferRequest,
     type UndoPreview,
-} from '@/lib/publishing-transfers';
+} from '@/features/social/domain/transfers';
 import { post, RequestError } from '@/lib/workspace-requests';
 
 const props = defineProps<{ transfers: TransferOverview; workspaceId: string; csrf: string; owner: boolean }>();

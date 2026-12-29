@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CalendarDate } from '@internationalized/date';
 
-const calendar = await import('../../resources/js/lib/publishing-calendar.ts').catch(() => ({}));
+const calendar = await import('../../resources/js/features/social/domain/calendar.ts').catch(() => ({}));
 
 test('weekly and monthly planner ranges start Sunday across month and year boundaries', () => {
     assert.equal(typeof calendar.plannerDates, 'function');

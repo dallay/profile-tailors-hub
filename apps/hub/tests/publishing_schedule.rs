@@ -54,7 +54,6 @@ async fn publishing_schedule_defaults_to_empty_for_a_new_channel(app: Applicatio
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .component("Publishing")
         .equals("schedule.enabled", false)
         .equals("schedule.timeZone", "UTC")
         .equals("schedule.slots", json!([]));
@@ -135,7 +134,6 @@ async fn publishing_schedule_queue_uses_the_next_slot_for_the_selected_channel(
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .component("Publishing")
         .has_count("posts", 1)
         .equals("posts.0.state", "scheduled");
     Ok(())

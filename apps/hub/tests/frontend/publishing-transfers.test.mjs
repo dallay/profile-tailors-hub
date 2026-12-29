@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const { blockerText, itemCount, keptSummary, movedSummary, statusText } =
-    await import('../../resources/js/lib/publishing-transfers.ts');
+    await import('../../resources/js/features/social/domain/transfers.ts');
 
 test('every blocker the server reports reads as words in English and Spanish', () => {
     for (const code of ['posts_need_images', 'images_used_elsewhere', 'nothing_to_share', 'author_left']) {

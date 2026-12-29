@@ -147,7 +147,7 @@ test('Error.vue reads shared accountName and wires recovery actions', () => {
 });
 
 test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState with calm attention zero-state', () => {
-    const publishing = readVue('../../resources/js/pages/Publishing.vue');
+    const publishing = readVue('../../resources/js/features/social/pages/Publishing.vue');
     assert.match(publishing.source, /formatRequestError\(reason, t,/);
     assert.match(publishing.source, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
     assert.match(publishing.source, /Only its author can send this post/);
@@ -159,7 +159,7 @@ test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState 
 });
 
 test('PublishingQueue, Dashboard, and Links adopt ActionEmptyState and respect permissions and calm states', () => {
-    const queue = readVue('../../resources/js/components/publishing/PublishingQueue.vue');
+    const queue = readVue('../../resources/js/features/social/components/PublishingQueue.vue');
     assert.match(queue.source, /<ActionEmptyState/);
     assert.match(queue.source, /props\.scheduleEnabled/);
     assert.match(queue.source, /props\.preferencesHref/);
