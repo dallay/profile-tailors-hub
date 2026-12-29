@@ -12,6 +12,8 @@
 
     <script{% if csp_nonce() %} nonce="{{ csp_nonce() }}"{% endif %}>
         const root = document.documentElement
+        // The languages in resources/js/shared/i18n/locales.ts.
+        const locales = ['en', 'es']
         let language
         let theme
         try {
@@ -20,14 +22,14 @@
         } catch {
         }
         try {
-            language = document.cookie.match(/(?:^|;\s*)pt_language=(en|es)(?:;|$)/)?.[1] ?? language
+            language = document.cookie.match(/(?:^|;\s*)pt_language=([a-z]{2})(?:;|$)/)?.[1] ?? language
             theme = document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? theme
         } catch {
         }
         const supported = (navigator.languages?.length ? navigator.languages : [navigator.language])
             .map(value => value?.toLowerCase().split('-')[0])
-            .find(value => value === 'es' || value === 'en')
-        root.lang = language === 'en' || language === 'es' ? language : (supported ?? 'en')
+            .find(value => locales.includes(value))
+        root.lang = locales.includes(language) ? language : (supported ?? 'en')
         root.dataset.themeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
         const dark = root.dataset.themeMode === 'dark' ||
             (root.dataset.themeMode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
@@ -35,7 +37,13 @@
         root.style.colorScheme = dark ? 'dark' : 'light'
     </script>
 
-    {{ vite("resources/js/app.ts", "resources/js/pages/" ~page.component ~".vue") }}
+    {#- Mirrors pagePath() in resources/js/shared/pages.ts: `<feature>/<Page>` lives in features/<feature>/pages/. #}
+    {%- set segments = page.component|split("/")|list %}
+    {%- if segments|length > 1 and segments[0] is lower %}
+    {{ vite("resources/js/app.ts", "resources/js/features/" ~ segments[0] ~ "/pages/" ~ segments[1:]|join("/") ~ ".vue") }}
+    {%- else %}
+    {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
+    {%- endif %}
     {{ inertia_head }}
 </head>
 <body class="antialiased">
