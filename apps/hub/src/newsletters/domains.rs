@@ -6,7 +6,11 @@ use serde::Serialize;
 use serde_json::Value;
 use url::Url;
 
-use crate::{config::services::ResendReconciliation, newsletters::providers};
+use crate::{
+    config::services::ResendReconciliation,
+    newsletters::providers,
+    workspaces::access::{self, Lock},
+};
 
 use super::infrastructure::resend_api::{ResendApiClient, ResendDomain};
 
@@ -65,14 +69,6 @@ fn records_json(domain: &ResendDomain) -> laravel::Result<Value> {
     serde_json::to_value(&domain.records).map_err(|error| laravel::Error::msg(error.to_string()))
 }
 
-async fn authorize_workspace_owner(
-    tx: &mut Transaction<'_>,
-    workspace: uuid::Uuid,
-    user: uuid::Uuid,
-) -> laravel::Result<()> {
-    super::authorize_owner(tx, workspace, user).await
-}
-
 pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDomain) -> laravel::Result<uuid::Uuid> {
     let name = normalize_domain(&input.name)?;
     let lookup_name = name.clone();
@@ -84,7 +80,7 @@ pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDo
         invalid!(region => "Select a supported Resend region.");
     }
     db::transaction(async move |tx| {
-        authorize_workspace_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         if tx
             .query("SELECT id FROM newsletter_domains WHERE workspace_id=$1 AND provider='resend' AND domain_name=$2")
             .bind(workspace)
@@ -110,7 +106,7 @@ pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDo
     let remote_region = remote.region.clone();
     let remote_status = remote.status.clone();
     match db::transaction(async move |tx| {
-        authorize_workspace_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         let now = laravel::now().timestamp().as_second();
         let row = tx
             .query(
@@ -147,7 +143,7 @@ pub(crate) async fn refresh(
     verify: bool,
 ) -> laravel::Result<()> {
     let provider_id = db::transaction(async move |tx| {
-        authorize_workspace_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         tx.query(
             "SELECT provider_domain_id FROM newsletter_domains WHERE id=$1 AND workspace_id=$2 AND provider='resend'",
         )
@@ -170,7 +166,7 @@ pub(crate) async fn refresh(
     };
     let records = records_json(&remote)?;
     db::transaction(async move |tx| {
-        authorize_workspace_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         tx.query("UPDATE newsletter_domains SET status=$1,records=$2,updated_at=$3 WHERE id=$4 AND workspace_id=$5 AND provider='resend' RETURNING id")
             .bind(remote.status)
             .bind(records)
@@ -188,7 +184,7 @@ pub(crate) async fn refresh(
 
 pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     let provider_id = db::transaction(async move |tx| {
-        authorize_workspace_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         if tx
             .query("SELECT id FROM newsletter_publication_senders WHERE domain_id=$1 AND workspace_id=$2")
             .bind(id)
@@ -216,7 +212,7 @@ pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uu
     let provider = provider(api_key)?;
     provider.delete_domain(&provider_id).await?;
     db::transaction(async move |tx| {
-        authorize_workspace_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         tx.query("DELETE FROM newsletter_domains WHERE id=$1 AND workspace_id=$2 RETURNING id")
             .bind(id)
             .bind(workspace)

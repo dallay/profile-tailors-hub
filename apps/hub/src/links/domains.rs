@@ -79,14 +79,8 @@ fn normalize_domain(value: &str) -> laravel::Result<String> {
 
 pub(crate) async fn list(workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Vec<Domain>> {
     db::transaction(async move |tx| {
-        let row = tx
-            .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2")
-            .bind(workspace)
-            .bind(user)
-            .select_one()
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        let owner = row.try_get::<String>("role")? == "owner";
+        let owner =
+            crate::workspaces::access::is_owner(tx, workspace, user, crate::workspaces::access::Lock::Unlocked).await?;
         tx.query(
             "SELECT id,domain_name AS name,status,verification_host,
                     CASE WHEN $2 THEN verification_token ELSE NULL END AS verification_token,created_at,verified_at
@@ -107,7 +101,13 @@ pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDo
     let token = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
     let verification_host = format!("_profiletailors-verification.{domain}");
     db::transaction(async move |tx| {
-        authorize_owner_tx(tx, workspace, user).await?;
+        crate::workspaces::access::require_owner(
+            tx,
+            workspace,
+            user,
+            crate::workspaces::access::Lock::Unlocked,
+        )
+        .await?;
         if tx.query("SELECT id FROM link_domains WHERE domain_name=$1")
             .bind(&domain)
             .select_one()
@@ -142,7 +142,13 @@ pub async fn verify_with(
     id: uuid::Uuid,
 ) -> laravel::Result<bool> {
     let (verification_host, token, status) = db::transaction(async move |tx| {
-        authorize_owner_tx(tx, workspace, user).await?;
+        crate::workspaces::access::require_owner(
+            tx,
+            workspace,
+            user,
+            crate::workspaces::access::Lock::Unlocked,
+        )
+        .await?;
         let row = tx.query("SELECT verification_host,verification_token,status FROM link_domains WHERE id=$1 AND workspace_id=$2 FOR UPDATE")
             .bind(id)
             .bind(workspace)
@@ -161,7 +167,13 @@ pub async fn verify_with(
         return Ok(false);
     }
     db::transaction(async move |tx| {
-        authorize_owner_tx(tx, workspace, user).await?;
+        crate::workspaces::access::require_owner(
+            tx,
+            workspace,
+            user,
+            crate::workspaces::access::Lock::Unlocked,
+        )
+        .await?;
         let verified_at = laravel::now().timestamp().as_second();
         let updated = tx
             .query("UPDATE link_domains SET status='verified',verified_at=$1,updated_at=$1 WHERE id=$2 AND workspace_id=$3 AND status='pending' AND verification_token=$4 RETURNING id")
@@ -176,27 +188,10 @@ pub async fn verify_with(
     .await
 }
 
-async fn authorize_owner_tx(
-    tx: &mut laravel::db::Transaction<'_>,
-    workspace: uuid::Uuid,
-    user: uuid::Uuid,
-) -> laravel::Result<()> {
-    let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2")
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if row.try_get::<String>("role")? != "owner" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
-}
-
 pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
-        authorize_owner_tx(tx, workspace, user).await?;
+        crate::workspaces::access::require_owner(tx, workspace, user, crate::workspaces::access::Lock::Unlocked)
+            .await?;
         tx.query("DELETE FROM link_domains WHERE id=$1 AND workspace_id=$2 RETURNING id")
             .bind(id)
             .bind(workspace)
