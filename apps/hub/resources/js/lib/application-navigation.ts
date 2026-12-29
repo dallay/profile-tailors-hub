@@ -449,11 +449,11 @@ const publishingViews = [
 ] as const;
 export type PublishingView = (typeof publishingViews)[number];
 
-export type PublishingNetwork = 'linkedin' | 'threads';
+export type PublishingNetwork = 'linkedin' | 'threads' | 'all';
 
 export function publishingNetworkFromUrl(url: string): PublishingNetwork | undefined {
     const network = queryValue(url, 'network');
-    return network === 'linkedin' || network === 'threads' ? network : undefined;
+    return network === 'linkedin' || network === 'threads' || network === 'all' ? network : undefined;
 }
 
 export function publishingViewFromUrl(url: string): PublishingView {

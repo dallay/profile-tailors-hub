@@ -249,6 +249,7 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
             route.get("/w/{workspace}/publishing", publishing::index);
             route.post("/w/{workspace}/publishing/posts", publishing::edit);
+            route.post("/w/{workspace}/publishing/posts/batch", publishing::store);
             route.post("/w/{workspace}/publishing/schedule", publishing_schedule::store);
             route.post("/w/{workspace}/publishing/connect", publishing::connect);
             route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);

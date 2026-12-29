@@ -2,14 +2,15 @@
 import { Link } from '@inertiajs/vue3';
 import { Clock3, Plus, Send } from '@lucide/vue';
 import { computed } from 'vue';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import { Badge } from '@/components/ui/badge';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { type Hold, queueDays } from '@/lib/publishing-queue';
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 
 type QueueEntry = {
     id: string;
+    network?: 'linkedin' | 'threads';
     body: string;
     state: string;
     due_at: number | null;
@@ -45,6 +46,12 @@ function dayLabel(at: number) {
 function time(at: number) {
     return wallTime(at, props.zone).slice(11);
 }
+
+const emptyActions = computed<EmptyStateAction[]>(() =>
+    props.scheduleEnabled
+        ? [{ label: t('Create a post', 'Crear una publicación'), onClick: () => emit('create', '') }]
+        : [{ label: t('Configure posting times', 'Configurar horarios'), href: props.preferencesHref }],
+);
 </script>
 <template>
     <section :aria-label="t('Queue by day', 'Cola por día')" class="grid min-w-0 gap-6">
@@ -79,11 +86,16 @@ function time(at: number) {
                                 errorLabel(item.post.error)
                             }}</span>
                         </span>
-                        <Badge class="shrink-0" variant="secondary">
-                            <Clock3 v-if="item.post.state === 'scheduled'" aria-hidden="true" />
-                            <Send v-else aria-hidden="true" />
-                            {{ stateLabel(item.post.state) }}
-                        </Badge>
+                        <div class="flex shrink-0 items-center gap-1.5">
+                            <Badge v-if="item.post.network" variant="outline">
+                                {{ item.post.network === 'threads' ? 'Threads' : 'LinkedIn' }}
+                            </Badge>
+                            <Badge variant="secondary">
+                                <Clock3 v-if="item.post.state === 'scheduled'" aria-hidden="true" />
+                                <Send v-else aria-hidden="true" />
+                                {{ stateLabel(item.post.state) }}
+                            </Badge>
+                        </div>
                     </button>
                     <button
                         v-else
@@ -101,15 +113,15 @@ function time(at: number) {
                 </li>
             </ol>
         </section>
-        <Empty v-if="!days.length" class="rounded-xl border">
-            <EmptyHeader>
-                <EmptyTitle as="h2">{{ t('Nothing in the queue', 'La cola está vacía') }}</EmptyTitle>
-                <EmptyDescription
-                    >{{
-                        t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.')
-                    }}
-                </EmptyDescription>
-            </EmptyHeader>
-        </Empty>
+        <ActionEmptyState
+            v-if="!days.length"
+            class="rounded-xl border"
+            title-as="h2"
+            :title="t('Nothing in the queue', 'La cola está vacía')"
+            :description="
+                t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.')
+            "
+            :actions="emptyActions"
+        />
     </section>
 </template>

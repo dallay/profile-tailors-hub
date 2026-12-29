@@ -26,7 +26,7 @@ const props = defineProps<{
     picker?: boolean;
     selected?: string;
 }>();
-const emit = defineEmits<{ choose: [id: string] }>();
+const emit = defineEmits<{ choose: [id: string | undefined] }>();
 const busy = ref(false),
     message = ref('');
 const input = ref<HTMLInputElement>();
@@ -278,9 +278,10 @@ async function remove(file: MediaFile) {
                 :class="cn(selected === file.id && 'border-primary')"
             >
                 <button
+                    type="button"
                     class="block w-full text-left hover:bg-muted"
                     :aria-pressed="selected === file.id"
-                    @click="emit('choose', file.id)"
+                    @click="emit('choose', selected === file.id ? undefined : file.id)"
                 >
                     <img
                         :src="path + '/' + file.id"

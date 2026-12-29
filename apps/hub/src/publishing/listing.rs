@@ -7,7 +7,7 @@
 
 use super::{
     access::Access,
-    application::{Author, Entry, Listed},
+    application::{Entry, Listed},
 };
 use laravel::db::{FromRow, Transaction};
 use serde::Serialize;
@@ -223,7 +223,7 @@ pub(crate) struct Read {
 // Column list shared by every page query: `d` is the delivery, `p` the post, `u` its author.
 macro_rules! columns {
     () => {
-        "p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+        "p.id,p.network,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,u.name AS author"
     };
 }
@@ -259,6 +259,26 @@ macro_rules! by_post {
         )
     };
 }
+macro_rules! by_post_all {
+    ($idea:literal, $cmp:literal, $dir:literal) => {
+        concat!(
+            "SELECT ",
+            columns!(),
+            " FROM posts p
+             CROSS JOIN LATERAL (SELECT * FROM publications WHERE post_id=p.id OFFSET 0) d
+             JOIN users u ON u.id=p.created_by
+             WHERE p.workspace_id=$1 AND ",
+            visible!(),
+            " AND p.idea=",
+            $idea,
+            " AND ($3::uuid IS NULL OR p.id",
+            $cmp,
+            "$3) ORDER BY p.id ",
+            $dir,
+            " LIMIT $4"
+        )
+    };
+}
 // A list of the posts in one delivery state, newest first.
 macro_rules! by_state {
     ($state:literal, $ideas:literal, $cmp:literal, $dir:literal) => {
@@ -284,6 +304,27 @@ macro_rules! by_state {
             ", d.post_id ",
             $dir,
             " LIMIT $5"
+        )
+    };
+}
+macro_rules! by_state_all {
+    ($state:literal, $ideas:literal, $cmp:literal, $dir:literal) => {
+        concat!(
+            "SELECT ",
+            columns!(),
+            " FROM publications d
+             CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
+             JOIN users u ON u.id=p.created_by
+             WHERE d.workspace_id=$1 AND d.state='",
+            $state,
+            "' AND ",
+            visible!(),
+            $ideas,
+            " AND ($3::uuid IS NULL OR d.post_id",
+            $cmp,
+            "$3) ORDER BY d.post_id ",
+            $dir,
+            " LIMIT $4"
         )
     };
 }
@@ -334,6 +375,24 @@ macro_rules! attention {
         )
     };
 }
+macro_rules! attention_all {
+    ($cmp:literal, $dir:literal) => {
+        concat!(
+            "SELECT ",
+            columns!(),
+            " FROM publications d
+             CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
+             JOIN users u ON u.id=p.created_by
+             WHERE d.workspace_id=$1 AND d.state IN ('failed','uncertain') AND ",
+            visible!(),
+            " AND ($3::uuid IS NULL OR d.post_id",
+            $cmp,
+            "$3) ORDER BY d.post_id ",
+            $dir,
+            " LIMIT $4"
+        )
+    };
+}
 macro_rules! queue {
     ($cmp:literal, $dir:literal) => {
         concat!(
@@ -359,6 +418,27 @@ macro_rules! queue {
         )
     };
 }
+macro_rules! queue_all {
+    ($cmp:literal, $dir:literal) => {
+        concat!(
+            "SELECT ",
+            columns!(),
+            " FROM publications d
+             CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
+             JOIN users u ON u.id=p.created_by
+             WHERE d.workspace_id=$1 AND d.state IN ('queued','scheduled','publishing') AND ",
+            visible!(),
+            " AND ($3::bigint IS NULL OR (d.due_at, d.post_id) ",
+            $cmp,
+            " ($3, $4))
+             ORDER BY d.due_at ",
+            $dir,
+            ", d.post_id ",
+            $dir,
+            " LIMIT $5"
+        )
+    };
+}
 
 /// A page query in reading order and its mirror, which reads the page before a cursor.
 struct Paged {
@@ -369,25 +449,49 @@ const IDEAS: Paged = Paged {
     forward: by_post!("true", "<", "DESC"),
     backward: by_post!("true", ">", "ASC"),
 };
+const IDEAS_ALL: Paged = Paged {
+    forward: by_post_all!("true", "<", "DESC"),
+    backward: by_post_all!("true", ">", "ASC"),
+};
 const ALL: Paged = Paged {
     forward: by_post!("false", "<", "DESC"),
     backward: by_post!("false", ">", "ASC"),
+};
+const ALL_ALL: Paged = Paged {
+    forward: by_post_all!("false", "<", "DESC"),
+    backward: by_post_all!("false", ">", "ASC"),
 };
 const DRAFTS: Paged = Paged {
     forward: by_state!("draft", " AND NOT p.idea", "<", "DESC"),
     backward: by_state!("draft", " AND NOT p.idea", ">", "ASC"),
 };
+const DRAFTS_ALL: Paged = Paged {
+    forward: by_state_all!("draft", " AND NOT p.idea", "<", "DESC"),
+    backward: by_state_all!("draft", " AND NOT p.idea", ">", "ASC"),
+};
 const PUBLISHED: Paged = Paged {
     forward: by_state!("published", "", "<", "DESC"),
     backward: by_state!("published", "", ">", "ASC"),
+};
+const PUBLISHED_ALL: Paged = Paged {
+    forward: by_state_all!("published", "", "<", "DESC"),
+    backward: by_state_all!("published", "", ">", "ASC"),
 };
 const ATTENTION: Paged = Paged {
     forward: attention!("<", "DESC"),
     backward: attention!(">", "ASC"),
 };
+const ATTENTION_ALL: Paged = Paged {
+    forward: attention_all!("<", "DESC"),
+    backward: attention_all!(">", "ASC"),
+};
 const QUEUE: Paged = Paged {
     forward: queue!(">", "ASC"),
     backward: queue!("<", "DESC"),
+};
+const QUEUE_ALL: Paged = Paged {
+    forward: queue_all!(">", "ASC"),
+    backward: queue_all!("<", "DESC"),
 };
 // The dated posts of a window, ranked within each local day. The window function needs every
 // row of the window for the exact day totals; the per-day limit bounds what the page receives.
@@ -411,14 +515,45 @@ macro_rules! in_window {
         )
     };
 }
+macro_rules! in_window_all {
+    ($select:literal, $tail:literal) => {
+        concat!(
+            "WITH ranked AS (
+                SELECT d.post_id, l.day,
+                       row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
+                       count(*) OVER (PARTITION BY l.day) AS total
+                FROM publications d
+                CROSS JOIN LATERAL (SELECT idea, visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
+                CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $5, 'YYYY-MM-DD') AS day) l
+                WHERE d.workspace_id=$1 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
+                  AND d.due_at>=$3 AND d.due_at<$4 AND NOT p.idea AND ",
+            visible!(),
+            "
+            ) ",
+            $select,
+            $tail
+        )
+    };
+}
 const CALENDAR_POSTS: &str = in_window!(
-    "SELECT p.id,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+    "SELECT p.id,p.network,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,u.name AS author
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
      JOIN users u ON u.id=p.created_by",
     " WHERE r.rank<=$7 ORDER BY d.due_at, d.post_id"
 );
+const CALENDAR_POSTS_ALL: &str = in_window_all!(
+    "SELECT p.id,p.network,p.revision,p.body,p.media_id,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+         p.visibility,p.created_by,d.scheduled_by,u.name AS author
+     FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
+     JOIN users u ON u.id=p.created_by",
+    " WHERE r.rank<=$6 ORDER BY d.due_at, d.post_id"
+);
 const CALENDAR_DAYS: &str = in_window!(
+    "SELECT day, max(total) AS total FROM ranked",
+    " GROUP BY day ORDER BY day"
+);
+const CALENDAR_DAYS_ALL: &str = in_window_all!(
     "SELECT day, max(total) AS total FROM ranked",
     " GROUP BY day ORDER BY day"
 );
@@ -432,6 +567,16 @@ const UNDATED_POSTS: &str = concat!(
     visible!(),
     " ORDER BY d.workspace_id DESC, d.network DESC, d.state DESC, d.post_id DESC LIMIT $4"
 );
+const UNDATED_POSTS_ALL: &str = concat!(
+    "SELECT ",
+    columns!(),
+    " FROM publications d
+     CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
+     JOIN users u ON u.id=p.created_by
+     WHERE d.workspace_id=$1 AND d.state='draft' AND d.due_at IS NULL AND NOT p.idea AND ",
+    visible!(),
+    " ORDER BY d.post_id DESC LIMIT $3"
+);
 // Exact counts read every visible row of the channel once: O(n) for the workspace channel, never
 // for other tenants. A maintained counter would put one hot row behind every delivery update.
 const COUNTS: &str = concat!(
@@ -441,41 +586,71 @@ const COUNTS: &str = concat!(
     visible!(),
     " GROUP BY p.idea, d.state, dated"
 );
+const COUNTS_ALL: &str = concat!(
+    "SELECT p.idea, d.state, d.due_at IS NOT NULL AS dated, count(*) AS count
+     FROM publications d JOIN posts p ON p.id=d.post_id
+     WHERE d.workspace_id=$1 AND ",
+    visible!(),
+    " GROUP BY p.idea, d.state, dated"
+);
+
+#[derive(Clone, Copy)]
+pub(crate) struct Scope {
+    pub workspace: uuid::Uuid,
+    pub user: uuid::Uuid,
+    pub network: Option<&'static str>,
+}
 
 pub(crate) async fn read(
     tx: &mut Transaction<'_>,
     access: Access,
-    author: Author,
+    scope: Scope,
     window: &Window,
-    shared: bool,
+    shared: (bool, bool),
 ) -> laravel::Result<Read> {
     let mut counts = Counts::default();
-    for tally in tx
-        .query(COUNTS)
-        .bind(author.workspace)
-        .bind(author.user)
-        .bind(author.network())
-        .select_as::<Tally>()
-        .await?
-    {
+    let tallies = match scope.network {
+        Some(network) => {
+            tx.query(COUNTS)
+                .bind(scope.workspace)
+                .bind(scope.user)
+                .bind(network)
+                .select_as::<Tally>()
+                .await?
+        }
+        None => {
+            tx.query(COUNTS_ALL)
+                .bind(scope.workspace)
+                .bind(scope.user)
+                .select_as::<Tally>()
+                .await?
+        }
+    };
+    for tally in tallies {
         counts.add(tally);
     }
     let mut cursors = (None, None);
     let (rows, calendar) = match window {
         Window::List { view, page } => {
-            let sql = match view {
-                ListView::Ideas => IDEAS,
-                ListView::All => ALL,
-                ListView::Drafts => DRAFTS,
-                ListView::Published => PUBLISHED,
-                ListView::Attention => ATTENTION,
+            let sql = match (view, scope.network.is_some()) {
+                (ListView::Ideas, true) => IDEAS,
+                (ListView::Ideas, false) => IDEAS_ALL,
+                (ListView::All, true) => ALL,
+                (ListView::All, false) => ALL_ALL,
+                (ListView::Drafts, true) => DRAFTS,
+                (ListView::Drafts, false) => DRAFTS_ALL,
+                (ListView::Published, true) => PUBLISHED,
+                (ListView::Published, false) => PUBLISHED_ALL,
+                (ListView::Attention, true) => ATTENTION,
+                (ListView::Attention, false) => ATTENTION_ALL,
             };
-            let (rows, next, prev) = paged(tx, author, &sql, *page, Key::Post, |post| post.id().to_string()).await?;
+            let (rows, next, prev) = paged(tx, scope, &sql, *page, Key::Post, |post| post.id().to_string()).await?;
             cursors = (next, prev);
             (rows, None)
         }
         Window::Queue { page } => {
-            let (rows, next, prev) = paged(tx, author, &QUEUE, *page, Key::Due, |post| {
+            let sql = if scope.network.is_some() { &QUEUE } else { &QUEUE_ALL };
+            let (rows, next, prev) = paged(tx, scope, sql, *page, Key::Due, |post| {
                 format!("{}_{}", post.due_at().unwrap_or_default(), post.id())
             })
             .await?;
@@ -488,36 +663,74 @@ pub(crate) async fn read(
             zone,
             per_day,
         } => {
-            let mut rows = tx
-                .query(CALENDAR_POSTS)
-                .bind(author.workspace)
-                .bind(author.user)
-                .bind(author.network())
-                .bind(from)
-                .bind(to)
-                .bind(zone)
-                .bind(per_day)
-                .select_as::<Listed>()
-                .await?;
-            let days = tx
-                .query(CALENDAR_DAYS)
-                .bind(author.workspace)
-                .bind(author.user)
-                .bind(author.network())
-                .bind(from)
-                .bind(to)
-                .bind(zone)
-                .select_as::<Day>()
-                .await?;
-            rows.extend(
-                tx.query(UNDATED_POSTS)
-                    .bind(author.workspace)
-                    .bind(author.user)
-                    .bind(author.network())
-                    .bind(UNDATED)
-                    .select_as::<Listed>()
-                    .await?,
-            );
+            let (mut rows, days) = match scope.network {
+                Some(network) => {
+                    let rows = tx
+                        .query(CALENDAR_POSTS)
+                        .bind(scope.workspace)
+                        .bind(scope.user)
+                        .bind(network)
+                        .bind(from)
+                        .bind(to)
+                        .bind(zone)
+                        .bind(per_day)
+                        .select_as::<Listed>()
+                        .await?;
+                    let days = tx
+                        .query(CALENDAR_DAYS)
+                        .bind(scope.workspace)
+                        .bind(scope.user)
+                        .bind(network)
+                        .bind(from)
+                        .bind(to)
+                        .bind(zone)
+                        .select_as::<Day>()
+                        .await?;
+                    (rows, days)
+                }
+                None => {
+                    let rows = tx
+                        .query(CALENDAR_POSTS_ALL)
+                        .bind(scope.workspace)
+                        .bind(scope.user)
+                        .bind(from)
+                        .bind(to)
+                        .bind(zone)
+                        .bind(per_day)
+                        .select_as::<Listed>()
+                        .await?;
+                    let days = tx
+                        .query(CALENDAR_DAYS_ALL)
+                        .bind(scope.workspace)
+                        .bind(scope.user)
+                        .bind(from)
+                        .bind(to)
+                        .bind(zone)
+                        .select_as::<Day>()
+                        .await?;
+                    (rows, days)
+                }
+            };
+            let undated = match scope.network {
+                Some(network) => {
+                    tx.query(UNDATED_POSTS)
+                        .bind(scope.workspace)
+                        .bind(scope.user)
+                        .bind(network)
+                        .bind(UNDATED)
+                        .select_as::<Listed>()
+                        .await?
+                }
+                None => {
+                    tx.query(UNDATED_POSTS_ALL)
+                        .bind(scope.workspace)
+                        .bind(scope.user)
+                        .bind(UNDATED)
+                        .select_as::<Listed>()
+                        .await?
+                }
+            };
+            rows.extend(undated);
             (
                 rows,
                 Some(Calendar {
@@ -532,7 +745,14 @@ pub(crate) async fn read(
     Ok(Read {
         posts: rows
             .into_iter()
-            .map(|post| Entry::new(access, author.user, post, shared))
+            .map(|post| {
+                let post_shared = if post.network() == "threads" {
+                    shared.1
+                } else {
+                    shared.0
+                };
+                Entry::new(access, scope.user, post, post_shared)
+            })
             .collect(),
         next_cursor,
         prev_cursor,
@@ -541,18 +761,18 @@ pub(crate) async fn read(
     })
 }
 
-/// A page cursor's columns, bound as `$4`, and `$5` for the queue.
+/// A page cursor's columns, bound after workspace/user/(optional network).
 enum Key {
     Post(Option<uuid::Uuid>),
     Due(Option<(i64, uuid::Uuid)>),
 }
 
-async fn rows(tx: &mut Transaction<'_>, author: Author, sql: &'static str, key: Key) -> laravel::Result<Vec<Listed>> {
-    let query = tx
-        .query(sql)
-        .bind(author.workspace)
-        .bind(author.user)
-        .bind(author.network());
+async fn rows(tx: &mut Transaction<'_>, scope: Scope, sql: &'static str, key: Key) -> laravel::Result<Vec<Listed>> {
+    let query = tx.query(sql).bind(scope.workspace).bind(scope.user);
+    let query = match scope.network {
+        Some(network) => query.bind(network),
+        None => query,
+    };
     let query = match key {
         Key::Post(id) => query.bind(id),
         Key::Due(cursor) => query.bind(cursor.map(|(due, _)| due)).bind(cursor.map(|(_, id)| id)),
@@ -565,7 +785,7 @@ async fn rows(tx: &mut Transaction<'_>, author: Author, sql: &'static str, key: 
 /// as the first page instead, so stepping back never ends on a short page.
 async fn paged<K: Copy>(
     tx: &mut Transaction<'_>,
-    author: Author,
+    scope: Scope,
     sql: &Paged,
     page: Page<K>,
     key: fn(Option<K>) -> Key,
@@ -573,7 +793,7 @@ async fn paged<K: Copy>(
 ) -> laravel::Result<(Vec<Listed>, Option<String>, Option<String>)> {
     let after = match page {
         Page::Before(at) => {
-            let mut before = rows(tx, author, sql.backward, key(Some(at))).await?;
+            let mut before = rows(tx, scope, sql.backward, key(Some(at))).await?;
             if before.len() > PAGE_SIZE {
                 before.truncate(PAGE_SIZE);
                 before.reverse();
@@ -585,10 +805,10 @@ async fn paged<K: Copy>(
         Page::After(at) => Some(at),
         Page::First => None,
     };
-    let mut page = rows(tx, author, sql.forward, key(after)).await?;
+    let mut page = rows(tx, scope, sql.forward, key(after)).await?;
     if let (Some(at), true) = (after, page.is_empty()) {
         // Every row after the cursor has gone since the link was made: show the last page.
-        let mut last = rows(tx, author, sql.backward, key(Some(at))).await?;
+        let mut last = rows(tx, scope, sql.backward, key(Some(at))).await?;
         let more = last.len() > PAGE_SIZE;
         last.truncate(PAGE_SIZE);
         last.reverse();

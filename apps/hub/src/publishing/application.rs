@@ -2,7 +2,7 @@ use super::{
     access::{self, Access, Action, Row, Visibility},
     account_shares,
     accounts::{self, Account, Lock, Profile},
-    domain::{Changed, capability, transition},
+    domain::{Capability, Changed, capability, transition},
     infrastructure::{self, driver},
     listing::{self, Calendar, Counts, Window},
     now,
@@ -14,6 +14,12 @@ use laravel::{
     validation::invalid,
 };
 use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    sync::{Arc, Mutex},
+};
 
 #[derive(Clone, Copy, Debug, Serialize, serde::Deserialize)]
 pub(crate) struct Author {
@@ -42,14 +48,61 @@ pub(crate) struct Edit {
 /// A queue slot that pending posts hold, with how many of them. One row per slot, so the page
 /// carries at most the schedule's slot count. When exactly one post holds the slot it is named,
 /// if the reader may see it: that is the only case where editing a post frees the slot.
-#[derive(Serialize, FromRow)]
+#[derive(Clone, Serialize, FromRow)]
 pub(crate) struct Hold {
     at: i64,
     count: i64,
     post: Option<uuid::Uuid>,
 }
 
-/// What the posts page shows for one channel.
+/// Metadata the composer needs for one workspace channel.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChannelSummary {
+    pub network: &'static str,
+    pub connected: bool,
+    pub driver: &'static str,
+    pub delivery_target: Option<&'static str>,
+    pub schedule: Schedule,
+    pub upcoming_slots: Vec<i64>,
+    pub held_slots: Vec<Hold>,
+    pub capabilities: Capability,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Channels {
+    pub linkedin: ChannelSummary,
+    pub threads: ChannelSummary,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum NetworkScope {
+    Single(Author),
+    All { workspace: uuid::Uuid, user: uuid::Uuid },
+}
+
+impl NetworkScope {
+    pub(crate) fn base_author(self) -> Author {
+        match self {
+            Self::Single(author) => author,
+            Self::All { workspace, user } => Author {
+                workspace,
+                user,
+                threads: false,
+            },
+        }
+    }
+
+    pub(crate) fn network_name(self) -> &'static str {
+        match self {
+            Self::Single(author) => author.network(),
+            Self::All { .. } => "all",
+        }
+    }
+}
+
+/// What the posts page shows for one channel or across all channels.
 pub(crate) struct Page {
     pub posts: Vec<Entry>,
     pub next_cursor: Option<String>,
@@ -62,11 +115,13 @@ pub(crate) struct Page {
     pub schedule: Schedule,
     pub target: Option<&'static str>,
     pub accounts: Vec<accounts::Listed>,
+    pub channels: Channels,
 }
 
 #[derive(Serialize, FromRow)]
 pub(crate) struct Listed {
     id: uuid::Uuid,
+    network: String,
     revision: i64,
     body: String,
     media_id: Option<uuid::Uuid>,
@@ -101,6 +156,9 @@ pub(crate) struct Entry {
 impl Listed {
     pub(super) fn id(&self) -> uuid::Uuid {
         self.id
+    }
+    pub(super) fn network(&self) -> &str {
+        &self.network
     }
     pub(super) fn due_at(&self) -> Option<i64> {
         self.due_at
@@ -170,41 +228,39 @@ impl Author {
         }
     }
 
-    pub async fn read(self, window: Window) -> laravel::Result<Page> {
-        db::transaction(async move |tx| {
-            let access = access::authorize_read(tx, self).await?;
-            let target = infrastructure::delivery_target(self.threads);
-            let connected = match target {
-                Some(target) => accounts::usable(tx, self, target).await?.is_some(),
-                None => false,
-            };
-            let schedule = schedule::read(tx, self.own_schedule(), false).await?;
-            let accounts = accounts::visible(tx, access, self.user, self.workspace).await?;
-            let shared = accounts.iter().any(|account| account.shared_for(self.network()));
-            // The slots Queue would skip, from the allocator's own occupancy query, limited to the
-            // slots the page offers.
-            let slots = schedule.upcoming_slots(now(), QUEUE_HORIZON_DAYS);
-            let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
-                Some(account) if !slots.is_empty() => {
-                    Self::holds(tx, (&account, self.workspace), &slots, None, self.user).await?
-                }
-                _ => Vec::new(),
-            };
-            let read = listing::read(tx, access, self, &window, shared).await?;
-            Ok(Page {
-                posts: read.posts,
-                next_cursor: read.next_cursor,
-                prev_cursor: read.prev_cursor,
-                counts: read.counts,
-                calendar: read.calendar,
-                held_slots,
-                connected,
-                schedule,
-                target,
-                accounts,
-            })
+    async fn channel_summary(
+        self,
+        tx: &mut Transaction<'_>,
+        access: Access,
+        current: i64,
+    ) -> laravel::Result<ChannelSummary> {
+        let target = infrastructure::delivery_target(self.threads);
+        let connected = match target {
+            Some(target) => accounts::usable(tx, self, target).await?.is_some(),
+            None => false,
+        };
+        let schedule = schedule::read(tx, self.own_schedule(), false).await?;
+        let upcoming_slots = schedule.upcoming_slots(current, QUEUE_HORIZON_DAYS);
+        let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
+            Some(account) if !upcoming_slots.is_empty() => {
+                Self::holds(tx, (&account, self.workspace), &upcoming_slots, None, self.user).await?
+            }
+            _ => Vec::new(),
+        };
+        Ok(ChannelSummary {
+            network: self.network(),
+            connected,
+            driver: driver(self.threads),
+            delivery_target: target,
+            schedule,
+            upcoming_slots,
+            held_slots,
+            capabilities: capability(self.threads),
         })
-        .await
+    }
+
+    pub async fn read(self, window: Window) -> laravel::Result<Page> {
+        read_page(NetworkScope::Single(self), window).await
     }
 
     pub async fn save_schedule(self, input: ScheduleInput) -> laravel::Result<()> {
@@ -566,6 +622,478 @@ impl Author {
             Ok(id)
         })
         .await
+    }
+}
+
+pub(crate) async fn read_page(scope: NetworkScope, window: Window) -> laravel::Result<Page> {
+    db::transaction(async move |tx| {
+        let base = scope.base_author();
+        let access = access::authorize_read(tx, base).await?;
+        let current = now();
+        let linkedin_author = Author {
+            workspace: base.workspace,
+            user: base.user,
+            threads: false,
+        };
+        let threads_author = Author {
+            workspace: base.workspace,
+            user: base.user,
+            threads: true,
+        };
+        let linkedin = linkedin_author.channel_summary(tx, access, current).await?;
+        let threads = threads_author.channel_summary(tx, access, current).await?;
+        let accounts = accounts::visible(tx, access, base.user, base.workspace).await?;
+        let shared = (
+            accounts.iter().any(|account| account.shared_for("linkedin")),
+            accounts.iter().any(|account| account.shared_for("threads")),
+        );
+        let listing_scope = listing::Scope {
+            workspace: base.workspace,
+            user: base.user,
+            network: match scope {
+                NetworkScope::Single(author) => Some(author.network()),
+                NetworkScope::All { .. } => None,
+            },
+        };
+        let read = listing::read(tx, access, listing_scope, &window, shared).await?;
+        let (connected, schedule, held_slots, target) = match scope {
+            NetworkScope::Single(author) if author.threads => (
+                threads.connected,
+                threads.schedule.clone(),
+                threads.held_slots.clone(),
+                threads.delivery_target,
+            ),
+            NetworkScope::Single(_) => (
+                linkedin.connected,
+                linkedin.schedule.clone(),
+                linkedin.held_slots.clone(),
+                linkedin.delivery_target,
+            ),
+            NetworkScope::All { .. } => (
+                linkedin.connected || threads.connected,
+                linkedin.schedule.clone(),
+                Vec::new(),
+                linkedin.delivery_target.or(threads.delivery_target),
+            ),
+        };
+        Ok(Page {
+            posts: read.posts,
+            next_cursor: read.next_cursor,
+            prev_cursor: read.prev_cursor,
+            counts: read.counts,
+            calendar: read.calendar,
+            held_slots,
+            connected,
+            schedule,
+            target,
+            accounts,
+            channels: Channels { linkedin, threads },
+        })
+    })
+    .await
+}
+
+#[laravel::input]
+pub(crate) struct BatchChannel {
+    pub network: String,
+    pub body: Option<String>,
+    pub driver: Option<String>,
+    pub expected_delivery_target: Option<String>,
+    pub account: Option<uuid::Uuid>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub(crate) struct BatchCreate {
+    pub action: String,
+    pub request_key: Option<String>,
+    pub body: Option<String>,
+    pub media_id: Option<uuid::Uuid>,
+    pub due: Option<i64>,
+    pub zone: Option<String>,
+    #[serde(default)]
+    pub channels: Vec<BatchChannel>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct CreatedPost {
+    pub network: &'static str,
+    pub id: uuid::Uuid,
+}
+
+#[derive(Debug)]
+pub(crate) struct BatchFailure {
+    pub conflict: bool,
+    pub message: &'static str,
+    pub errors: BTreeMap<String, Vec<String>>,
+}
+
+/// Derives a distinct, deterministic `<= 64`-byte request key per channel so multi-channel batch
+/// inserts satisfy the `(workspace_id, user_id, request_key)` uniqueness constraint.
+pub(crate) fn derive_request_key(base: &str, network: &str) -> String {
+    let candidate = format!("{base}:{network}");
+    if candidate.len() <= 64 {
+        return candidate;
+    }
+    let digest = Sha256::digest(candidate.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+struct PreparedChannel {
+    author: Author,
+    request_key: String,
+    body: String,
+    due: Option<i64>,
+    zone: String,
+    target: Option<&'static str>,
+    account: Option<Account>,
+}
+
+fn push_error(errors: &mut BTreeMap<String, Vec<String>>, key: &str, message: impl Into<String>) {
+    errors.entry(key.to_owned()).or_default().push(message.into());
+}
+
+pub(crate) async fn batch_create(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    input: BatchCreate,
+) -> laravel::Result<Result<Vec<CreatedPost>, BatchFailure>> {
+    let mut pre_errors = BTreeMap::new();
+    if !matches!(
+        input.action.as_str(),
+        "idea" | "save" | "publish" | "schedule" | "queue"
+    ) {
+        push_error(&mut pre_errors, "action", "Unsupported publishing action.");
+    }
+    let base_key = match input.request_key.as_deref().filter(|s| (1..=64).contains(&s.len())) {
+        Some(key) => key.to_owned(),
+        None => {
+            push_error(&mut pre_errors, "request_key", "Missing or invalid request key.");
+            String::new()
+        }
+    };
+    if input.channels.is_empty() {
+        push_error(&mut pre_errors, "channels", "Select at least one channel.");
+    }
+    let mut seen_networks = BTreeSet::new();
+    for channel in &input.channels {
+        match channel.network.as_str() {
+            "linkedin" | "threads" => {
+                if !seen_networks.insert(channel.network.as_str()) {
+                    push_error(
+                        &mut pre_errors,
+                        &channel.network,
+                        "Each channel can only be included once per batch.",
+                    );
+                }
+            }
+            _ => push_error(&mut pre_errors, "channels", "Unsupported network."),
+        }
+    }
+    if !pre_errors.is_empty() {
+        return Ok(Err(BatchFailure {
+            conflict: false,
+            message: "Check the selected channels and try again.",
+            errors: pre_errors,
+        }));
+    }
+
+    // Lock accounts in deterministic network order so concurrent multi-channel queue batches never deadlock.
+    let mut channels = input.channels;
+    channels.sort_by(|left, right| left.network.cmp(&right.network));
+    let action = input.action;
+    let shared_body = input.body;
+    let media_id = input.media_id;
+    let requested_due = input.due;
+    let requested_zone = input.zone.unwrap_or_else(|| String::from("UTC"));
+    let failure_slot: Arc<Mutex<Option<BatchFailure>>> = Arc::new(Mutex::new(None));
+    let failure_for_tx = failure_slot.clone();
+
+    let result = db::transaction(async move |tx| {
+        let base_author = Author {
+            workspace,
+            user,
+            threads: false,
+        };
+        let access = access::authorize(tx, base_author, post_action(&action)).await?;
+        let mut errors = BTreeMap::new();
+        let mut has_validation = false;
+        let mut has_conflict = false;
+
+        let zone_valid = tx
+            .query("SELECT name FROM pg_timezone_names WHERE name=$1")
+            .bind(&requested_zone)
+            .select_one()
+            .await?;
+        if zone_valid.is_none() {
+            has_validation = true;
+            push_error(&mut errors, "zone", "Choose a recognized IANA time zone.");
+        }
+
+        let new_post_row = Row {
+            author: user,
+            visibility: Visibility::Workspace,
+        };
+        if let Some(file) = media_id {
+            match tx
+                .query("SELECT created_by,visibility FROM media_files WHERE id=$1 AND workspace_id=$2")
+                .bind(file)
+                .bind(workspace)
+                .select_one()
+                .await?
+            {
+                Some(found) => {
+                    let image = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
+                    access.row(Action::ReadMedia, image)?;
+                    if new_post_row.visibility != image.visibility {
+                        has_validation = true;
+                        push_error(
+                            &mut errors,
+                            "media_id",
+                            "Attached image visibility must match the post visibility.",
+                        );
+                    }
+                }
+                None => {
+                    has_validation = true;
+                    push_error(&mut errors, "media_id", "The selected image is no longer available.");
+                }
+            }
+        }
+
+        let sending = matches!(action.as_str(), "publish" | "schedule" | "queue");
+        let state = transition("draft", &action).ok_or_else(|| laravel::abort(409))?;
+        let current = now();
+        let mut prepared = Vec::with_capacity(channels.len());
+
+        for channel in channels {
+            let threads = channel.network == "threads";
+            let ch_author = Author {
+                workspace,
+                user,
+                threads,
+            };
+            let net = ch_author.network();
+            let cap = capability(threads);
+            let body = channel
+                .body
+                .as_deref()
+                .or(shared_body.as_deref())
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            if body.is_empty() {
+                has_validation = true;
+                push_error(&mut errors, net, "Enter post text before continuing.");
+            } else if !cap.accepts_text(&body) {
+                has_validation = true;
+                push_error(
+                    &mut errors,
+                    net,
+                    format!("Text exceeds the {}-character limit.", cap.max_characters),
+                );
+            }
+
+            let mut due = match state {
+                "scheduled" if action == "schedule" => match requested_due.filter(|d| *d > current && *d < 253402300800) {
+                    Some(ts) => Some(ts),
+                    None => {
+                        has_validation = true;
+                        push_error(&mut errors, net, "Choose an unambiguous future time.");
+                        None
+                    }
+                },
+                "queued" => Some(current),
+                _ => None,
+            };
+            let mut ch_zone = requested_zone.clone();
+
+            let (target, account) = if sending {
+                let target = infrastructure::delivery_target(threads);
+                let target_ok = target.is_some() && channel.expected_delivery_target.as_deref() == target;
+                if !target_ok {
+                    has_conflict = true;
+                    push_error(
+                        &mut errors,
+                        net,
+                        "Delivery target changed or provider configuration is incomplete. Refresh before retrying.",
+                    );
+                }
+                if action != "queue" && channel.driver.as_deref() != Some(driver(threads)) {
+                    has_conflict = true;
+                    push_error(&mut errors, net, "Channel driver changed. Refresh before retrying.");
+                }
+                let lock = if action == "queue" { Lock::Update } else { Lock::Share };
+                let account = accounts::resolve(tx, access, ch_author, channel.account, lock).await?;
+                let resolved_account = match account {
+                    None => {
+                        has_conflict = true;
+                        push_error(&mut errors, net, "Connect this channel before publishing or scheduling.");
+                        None
+                    }
+                    Some(account) => {
+                        if account.provider != net {
+                            has_validation = true;
+                            push_error(&mut errors, net, "Selected account does not match this channel.");
+                            None
+                        } else if let Some(target_val) = target
+                            && !account.delivers(ch_author, target_val)
+                        {
+                            has_conflict = true;
+                            push_error(
+                                &mut errors,
+                                net,
+                                "Reconnect this channel for the current delivery target.",
+                            );
+                            None
+                        } else if access.publish_through(new_post_row, account.grant).is_err() {
+                            has_conflict = true;
+                            push_error(&mut errors, net, "You are not allowed to publish through this account.");
+                            None
+                        } else {
+                            Some(account)
+                        }
+                    }
+                };
+
+                if action == "queue"
+                    && let Some(ref held) = resolved_account
+                {
+                    let schedule = schedule::read(tx, held.schedule(workspace), true).await?;
+                    let slots = schedule.upcoming_slots(current, QUEUE_HORIZON_DAYS);
+                    if slots.is_empty() {
+                        has_conflict = true;
+                        push_error(
+                            &mut errors,
+                            net,
+                            "Add to queue needs posting times. Set them in Preferences.",
+                        );
+                    } else {
+                        let taken: Vec<i64> = Author::holds(tx, (held, workspace), &slots, None, user)
+                            .await?
+                            .into_iter()
+                            .map(|hold| hold.at)
+                            .collect();
+                        match schedule.first_free_slot(current, &taken) {
+                            Some(slot) => {
+                                due = Some(slot);
+                                ch_zone = schedule.time_zone;
+                            }
+                            None => {
+                                has_validation = true;
+                                push_error(&mut errors, net, "No free posting slot in the next 14 days.");
+                            }
+                        }
+                    }
+                }
+                (target, resolved_account)
+            } else {
+                (None, None)
+            };
+
+            prepared.push(PreparedChannel {
+                author: ch_author,
+                request_key: derive_request_key(&base_key, net),
+                body,
+                due,
+                zone: ch_zone,
+                target,
+                account,
+            });
+        }
+
+        if !errors.is_empty() {
+            if let Ok(mut slot) = failure_for_tx.lock() {
+                *slot = Some(BatchFailure {
+                    conflict: !has_validation && has_conflict,
+                    message: "One or more channels failed validation.",
+                    errors,
+                });
+            }
+            return Err(laravel::abort(422));
+        }
+
+        let mut created = Vec::with_capacity(prepared.len());
+        for item in prepared {
+            let net = item.author.network();
+            let id: Option<uuid::Uuid> = tx
+                .query(
+                    "INSERT INTO posts(workspace_id,user_id,body,request_key,network,created_by,updated_by,visibility,media_id,idea)
+                     VALUES($1,$2,$3,$4,$5,$2,$2,'workspace',$6,$7)
+                     ON CONFLICT(workspace_id,user_id,request_key) DO NOTHING RETURNING id",
+                )
+                .bind(workspace)
+                .bind(user)
+                .bind(&item.body)
+                .bind(&item.request_key)
+                .bind(net)
+                .bind(media_id)
+                .bind(action == "idea")
+                .scalar()
+                .await?;
+            let Some(id) = id else {
+                let mut dup_errors = BTreeMap::new();
+                push_error(
+                    &mut dup_errors,
+                    net,
+                    "This post was already submitted. Refresh before retrying.",
+                );
+                if let Ok(mut slot) = failure_for_tx.lock() {
+                    *slot = Some(BatchFailure {
+                        conflict: true,
+                        message: "Duplicate request key.",
+                        errors: dup_errors,
+                    });
+                }
+                return Err(laravel::abort(409));
+            };
+            let publisher = item.account.as_ref().map(|_| user);
+            let (account_id, subject) = item
+                .account
+                .as_ref()
+                .map(|account| (account.id, account.subject.clone()))
+                .unzip();
+            tx.query(
+                "INSERT INTO publications(post_id,state,due_at,zone,subject,driver,delivery_target,account_id,scheduled_by)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            )
+            .bind(id)
+            .bind(state)
+            .bind(item.due)
+            .bind(&item.zone)
+            .bind(subject)
+            .bind(driver(item.author.threads))
+            .bind(item.target.unwrap_or("live"))
+            .bind(account_id)
+            .bind(publisher)
+            .statement()
+            .await?;
+            let event = Changed {
+                workspace_id: workspace,
+                post_id: id,
+                action: format!("post_{state}"),
+            };
+            outbox::enqueue(tx, &event).await?;
+            created.push(CreatedPost { network: net, id });
+        }
+        Ok(created)
+    })
+    .await;
+
+    match result {
+        Ok(created) => Ok(Ok(created)),
+        Err(err) => {
+            if let Ok(mut slot) = failure_slot.lock()
+                && let Some(failure) = slot.take()
+            {
+                return Ok(Err(failure));
+            }
+            Err(err)
+        }
     }
 }
 
