@@ -112,3 +112,22 @@ test('formatBatchErrors formats per-channel and general batch validation errors'
     );
     assert.equal(formatBatchErrors(null), null);
 });
+
+test('networks come from the server map, and only set-up, unconnected ones are offered for connecting', async () => {
+    const { channelNetworks, connectedNetworks, connectableNetworks, channelDisplayName } = await import(
+        '../../resources/js/features/social/domain/composer.ts'
+    );
+    const channel = (connected, driver) => ({ connected, driver });
+    const channels = {
+        linkedin: channel(true, 'live'),
+        threads: channel(false, 'disabled'),
+        bluesky: channel(false, 'live'),
+    };
+    assert.deepEqual(channelNetworks(channels), ['linkedin', 'threads', 'bluesky']);
+    assert.deepEqual(connectedNetworks(channels), ['linkedin']);
+    // Threads is not set up on this server, so nobody is offered to connect it.
+    assert.deepEqual(connectableNetworks(channels), ['bluesky']);
+    // A network the client has no name for still reads as a word.
+    assert.equal(channelDisplayName('bluesky'), 'Bluesky');
+    assert.equal(channelDisplayName('linkedin'), 'LinkedIn');
+});

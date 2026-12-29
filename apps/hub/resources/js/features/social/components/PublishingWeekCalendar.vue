@@ -23,6 +23,8 @@ const props = defineProps<{
     zone: string;
     networkName: string;
     stateLabel: (state: string) => string;
+    /** No connected channel: no hour takes a new post. */
+    locked?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -128,7 +130,7 @@ function isToday(date: CalendarDate) {
 /** The first minute of an hour a post can still take, or null once the hour has no time left. */
 function openMinute(date: CalendarDate, hour: number): number | null {
     const dateKey = date.toString();
-    if (dateKey < todayKey.value) return null;
+    if (props.locked || dateKey < todayKey.value) return null;
     if (dateKey > todayKey.value) return 0;
     return firstOpenMinute(instant(`${dateKey}T${String(hour).padStart(2, '0')}:00`, props.zone), now.value);
 }

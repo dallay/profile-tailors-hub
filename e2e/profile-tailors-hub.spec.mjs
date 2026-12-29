@@ -873,10 +873,10 @@ test("Social sections keep the selected channel on desktop and mobile in both th
     if (variant.width < 768) {
       await page.getByRole("button", { name: english ? "Toggle navigation" : "Alternar navegación" }).click();
     }
-    await expect(navigation.getByRole("link", { name: /Threads/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    // This server has not set Threads up, so the sidebar neither lists it nor offers to connect it.
+    await expect(
+      navigation.getByRole("button", { name: english ? "Connect Threads" : "Conectar Threads", exact: true }),
+    ).toHaveCount(0);
     await navigation.getByRole("link", { name: queue, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${workspace}/publishing\\?view=queue&network=threads$`));
     await expect(page.getByRole("heading", { name: queue, exact: true })).toBeVisible();
@@ -884,10 +884,10 @@ test("Social sections keep the selected channel on desktop and mobile in both th
       await page.getByRole("button", { name: english ? "Toggle navigation" : "Alternar navegación" }).click();
     }
     await expect(navigation.getByRole("link", { name: queue, exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(navigation.getByRole("link", { name: /Threads/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    // This server has not set Threads up, so the sidebar neither lists it nor offers to connect it.
+    await expect(
+      navigation.getByRole("button", { name: english ? "Connect Threads" : "Conectar Threads", exact: true }),
+    ).toHaveCount(0);
     if (process.env.SAAS_SCREENSHOT_DIR) {
       await page.screenshot({
         path: `${process.env.SAAS_SCREENSHOT_DIR}/social-channel-${variant.name}.png`,
@@ -1092,7 +1092,7 @@ test("Social post lists show their counts and keep the channel", async ({ page }
   }
 });
 
-test("Social week calendar closes past hours and keeps the current hour open while it has time", async ({
+test("Social week calendar needs a channel, closes past hours, and keeps the current hour open while it has time", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -1106,6 +1106,13 @@ test("Social week calendar closes past hours and keeps the current hour open whi
       .getAttribute("href");
     const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
     expect(workspace).toBeDefined();
+    // Nothing connected: the calendar plans nothing and says how to change that.
+    await page.goto(`/w/${workspace}/publishing?view=week&network=linkedin`);
+    await expect(page.getByText("Connect a channel to plan posts on the calendar.")).toBeVisible();
+    await expect(page.locator("[data-calendar-slot]").first()).toBeVisible();
+    await expect(page.locator("[data-calendar-slot]:not([disabled])")).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Channel filter" })).toHaveCount(0);
+
     await page.goto(`/w/${workspace}/publishing?network=linkedin`);
     await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
     await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
@@ -1129,11 +1136,46 @@ test("Social week calendar closes past hours and keeps the current hour open whi
   }
 });
 
+test("Social channel settings list connected accounts, and the sidebar connects and opens them", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enroll(page, { name: "Social Channels User", email: "social-channels@example.test" });
+  const socialHref = await page
+    .getByRole("navigation", { name: "Products" })
+    .getByRole("link", { name: "Social", exact: true })
+    .getAttribute("href");
+  const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
+  expect(workspace).toBeDefined();
+  await page.goto(`/w/${workspace}/publishing?view=channels&network=linkedin`);
+
+  const settings = page.locator('[aria-labelledby="channel-settings-title"]');
+  const sidebar = page.getByRole("navigation", { name: "Product navigation" });
+  await expect(settings).toContainText("No channels connected");
+  await expect(settings.getByRole("button", { name: "Connect LinkedIn", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Channel settings", exact: true })).toHaveAttribute(
+    "href",
+    `/w/${workspace}/publishing?view=channels`,
+  );
+
+  // The sidebar connects straight away; the page then lists the profile and the sidebar shows it.
+  await sidebar.getByRole("button", { name: "Connect LinkedIn", exact: true }).click();
+  await expect(settings).toContainText("1 channel connected");
+  await expect(settings).toContainText("LinkedIn profile");
+  await expect(sidebar.getByRole("link", { name: /\(LinkedIn\)$/ })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Connect LinkedIn", exact: true })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).include('[aria-labelledby="channel-settings-title"]').analyze()).violations).toEqual([]);
+
+  await settings.getByRole("button", { name: /^More actions for / }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
+  await expect(settings).toContainText("No channels connected");
+});
+
 test.describe("Social month calendar", () => {
   // The calendar groups posts by the browser's time zone, so the fixture times and the page agree.
   test.use({ timezoneId: "UTC" });
 
-  test("folds busy days and lists drafts without a date", async ({ page }) => {
+  test("folds busy days and counts drafts without a date", async ({ page }) => {
     test.setTimeout(150_000);
     const { workspace, send } = await startSocial(page, {
       name: "Social Calendar User",
@@ -1162,12 +1204,9 @@ test.describe("Social month calendar", () => {
         name: english ? /^\+2 more posts on .*; open the week$/ : /^\+2 más publicaciones el .*; abrir la semana$/,
       });
       await expect(more).toContainText(english ? "+2 more" : "+2 más");
-      const undated = page.getByRole("complementary", {
-        name: english ? "Drafts without a date" : "Borradores sin fecha",
-      });
-      await expect(undated.getByRole("heading")).toContainText("1");
-      await expect(undated.getByRole("button", { name: /Draft waiting for a time/ })).toBeVisible();
-      await expect(undated.getByRole("button", { name: /Idea without a time/ })).toHaveCount(0);
+      // Ideas are not drafts: only the draft is counted, and the calendar links to Drafts for it.
+      await expect(page.getByText(english ? "1 draft without a date." : "1 borrador sin fecha.")).toBeVisible();
+      await expect(page.getByRole("button", { name: english ? "Open Drafts" : "Abrir Borradores" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await captureVariant(page, `social-calendar-${variant.name}`);
 
@@ -1189,8 +1228,11 @@ test.describe("Social month calendar", () => {
       await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue("Busy day post 5");
       await page.keyboard.press("Escape");
 
+      // The calendar sends undated drafts to Drafts, where they open as before.
       await page.goto(`/w/${workspace}/publishing?view=month&network=linkedin`);
-      await undated.getByRole("button", { name: /Draft waiting for a time/ }).click();
+      await page.getByRole("button", { name: english ? "Open Drafts" : "Abrir Borradores" }).click();
+      await expect(page).toHaveURL(/view=drafts/);
+      await page.getByRole("button", { name: /Draft waiting for a time/ }).click();
       await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue(
         "Draft waiting for a time",
       );
@@ -1349,10 +1391,7 @@ test.describe("Social long channels", () => {
           name: english ? /^\+57 more posts on .*; open the week$/ : /^\+57 más publicaciones el .*; abrir la semana$/,
         });
         await expect(more).toBeVisible();
-        const undated = owner.getByRole("complementary", { name: english ? "Drafts without a date" : "Borradores sin fecha" });
-        await expect(undated.getByRole("heading")).toContainText("106");
-        await expect(undated.getByRole("button", { name: /^(Open draft|Abrir borrador): / })).toHaveCount(50);
-        await expect(undated).toContainText(english ? "Drafts has all 106" : "Borradores tiene los 106");
+        await expect(owner.getByText(english ? "106 drafts without a date." : "106 borradores sin fecha.")).toBeVisible();
         expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         const month = owner.getByRole("region", { name: english ? "Monthly publishing calendar" : "Calendario mensual de publicaciones" });
         await month.evaluate((element) => element.setAttribute("data-axe", "month"));
@@ -2505,7 +2544,11 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(
     contextualNavigation.getByRole("link", { name: "Drafts", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await contextualNavigation.getByRole("link", { name: /Threads/ }).click();
+  // Threads is not set up on this server, so it is not offered; its posts are still a link away.
+  await expect(contextualNavigation.getByRole("button", { name: "Connect Threads", exact: true })).toHaveCount(0);
+  const threadsPosts = new URL(page.url());
+  threadsPosts.search = "?network=threads";
+  await page.goto(threadsPosts.toString());
   await expect(page).toHaveURL(/\/publishing\?network=threads$/);
   await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -2827,7 +2870,7 @@ test("product rail and contextual navigation switch products without changing wo
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("link", { name: /Threads/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect LinkedIn", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();

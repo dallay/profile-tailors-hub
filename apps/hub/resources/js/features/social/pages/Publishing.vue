@@ -7,6 +7,7 @@ import ActionAlert from '@/components/ActionAlert.vue';
 import { Button } from '@/components/ui/button';
 import AccountSharing from '@/features/social/components/AccountSharing.vue';
 import CalendarNotices from '@/features/social/components/CalendarNotices.vue';
+import ChannelsSettings from '@/features/social/components/ChannelsSettings.vue';
 import CalendarPeriodNav from '@/features/social/components/CalendarPeriodNav.vue';
 import InsightsPanel from '@/features/social/components/InsightsPanel.vue';
 import MediaLibrary from '@/features/social/components/MediaLibrary.vue';
@@ -22,7 +23,6 @@ import PublishingPreferences from '@/features/social/components/PublishingPrefer
 import PublishingQueue from '@/features/social/components/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/features/social/components/PublishingWeekCalendar.vue';
 import ReportsPanel from '@/features/social/components/ReportsPanel.vue';
-import UndatedDraftsPanel from '@/features/social/components/UndatedDraftsPanel.vue';
 import WorkspaceSharing from '@/features/social/components/WorkspaceSharing.vue';
 import { useCalendarPeriod } from '@/features/social/composables/useCalendarPeriod';
 import { useCalendarPosts } from '@/features/social/composables/useCalendarPosts';
@@ -34,11 +34,13 @@ import { usePublishingNavigation } from '@/features/social/composables/usePublis
 import { usePublishingView } from '@/features/social/composables/usePublishingView';
 import { useTimeZone } from '@/features/social/composables/useTimeZone';
 import type { ChannelAccount, ShareRequest } from '@/features/social/domain/account-shares';
-import type {
-    ChannelMap,
-    DeliveryTarget,
-    PublishingCapability,
-    PublishingNetworkFilter,
+import {
+    connectableNetworks,
+    connectedNetworks,
+    type ChannelMap,
+    type DeliveryTarget,
+    type PublishingCapability,
+    type PublishingNetworkFilter,
 } from '@/features/social/domain/composer';
 import { postList, type PostCounts } from '@/features/social/domain/lists';
 import type { PublishingPost } from '@/features/social/domain/posts';
@@ -85,7 +87,7 @@ const { setView, setNetwork, refresh } = usePublishingNavigation({
     cursor,
     zone,
 });
-const { hasVisibleEntries, partialDays, undated, undatedTotal, previewOf } = useCalendarPosts(
+const { hasVisibleEntries, partialDays, undatedTotal, previewOf } = useCalendarPosts(
     () => props.posts,
     () => props.calendar,
     dates,
@@ -93,14 +95,20 @@ const { hasVisibleEntries, partialDays, undated, undatedTotal, previewOf } = use
 );
 const { paging, listTotal, nextPage, previousPage } = usePostPaging(props, listView);
 const { mediaBase, mediaRefresh, invalidateMedia } = useMediaLibrary(() => props.activeWorkspace.id);
-const { open, busy, error, errorActionLabel, recoverFromError, editor, createAtLocalTime, submit } = usePostComposer(
-    props,
-    { zone, cursor, networkName, setView, refresh },
-);
+const { open, busy, error, errorActionLabel, recoverFromError, editor, createAtLocalTime, submit, connect } =
+    usePostComposer(props, { zone, cursor, networkName, setView, refresh });
 
 const entries = computed(() => postList(props.posts, listView.value));
 const preferencesNetwork = computed(() => (props.network === 'threads' ? 'threads' : 'linkedin'));
 const owner = computed(() => props.activeWorkspace.role === 'owner');
+const connectedChannels = computed(() => connectedNetworks(props.channels));
+/** With no connected channel the calendar has nowhere to plan a post for. */
+const calendarLocked = computed(() => connectedChannels.value.length === 0);
+const unconnectedChannels = computed(() => connectableNetworks(props.channels));
+
+function isClosedDay(day: CalendarDate) {
+    return calendarLocked.value || isPastDay(day);
+}
 
 function editEntry(id: string) {
     const entry = props.posts.find((item) => item.id === id);
@@ -109,7 +117,7 @@ function editEntry(id: string) {
 
 function createOnDay(day: CalendarDate) {
     tick();
-    if (!isPastDay(day)) editor(undefined, day.toString());
+    if (!isClosedDay(day)) editor(undefined, day.toString());
 }
 
 function showWeekOf(day: CalendarDate) {
@@ -154,7 +162,7 @@ onUnmounted(() => clearInterval(timer));
             @action="recoverFromError"
         />
         <div
-            v-if="view !== 'media' && view !== 'preferences'"
+            v-if="view !== 'media' && view !== 'preferences' && view !== 'channels'"
             class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b"
         >
             <PostListTabs
@@ -168,6 +176,7 @@ onUnmounted(() => clearInterval(timer));
             <PublishingFilters
                 v-model:zone="zone"
                 :network="network"
+                :networks="connectedChannels"
                 :show-calendar-modes="showCalendarModes"
                 :view="view"
                 :zones="zones"
@@ -181,6 +190,13 @@ onUnmounted(() => clearInterval(timer));
             :invalidate="invalidateMedia"
             :path="mediaBase"
             :refresh="mediaRefresh"
+        />
+        <ChannelsSettings
+            v-else-if="view === 'channels'"
+            :accounts="accounts"
+            :channels="channels"
+            :csrf="csrfToken"
+            :workspace-id="activeWorkspace.id"
         />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
             <PublishingPreferences
@@ -204,18 +220,24 @@ onUnmounted(() => clearInterval(timer));
         </div>
         <InsightsPanel v-else-if="view === 'insights'" :counts="postCounts" :network-name="networkName" />
         <ReportsPanel v-else-if="view === 'reports'" :counts="postCounts" :network-name="networkName" />
-        <section v-else-if="isCalendar" class="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_16rem]">
+        <section v-else-if="isCalendar" class="min-w-0">
             <div :aria-busy="loading" class="min-w-0">
                 <CalendarNotices
+                    :connectable="unconnectedChannels"
                     :empty="!hasVisibleEntries"
                     :loading="loading"
+                    :locked="calendarLocked"
                     :partial-days="view === 'week' ? partialDays : []"
+                    :undated="undatedTotal"
+                    @connect="connect"
                     @open-all="setView('list')"
+                    @open-drafts="setView('drafts')"
                 />
                 <PublishingWeekCalendar
                     v-if="view === 'week'"
                     :dates="dates"
                     :entries="entries"
+                    :locked="calendarLocked"
                     :network-name="networkName"
                     :state-label="stateLabel"
                     :zone="zone"
@@ -226,7 +248,7 @@ onUnmounted(() => clearInterval(timer));
                     v-else
                     :dates="dates"
                     :is-in-current-month="isInCurrentMonth"
-                    :is-past-day="isPastDay"
+                    :is-past-day="isClosedDay"
                     :is-today="isToday"
                     :preview-of="previewOf"
                     :show-network="network === 'all'"
@@ -236,12 +258,6 @@ onUnmounted(() => clearInterval(timer));
                     @show-week="showWeekOf"
                 />
             </div>
-            <UndatedDraftsPanel
-                :drafts="undated"
-                :total="undatedTotal"
-                @edit="editor"
-                @open-drafts="setView('drafts')"
-            />
         </section>
         <PublishingQueue
             v-else-if="view === 'queue'"

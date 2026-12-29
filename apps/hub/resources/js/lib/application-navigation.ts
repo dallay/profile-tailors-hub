@@ -241,7 +241,10 @@ export function contextNavigation(
                 {
                     id: 'settings',
                     label: ['Settings', 'Configuración'],
-                    items: [socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings')],
+                    items: [
+                        socialLink('channel-settings', ['Channels', 'Canales'], 'channels', 'users'),
+                        socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings'),
+                    ],
                 },
             ];
         }
@@ -444,6 +447,7 @@ const publishingViews = [
     'published',
     'attention',
     'preferences',
+    'channels',
     'insights',
     'reports',
 ] as const;

@@ -61,6 +61,7 @@ test('context navigation contains only supported product views', () => {
             ['reports', '/w/42/publishing?view=reports'],
             ['linkedin', '/w/42/publishing?network=linkedin'],
             ['threads', '/w/42/publishing?network=threads'],
+            ['channel-settings', '/w/42/publishing?view=channels'],
             ['preferences', '/w/42/publishing?view=preferences'],
         ],
     );

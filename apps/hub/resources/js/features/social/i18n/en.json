@@ -4,7 +4,8 @@
         "connect": "Connect a channel",
         "connectMore": "Connect more channels",
         "connectNetwork": "Connect {network}",
-        "reconnect": "Reconnect"
+        "reconnect": "Reconnect",
+        "settings": "Channel settings"
     },
     "composer": {
         "noChannels": {
@@ -82,12 +83,10 @@
         "moreOpenWeek": " posts on {day}; open the week",
         "createOn": "{day}: New",
         "undated": {
-            "title": "Drafts without a date",
-            "empty": "Every draft has a time. New drafts without one appear here.",
-            "partial": "The newest {shown} are listed; Drafts has all {total}.",
-            "open": "Open Drafts",
-            "openDraft": "Open draft: {body}"
-        }
+            "count": "{count} draft without a date. | {count} drafts without a date.",
+            "open": "Open Drafts"
+        },
+        "locked": "Connect a channel to plan posts on the calendar."
     },
     "post": {
         "card": {
@@ -408,7 +407,8 @@
             "preferences": "Preferences",
             "insights": "Insights",
             "reports": "Reports",
-            "calendar": "Calendar"
+            "calendar": "Calendar",
+            "channels": "Channels"
         },
         "newPost": "New post",
         "driver": {
@@ -526,5 +526,18 @@
         "list": "List",
         "week": "Week",
         "month": "Month"
+    },
+    "channelSettings": {
+        "title": "Channels",
+        "description": "The social profiles this workspace posts through. Connect as many accounts as you need on each network.",
+        "connect": "Connect channel",
+        "connected": "No channels connected | {count} channel connected | {count} channels connected",
+        "empty": "No channel is connected yet. Connect one to plan and publish posts.",
+        "profile": "{network} profile",
+        "shared": "Shared with the workspace",
+        "schedule": "Posting schedule for {name}",
+        "actions": "More actions for {name}",
+        "postingSchedule": "Posting schedule",
+        "available": "Available to connect"
     }
 }

@@ -45,10 +45,28 @@ export type ChannelEvaluation = {
     status: PostTextStatus;
 };
 
-export const ALL_CHANNELS: readonly PublishingChannelKey[] = ['linkedin', 'threads'];
+const networkNames: Record<string, string> = { linkedin: 'LinkedIn', threads: 'Threads' };
 
 export function channelDisplayName(network: PublishingChannelKey): string {
-    return network === 'threads' ? 'Threads' : 'LinkedIn';
+    return networkNames[network] ?? network.charAt(0).toUpperCase() + network.slice(1);
+}
+
+/** The networks the server offers, in its order: a network it adds appears without a client change. */
+export function channelNetworks(channels: Partial<ChannelMap>): PublishingChannelKey[] {
+    return Object.keys(channels) as PublishingChannelKey[];
+}
+
+/** Networks the platform has set up that the reader has not connected yet: what "Connect" offers. */
+export function connectableNetworks(channels: Partial<ChannelMap>): PublishingChannelKey[] {
+    return channelNetworks(channels).filter((network) => {
+        const channel = channels[network];
+        return channel !== undefined && channel.driver !== 'disabled' && !channel.connected;
+    });
+}
+
+/** The networks the reader has connected a profile for. */
+export function connectedNetworks(channels: ChannelMap): PublishingChannelKey[] {
+    return channelNetworks(channels).filter((network) => channels[network].connected);
 }
 
 /**

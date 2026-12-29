@@ -54,6 +54,8 @@ export function usePublishingView(network: MaybeRefOrGetter<PublishingNetworkFil
                 return t('social.page.title.attention');
             case 'preferences':
                 return t('social.page.title.preferences');
+            case 'channels':
+                return t('social.page.title.channels');
             case 'insights':
                 return t('social.page.title.insights');
             case 'reports':

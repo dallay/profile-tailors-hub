@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Plus } from '@lucide/vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -10,6 +9,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
 import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
 import { channelDisplayName, type PublishingChannelKey } from '@/features/social/domain/composer';
 import { useI18n } from 'vue-i18n';
@@ -40,15 +40,6 @@ function account(network: PublishingChannelKey) {
 function accountName(network: PublishingChannelKey) {
     return account(network)?.displayName || channelDisplayName(network);
 }
-
-function initials(name: string) {
-    return name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((word) => word[0]?.toUpperCase())
-        .join('');
-}
 </script>
 
 <template>
@@ -70,16 +61,7 @@ function initials(name: string) {
             type="button"
             @click="emit('toggle', network)"
         >
-            <Avatar class="size-10" size="lg">
-                <AvatarImage v-if="account(network)?.avatarUrl" :src="account(network)!.avatarUrl!" alt="" />
-                <AvatarFallback class="text-xs font-medium">{{ initials(accountName(network)) }}</AvatarFallback>
-            </Avatar>
-            <span
-                aria-hidden="true"
-                class="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2 border-background bg-foreground p-0.5 text-background"
-            >
-                <SocialProviderIcon :provider="network" class="size-2.5" />
-            </span>
+            <ChannelAvatar :avatar-url="account(network)?.avatarUrl" :name="accountName(network)" :network="network" />
         </button>
         <DropdownMenu v-if="connectable.length && !locked">
             <DropdownMenuTrigger as-child>

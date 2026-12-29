@@ -4,7 +4,7 @@ import { computed, inject, type InjectionKey, provide, ref, type Ref } from 'vue
 import { useI18n } from 'vue-i18n';
 import { calendarDate } from '@/features/social/domain/calendar';
 import {
-    ALL_CHANNELS,
+    channelNetworks,
     anyChannelConfirmsPublish,
     channelDisplayName,
     disconnectedChannels,
@@ -191,12 +191,12 @@ export function usePostComposer(
     });
     /** A post goes only through a connected profile; drafts-only channels have nothing to connect. */
     const selectableChannels = computed(() =>
-        ALL_CHANNELS.filter(
+        channelNetworks(props.channels).filter(
             (network) => props.channels[network].connected || props.channels[network].driver === 'disabled',
         ),
     );
     const connectableChannels = computed(() =>
-        ALL_CHANNELS.filter((network) => !selectableChannels.value.includes(network)),
+        channelNetworks(props.channels).filter((network) => !selectableChannels.value.includes(network)),
     );
     /** Without a connected profile there is nowhere to send a new post. */
     const nothingToPostTo = computed(() => !selected.value && selectableChannels.value.length === 0);
@@ -256,7 +256,9 @@ export function usePostComposer(
     function toggleChannel(network: PublishingChannelKey) {
         const isChecked = !selectedChannels.value.includes(network);
         const next = isChecked
-            ? ALL_CHANNELS.filter((item) => item === network || selectedChannels.value.includes(item))
+            ? channelNetworks(props.channels).filter(
+                  (item) => item === network || selectedChannels.value.includes(item),
+              )
             : selectedChannels.value.filter((item) => item !== network);
         selectedChannels.value = next;
         if (!isChecked && activeCopyTab.value === network) {

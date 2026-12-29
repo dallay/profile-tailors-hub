@@ -3,8 +3,8 @@ import { useI18n } from 'vue-i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
-    ALL_CHANNELS,
     channelDisplayName,
+    connectedNetworks,
     type ChannelMap,
     type PublishingNetworkFilter,
 } from '@/features/social/domain/composer';
@@ -48,9 +48,8 @@ const { t } = useI18n();
             </p>
         </div>
         <div v-if="network === 'all'" class="flex flex-wrap items-center gap-2">
-            <Badge v-for="ch in ALL_CHANNELS" :key="ch" :variant="channels[ch].connected ? 'secondary' : 'outline'">
-                {{ channelDisplayName(ch) }} ·
-                {{ channels[ch].connected ? t('social.page.connected') : t('social.page.notConnected') }}
+            <Badge v-for="ch in connectedNetworks(channels)" :key="ch" variant="secondary">
+                {{ channelDisplayName(ch) }} · {{ t('social.page.connected') }}
             </Badge>
         </div>
         <Button

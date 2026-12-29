@@ -4,7 +4,8 @@
         "connect": "Conectar un canal",
         "connectMore": "Conectar más canales",
         "connectNetwork": "Conectar {network}",
-        "reconnect": "Reconectar"
+        "reconnect": "Reconectar",
+        "settings": "Configuración de canales"
     },
     "composer": {
         "noChannels": {
@@ -82,12 +83,10 @@
         "moreOpenWeek": " publicaciones el {day}; abrir la semana",
         "createOn": "{day}: Nueva",
         "undated": {
-            "title": "Borradores sin fecha",
-            "empty": "Todos los borradores tienen hora. Los nuevos sin hora aparecerán aquí.",
-            "partial": "Se listan los {shown} más recientes; Borradores tiene los {total}.",
-            "open": "Abrir Borradores",
-            "openDraft": "Abrir borrador: {body}"
-        }
+            "count": "{count} borrador sin fecha. | {count} borradores sin fecha.",
+            "open": "Abrir Borradores"
+        },
+        "locked": "Conecta un canal para planificar publicaciones en el calendario."
     },
     "post": {
         "card": {
@@ -408,7 +407,8 @@
             "preferences": "Preferencias",
             "insights": "Estadísticas",
             "reports": "Informes",
-            "calendar": "Calendario"
+            "calendar": "Calendario",
+            "channels": "Canales"
         },
         "newPost": "Nueva publicación",
         "driver": {
@@ -526,5 +526,18 @@
         "list": "Lista",
         "week": "Semana",
         "month": "Mes"
+    },
+    "channelSettings": {
+        "title": "Canales",
+        "description": "Los perfiles sociales con los que publica este espacio. Conecta tantas cuentas como necesites en cada red.",
+        "connect": "Conectar canal",
+        "connected": "Ningún canal conectado | {count} canal conectado | {count} canales conectados",
+        "empty": "Todavía no hay ningún canal conectado. Conecta uno para planificar y publicar.",
+        "profile": "Perfil de {network}",
+        "shared": "Compartido con el espacio de trabajo",
+        "schedule": "Horario de publicación de {name}",
+        "actions": "Más acciones para {name}",
+        "postingSchedule": "Horario de publicación",
+        "available": "Disponibles para conectar"
     }
 }

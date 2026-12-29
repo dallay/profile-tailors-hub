@@ -5,12 +5,18 @@ import { useI18n } from 'vue-i18n';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { calendarModes } from '@/features/social/composables/usePublishingView';
 import { usePostLabels } from '@/features/social/composables/usePostLabels';
-import type { PublishingNetworkFilter } from '@/features/social/domain/composer';
+import {
+    channelDisplayName,
+    type PublishingChannelKey,
+    type PublishingNetworkFilter,
+} from '@/features/social/domain/composer';
 import type { PublishingView } from '@/lib/application-navigation';
 import SegmentedControl from '@/shared/components/SegmentedControl.vue';
 
-defineProps<{
+const props = defineProps<{
     network: PublishingNetworkFilter;
+    /** The networks the reader has connected; only these can be filtered on. */
+    networks: PublishingChannelKey[];
     view: PublishingView;
     showCalendarModes: boolean;
     zones: string[];
@@ -21,11 +27,17 @@ const emit = defineEmits<{ network: [next: PublishingNetworkFilter]; view: [next
 const { t } = useI18n();
 const { stateLabel } = usePostLabels();
 const calendarModeIcons = { list: LayoutList, week: CalendarDays, month: CalendarDays } as const;
-const networkOptions = computed(() => [
-    { value: 'all' as const, label: t('social.page.allChannels') },
-    { value: 'linkedin' as const, label: 'LinkedIn' },
-    { value: 'threads' as const, label: 'Threads' },
-]);
+const networkOptions = computed(() => {
+    // A link may name a network the reader has not connected; it stays listed while selected.
+    const shown =
+        props.network === 'all' || props.networks.includes(props.network)
+            ? props.networks
+            : [...props.networks, props.network];
+    return [
+        { value: 'all' as PublishingNetworkFilter, label: t('social.page.allChannels') },
+        ...shown.map((network) => ({ value: network as PublishingNetworkFilter, label: channelDisplayName(network) })),
+    ];
+});
 const modeOptions = computed(() =>
     calendarModes.map((mode) => ({ value: mode, label: stateLabel(mode), icon: calendarModeIcons[mode] })),
 );
@@ -34,6 +46,7 @@ const modeOptions = computed(() =>
 <template>
     <div class="flex flex-wrap items-center gap-2 pb-3 sm:ml-auto sm:justify-end">
         <SegmentedControl
+            v-if="networks.length"
             :label="t('social.page.channelFilter')"
             :model-value="network"
             :options="networkOptions"
