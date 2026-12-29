@@ -1,0 +1,49 @@
+{
+    "signIn": "Iniciar sesión",
+    "signOut": "Cerrar sesión",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "backToSignIn": "Volver al inicio de sesión",
+    "login": {
+        "welcome": "Hola de nuevo, entra en tu cuenta de Profile Tailors",
+        "forgotPassword": "¿Olvidaste tu contraseña?",
+        "orContinueWith": "O continúa con",
+        "continueWith": "Continuar con {provider}",
+        "existingAccountsOnly": "Solo para cuentas existentes con el mismo correo.",
+        "noAccount": "¿No tienes cuenta?",
+        "signUp": "Regístrate",
+        "tagline": "Publicaciones, enlaces y newsletters, cosidos en un solo espacio."
+    },
+    "register": {
+        "invitationTitle": "Invitación al espacio",
+        "title": "Crear una cuenta",
+        "description": "Configura tu cuenta para empezar a usar tu espacio de trabajo.",
+        "acceptWithVerified": "Acepta esta invitación con tu cuenta verificada.",
+        "acceptInvitation": "Aceptar invitación",
+        "verifyEmailLink": "Verifica tu correo",
+        "thenReopen": ", luego vuelve a abrir esta invitación.",
+        "backToWorkspaces": "Volver a los espacios",
+        "name": "Nombre",
+        "confirmPassword": "Confirmar contraseña",
+        "pleaseWait": "Espera…",
+        "invitationOnly": "El registro requiere una invitación. Abre el enlace que recibiste para crear una cuenta.",
+        "haveAccount": "¿Ya tienes una cuenta?"
+    },
+    "forgot": {
+        "title": "Restablece tu contraseña",
+        "description": "Escribe tu correo para solicitar un enlace de restablecimiento.",
+        "send": "Enviar enlace"
+    },
+    "reset": {
+        "title": "Establece una contraseña nueva",
+        "description": "Usa una contraseña nueva para esta cuenta.",
+        "newPassword": "Contraseña nueva",
+        "confirmNewPassword": "Confirma la contraseña nueva",
+        "save": "Guardar contraseña nueva"
+    },
+    "verify": {
+        "title": "Verifica tu correo electrónico",
+        "description": "Abre el enlace de tu correo para verificar tu dirección y continuar.",
+        "resend": "Reenviar correo de verificación"
+    }
+}
