@@ -107,7 +107,15 @@ async fn cancelling_at_the_provider_returns_to_login(app: Application) {
         .assert_guest();
 }
 
-#[laravel::test]
+/// Google with no credentials, whatever the local `.env` says.
+fn without_google() -> Application {
+    app::testing::configure()
+        .with_env("GOOGLE_CLIENT_ID", "")
+        .with_env("GOOGLE_CLIENT_SECRET", "")
+        .create()
+}
+
+#[laravel::test(app = without_google)]
 async fn an_unconfigured_provider_is_not_found(app: Application) {
     app.get("/auth/google/redirect").await.assert_not_found();
 }

@@ -5,6 +5,19 @@ use laravel::{
     testing::prelude::*,
 };
 
+/// A distinct tiny PNG per `name`; uploading identical bytes returns the author's existing file.
+fn named_png(name: &str) -> Vec<u8> {
+    let seed = name
+        .bytes()
+        .fold(7u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(byte.into()));
+    let [r, g, b, _] = seed.to_le_bytes();
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(3, 3, image::Rgb([r, g, b])))
+        .write_to(&mut buffer, image::ImageFormat::Png)
+        .unwrap();
+    buffer.into_inner()
+}
+
 fn png() -> Vec<u8> {
     let mut buffer = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(3, 3)
@@ -14,7 +27,7 @@ fn png() -> Vec<u8> {
 }
 
 #[laravel::test]
-async fn deduplication_respects_tenants_and_last_reference(app: Application) -> laravel::Result<()> {
+async fn an_author_uploading_the_same_image_again_gets_their_existing_file(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let other = User::factory().create().await?;
     for name in ["Alpha", "Beta"] {
@@ -29,15 +42,22 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
             .await?
             .unwrap();
         let path = format!("/w/{workspace}/media");
+        let mut uploads = Vec::new();
         for file in ["logo.png", "another.png"] {
-            app.post(&path)
+            let response = app
+                .post(&path)
                 .acting_as(&user)
                 .attach("image", Attachment::from_data(png(), file))
-                .await
-                .assert_ok();
+                .await;
+            response.assert_ok();
+            uploads.push(response.json());
         }
+        // The same bytes again return the author's existing file instead of a second entry.
+        assert_eq!(uploads[0]["duplicate"], false);
+        assert_eq!(uploads[1]["duplicate"], true);
+        assert_eq!(uploads[0]["id"], uploads[1]["id"]);
         let files = db::table("media_files").filter(col("workspace_id").eq(workspace));
-        assert_eq!(files.clone().count().await?, 2);
+        assert_eq!(files.clone().count().await?, 1);
         let id = files
             .clone()
             .filter(col("name").eq("logo.png"))
@@ -54,11 +74,6 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
             .assert_ok()
             .assert_header("content-type", "image/png")
             .assert_header("referrer-policy", "no-referrer");
-        app.post(format!("{path}/{id}/delete"))
-            .acting_as(&user)
-            .json(json!({}))
-            .await
-            .assert_ok();
         app.post(&path)
             .acting_as(&user)
             .attach("image", Attachment::from_data(b"invalid".to_vec(), "fake.png"))
@@ -83,6 +98,7 @@ async fn deduplication_respects_tenants_and_last_reference(app: Application) -> 
         .await
         .assert_ok();
     app.assert_database_count("media_blobs", 1).await;
+    app.assert_database_count("media_files", 1).await;
     Ok(())
 }
 
@@ -184,14 +200,17 @@ async fn media_collection_paginates_and_keeps_old_selection_scoped(app: Applicat
     let upload = app
         .post(&root)
         .acting_as(&owner)
-        .attach("image", Attachment::from_data(png(), "newest.png"))
+        .attach("image", Attachment::from_data(named_png("newest.png"), "newest.png"))
         .await;
     upload.assert_ok();
     let newest = upload.json()["id"].as_str().expect("upload id").to_owned();
     let hidden = app
         .post(&root)
         .acting_as(&owner)
-        .attach("image", Attachment::from_data(png(), "owner-private.png"))
+        .attach(
+            "image",
+            Attachment::from_data(named_png("owner-private.png"), "owner-private.png"),
+        )
         .await;
     hidden.assert_ok();
     let hidden = uuid::Uuid::parse_str(hidden.json()["id"].as_str().expect("private id")).unwrap();
@@ -202,7 +221,7 @@ async fn media_collection_paginates_and_keeps_old_selection_scoped(app: Applicat
     let foreign = app
         .post(format!("/w/{other_workspace}/media"))
         .acting_as(&outsider)
-        .attach("image", Attachment::from_data(png(), "foreign.png"))
+        .attach("image", Attachment::from_data(named_png("foreign.png"), "foreign.png"))
         .await;
     foreign.assert_ok();
     let foreign = foreign.json()["id"].as_str().expect("foreign id").to_owned();

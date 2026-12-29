@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { Check, ImagePlus, Search } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -45,6 +45,7 @@ const libraryState = ref<'idle' | 'loading' | 'error'>('idle');
 const uploading = ref(0);
 const uploadError = ref('');
 const fileInput = ref<HTMLInputElement>();
+const fileInputId = useId();
 
 const query = ref('');
 const photos = ref<StockPhoto[]>([]);
@@ -65,7 +66,7 @@ async function loadLibrary(more = false) {
         const response = await fetch(after ? `${props.path}?after=${after}` : props.path, {
             headers: { Accept: 'application/json' },
         });
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw new Error(`Image library request failed with ${response.status}`);
         const page = (await response.json()) as LibraryPage;
         files.value = more ? [...files.value, ...page.files] : page.files;
         cursor.value = page.next_cursor;
@@ -88,7 +89,7 @@ async function searchPhotos(more = false) {
             photoState.value = 'limited';
             return;
         }
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw new Error(`Unsplash search failed with ${response.status}`);
         const { photos: found } = (await response.json()) as { photos: StockPhoto[] };
         if (token !== searchToken) return;
         photos.value = more ? [...photos.value, ...found] : found;
@@ -226,7 +227,11 @@ const tileClass = (selected: boolean) =>
                         <TabsTrigger v-if="unsplash" value="unsplash">Unsplash</TabsTrigger>
                     </TabsList>
                     <template v-if="source === 'library'">
+                        <label :for="fileInputId" class="sr-only">
+                            {{ t('Image files to upload', 'Archivos de imagen para subir') }}
+                        </label>
                         <input
+                            :id="fileInputId"
                             ref="fileInput"
                             accept="image/jpeg,image/png"
                             class="sr-only"
@@ -300,9 +305,11 @@ const tileClass = (selected: boolean) =>
                             </button>
                         </li>
                     </ul>
-                    <div v-if="libraryState === 'loading'" class="flex justify-center py-4" role="status">
-                        <Spinner /><span class="sr-only">{{ t('Loading images…', 'Cargando imágenes…') }}</span>
-                    </div>
+                    <output v-if="libraryState === 'loading'" class="flex justify-center py-4">
+                        <Spinner aria-hidden="true" /><span class="sr-only">{{
+                            t('Loading images…', 'Cargando imágenes…')
+                        }}</span>
+                    </output>
                     <div v-else-if="cursor" class="flex justify-center pt-4">
                         <Button size="sm" variant="outline" @click="loadLibrary(true)">{{
                             t('Load more', 'Cargar más')
@@ -350,11 +357,12 @@ const tileClass = (selected: boolean) =>
                                     class="size-full object-cover"
                                     loading="lazy"
                                 />
-                                <span
+                                <output
                                     v-if="importing[photo.id]"
                                     class="absolute inset-0 grid place-items-center bg-background/60"
-                                    role="status"
-                                    ><Spinner /><span class="sr-only">{{ t('Adding…', 'Añadiendo…') }}</span></span
+                                    ><Spinner aria-hidden="true" /><span class="sr-only">{{
+                                        t('Adding…', 'Añadiendo…')
+                                    }}</span></output
                                 >
                                 <span
                                     v-else-if="imported[photo.id] && order(imported[photo.id]) !== null"
@@ -371,9 +379,9 @@ const tileClass = (selected: boolean) =>
                             >
                         </li>
                     </ul>
-                    <div v-if="photoState === 'loading'" class="flex justify-center py-4" role="status">
-                        <Spinner /><span class="sr-only">{{ t('Searching…', 'Buscando…') }}</span>
-                    </div>
+                    <output v-if="photoState === 'loading'" class="flex justify-center py-4">
+                        <Spinner aria-hidden="true" /><span class="sr-only">{{ t('Searching…', 'Buscando…') }}</span>
+                    </output>
                     <div v-else-if="photos.length && hasMorePhotos" class="flex justify-center">
                         <Button size="sm" variant="outline" @click="searchPhotos(true)">{{
                             t('Load more', 'Cargar más')

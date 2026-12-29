@@ -13,9 +13,15 @@ use laravel::{
 };
 use support::create_workspace;
 
-fn png() -> Vec<u8> {
+/// A tiny PNG whose pixels come from `name`, so each named upload is a distinct image: the library
+/// returns an author's existing file when they upload the same bytes again.
+fn png(name: &str) -> Vec<u8> {
+    let seed = name
+        .bytes()
+        .fold(7u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(byte.into()));
+    let [r, g, b, _] = seed.to_le_bytes();
     let mut buffer = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::new_rgb8(2, 2)
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb([r, g, b])))
         .write_to(&mut buffer, image::ImageFormat::Png)
         .unwrap();
     buffer.into_inner()
@@ -83,7 +89,7 @@ async fn current_revision(id: uuid::Uuid) -> laravel::Result<i64> {
 async fn upload(app: &Application, user: &User, workspace: uuid::Uuid, name: &str) -> laravel::Result<uuid::Uuid> {
     app.post(format!("/w/{workspace}/media"))
         .acting_as(user)
-        .attach("image", Attachment::from_data(png(), name.to_owned()))
+        .attach("image", Attachment::from_data(png(name), name.to_owned()))
         .await
         .assert_ok();
     Ok(db::table("media_files")
@@ -557,5 +563,61 @@ async fn a_private_post_never_uses_a_shared_image(app: Application) -> laravel::
         .await;
     response.assert_ok();
     assert_eq!(response.json()["files"][0]["attached"], false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn teammates_with_the_same_image_keep_their_own_files_and_share_its_bytes(
+    app: Application,
+) -> laravel::Result<()> {
+    let team = team(&app, "Same picture").await?;
+    let path = format!("/w/{}/media", team.workspace);
+    let mut ids = Vec::new();
+    for user in [&team.owner, &team.member, &team.owner] {
+        let response = app
+            .post(&path)
+            .acting_as(user)
+            .attach("image", Attachment::from_data(png("team.png"), "team.png"))
+            .await;
+        response.assert_ok();
+        ids.push(response.json()["id"].clone());
+    }
+    // Each author has one file of their own; the owner's second upload is their first file.
+    assert_ne!(ids[0], ids[1]);
+    assert_eq!(ids[0], ids[2]);
+    app.assert_database_count("media_files", 2).await;
+    app.assert_database_count("media_blobs", 1).await;
+
+    let owner_file: uuid::Uuid = serde_json::from_value(ids[0].clone())?;
+    app.post(format!("{path}/{owner_file}/delete"))
+        .acting_as(&team.owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    // The member's file still uses the bytes, so they stay.
+    app.assert_database_count("media_blobs", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn uploading_an_image_kept_private_makes_a_shared_copy(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Private original").await?;
+    let private = upload(&app, &team.member, team.workspace, "kept.png").await?;
+    make_private("media_files", private).await?;
+    let response = app
+        .post(format!("/w/{}/media", team.workspace))
+        .acting_as(&team.member)
+        .attach("image", Attachment::from_data(png("kept.png"), "kept.png"))
+        .await;
+    response.assert_ok().assert_json_path("duplicate", false);
+    let shared: uuid::Uuid = serde_json::from_value(response.json()["id"].clone())?;
+    assert_ne!(shared, private);
+    // The new copy can go on a shared post, which the private file could not.
+    app.post(posts(team.workspace))
+        .acting_as(&team.member)
+        .json(json!({"request_key":"uses-copy","action":"save","body":"Copy","media_ids":[shared]}))
+        .await
+        .assert_ok();
+    app.assert_database_count("media_blobs", 1).await;
     Ok(())
 }

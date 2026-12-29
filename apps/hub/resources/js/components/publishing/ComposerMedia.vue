@@ -156,9 +156,12 @@ function nudge(index: number, step: -1 | 1) {
                 v-for="n in uploading"
                 :key="'uploading-' + n"
                 class="grid size-20 place-items-center rounded-lg border bg-muted sm:size-24"
-                role="status"
             >
-                <Spinner /><span class="sr-only">{{ t('Uploading…', 'Subiendo…') }}</span>
+                <output
+                    ><Spinner aria-hidden="true" /><span class="sr-only">{{
+                        t('Uploading…', 'Subiendo…')
+                    }}</span></output
+                >
             </li>
             <li v-if="editable && room > uploading">
                 <button

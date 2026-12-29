@@ -214,7 +214,11 @@ async fn import_with(api: &Api, author: Author, id: &str) -> laravel::Result<uui
         name: photo.credit_name,
         url: photo.credit_url,
     };
-    super::store(author, format!("unsplash-{}.jpg", photo.id), bytes, Some(credit)).await
+    Ok(
+        super::store(author, format!("unsplash-{}.jpg", photo.id), bytes, Some(credit))
+            .await?
+            .id,
+    )
 }
 
 #[cfg(test)]
@@ -336,6 +340,22 @@ mod tests {
             seen.iter().any(|uri| uri.starts_with("/raw.jpg?ixid=1&w=2048&fm=jpg")),
             "{seen:?}"
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn picking_a_photo_already_uploaded_by_hand_adds_its_credit(app: Application) -> laravel::Result<()> {
+        let author = author(&app).await?;
+        let (api, _) = mock(None).await;
+        let uploaded = crate::media::upload(author, "lake.jpg".into(), jpeg()).await?;
+        let imported = import_with(&api, author, "abc-123").await?;
+        assert_eq!(imported, uploaded);
+        app.assert_database_count("media_files", 1).await;
+        app.assert_database_has(
+            "media_files",
+            json!({"id": uploaded, "name": "lake.jpg", "provider": "unsplash", "credit_name": "Ana Photographer"}),
+        )
+        .await;
         Ok(())
     }
 

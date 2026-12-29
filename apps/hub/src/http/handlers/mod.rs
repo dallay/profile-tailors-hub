@@ -7,6 +7,8 @@ pub(crate) mod link_domains;
 pub(crate) mod link_preferences;
 pub(crate) mod links;
 pub(crate) mod media;
+pub(crate) mod media_duplicates;
+pub(crate) mod media_merges;
 pub(crate) mod newsletter_archive;
 pub(crate) mod newsletter_campaign_reviews;
 pub(crate) mod newsletter_campaigns;

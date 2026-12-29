@@ -12,9 +12,15 @@ use laravel::{
 };
 use support::create_workspace;
 
-fn png() -> Vec<u8> {
+/// A tiny PNG whose pixels come from `name`, so each named upload is a distinct image: the library
+/// returns an author's existing file when they upload the same bytes again.
+fn png(name: &str) -> Vec<u8> {
+    let seed = name
+        .bytes()
+        .fold(7u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(byte.into()));
+    let [r, g, b, _] = seed.to_le_bytes();
     let mut buffer = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::new_rgb8(2, 2)
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb([r, g, b])))
         .write_to(&mut buffer, image::ImageFormat::Png)
         .unwrap();
     buffer.into_inner()
@@ -60,7 +66,7 @@ async fn id_of(table: &'static str, column: &'static str, value: &str) -> larave
 async fn upload(app: &Application, user: &User, workspace: uuid::Uuid, name: &str) -> laravel::Result<uuid::Uuid> {
     app.post(format!("/w/{workspace}/media"))
         .acting_as(user)
-        .attach("image", Attachment::from_data(png(), name.to_owned()))
+        .attach("image", Attachment::from_data(png(name), name.to_owned()))
         .await
         .assert_ok();
     id_of("media_files", "name", name).await

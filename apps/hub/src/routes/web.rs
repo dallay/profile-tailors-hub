@@ -4,12 +4,12 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns, newsletter_domain_verifications,
-    newsletter_domains, newsletter_publication_appearance, newsletter_publications, newsletter_recommendations,
-    newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
-    newsletter_sequences, newsletter_templates, newsletters, platform, publishing, publishing_account_share_requests,
-    publishing_account_shares, publishing_accounts, publishing_schedule, publishing_transfer_undos,
-    publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
+    media_duplicates, media_merges, newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns,
+    newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance, newsletter_publications,
+    newsletter_recommendations, newsletter_resend_accounts, newsletter_segments, newsletter_senders,
+    newsletter_sequence_statuses, newsletter_sequences, newsletter_templates, newsletters, platform, publishing,
+    publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
+    publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
 };
 use crate::http::middleware::throttle_unsubscribe;
 
@@ -271,6 +271,8 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/media", media::upload);
             route.get("/w/{workspace}/media/{file}", media::show);
             route.post("/w/{workspace}/media/{file}/delete", media::remove);
+            route.get("/w/{workspace}/media/{file}/duplicates", media_duplicates::index);
+            route.post("/w/{workspace}/media/{file}/merge", media_merges::store);
             route
                 .get("/w/{workspace}/unsplash-photos", unsplash_photos::index)
                 .middleware(Throttle::per_minute(30).bucket("unsplash-search"));
