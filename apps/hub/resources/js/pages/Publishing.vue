@@ -232,8 +232,8 @@ const composerChannelNames = computed(() =>
 const composerDescription = computed(() => {
     if (selected.value?.state === 'mocked') {
         return t(
-            'WireMock accepted this test; no public post was created.',
-            'WireMock aceptó esta prueba; no se creó una publicación pública.',
+            'Test mode accepted this post; no public post was created.',
+            'El modo de prueba aceptó esta publicación; no se creó una publicación pública.',
         );
     }
     const targets = composerChannels.value.map((net) => props.channels[net].deliveryTarget);
@@ -242,8 +242,8 @@ const composerDescription = computed(() => {
     }
     if (targets.length > 0 && targets.every((target) => target === 'wiremock')) {
         return t(
-            'WireMock test only; no public post will be created.',
-            'Solo es una prueba de WireMock; no se creará una publicación pública.',
+            'Test mode only; no public post will be created.',
+            'Solo modo de prueba; no se creará una publicación pública.',
         );
     }
     if (targets.length > 0 && targets.every((target) => target === 'simulated')) {
@@ -398,7 +398,7 @@ const reportRows = computed(() => [
 const pageTitle = computed(() => {
     switch (view.value) {
         case 'ideas':
-            return t('Ideas', 'Ideas');
+            return 'Ideas';
         case 'drafts':
             return t('Drafts', 'Borradores');
         case 'media':
@@ -644,7 +644,7 @@ function label(state: string) {
         queue: ['Queue', 'Cola'],
         scheduled: ['Scheduled', 'Programada'],
         published: ['Published', 'Publicada'],
-        mocked: ['WireMock test', 'Prueba WireMock'],
+        mocked: ['Test mode', 'Modo de prueba'],
         queued: ['Queued', 'En cola'],
         publishing: ['Publishing', 'Enviando'],
         failed: ['Failed', 'Fallida'],
@@ -1250,7 +1250,7 @@ async function submit(action: string) {
                     <Badge variant="outline">{{ channelDisplayName(entry.network) }}</Badge>
                     <Badge v-if="entry.visibility === 'private'" variant="outline">{{ t('Private', 'Privada') }}</Badge>
                     <Badge :variant="entry.state === 'failed' ? 'destructive' : 'secondary'">{{
-                        entry.idea ? t('Idea', 'Idea') : label(entry.state)
+                        entry.idea ? 'Idea' : label(entry.state)
                     }}</Badge>
                 </span>
             </button>
@@ -1299,11 +1299,7 @@ async function submit(action: string) {
             ><DialogContent class="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-5xl">
                 <DialogHeader class="border-b p-4 pr-12"
                     ><DialogTitle>{{
-                        selected
-                            ? selected.idea
-                                ? t('Idea', 'Idea')
-                                : label(selected.state)
-                            : t('New post', 'Nueva publicación')
+                        selected ? (selected.idea ? 'Idea' : label(selected.state)) : t('New post', 'Nueva publicación')
                     }}</DialogTitle>
                     <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription></DialogHeader
                 >
@@ -1631,7 +1627,7 @@ async function submit(action: string) {
                                 @click="submit('queue')"
                                 >{{
                                     anySelectedWiremock
-                                        ? t('Queue WireMock test', 'Encolar prueba WireMock')
+                                        ? t('Queue test post', 'Encolar publicación de prueba')
                                         : t('Add to queue', 'Añadir a la cola')
                                 }}</Button
                             >
@@ -1642,7 +1638,7 @@ async function submit(action: string) {
                                 @click="publishNow"
                                 >{{
                                     anySelectedWiremock
-                                        ? t('Run WireMock test', 'Ejecutar prueba WireMock')
+                                        ? t('Run test post', 'Ejecutar publicación de prueba')
                                         : t('Publish now', 'Publicar ahora')
                                 }}</Button
                             >

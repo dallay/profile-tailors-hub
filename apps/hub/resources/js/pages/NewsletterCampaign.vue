@@ -67,7 +67,7 @@ const formatTime = (seconds: number) =>
 const deliveryRows = computed(() => {
     const counts = props.campaign.deliveries;
     return [
-        { id: 'sent', label: t('Accepted by mailer', 'Aceptados por el transporte'), value: counts.sent },
+        { id: 'sent', label: t('Accepted for delivery', 'Aceptados para entrega'), value: counts.sent },
         { id: 'pending', label: t('Pending', 'Pendientes'), value: counts.pending },
         { id: 'uncertain', label: t('Uncertain', 'Inciertos'), value: counts.uncertain },
         { id: 'failed', label: t('Failed', 'Fallidos'), value: counts.failed },
@@ -121,8 +121,8 @@ const deliveryRows = computed(() => {
                     }}</CardDescription>
                     <CardDescription v-else>{{
                         t(
-                            'Uncertain deliveries got no clear answer from the mailer and are never resent automatically.',
-                            'Las entregas inciertas no recibieron una respuesta clara del transporte y nunca se reenvían automáticamente.',
+                            'Uncertain deliveries got no clear answer from the email provider and are never resent automatically.',
+                            'Las entregas inciertas no recibieron una respuesta clara del proveedor de correo y nunca se reenvían automáticamente.',
                         )
                     }}</CardDescription>
                 </CardHeader>

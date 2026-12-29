@@ -315,8 +315,8 @@ async function savePreferences() {
             <p v-else class="rounded-lg border p-4 text-sm text-muted-foreground">
                 {{
                     t(
-                        'Set LINKS_PUBLIC_URL to show the CNAME target.',
-                        'Configura LINKS_PUBLIC_URL para mostrar el destino CNAME.',
+                        'A public link domain must be configured before the CNAME target can be shown.',
+                        'Se debe configurar un dominio público de enlaces antes de poder mostrar el destino CNAME.',
                     )
                 }}
             </p>
@@ -330,8 +330,8 @@ async function savePreferences() {
                 :title="t('No custom domains yet', 'Todavía no hay dominios personalizados')"
                 :description="
                     t(
-                        'Add a domain to get a DNS TXT ownership challenge.',
-                        'Añade un dominio para recibir un challenge TXT de propiedad.',
+                        'Add a domain to get a DNS TXT record to verify ownership.',
+                        'Añade un dominio para recibir un registro DNS TXT y verificar su propiedad.',
                     )
                 "
                 :actions="domainEmptyActions"
@@ -345,8 +345,11 @@ async function savePreferences() {
                         </CardHeader>
                         <CardContent class="grid gap-3 text-sm">
                             <p>
-                                {{ t('CNAME', 'CNAME') }} · <code>{{ domain.name }}</code> →
-                                <code>{{ cnameTarget ?? 'LINKS_PUBLIC_URL' }}</code>
+                                CNAME · <code>{{ domain.name }}</code> →
+                                <code v-if="cnameTarget">{{ cnameTarget }}</code>
+                                <span v-else class="text-muted-foreground">{{
+                                    t('Public link domain not configured', 'Dominio público de enlaces sin configurar')
+                                }}</span>
                             </p>
                             <div
                                 v-if="isOwner && domain.status === 'pending' && domain.verificationToken"
@@ -417,7 +420,7 @@ async function savePreferences() {
                     </label>
                     <p v-if="domainError" role="alert" class="text-sm text-brand-destructive-text">{{ domainError }}</p>
                     <Button type="button" :disabled="domainBusy || !domainName.trim()" @click="createDomain">
-                        {{ t('Create TXT challenge', 'Crear challenge TXT') }}
+                        {{ t('Generate TXT record', 'Generar registro TXT') }}
                     </Button>
                 </DialogContent>
             </Dialog>
@@ -666,8 +669,8 @@ async function savePreferences() {
             <p v-if="!publicUrl" class="rounded-lg border p-4 text-sm">
                 {{
                     t(
-                        'Set LINKS_PUBLIC_URL to show shareable links.',
-                        'Configura LINKS_PUBLIC_URL para mostrar enlaces compartibles.',
+                        'Shareable links will appear once a public link domain is configured.',
+                        'Los enlaces compartibles aparecerán cuando se configure un dominio público de enlaces.',
                     )
                 }}
             </p>

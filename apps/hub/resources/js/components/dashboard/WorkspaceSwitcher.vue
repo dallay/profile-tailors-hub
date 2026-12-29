@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { t } from '@/lib/locale';
+import { workspaceRoleLabel } from '@/lib/workspace-roles';
 
 type Workspace = { id: string; name: string; role: string };
 defineProps<{ active?: Workspace | null; workspaces: Workspace[]; busy: boolean }>();
@@ -40,7 +41,9 @@ const { isMobile } = useSidebar();
                                 active?.name ?? t('Workspaces', 'Espacios de trabajo')
                             }}</span>
                             <span class="truncate text-xs capitalize">{{
-                                active?.role ?? t('Choose a workspace', 'Elige un espacio')
+                                active?.role
+                                    ? workspaceRoleLabel(active.role, t)
+                                    : t('Choose a workspace', 'Elige un espacio')
                             }}</span>
                         </div>
                         <ChevronsUpDown class="ml-auto" aria-hidden="true" />

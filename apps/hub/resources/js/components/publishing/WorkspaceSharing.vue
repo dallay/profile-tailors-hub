@@ -58,7 +58,7 @@ const choices = computed(() =>
         count: own.value[kind],
         label: {
             posts: t('Posts', 'Publicaciones'),
-            ideas: t('Ideas', 'Ideas'),
+            ideas: 'Ideas',
             media: t('Images', 'Imágenes'),
         }[kind],
     })),

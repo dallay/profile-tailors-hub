@@ -29,6 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
+import { workspaceRoleLabel } from '@/lib/workspace-roles';
 
 const props = defineProps<{
     workspace: {
@@ -123,10 +124,6 @@ function invitationState(invitation: { state: string; expires_at: number }) {
     return invitation.state === 'pending' && invitation.expires_at * 1000 <= Date.now() ? 'expired' : invitation.state;
 }
 
-function roleLabel(role: string) {
-    return role === 'owner' ? t('owner', 'propietario') : t('member', 'miembro');
-}
-
 function invitationLabel(invitation: { state: string; expires_at: number }) {
     const state = invitationState(invitation);
     const labels: Record<string, [string, string]> = {
@@ -169,7 +166,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                 class="h-auto max-w-full flex-wrap justify-start"
                 :aria-label="t('Workspace settings sections', 'Secciones de configuración del espacio')"
             >
-                <TabsTrigger value="general">{{ t('General', 'General') }}</TabsTrigger>
+                <TabsTrigger value="general">General</TabsTrigger>
                 <TabsTrigger v-if="workspace.owner" value="members">{{ t('Members', 'Miembros') }}</TabsTrigger>
                 <TabsTrigger v-if="workspace.owner && !workspace.personal" value="invitations">{{
                     t('Invitations', 'Invitaciones')
@@ -245,7 +242,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                         >
                                         <TableCell
                                             ><Badge variant="secondary" class="capitalize">{{
-                                                roleLabel(member.role)
+                                                workspaceRoleLabel(member.role, t)
                                             }}</Badge></TableCell
                                         >
                                         <TableCell>

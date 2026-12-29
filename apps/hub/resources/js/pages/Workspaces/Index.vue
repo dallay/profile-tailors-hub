@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
+import { workspaceRoleLabel } from '@/lib/workspace-roles';
 
 type Workspace = { id: string; name: string; role: string };
 const props = defineProps<{
@@ -131,7 +132,9 @@ async function submit(url: string, data: Record<string, string>, switchOnly = fa
                                     </div>
                                 </TableCell>
                                 <TableCell
-                                    ><Badge variant="secondary" class="capitalize">{{ space.role }}</Badge></TableCell
+                                    ><Badge variant="secondary" class="capitalize">{{
+                                        workspaceRoleLabel(space.role, t)
+                                    }}</Badge></TableCell
                                 >
                                 <TableCell>
                                     <DropdownMenu>

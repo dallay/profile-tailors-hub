@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { t } from '@/lib/locale';
-import { sequenceStatusLabel, useNewsletterWorkspace, type Sequence } from './workspace';
+import { sequenceRunStatusLabel, sequenceStatusLabel, useNewsletterWorkspace, type Sequence } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, updateSequenceStatus } = workspace;
@@ -107,7 +107,7 @@ function sequenceUrl(sequence: Sequence) {
                 class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
             >
                 <span class="font-medium">{{ run.sequenceName }} · {{ run.subscriberEmail }}</span>
-                <Badge variant="outline">{{ t(run.status, run.status) }}</Badge>
+                <Badge variant="outline">{{ sequenceRunStatusLabel(run.status) }}</Badge>
             </li>
         </ul>
     </div>

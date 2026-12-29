@@ -111,7 +111,7 @@ const stepCopy: Record<SetupStepId, { title: [string, string]; detail: [string, 
             <Card>
                 <CardHeader>
                     <CardTitle as="h3" class="text-sm font-medium text-muted-foreground">{{
-                        t('Accepted by the mailer', 'Aceptados por el transporte')
+                        t('Accepted for delivery', 'Aceptados para entrega')
                     }}</CardTitle>
                 </CardHeader>
                 <CardContent class="grid gap-1 text-sm text-muted-foreground">
