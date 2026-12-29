@@ -13,11 +13,12 @@ import {
 import { isContextItemActive, type NavigationItem } from '@/lib/application-navigation';
 import { ownAccount, type ChannelAccount } from '@/lib/publishing-account-shares';
 import { ALL_CHANNELS, channelDisplayName, type PublishingChannelKey } from '@/lib/publishing-composer';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
 import { cn } from '@/lib/utils';
 
 const props = defineProps<{ accounts: ChannelAccount[]; url: string; workspaceId: string }>();
 const emit = defineEmits<{ navigate: [] }>();
+const { t } = useI18n();
 
 function channelLink(network: PublishingChannelKey): NavigationItem {
     return {
@@ -54,7 +55,7 @@ function initials(name: string) {
 
 <template>
     <SidebarGroup>
-        <SidebarGroupLabel>{{ t('Channels', 'Canales') }}</SidebarGroupLabel>
+        <SidebarGroupLabel>{{ t('social.channels.title') }}</SidebarGroupLabel>
         <SidebarMenu>
             <SidebarMenuItem v-for="row in connected" :key="row.network">
                 <SidebarMenuButton
@@ -92,7 +93,7 @@ function initials(name: string) {
                         </span>
                         <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
                         <span v-if="row.account.health === 'needs_reconnect'" class="text-xs text-destructive">{{
-                            t('Reconnect', 'Reconectar')
+                            t('social.channels.reconnect')
                         }}</span>
                     </Link>
                 </SidebarMenuButton>
@@ -100,19 +101,25 @@ function initials(name: string) {
         </SidebarMenu>
         <template v-if="unconnected.length">
             <SidebarGroupLabel class="mt-2">{{
-                connected.length
-                    ? t('Connect more channels', 'Conectar más canales')
-                    : t('Connect a channel', 'Conectar un canal')
+                connected.length ? t('social.channels.connectMore') : t('social.channels.connect')
             }}</SidebarGroupLabel>
-            <div class="flex flex-wrap gap-2 px-2 group-data-[collapsible=icon]:hidden">
+            <div
+                class="flex flex-wrap gap-2 px-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:px-0"
+            >
                 <Link
                     v-for="network in unconnected"
                     :key="network"
-                    :aria-label="t('Connect ', 'Conectar ') + channelDisplayName(network)"
+                    :aria-current="isContextItemActive(url, channelLink(network)) ? 'page' : undefined"
+                    :aria-label="t('social.channels.connectNetwork', { network: channelDisplayName(network) })"
                     :href="channelLink(network).href"
-                    :title="t('Connect ', 'Conectar ') + channelDisplayName(network)"
-                    class="grid size-8 place-items-center rounded-lg border bg-background text-foreground transition-colors hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    @click="emit('navigate')"
+                    :title="t('social.channels.connectNetwork', { network: channelDisplayName(network) })"
+                    :class="
+                        cn(
+                            'grid size-8 place-items-center rounded-lg border bg-background text-foreground transition-colors hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                            isContextItemActive(url, channelLink(network)) && 'border-foreground bg-sidebar-accent',
+                        )
+                    "
+                    :on-success="() => emit('navigate')"
                 >
                     <SocialProviderIcon :provider="network" class="size-4" />
                 </Link>

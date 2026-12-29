@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ownAccount, type ChannelAccount } from '@/lib/publishing-account-shares';
 import { channelDisplayName, type PublishingChannelKey } from '@/lib/publishing-composer';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
 import { cn } from '@/lib/utils';
 
 const props = defineProps<{
@@ -31,6 +31,7 @@ const emit = defineEmits<{
     toggle: [network: PublishingChannelKey];
     connect: [network: PublishingChannelKey];
 }>();
+const { t } = useI18n();
 
 function account(network: PublishingChannelKey) {
     return ownAccount(props.accounts, network);
@@ -52,7 +53,7 @@ function initials(name: string) {
 
 <template>
     <fieldset class="flex flex-wrap items-center gap-3">
-        <legend class="sr-only">{{ t('Channels', 'Canales') }}</legend>
+        <legend class="sr-only">{{ t('social.channels.title') }}</legend>
         <button
             v-for="network in channels"
             :key="network"
@@ -83,7 +84,7 @@ function initials(name: string) {
         <DropdownMenu v-if="connectable.length && !locked">
             <DropdownMenuTrigger as-child>
                 <Button
-                    :aria-label="t('Connect a channel', 'Conectar un canal')"
+                    :aria-label="t('social.channels.connect')"
                     :disabled="busy"
                     class="size-10 rounded-full border-dashed"
                     size="icon"
@@ -93,7 +94,7 @@ function initials(name: string) {
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-                <DropdownMenuLabel>{{ t('Connect a channel', 'Conectar un canal') }}</DropdownMenuLabel>
+                <DropdownMenuLabel>{{ t('social.channels.connect') }}</DropdownMenuLabel>
                 <DropdownMenuItem v-for="network in connectable" :key="network" @select="emit('connect', network)">
                     <SocialProviderIcon :provider="network" class="size-4" />
                     {{ channelDisplayName(network) }}

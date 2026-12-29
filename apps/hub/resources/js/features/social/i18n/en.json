@@ -1,0 +1,29 @@
+{
+    "channels": {
+        "title": "Channels",
+        "connect": "Connect a channel",
+        "connectMore": "Connect more channels",
+        "connectNetwork": "Connect {network}",
+        "reconnect": "Reconnect"
+    },
+    "composer": {
+        "noChannels": {
+            "title": "Connect a channel to create posts",
+            "description": "Posts are sent through your own connected profiles. Connect LinkedIn or Threads to start writing."
+        },
+        "schedule": {
+            "label": "When to publish",
+            "now": "Publish now",
+            "next": "Next free slot",
+            "custom": "Pick a date"
+        }
+    },
+    "calendar": {
+        "weekly": "Weekly publishing calendar",
+        "time": "Time",
+        "new": "New",
+        "createAt": "{day} at {time}: New",
+        "showFewer": "Show fewer",
+        "moreScheduled": "+{count} more scheduled posts"
+    }
+}

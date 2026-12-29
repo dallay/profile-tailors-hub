@@ -2,6 +2,8 @@
 import ActionAlert from '@/components/ActionAlert.vue';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import ComposerChannelPicker from '@/components/publishing/ComposerChannelPicker.vue';
+import ComposerNoChannels from '@/components/publishing/ComposerNoChannels.vue';
+import ComposerScheduleMenu, { type ScheduleMode } from '@/components/publishing/ComposerScheduleMenu.vue';
 import ComposerMedia from '@/components/publishing/ComposerMedia.vue';
 import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
@@ -31,13 +33,6 @@ import {
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import DateTimePicker from '@/components/DateTimePicker.vue';
@@ -347,7 +342,6 @@ function setChannelOverride(network: PublishingChannelKey, enabled: boolean) {
 /** A post is sent through its author's own connection, so only the author sends it. */
 const canSend = computed(() => !selected.value || selected.value.can_publish);
 const composerPanel = ref<'edit' | 'preview'>('edit');
-type ScheduleMode = 'now' | 'next' | 'custom';
 const scheduleMode = ref<ScheduleMode>('custom');
 const confirmPublish = ref(false);
 const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
@@ -373,14 +367,6 @@ const primaryLabel = computed(() => {
         return wiremock ? t('Queue test post', 'Encolar publicación de prueba') : t('Add to queue', 'Añadir a la cola');
     return t('Schedule', 'Programar');
 });
-const scheduleModes = computed(() => [
-    { value: 'now' as const, label: t('Publish now', 'Publicar ahora'), icon: Send },
-    { value: 'next' as const, label: t('Next free slot', 'Próximo hueco libre'), icon: ListPlus },
-    { value: 'custom' as const, label: t('Pick a date', 'Elegir fecha'), icon: CalendarDays },
-]);
-const scheduleModeItem = computed(
-    () => scheduleModes.value.find((mode) => mode.value === scheduleMode.value) ?? scheduleModes.value[2],
-);
 const primaryDisabled = computed(
     () =>
         busy.value ||
@@ -849,9 +835,8 @@ function editor(entry?: Entry, day?: string, hour?: number, minute = 0) {
     composerPanel.value = 'edit';
     activeCopyTab.value = 'shared';
     channelOverrides.value = {};
-    selectedChannels.value = entry
-        ? [entry.network]
-        : selectableChannels.value.filter((network) => props.network === 'all' || network === props.network);
+    const forNetwork = selectableChannels.value.filter((network) => network === props.network);
+    selectedChannels.value = entry ? [entry.network] : forNetwork.length ? forNetwork : selectableChannels.value;
     body.value = entry?.body ?? '';
     local.value = entry?.due_at
         ? wallTime(entry.due_at, zone.value)
@@ -1383,29 +1368,17 @@ async function submit(action: string) {
                                 v-if="!isPastDay(day)"
                                 :aria-label="
                                     t(
-                                        `Create post on ${formatCalendarDate(day, { dateStyle: 'full' })}`,
-                                        `Crear publicación el ${formatCalendarDate(day, { dateStyle: 'full' })}`,
+                                        `${formatCalendarDate(day, { dateStyle: 'full' })}: New`,
+                                        `${formatCalendarDate(day, { dateStyle: 'full' })}: Nueva`,
                                     )
                                 "
-                                class="mt-auto ml-auto opacity-0 transition-opacity group-hover/day:opacity-100 focus-visible:opacity-100 max-sm:hidden"
+                                class="mt-auto ml-auto opacity-0 group-hover/day:opacity-100 focus-visible:opacity-100 max-sm:hidden"
                                 size="xs"
                                 variant="outline"
                                 @click="editor(undefined, day.toString())"
                             >
                                 <Plus data-icon="inline-start" />
                                 {{ t('New', 'Nueva') }}
-                            </Button>
-                            <Button
-                                :aria-label="
-                                    t('Create draft for ', 'Crear borrador para ') +
-                                    formatCalendarDate(day, { dateStyle: 'full' })
-                                "
-                                class="mt-auto self-start text-muted-foreground"
-                                size="icon-xs"
-                                variant="ghost"
-                                @click="editor(undefined, day.toString())"
-                            >
-                                <Plus />
                             </Button>
                         </div>
                     </div>
@@ -1570,31 +1543,12 @@ async function submit(action: string) {
                             )
                         "
                     >
-                        <Empty v-if="nothingToPostTo" class="flex-1 border">
-                            <EmptyHeader>
-                                <EmptyTitle as="h3">{{
-                                    t('Connect a channel to create posts', 'Conecta un canal para crear publicaciones')
-                                }}</EmptyTitle>
-                                <EmptyDescription>{{
-                                    t(
-                                        'Posts are sent through your own connected profiles. Connect LinkedIn or Threads to start writing.',
-                                        'Las publicaciones se envían con tus propios perfiles conectados. Conecta LinkedIn o Threads para empezar a escribir.',
-                                    )
-                                }}</EmptyDescription>
-                            </EmptyHeader>
-                            <div class="flex flex-wrap justify-center gap-2">
-                                <Button
-                                    v-for="network in connectableChannels"
-                                    :key="network"
-                                    :disabled="busy"
-                                    variant="outline"
-                                    @click="connect(network)"
-                                >
-                                    <Link2 data-icon="inline-start" />
-                                    {{ t('Connect ', 'Conectar ') + channelDisplayName(network) }}
-                                </Button>
-                            </div>
-                        </Empty>
+                        <ComposerNoChannels
+                            v-if="nothingToPostTo"
+                            :busy="busy"
+                            :connectable="connectableChannels"
+                            @connect="connect"
+                        />
                         <template v-else>
                             <div class="flex flex-col gap-2">
                                 <ComposerChannelPicker
@@ -1839,33 +1793,7 @@ async function submit(action: string) {
                                     :label="t('Schedule for', 'Programar para')"
                                 />
                                 <ButtonGroup class="max-sm:w-full">
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger as-child>
-                                            <Button
-                                                :aria-label="t('When to publish', 'Cuándo publicar')"
-                                                variant="outline"
-                                            >
-                                                <component :is="scheduleModeItem.icon" data-icon="inline-start" />
-                                                <span class="max-sm:sr-only">{{ scheduleModeItem.label }}</span>
-                                                <ChevronDown data-icon="inline-end" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuRadioGroup
-                                                :model-value="scheduleMode"
-                                                @update:model-value="(mode) => (scheduleMode = mode as ScheduleMode)"
-                                            >
-                                                <DropdownMenuRadioItem
-                                                    v-for="mode in scheduleModes"
-                                                    :key="mode.value"
-                                                    :value="mode.value"
-                                                >
-                                                    <component :is="mode.icon" />
-                                                    {{ mode.label }}
-                                                </DropdownMenuRadioItem>
-                                            </DropdownMenuRadioGroup>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
+                                    <ComposerScheduleMenu v-model="scheduleMode" />
                                     <Button
                                         :disabled="primaryDisabled"
                                         class="min-w-36 max-sm:flex-1"

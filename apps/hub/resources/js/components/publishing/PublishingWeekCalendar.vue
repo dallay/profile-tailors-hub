@@ -3,7 +3,7 @@ import type { CalendarDate } from '@internationalized/date';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { firstOpenMinute, hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
 import { Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -33,7 +33,7 @@ const emit = defineEmits<{
 const viewport = ref<HTMLElement>();
 const now = ref(Date.now());
 const focusedSlot = ref<string>();
-const locale = computed(() => t('en-US', 'es-ES'));
+const { t, locale } = useI18n();
 const localNow = computed(() => wallTime(now.value / 1000, props.zone));
 const todayKey = computed(() => localNow.value.slice(0, 10));
 const currentHour = computed(() => hourForLocalTime(localNow.value.slice(11, 16)));
@@ -153,7 +153,7 @@ function slotLabel(date: CalendarDate, hour: number) {
     const time = new Intl.DateTimeFormat(locale.value, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(
         new Date(Date.UTC(2026, 0, 1, hour, minute)),
     );
-    return t(`Create post on ${day} at ${time}`, `Crear publicación el ${day} a las ${time}`);
+    return t('social.calendar.createAt', { day, time });
 }
 
 function slotTabIndex(date: CalendarDate, hour: number) {
@@ -217,21 +217,18 @@ onUnmounted(() => clearInterval(clockTimer));
 <template>
     <div
         ref="viewport"
-        :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
+        :aria-label="t('social.calendar.weekly')"
         class="min-h-96 max-h-[70vh] overflow-auto rounded-xl border bg-background"
         role="region"
     >
-        <table
-            :aria-label="t('Weekly publishing calendar', 'Calendario semanal de publicaciones')"
-            class="block min-w-[888px]"
-        >
+        <table :aria-label="t('social.calendar.weekly')" class="block min-w-[888px]">
             <thead class="sticky top-0 z-30 block bg-background">
                 <tr
                     :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
                     class="grid border-b"
                 >
                     <th class="sticky left-0 z-40 border-r bg-background font-normal" scope="col">
-                        <span class="sr-only">{{ t('Time', 'Hora') }}</span>
+                        <span class="sr-only">{{ t('social.calendar.time') }}</span>
                     </th>
                     <th
                         v-for="date in dates"
@@ -291,10 +288,10 @@ onUnmounted(() => clearInterval(clockTimer));
                             <span
                                 v-if="!isPastSlot(date, hour)"
                                 aria-hidden="true"
-                                class="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-xs transition-opacity group-focus-within/slot:opacity-100 group-hover/slot:opacity-100"
+                                class="items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs font-medium text-foreground shadow-xs hidden group-focus-within/slot:flex group-hover/slot:flex"
                             >
                                 <Plus class="size-3" />
-                                {{ t('New', 'Nueva') }}
+                                {{ t('social.calendar.new') }}
                             </span>
                         </button>
                         <div
@@ -337,11 +334,10 @@ onUnmounted(() => clearInterval(clockTimer));
                             variant="ghost"
                             @click.stop="toggleSlot(date, hour)"
                         >
-                            <template v-if="isExpanded(date, hour)">{{ t('Show fewer', 'Mostrar menos') }}</template>
-                            <template v-else>
-                                +{{ hiddenEntryCount(date, hour) }}
-                                {{ t('more scheduled posts', 'publicaciones programadas más') }}
-                            </template>
+                            <template v-if="isExpanded(date, hour)">{{ t('social.calendar.showFewer') }}</template>
+                            <template v-else>{{
+                                t('social.calendar.moreScheduled', { count: hiddenEntryCount(date, hour) })
+                            }}</template>
                         </Button>
                     </td>
                 </tr>
