@@ -4,18 +4,20 @@ import { useI18n } from 'vue-i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ComposerChannelPicker from '@/features/social/components/ComposerChannelPicker.vue';
-import ComposerCopyTabs from '@/features/social/components/ComposerCopyTabs.vue';
+import ComposerChannelEditor from '@/features/social/components/ComposerChannelEditor.vue';
 import ComposerEditor from '@/features/social/components/ComposerEditor.vue';
 import ComposerFooter from '@/features/social/components/ComposerFooter.vue';
 import ComposerNoChannels from '@/features/social/components/ComposerNoChannels.vue';
 import ComposerPreviewPane from '@/features/social/components/ComposerPreviewPane.vue';
 import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
 import { usePostLabels } from '@/features/social/composables/usePostLabels';
-import type { ChannelAccount } from '@/features/social/domain/account-shares';
+import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
+import { previewAuthor } from '@/features/social/domain/preview';
 import { cn } from '@/lib/utils';
 import SegmentedControl from '@/shared/components/SegmentedControl.vue';
 
-defineProps<{
+const props = defineProps<{
     accounts: ChannelAccount[];
     csrf: string;
     mediaBase: string;
@@ -35,13 +37,13 @@ const {
     selectableChannels,
     connectableChannels,
     nothingToPostTo,
-    activeCopyTab,
-    activeTabCustomized,
-    activeCopyText,
-    activeTextStatus,
+    step,
+    multiChannel,
+    sharedTextStatus,
     channelEvaluations,
     composerDescription,
     composerPanel,
+    body,
     mediaIds,
     maxMedia,
     authorName,
@@ -49,9 +51,18 @@ const {
     editable,
     zone,
     toggleChannel,
-    setChannelOverride,
+    setChannelBody,
+    setChannelMedia,
+    resetChannel,
     connect,
 } = usePostComposerContext();
+
+/** The profile a channel's post goes out as: the reader's own account there, or the post's author. */
+function authorFor(evaluation: ChannelEvaluation) {
+    const account = selected.value && !selected.value.mine ? undefined : ownAccount(props.accounts, evaluation.network);
+    const name = account?.displayName || authorName.value || channelDisplayName(evaluation.network);
+    return previewAuthor(name, account?.avatarUrl);
+}
 const panels = computed(() => [
     { value: 'edit' as const, label: t('social.composer.edit') },
     { value: 'preview' as const, label: t('social.composer.preview') },
@@ -112,25 +123,38 @@ const panels = computed(() => [
                                 {{ t('social.composer.selectChannel') }}
                             </p>
                         </div>
-                        <ComposerCopyTabs
-                            v-if="!selected && selectedChannels.length > 1"
-                            v-model="activeCopyTab"
-                            :customized="activeTabCustomized"
-                            :evaluations="channelEvaluations"
-                            @customize="setChannelOverride"
-                        />
+                        <template v-if="step === 'customize'">
+                            <p class="text-sm text-muted-foreground">{{ t('social.composer.customizeHint') }}</p>
+                            <ComposerChannelEditor
+                                v-for="evaluation in channelEvaluations"
+                                :key="evaluation.network"
+                                :author="authorFor(evaluation)"
+                                :csrf="csrf"
+                                :editable="editable"
+                                :evaluation="evaluation"
+                                :invalidate="invalidateMedia"
+                                :media-base="mediaBase"
+                                :unsplash="unsplash"
+                                @body="(value) => setChannelBody(evaluation.network, value)"
+                                @media="(ids) => setChannelMedia(evaluation.network, ids)"
+                                @reset="resetChannel(evaluation.network)"
+                            />
+                        </template>
                         <ComposerEditor
+                            v-else
                             v-model:media-ids="mediaIds"
-                            v-model:text="activeCopyText"
-                            :active-tab="activeCopyTab"
+                            v-model:text="body"
                             :csrf="csrf"
                             :editable="editable"
-                            :evaluations="channelEvaluations"
                             :invalidate="invalidateMedia"
+                            :label="t('social.composer.postText')"
                             :max-media="maxMedia"
+                            :media="multiChannel ? undefined : channelEvaluations[0]?.media"
                             :media-base="mediaBase"
-                            :status="activeTextStatus"
+                            :network="multiChannel ? undefined : composerChannels[0]"
+                            :status="sharedTextStatus"
                             :unsplash="unsplash"
+                            count-id="post-text-count"
                         />
                     </template>
                     <Alert v-if="selected?.error" variant="destructive">
@@ -139,9 +163,9 @@ const panels = computed(() => [
                 </div>
                 <ComposerPreviewPane
                     :active="composerPanel === 'preview'"
-                    :author="authorName"
+                    :author-for="authorFor"
                     :evaluations="channelEvaluations"
-                    :images="mediaIds.map((id) => mediaBase + '/' + id)"
+                    :media-base="mediaBase"
                     :when="previewWhen"
                 />
             </div>

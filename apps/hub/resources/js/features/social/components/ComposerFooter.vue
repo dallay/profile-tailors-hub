@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import { Trash2 } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, Trash2 } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
 import DateTimePicker from '@/components/DateTimePicker.vue';
@@ -31,7 +32,16 @@ const {
     scheduleHelp,
     runPrimary,
     submit,
+    step,
+    multiChannel,
+    customize,
+    backToCompose,
 } = usePostComposerContext();
+
+/** Several channels are each given their own look before the post goes out. */
+const customizeNext = computed(() => multiChannel.value && step.value === 'compose');
+const showDelivery = computed(() => canDeliver.value && !customizeNext.value);
+const quietSave = computed(() => showDelivery.value || customizeNext.value);
 </script>
 
 <template>
@@ -77,8 +87,12 @@ const {
                 >{{ t('social.composer.cancelDelivery') }}
             </Button>
             <template v-if="editable && !nothingToPostTo">
+                <Button v-if="step === 'customize'" :disabled="busy" variant="ghost" @click="backToCompose">
+                    <ArrowLeft data-icon="inline-start" />
+                    {{ t('social.composer.back') }}
+                </Button>
                 <Button
-                    v-if="!selected || selected.state === 'draft'"
+                    v-if="(!selected || selected.state === 'draft') && step === 'compose'"
                     :disabled="busy || unsendable"
                     class="text-muted-foreground"
                     variant="ghost"
@@ -87,12 +101,16 @@ const {
                 </Button>
                 <Button
                     :disabled="busy || unsendable"
-                    :class="cn(canDeliver && 'text-muted-foreground', !canDeliver && 'max-sm:flex-1 sm:ml-auto')"
-                    :variant="canDeliver ? 'ghost' : 'default'"
+                    :class="cn(quietSave && 'text-muted-foreground', !quietSave && 'max-sm:flex-1 sm:ml-auto')"
+                    :variant="quietSave ? 'ghost' : 'default'"
                     @click="submit('save')"
                     >{{ t('social.composer.saveDraft') }}
                 </Button>
-                <div v-if="canDeliver" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+                <Button v-if="customizeNext" :disabled="busy" class="max-sm:w-full sm:ml-auto" @click="customize">
+                    {{ t('social.composer.customize') }}
+                    <ArrowRight data-icon="inline-end" />
+                </Button>
+                <div v-if="showDelivery" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
                     <DateTimePicker
                         v-if="scheduleMode === 'custom'"
                         id="post-schedule"
@@ -110,7 +128,7 @@ const {
             </template>
         </div>
         <output
-            v-if="editable && canDeliver && scheduleMode !== 'custom'"
+            v-if="editable && showDelivery && scheduleMode !== 'custom'"
             class="block text-right text-xs text-muted-foreground"
         >
             {{ scheduleHelp }}

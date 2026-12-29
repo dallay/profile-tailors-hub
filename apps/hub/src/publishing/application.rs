@@ -728,6 +728,8 @@ pub(crate) struct BatchChannel {
     pub driver: Option<String>,
     pub expected_delivery_target: Option<String>,
     pub account: Option<uuid::Uuid>,
+    /// Images for this channel alone; without it the channel uses the batch's shared images.
+    pub media_ids: Option<Vec<uuid::Uuid>>,
 }
 
 #[laravel::input]
@@ -780,6 +782,7 @@ struct PreparedChannel {
     zone: String,
     target: Option<&'static str>,
     account: Option<Account>,
+    images: Vec<uuid::Uuid>,
 }
 
 fn push_error(errors: &mut BTreeMap<String, Vec<String>>, key: &str, message: impl Into<String>) {
@@ -836,7 +839,18 @@ pub(crate) async fn batch_create(
     channels.sort_by(|left, right| left.network.cmp(&right.network));
     let action = input.action;
     let shared_body = input.body;
-    let images = input.media_ids.unwrap_or_else(|| input.media_id.into_iter().collect());
+    let shared_images = input.media_ids.unwrap_or_else(|| input.media_id.into_iter().collect());
+    // Every image any channel attaches, each once, so one lookup checks them all.
+    let images: Vec<uuid::Uuid> = std::iter::once(&shared_images)
+        .chain(channels.iter().filter_map(|channel| channel.media_ids.as_ref()))
+        .flatten()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let repeated = std::iter::once(&shared_images)
+        .chain(channels.iter().filter_map(|channel| channel.media_ids.as_ref()))
+        .any(|list| list.iter().collect::<BTreeSet<_>>().len() != list.len());
     let image_list = images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
     let requested_due = input.due;
     let requested_zone = input.zone.unwrap_or_else(|| String::from("UTC"));
@@ -868,8 +882,7 @@ pub(crate) async fn batch_create(
             author: user,
             visibility: Visibility::Workspace,
         };
-        let unique: std::collections::HashSet<_> = images.iter().collect();
-        if unique.len() != images.len() {
+        if repeated {
             has_validation = true;
             push_error(&mut errors, "media_ids", "Each image can be attached only once.");
         } else if !images.is_empty() {
@@ -911,6 +924,7 @@ pub(crate) async fn batch_create(
             };
             let net = ch_author.network();
             let cap = capability(threads);
+            let images = channel.media_ids.clone().unwrap_or_else(|| shared_images.clone());
             if images.len() > cap.max_media {
                 has_validation = true;
                 push_error(
@@ -1043,6 +1057,7 @@ pub(crate) async fn batch_create(
                 zone: ch_zone,
                 target,
                 account,
+                images,
             });
         }
 
@@ -1071,7 +1086,7 @@ pub(crate) async fn batch_create(
                 .bind(&item.body)
                 .bind(&item.request_key)
                 .bind(net)
-                .bind(images.first().copied())
+                .bind(item.images.first().copied())
                 .bind(action == "idea")
                 .scalar()
                 .await?;
@@ -1091,14 +1106,15 @@ pub(crate) async fn batch_create(
                 }
                 return Err(laravel::abort(409));
             };
-            if !images.is_empty() {
+            if !item.images.is_empty() {
+                let post_images = item.images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
                 tx.query(
                     "INSERT INTO post_media(post_id,workspace_id,media_id,position)
                      SELECT $1,$2,media::uuid,(position-1)::smallint FROM unnest(string_to_array($3,',')) WITH ORDINALITY AS i(media,position)",
                 )
                 .bind(id)
                 .bind(workspace)
-                .bind(&image_list)
+                .bind(&post_images)
                 .statement()
                 .await?;
             }

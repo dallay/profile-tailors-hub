@@ -40,33 +40,39 @@ const linkedin = {
     characterCount: 'unicode_scalar_values',
 };
 
-const capabilities = { linkedin, threads };
-
-test('evaluateChannels flags Threads over 500 chars while LinkedIn stays valid, and respects per-channel override', async () => {
+test('each channel is measured on its own text and images, and a draft of its own overrides the shared post', async () => {
     const { effectiveChannelBody, evaluateChannels } =
         await import('../../resources/js/features/social/domain/composer.ts');
-    const shared = 'a'.repeat(600);
+    const caps = { linkedin: { ...linkedin, maxMedia: 20 }, threads: { ...threads, maxMedia: 2 } };
+    const shared = { body: 'a'.repeat(600), mediaIds: ['m1', 'm2', 'm3'] };
 
-    const withoutOverride = evaluateChannels(['linkedin', 'threads'], shared, {}, capabilities);
-    assert.equal(withoutOverride[0].network, 'linkedin');
-    assert.equal(withoutOverride[0].customized, false);
-    assert.equal(withoutOverride[0].status.over, false);
-    assert.equal(withoutOverride[1].network, 'threads');
-    assert.equal(withoutOverride[1].customized, false);
-    assert.equal(withoutOverride[1].status.over, true);
-    assert.equal(withoutOverride[1].status.count, 600);
+    const sharedOnly = evaluateChannels(['linkedin', 'threads'], shared, {}, caps);
+    assert.deepEqual(
+        sharedOnly.map(({ network, customized, status, media }) => [network, customized, status.over, media]),
+        [
+            ['linkedin', false, false, { count: 3, max: 20, over: false }],
+            ['threads', false, true, { count: 3, max: 2, over: true }],
+        ],
+    );
 
-    const overrides = { threads: 'Short Threads summary' };
-    assert.equal(effectiveChannelBody(shared, overrides, 'linkedin'), shared);
-    assert.equal(effectiveChannelBody(shared, overrides, 'threads'), 'Short Threads summary');
+    // Threads gets its own shorter text and fewer images; LinkedIn keeps the shared post.
+    const drafts = { threads: { body: 'Short Threads summary', mediaIds: ['m1'] } };
+    assert.equal(effectiveChannelBody(shared.body, drafts, 'linkedin'), shared.body);
+    assert.equal(effectiveChannelBody(shared.body, drafts, 'threads'), 'Short Threads summary');
+    const [linkedinPost, threadsPost] = evaluateChannels(['linkedin', 'threads'], shared, drafts, caps);
+    assert.deepEqual(linkedinPost.mediaIds, ['m1', 'm2', 'm3']);
+    assert.equal(linkedinPost.customized, false);
+    assert.equal(threadsPost.body, 'Short Threads summary');
+    assert.deepEqual(threadsPost.mediaIds, ['m1']);
+    assert.equal(threadsPost.customized, true);
+    assert.equal(threadsPost.status.over, false);
+    assert.equal(threadsPost.media.over, false);
 
-    const withOverride = evaluateChannels(['linkedin', 'threads'], shared, overrides, capabilities);
-    assert.equal(withOverride[0].body, shared);
-    assert.equal(withOverride[0].customized, false);
-    assert.equal(withOverride[0].status.over, false);
-    assert.equal(withOverride[1].body, 'Short Threads summary');
-    assert.equal(withOverride[1].customized, true);
-    assert.equal(withOverride[1].status.over, false);
+    // A channel can drop every image while keeping the shared text.
+    const [, textOnly] = evaluateChannels(['linkedin', 'threads'], shared, { threads: { mediaIds: [] } }, caps);
+    assert.equal(textOnly.body, shared.body);
+    assert.deepEqual(textOnly.mediaIds, []);
+    assert.equal(textOnly.customized, true);
 });
 
 test('partial channel readiness identifies disconnected, unqueueable, and live-confirmation channels', async () => {

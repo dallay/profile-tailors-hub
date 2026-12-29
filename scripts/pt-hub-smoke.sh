@@ -76,6 +76,8 @@ export CORS_ALLOWED_ORIGINS="http://127.0.0.1:$marketing_port"
 export APP_KEY="base64:$(openssl rand -base64 32)"
 export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYPT_ROUNDS=4
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database
+# Pin Threads too: a developer's apps/hub/.env may point it at WireMock, and the suite expects it unset up.
+export THREADS_DRIVER=disabled
 export INERTIA_SSR=false OTEL_SDK_DISABLED=true LOG_LEVEL=info LOG_CHANNEL=stderr
 export PT_HUB_SMOKE_URL="$APP_URL" SAAS_SMOKE_LOG="$scratch/web.log"
 export SAAS_QUEUE_LOG="$scratch/queue.log"

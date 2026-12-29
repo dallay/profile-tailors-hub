@@ -38,16 +38,24 @@ export type ChannelMap = Record<PublishingChannelKey, ChannelMetadata>;
 
 export type PostTextStatus = { count: number; max: number; empty: boolean; over: boolean };
 
+/** What one channel's post carries of its own; anything left out follows the shared post. */
+export type ChannelDraft = { body?: string; mediaIds?: string[] };
+
+export type MediaStatus = { count: number; max: number; over: boolean };
+
+/** One channel's post as it will be sent, measured against that channel's own rules. */
 export type ChannelEvaluation = {
     network: PublishingChannelKey;
     body: string;
+    mediaIds: string[];
     customized: boolean;
     status: PostTextStatus;
+    media: MediaStatus;
 };
 
 const networkNames: Record<string, string> = { linkedin: 'LinkedIn', threads: 'Threads' };
 
-export function channelDisplayName(network: PublishingChannelKey): string {
+export function channelDisplayName(network: string): string {
     return networkNames[network] ?? network.charAt(0).toUpperCase() + network.slice(1);
 }
 
@@ -85,32 +93,39 @@ export function postText(text: string, capability: Pick<PublishingCapability, 'm
     };
 }
 
-/** Resolves the effective text for one channel, falling back to shared copy when no override is active. */
+/** Resolves the text one channel sends: its own, or the shared text when it has none. */
 export function effectiveChannelBody(
     sharedBody: string,
-    overrides: Partial<Record<PublishingChannelKey, string | undefined>>,
+    drafts: Partial<Record<PublishingChannelKey, ChannelDraft>>,
     channel: PublishingChannelKey,
 ): string {
-    const custom = overrides[channel];
-    return custom !== undefined ? custom : sharedBody;
+    return drafts[channel]?.body ?? sharedBody;
 }
 
-/** Validates every selected channel against its server-provided capability. */
+/** Measures each selected channel's post, text and images, against that channel's limits. */
 export function evaluateChannels(
     selected: readonly PublishingChannelKey[],
-    sharedBody: string,
-    overrides: Partial<Record<PublishingChannelKey, string | undefined>>,
-    capabilities: Record<PublishingChannelKey, Pick<PublishingCapability, 'maxCharacters'>>,
+    shared: { body: string; mediaIds: readonly string[] },
+    drafts: Partial<Record<PublishingChannelKey, ChannelDraft>>,
+    capabilities: Partial<Record<PublishingChannelKey, Pick<PublishingCapability, 'maxCharacters' | 'maxMedia'>>>,
 ): ChannelEvaluation[] {
-    return selected.map((network) => {
-        const customized = overrides[network] !== undefined;
-        const body = customized ? (overrides[network] ?? '') : sharedBody;
-        return {
-            network,
-            body,
-            customized,
-            status: postText(body, capabilities[network]),
-        };
+    return selected.flatMap((network) => {
+        const capability = capabilities[network];
+        if (!capability) return [];
+        const draft = drafts[network];
+        const body = effectiveChannelBody(shared.body, drafts, network);
+        const mediaIds = [...(draft?.mediaIds ?? shared.mediaIds)];
+        const max = capability.maxMedia ?? 1;
+        return [
+            {
+                network,
+                body,
+                mediaIds,
+                customized: draft?.body !== undefined || draft?.mediaIds !== undefined,
+                status: postText(body, capability),
+                media: { count: mediaIds.length, max, over: mediaIds.length > max },
+            },
+        ];
     });
 }
 

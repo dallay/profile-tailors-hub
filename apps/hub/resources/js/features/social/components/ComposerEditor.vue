@@ -4,20 +4,18 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Textarea } from '@/components/ui/textarea';
 import ComposerMedia from '@/features/social/components/ComposerMedia.vue';
-import type { CopyTab } from '@/features/social/composables/usePostComposer';
-import {
-    channelDisplayName,
-    type ChannelEvaluation,
-    type PostTextStatus,
-    type PublishingChannelKey,
-} from '@/features/social/domain/composer';
+import { channelDisplayName, type MediaStatus, type PostTextStatus } from '@/features/social/domain/composer';
 import { cn } from '@/lib/utils';
 
 const props = defineProps<{
-    activeTab: CopyTab;
-    /** The open tab's text measured against the limit it must meet. */
-    status: PostTextStatus;
-    evaluations: ChannelEvaluation[];
+    label: string;
+    /** The channel this editor writes for; none when it writes the post every channel shares. */
+    network?: string;
+    /** The text measured against the channel's limit; none when several channels each measure it. */
+    status: PostTextStatus | null;
+    media?: MediaStatus;
+    /** The id of the counter, unique in the dialog. */
+    countId: string;
     editable: boolean;
     maxMedia: number;
     csrf: string;
@@ -62,8 +60,10 @@ function pasteImages(event: ClipboardEvent) {
     void composerMedia.value?.upload(files);
 }
 
-function overLimit(network: PublishingChannelKey, over: number) {
-    return t('social.composer.overLimit', { count: over, network: channelDisplayName(network) }, over);
+const networkName = () => (props.network ? channelDisplayName(props.network) : '');
+
+function overLimit(over: number) {
+    return t('social.composer.overLimit', { count: over, network: networkName() }, over);
 }
 </script>
 
@@ -72,7 +72,7 @@ function overLimit(network: PublishingChannelKey, over: number) {
         :class="
             cn(
                 'relative flex min-h-72 flex-1 flex-col rounded-xl border bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-                status.over && 'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
+                status?.over && 'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
                 droppingFiles && 'border-ring ring-3 ring-ring/50',
             )
         "
@@ -92,15 +92,11 @@ function overLimit(network: PublishingChannelKey, over: number) {
         </div>
         <Textarea
             v-model="text"
-            :aria-invalid="status.over || undefined"
-            :aria-label="
-                activeTab === 'shared'
-                    ? t('social.composer.postText')
-                    : t('social.composer.channelPostText', { network: channelDisplayName(activeTab) })
-            "
+            :aria-describedby="status || media?.over ? countId : undefined"
+            :aria-invalid="status?.over || undefined"
+            :aria-label="label"
             :placeholder="t('social.composer.placeholder')"
             :readonly="!editable"
-            aria-describedby="post-text-count"
             @paste="pasteImages"
             class="min-h-48 flex-1 resize-none rounded-none border-0 bg-transparent p-4 shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
         />
@@ -117,21 +113,17 @@ function overLimit(network: PublishingChannelKey, over: number) {
                 :invalidate="invalidate"
             />
             <p
-                id="post-text-count"
+                v-if="status || media?.over"
+                :id="countId"
                 aria-live="polite"
-                class="ml-auto flex flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums"
+                class="ml-auto flex flex-col items-end gap-0.5 text-xs text-muted-foreground tabular-nums"
             >
-                <span
-                    v-for="evaluation in evaluations"
-                    :key="evaluation.network"
-                    :class="cn(evaluation.status.over && 'font-medium text-destructive')"
-                >
-                    <template v-if="evaluations.length > 1">{{ channelDisplayName(evaluation.network) }} </template
-                    >{{ evaluation.status.count }} / {{ evaluation.status.max }}
-                    <template v-if="evaluation.status.over">
-                        ·
-                        {{ overLimit(evaluation.network, evaluation.status.count - evaluation.status.max) }}
-                    </template>
+                <span v-if="status" :class="cn(status.over && 'font-medium text-destructive')"
+                    >{{ status.count }} / {{ status.max }}
+                    <template v-if="status.over"> · {{ overLimit(status.count - status.max) }}</template>
+                </span>
+                <span v-if="media?.over" class="font-medium text-destructive">
+                    {{ t('social.composer.mediaOver', { network: networkName(), max: media.max }, media.max) }}
                 </span>
             </p>
         </div>

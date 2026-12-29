@@ -40,11 +40,7 @@
         "edit": "Edit",
         "preview": "Preview",
         "selectChannel": "Select at least one channel.",
-        "copyPerChannel": "Copy per channel",
-        "shared": "Shared",
-        "custom": "Custom",
-        "useShared": "Use shared copy",
-        "customize": "Customize copy",
+        "customize": "Customize for each network",
         "dropImages": "Drop images to add them",
         "postText": "Post text",
         "channelPostText": "{network} post text",
@@ -64,7 +60,13 @@
             "description": "This creates a public post on your profile. It cannot be recalled from here once it is sent.",
             "keep": "Keep editing",
             "publish": "Publish now"
-        }
+        },
+        "back": "Back",
+        "customizeHint": "Each network gets its own text and images, checked against its own limits. Changes here apply only to that network.",
+        "channelPost": "{network} post",
+        "customized": "Customized",
+        "resetChannel": "Use the shared post",
+        "mediaOver": "{network} takes up to {max} image. Remove some here. | {network} takes up to {max} images. Remove some here."
     },
     "calendar": {
         "weekly": "Weekly publishing calendar",
@@ -107,12 +109,13 @@
             "repost": "Repost",
             "send": "Send",
             "region": "Preview on {network}",
-            "title": "{network} preview",
             "nowLinkedin": "Now",
             "nowThreads": "now",
             "more": "more",
             "placeholder": "Your post preview appears here.",
-            "approximate": "Approximate layout. {network} decides how the post finally looks."
+            "heading": "Post previews",
+            "info": "Approximate layout. Each network decides how the post finally looks.",
+            "empty": "See your post's preview here"
         },
         "timeline": {
             "unscheduled": "Unscheduled",

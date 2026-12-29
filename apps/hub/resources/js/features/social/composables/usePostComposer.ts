@@ -10,8 +10,8 @@ import {
     disconnectedChannels,
     evaluateChannels,
     formatBatchErrors,
-    postText,
     unqueueableChannels,
+    type ChannelDraft,
     type ChannelMap,
     type DeliveryTarget,
     type PublishingCapability,
@@ -28,7 +28,8 @@ import { t as legacyT } from '@/lib/locale';
 import { formatRequestError, type RequestErrorRecovery } from '@/lib/request-errors';
 import { post, RequestError } from '@/lib/workspace-requests';
 
-export type CopyTab = 'shared' | PublishingChannelKey;
+/** Writing one post for every channel, then giving each channel its own copy. */
+export type ComposerStep = 'compose' | 'customize';
 
 type ComposerSource = {
     activeWorkspace: { id: string };
@@ -74,8 +75,8 @@ export function usePostComposer(
     const mediaIds = ref<string[]>([]);
     const selected = ref<PublishingPost>();
     const selectedChannels = ref<PublishingChannelKey[]>(['linkedin']);
-    const channelOverrides = ref<Partial<Record<PublishingChannelKey, string | undefined>>>({});
-    const activeCopyTab = ref<CopyTab>('shared');
+    const channelDrafts = ref<Partial<Record<PublishingChannelKey, ChannelDraft>>>({});
+    const step = ref<ComposerStep>('compose');
     const composerPanel = ref<'edit' | 'preview'>('edit');
     const scheduleMode = ref<ScheduleMode>('custom');
     const confirmPublish = ref(false);
@@ -103,47 +104,29 @@ export function usePostComposer(
     const composerChannels = computed<PublishingChannelKey[]>(() =>
         selected.value ? [selected.value.network] : selectedChannels.value,
     );
-    const channelCapabilities = computed(() => ({
-        linkedin: props.channels.linkedin.capabilities,
-        threads: props.channels.threads.capabilities,
-    }));
+    const channelCapabilities = computed(() =>
+        Object.fromEntries(
+            channelNetworks(props.channels).map((network) => [network, props.channels[network].capabilities]),
+        ),
+    );
     const channelEvaluations = computed(() =>
-        evaluateChannels(composerChannels.value, body.value, channelOverrides.value, channelCapabilities.value),
+        evaluateChannels(
+            composerChannels.value,
+            { body: body.value, mediaIds: mediaIds.value },
+            selected.value ? {} : channelDrafts.value,
+            channelCapabilities.value,
+        ),
     );
-    const activeChannelKey = computed<PublishingChannelKey>(() => {
-        if (selected.value) return selected.value.network;
-        if (activeCopyTab.value !== 'shared') return activeCopyTab.value;
-        return composerChannels.value[0] ?? 'linkedin';
-    });
-    const activeTabCustomized = computed(
-        () => activeCopyTab.value !== 'shared' && channelOverrides.value[activeCopyTab.value] !== undefined,
+    /** A new post for several channels is sent only once each channel has had its own look. */
+    const multiChannel = computed(() => !selected.value && composerChannels.value.length > 1);
+    /** The shared post measured against the one channel it goes to; several channels measure it in their previews. */
+    const sharedTextStatus = computed(() =>
+        multiChannel.value || !channelEvaluations.value[0] ? null : channelEvaluations.value[0].status,
     );
-    const activeCopyText = computed({
-        get: () => {
-            if (selected.value || activeCopyTab.value === 'shared') return body.value;
-            return channelOverrides.value[activeCopyTab.value] ?? body.value;
-        },
-        set: (value: string) => {
-            if (selected.value || activeCopyTab.value === 'shared') {
-                body.value = value;
-                return;
-            }
-            channelOverrides.value = { ...channelOverrides.value, [activeCopyTab.value]: value };
-        },
-    });
-    const activeTextStatus = computed(() => {
-        if (!selected.value && activeCopyTab.value === 'shared') {
-            const strictestMax = composerChannels.value.length
-                ? Math.min(...composerChannels.value.map((net) => props.channels[net].capabilities.maxCharacters))
-                : props.capabilities.maxCharacters;
-            return postText(body.value, { maxCharacters: strictestMax });
-        }
-        return postText(activeCopyText.value, props.channels[activeChannelKey.value].capabilities);
-    });
     const unsendable = computed(
         () =>
             composerChannels.value.length === 0 ||
-            channelEvaluations.value.some((item) => item.status.empty || item.status.over),
+            channelEvaluations.value.some((item) => item.status.empty || item.status.over || item.media.over),
     );
     const disconnectedSelected = computed(() => disconnectedChannels(composerChannels.value, props.channels));
     const allSelectedConnected = computed(
@@ -215,9 +198,12 @@ export function usePostComposer(
     const authorName = computed(() =>
         selected.value && !selected.value.mine ? selected.value.author : String(page.props.accountName ?? ''),
     );
-    /** Images every selected channel accepts. */
+    /** Images the shared post can hold: as many as the most generous channel takes; each channel then trims its own. */
     const maxMedia = computed(() =>
-        Math.min(...composerChannels.value.map((network) => props.channels[network].capabilities.maxMedia ?? 1), 20),
+        Math.min(
+            Math.max(1, ...composerChannels.value.map((network) => props.channels[network].capabilities.maxMedia ?? 1)),
+            20,
+        ),
     );
     const primaryLabel = computed(() => {
         const wiremock = anySelectedWiremock.value;
@@ -255,28 +241,49 @@ export function usePostComposer(
 
     function toggleChannel(network: PublishingChannelKey) {
         const isChecked = !selectedChannels.value.includes(network);
-        const next = isChecked
+        selectedChannels.value = isChecked
             ? channelNetworks(props.channels).filter(
                   (item) => item === network || selectedChannels.value.includes(item),
               )
             : selectedChannels.value.filter((item) => item !== network);
-        selectedChannels.value = next;
-        if (!isChecked && activeCopyTab.value === network) {
-            activeCopyTab.value = 'shared';
+        if (isChecked) return;
+        const { [network]: _dropped, ...rest } = channelDrafts.value;
+        channelDrafts.value = rest;
+        // With one channel left its own copy becomes the post itself, written in the single editor.
+        const [only] = selectedChannels.value;
+        if (selectedChannels.value.length === 1 && only) {
+            const draft = channelDrafts.value[only];
+            if (draft?.body !== undefined) body.value = draft.body;
+            if (draft?.mediaIds !== undefined) mediaIds.value = [...draft.mediaIds];
+            channelDrafts.value = {};
+            step.value = 'compose';
         }
+        if (!selectedChannels.value.length) step.value = 'compose';
     }
 
-    function setChannelOverride(network: PublishingChannelKey, enabled: boolean) {
-        if (enabled) {
-            channelOverrides.value = {
-                ...channelOverrides.value,
-                [network]: channelOverrides.value[network] ?? body.value,
-            };
-        } else {
-            const next = { ...channelOverrides.value };
-            delete next[network];
-            channelOverrides.value = next;
-        }
+    function setChannelBody(network: PublishingChannelKey, value: string) {
+        channelDrafts.value = { ...channelDrafts.value, [network]: { ...channelDrafts.value[network], body: value } };
+    }
+
+    function setChannelMedia(network: PublishingChannelKey, ids: string[]) {
+        channelDrafts.value = {
+            ...channelDrafts.value,
+            [network]: { ...channelDrafts.value[network], mediaIds: [...ids] },
+        };
+    }
+
+    /** Drops a channel's own copy, so it follows the shared post again. */
+    function resetChannel(network: PublishingChannelKey) {
+        const { [network]: _dropped, ...rest } = channelDrafts.value;
+        channelDrafts.value = rest;
+    }
+
+    function customize() {
+        if (multiChannel.value) step.value = 'customize';
+    }
+
+    function backToCompose() {
+        step.value = 'compose';
     }
 
     function editor(entry?: PublishingPost, day?: string, hour?: number, minute = 0) {
@@ -285,8 +292,8 @@ export function usePostComposer(
         requestKey = crypto.randomUUID();
         error.value = null;
         composerPanel.value = 'edit';
-        activeCopyTab.value = 'shared';
-        channelOverrides.value = {};
+        step.value = 'compose';
+        channelDrafts.value = {};
         const forNetwork = selectableChannels.value.filter((network) => network === props.network);
         selectedChannels.value = entry ? [entry.network] : forNetwork.length ? forNetwork : selectableChannels.value;
         body.value = entry?.body ?? '';
@@ -387,8 +394,8 @@ export function usePostComposer(
                         due: due ?? null,
                         channels: composerChannels.value.map((network) => ({
                             network,
-                            body:
-                                channelOverrides.value[network] !== undefined ? channelOverrides.value[network] : null,
+                            body: channelDrafts.value[network]?.body ?? null,
+                            media_ids: channelDrafts.value[network]?.mediaIds ?? null,
                             driver: props.channels[network].driver,
                             expected_delivery_target: props.channels[network].deliveryTarget,
                         })),
@@ -444,14 +451,15 @@ export function usePostComposer(
         selectableChannels,
         connectableChannels,
         nothingToPostTo,
-        activeCopyTab,
-        activeTabCustomized,
-        activeCopyText,
-        activeTextStatus,
+        step,
+        multiChannel,
+        sharedTextStatus,
+        channelDrafts,
         channelEvaluations,
         composerDescription,
         composerChannelNames,
         composerPanel,
+        body,
         mediaIds,
         maxMedia,
         authorName,
@@ -469,7 +477,11 @@ export function usePostComposer(
         confirmPublish,
         zone,
         toggleChannel,
-        setChannelOverride,
+        setChannelBody,
+        setChannelMedia,
+        resetChannel,
+        customize,
+        backToCompose,
         editor,
         createAtLocalTime,
         runPrimary,

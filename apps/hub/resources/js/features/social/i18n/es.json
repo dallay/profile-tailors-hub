@@ -40,11 +40,7 @@
         "edit": "Editar",
         "preview": "Vista previa",
         "selectChannel": "Selecciona al menos un canal.",
-        "copyPerChannel": "Texto por canal",
-        "shared": "Compartido",
-        "custom": "Propio",
-        "useShared": "Usar texto compartido",
-        "customize": "Personalizar texto",
+        "customize": "Personalizar para cada red",
         "dropImages": "Suelta las imágenes para añadirlas",
         "postText": "Texto",
         "channelPostText": "Texto para {network}",
@@ -64,7 +60,13 @@
             "description": "Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.",
             "keep": "Seguir editando",
             "publish": "Publicar ahora"
-        }
+        },
+        "back": "Atrás",
+        "customizeHint": "Cada red tiene su propio texto e imágenes, comprobados con sus propios límites. Lo que cambies aquí solo afecta a esa red.",
+        "channelPost": "Publicación en {network}",
+        "customized": "Personalizado",
+        "resetChannel": "Usar la publicación común",
+        "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí."
     },
     "calendar": {
         "weekly": "Calendario semanal de publicaciones",
@@ -107,12 +109,13 @@
             "repost": "Compartir",
             "send": "Enviar",
             "region": "Vista previa en {network}",
-            "title": "Vista previa de {network}",
             "nowLinkedin": "Ahora",
             "nowThreads": "ahora",
             "more": "más",
             "placeholder": "Aquí verás la vista previa de tu publicación.",
-            "approximate": "Diseño aproximado. {network} decide el aspecto final."
+            "heading": "Vistas previas",
+            "info": "Disposición aproximada. Cada red decide cómo se ve finalmente la publicación.",
+            "empty": "Aquí verás la vista previa de tu publicación"
         },
         "timeline": {
             "unscheduled": "Sin programar",
