@@ -4,10 +4,10 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    media_duplicates, media_merges, newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns,
-    newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance, newsletter_publications,
-    newsletter_recommendations, newsletter_resend_accounts, newsletter_segments, newsletter_senders,
-    newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
+    media_duplicates, media_merges, newsletter_archive, newsletter_campaign_content, newsletter_campaign_reviews,
+    newsletter_campaigns, newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance,
+    newsletter_publications, newsletter_recommendations, newsletter_resend_accounts, newsletter_segments,
+    newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
     newsletter_subscriber_import_previews, newsletter_subscriber_imports, newsletter_templates, newsletters, platform,
     publishing, publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
     publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
@@ -250,7 +250,7 @@ pub fn routes(route: &mut Router) {
             route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
             route.get(
                 "/w/{workspace}/newsletters/campaigns/{id}/content",
-                newsletter_campaigns::content,
+                newsletter_campaign_content::show,
             );
             route.get(
                 "/w/{workspace}/newsletters/campaigns/{id}/review",

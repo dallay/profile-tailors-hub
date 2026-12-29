@@ -6,7 +6,7 @@ use crate::{
 };
 use laravel::{
     auth::Authenticated,
-    http::{IntoResponse, Json, Response},
+    http::{IntoResponse, Response},
     inertia::{self, props},
     prelude::*,
     routing::Params,
@@ -15,17 +15,6 @@ use laravel::{
 use serde::Serialize;
 
 use super::newsletters::{Item, NewsletterPages};
-
-pub(crate) async fn content(
-    Authenticated(user): Authenticated<User>,
-    Params(item): Params<Item>,
-    Query(pages): Query<NewsletterPages>,
-) -> laravel::Result<Response> {
-    let content = newsletters::campaign_content(item.workspace, user.id, item.id, pages.publication_id).await?;
-    Ok(Json(content)
-        .into_response()
-        .with_header("cache-control", "private, no-store"))
-}
 
 pub async fn show(
     Authenticated(user): Authenticated<User>,
