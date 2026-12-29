@@ -631,8 +631,9 @@ const emptyListActions = computed<EmptyStateAction[]>(() => {
     }
     return actions;
 });
-const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
-const cursor = shallowRef(calendarDate(today()));
+const calendarNow = ref(Date.now());
+const today = computed(() => wallTime(calendarNow.value / 1000, zone.value).slice(0, 10));
+const cursor = shallowRef(calendarDate(today.value));
 const editable = computed(
     () =>
         !selected.value ||
@@ -657,7 +658,7 @@ const periodLabel = computed(() => {
         year: 'numeric',
     })}`;
 });
-const todayDate = computed(() => calendarDate(today()));
+const todayDate = computed(() => calendarDate(today.value));
 const calendar = computed(() => {
     const days = new Map<string, Entry[]>();
     for (const entry of props.posts) {
@@ -736,7 +737,12 @@ function createAtLocalTime(value: string) {
 
 /** A day that has gone by takes no new post, as the week view's past hours do. */
 function isPastDay(day: CalendarDate) {
-    return day.toString() < today();
+    return day.toString() < today.value;
+}
+
+function createOnDay(day: CalendarDate) {
+    calendarNow.value = Date.now();
+    if (!isPastDay(day)) editor(undefined, day.toString());
 }
 
 // A month cell lists this many posts; the rest open in the week view.
@@ -755,6 +761,7 @@ function showWeekOf(day: CalendarDate) {
 }
 
 function goToday() {
+    calendarNow.value = Date.now();
     cursor.value = todayDate.value;
 }
 
@@ -875,6 +882,7 @@ function refresh() {
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
     timer = setInterval(() => {
+        calendarNow.value = Date.now();
         if (!open.value && !document.hidden && props.postCounts.queue > 0) refresh();
     }, 15000);
 });
@@ -1324,7 +1332,7 @@ async function submit(action: string) {
                                 class="h-auto w-fit justify-start px-1 text-left font-normal disabled:opacity-100 sm:text-sm"
                                 size="xs"
                                 variant="ghost"
-                                @click="editor(undefined, day.toString())"
+                                @click="createOnDay(day)"
                             >
                                 {{ formatCalendarDate(day, { weekday: 'short', day: 'numeric' })
                                 }}<span class="sr-only">, {{ formatCalendarDate(day, { dateStyle: 'full' }) }}</span>
@@ -1375,7 +1383,7 @@ async function submit(action: string) {
                                 class="mt-auto ml-auto opacity-0 group-hover/day:opacity-100 focus-visible:opacity-100 max-sm:hidden"
                                 size="xs"
                                 variant="outline"
-                                @click="editor(undefined, day.toString())"
+                                @click="createOnDay(day)"
                             >
                                 <Plus data-icon="inline-start" />
                                 {{ t('New', 'Nueva') }}
