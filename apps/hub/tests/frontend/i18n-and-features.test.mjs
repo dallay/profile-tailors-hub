@@ -152,6 +152,31 @@ test('detector::page_path', () => {
     assert.equal(pagePath('Workspaces/Settings'), 'pages/Workspaces/Settings.vue');
 });
 
+test('detector::collect_messages_reads_vite_glob_keys', () => {
+    const file = (value) => ({ default: { greeting: value } });
+    const collected = collectMessages(
+        {
+            '/resources/js/features/auth/i18n/en.json': file('Hi'),
+            '/resources/js/features/auth/i18n/es.json': file('Hola'),
+            '/resources/js/shared/i18n/messages/en.json': file('Hello'),
+            '/resources/js/shared/i18n/messages/es.json': file('Buenas'),
+        },
+        LOCALES,
+    );
+    assert.equal(collected.es.auth.greeting, 'Hola');
+    assert.equal(collected.en.common.greeting, 'Hello');
+    assert.throws(() => collectMessages({ './messages/en.json': file('Hi') }, LOCALES), /Unexpected message file/);
+});
+
+test('conventions::message_globs_match_collect_messages', () => {
+    const index = readFileSync(join(root, 'shared/i18n/index.ts'), 'utf8');
+    const globs = /import\.meta\.glob<[^>]*>\(\s*\[([^\]]*)\]/.exec(index)?.[1];
+    assert.ok(globs, 'shared/i18n/index.ts must glob its message files');
+    for (const [, pattern] of globs.matchAll(/'([^']+)'/g)) {
+        assert.match(pattern, /^\/resources\/js\//, `${pattern} must be root-relative so its keys name the feature`);
+    }
+});
+
 test('detector::legacy_calls', () => {
     assert.equal(legacyCalls("import { t } from '@/lib/locale';\nt('a', 'b'); t('c', 'd');"), 2);
     assert.equal(legacyCalls("import { language, t } from '@/lib/locale';\nt('a', 'b');"), 1);
