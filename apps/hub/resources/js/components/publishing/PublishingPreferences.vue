@@ -280,9 +280,9 @@ function focusFirstError(errors: Record<string, string>) {
             <Button type="submit" :disabled="processing">
                 {{ processing ? t('Saving schedule…', 'Guardando horario…') : t('Save schedule', 'Guardar horario') }}
             </Button>
-            <p v-if="wasSuccessful" role="status" class="text-sm text-muted-foreground">
+            <output v-if="wasSuccessful" class="block text-sm text-muted-foreground">
                 {{ t('Schedule saved.', 'Horario guardado.') }}
-            </p>
+            </output>
         </div>
     </Form>
 </template>

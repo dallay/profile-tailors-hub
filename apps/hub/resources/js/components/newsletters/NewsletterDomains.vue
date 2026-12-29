@@ -89,7 +89,7 @@ function domainStatusLabel(status: string) {
                             >
                             <code class="break-all">{{ record.value }}</code>
                             <span class="text-muted-foreground"
-                                >{{ record.status }} · {{ t('TTL', 'TTL') }} {{ record.ttl ?? 'Auto' }}</span
+                                >{{ record.status }} · TTL {{ record.ttl ?? 'Auto' }}</span
                             >
                         </li>
                     </ul>

@@ -17,8 +17,9 @@ const props = defineProps<{
     csrf: string;
     max: number;
     editable: boolean;
+    /** Refreshes a media library; called even when the upload outlives this component. */
+    invalidate: (path: string) => void;
 }>();
-const emit = defineEmits<{ uploaded: [] }>();
 
 const pickerOpen = ref(false);
 const pickerSource = ref<'library' | 'unsplash'>('library');
@@ -71,7 +72,7 @@ async function upload(list: File[]) {
             }
         }),
     );
-    emit('uploaded');
+    props.invalidate(props.path);
 }
 
 defineExpose({ upload });
@@ -202,7 +203,7 @@ function nudge(index: number, step: -1 | 1) {
             :room="room - uploading"
             :unsplash="unsplash"
             @add="add"
-            @uploaded="emit('uploaded')"
+            :invalidate="invalidate"
         />
     </div>
 </template>

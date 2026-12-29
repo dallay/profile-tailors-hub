@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import DateTimePicker from '@/components/DateTimePicker.vue';
@@ -87,7 +88,27 @@ watch(
 );
 const shortName = computed(() => normalizeLinkSlug(slug.value));
 const path = '/w/' + props.activeWorkspace.id + '/links';
-
+const domainEmptyActions = computed<EmptyStateAction[]>(() =>
+    isOwner.value
+        ? [
+              {
+                  label: t('Add custom domain', 'Añadir dominio personalizado'),
+                  onClick: () => (domainDialog.value = true),
+              },
+          ]
+        : [],
+);
+const collectionEmptyActions = computed<EmptyStateAction[]>(() =>
+    isOwner.value
+        ? [{ label: t('Create a collection', 'Crear una colección'), onClick: () => (collectionDialog.value = true) }]
+        : [],
+);
+const analyticsEmptyActions = computed<EmptyStateAction[]>(() => [
+    { label: t('Create a short link', 'Crear un enlace corto'), href: `${path}?view=short-links` },
+]);
+const shortLinksEmptyActions = computed<EmptyStateAction[]>(() => [
+    { label: t('Create your first link', 'Crear primer enlace'), onClick: () => edit() },
+]);
 function edit(link?: ShortLink) {
     selected.value = link;
     slug.value = link?.slug ?? '';
@@ -298,28 +319,27 @@ async function savePreferences() {
             <p v-else class="rounded-lg border p-4 text-sm text-muted-foreground">
                 {{
                     t(
-                        'Set LINKS_PUBLIC_URL to show the CNAME target.',
-                        'Configura LINKS_PUBLIC_URL para mostrar el destino CNAME.',
+                        'A public link domain must be configured before the CNAME target can be shown.',
+                        'Se debe configurar un dominio público de enlaces antes de poder mostrar el destino CNAME.',
                     )
                 }}
             </p>
-            <p v-if="domainMessage" class="text-sm text-muted-foreground" role="status">
+            <output v-if="domainMessage" class="block text-sm text-muted-foreground">
                 {{ domainMessage }}
-            </p>
+            </output>
             <p v-if="domainError" class="text-sm text-destructive" role="alert">{{ domainError }}</p>
-            <Empty v-if="!domains.length">
-                <EmptyHeader>
-                    <EmptyTitle>{{ t('No custom domains yet', 'Todavía no hay dominios personalizados') }}</EmptyTitle>
-                    <EmptyDescription
-                        >{{
-                            t(
-                                'Add a domain to get a DNS TXT ownership challenge.',
-                                'Añade un dominio para recibir un challenge TXT de propiedad.',
-                            )
-                        }}
-                    </EmptyDescription>
-                </EmptyHeader>
-            </Empty>
+            <ActionEmptyState
+                v-if="!domains.length"
+                :actions="domainEmptyActions"
+                :description="
+                    t(
+                        'Add a domain to get a DNS TXT record to verify ownership.',
+                        'Añade un dominio para recibir un registro DNS TXT y verificar su propiedad.',
+                    )
+                "
+                :title="t('No custom domains yet', 'Todavía no hay dominios personalizados')"
+                class="rounded-xl border border-dashed"
+            />
             <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
                 <article v-for="domain in domains" :key="domain.id">
                     <Card>
@@ -329,8 +349,11 @@ async function savePreferences() {
                         </CardHeader>
                         <CardContent class="grid gap-3 text-sm">
                             <p>
-                                {{ t('CNAME', 'CNAME') }} · <code>{{ domain.name }}</code> →
-                                <code>{{ cnameTarget ?? 'LINKS_PUBLIC_URL' }}</code>
+                                CNAME · <code>{{ domain.name }}</code> →
+                                <code v-if="cnameTarget">{{ cnameTarget }}</code>
+                                <span v-else class="text-muted-foreground">{{
+                                    t('Public link domain not configured', 'Dominio público de enlaces sin configurar')
+                                }}</span>
                             </p>
                             <div
                                 v-if="isOwner && domain.status === 'pending' && domain.verificationToken"
@@ -403,7 +426,7 @@ async function savePreferences() {
                     </label>
                     <p v-if="domainError" class="text-sm text-destructive" role="alert">{{ domainError }}</p>
                     <Button :disabled="domainBusy || !domainName.trim()" type="button" @click="createDomain">
-                        {{ t('Create TXT challenge', 'Crear challenge TXT') }}
+                        {{ t('Generate TXT record', 'Generar registro TXT') }}
                     </Button>
                 </DialogContent>
             </Dialog>
@@ -423,17 +446,18 @@ async function savePreferences() {
             <p v-if="collectionError" class="text-sm text-destructive" role="alert">
                 {{ collectionError }}
             </p>
-            <p
+            <ActionEmptyState
                 v-if="!collections.length"
-                class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
-            >
-                {{
+                class="rounded-xl border"
+                :title="t('No collections yet', 'Todavía no hay colecciones')"
+                :description="
                     t(
-                        'No collections yet. Create one to group links.',
-                        'Todavía no hay colecciones. Crea una para agrupar enlaces.',
+                        'Create a collection to group short links in this workspace.',
+                        'Crea una colección para agrupar enlaces cortos en este espacio.',
                     )
-                }}
-            </p>
+                "
+                :actions="collectionEmptyActions"
+            />
             <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
                 <article v-for="collection in collections" :key="collection.id">
                     <Card>
@@ -548,9 +572,9 @@ async function savePreferences() {
                         {{ t('Current URL origin: ', 'Origen actual: ')
                         }}{{ publicUrl ?? t('not configured', 'sin configurar') }}
                     </p>
-                    <p v-if="preferenceMessage" class="text-sm text-muted-foreground" role="status">
+                    <output v-if="preferenceMessage" class="block text-sm text-muted-foreground">
                         {{ preferenceMessage }}
-                    </p>
+                    </output>
                     <Button v-if="isOwner" :disabled="preferenceBusy" type="button" @click="savePreferences"
                         >{{ t('Save preferences', 'Guardar preferencias') }}
                     </Button>
@@ -569,12 +593,18 @@ async function savePreferences() {
                     }}
                 </p>
             </header>
-            <p
+            <ActionEmptyState
                 v-if="!analytics.totalLinks"
-                class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
-            >
-                {{ t('No link analytics yet.', 'Todavía no hay analítica de enlaces.') }}
-            </p>
+                class="rounded-xl border"
+                :title="t('No link analytics yet', 'Todavía no hay analítica de enlaces')"
+                :description="
+                    t(
+                        'Create a short link to start recording redirect clicks.',
+                        'Crea un enlace corto para empezar a registrar clics de redirección.',
+                    )
+                "
+                :actions="analyticsEmptyActions"
+            />
             <template v-else>
                 <div class="grid min-w-0 gap-4 @lg/main:grid-cols-4">
                     <Card>
@@ -657,8 +687,8 @@ async function savePreferences() {
             <p v-if="!publicUrl" class="rounded-lg border p-4 text-sm">
                 {{
                     t(
-                        'Set LINKS_PUBLIC_URL to show shareable links.',
-                        'Configura LINKS_PUBLIC_URL para mostrar enlaces compartibles.',
+                        'Shareable links will appear once a public link domain is configured.',
+                        'Los enlaces compartibles aparecerán cuando se configure un dominio público de enlaces.',
                     )
                 }}
             </p>
@@ -696,14 +726,13 @@ async function savePreferences() {
                     </Button>
                 </div>
             </div>
-            <p v-else class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-                {{
-                    t(
-                        'No links yet. Create one to share a destination.',
-                        'Todavía no hay enlaces. Crea uno para compartir un destino.',
-                    )
-                }}
-            </p>
+            <ActionEmptyState
+                v-else
+                :actions="shortLinksEmptyActions"
+                :description="t('Create one to share a destination.', 'Crea uno para compartir un destino.')"
+                :title="t('No links yet', 'Todavía no hay enlaces')"
+                class="rounded-xl border border-dashed"
+            />
             <Dialog v-model:open="open">
                 <DialogContent>
                     <DialogHeader>

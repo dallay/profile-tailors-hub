@@ -25,16 +25,16 @@ find_pids() {
 }
 
 pids="$(find_pids)"
-if [ -n "$pids" ]; then
+if [[ -n "$pids" ]]; then
   echo "Stopping development processes: $(echo "$pids" | tr '\n' ' ')"
   # shellcheck disable=SC2086
   kill -TERM $pids 2>/dev/null || true
   for _ in $(seq 1 20); do
-    [ -z "$(find_pids)" ] && break
+    [[ -z "$(find_pids)" ]] && break
     sleep 0.25
   done
   remaining="$(find_pids)"
-  if [ -n "$remaining" ]; then
+  if [[ -n "$remaining" ]]; then
     echo "Forcing stop: $(echo "$remaining" | tr '\n' ' ')"
     # shellcheck disable=SC2086
     kill -KILL $remaining 2>/dev/null || true
@@ -47,7 +47,7 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   sh scripts/ensure-compose-env.sh
   profile_args=()
   while IFS= read -r profile; do
-    [ -n "$profile" ] && profile_args+=(--profile "$profile")
+    [[ -n "$profile" ]] && profile_args+=(--profile "$profile")
   done < <(docker compose config --profiles)
   docker compose "${profile_args[@]}" down --remove-orphans
 else

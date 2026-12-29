@@ -189,11 +189,12 @@ test("workspace tour works once and theme changes preserve the selected language
 });
 
 async function verifyBrandMark(page, selector) {
-    const image = page.locator(selector);
+    const image = page.locator(selector).filter({visible: true}).first();
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
     const primary = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
-    expect(primary).toMatch(/oklch\(63\.7% \.237 25\.331\)/);
+    // Brand v3.2+: deeper red in light mode, a lighter one in dark mode, both with white text.
+    expect(primary).toMatch(/oklch\((54\.5% \.205|57\.5% \.2) 25\)/);
 }
 
 async function expectBrandAvatarContrast(page) {

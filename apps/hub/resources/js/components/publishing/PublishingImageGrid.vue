@@ -17,27 +17,30 @@ const hidden = computed(() => props.images.length - shown.value.length);
 </script>
 
 <template>
-    <div
+    <ul
         v-if="carousel"
         :aria-label="t(`${images.length} images`, `${images.length} imágenes`)"
         class="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]"
-        role="group"
     >
-        <img
+        <li
             v-for="(src, index) in images"
             :key="src + index"
-            :class="
-                cn(
-                    'shrink-0 snap-start rounded-lg border object-cover',
-                    images.length === 1 && 'max-h-72 w-full',
-                    images.length > 1 && 'h-48 w-40',
-                )
-            "
-            :src="src"
-            alt=""
-            loading="lazy"
-        />
-    </div>
+            :class="cn('shrink-0 snap-start', images.length === 1 && 'w-full')"
+        >
+            <img
+                :class="
+                    cn(
+                        'rounded-lg border object-cover',
+                        images.length === 1 && 'max-h-72 w-full',
+                        images.length > 1 && 'h-48 w-40',
+                    )
+                "
+                :src="src"
+                alt=""
+                loading="lazy"
+            />
+        </li>
+    </ul>
     <div
         v-else
         :class="

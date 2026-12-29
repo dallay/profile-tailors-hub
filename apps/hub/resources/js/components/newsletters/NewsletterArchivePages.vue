@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { computed, toRefs } from 'vue';
-import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,9 +31,9 @@ const publicArchiveUrl = computed(() => `/newsletters/publications/${activePubli
                 </Badge>
                 <p class="break-all text-sm text-muted-foreground">{{ publicArchiveUrl }}</p>
                 <Button v-if="activePublication.publicEnabled" as-child variant="outline">
-                    <Link :href="publicArchiveUrl" rel="noopener noreferrer" target="_blank"
+                    <a :href="publicArchiveUrl" rel="noopener noreferrer" target="_blank"
                         >{{ t('Open public archive', 'Abrir archivo público') }}
-                    </Link>
+                    </a>
                 </Button>
             </CardContent>
         </Card>

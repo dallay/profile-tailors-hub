@@ -58,8 +58,8 @@ test('public newsletter pages define document titles and native status output', 
     const publicPage = source('../../resources/js/pages/NewsletterPublic.vue');
     const unsubscribePage = source('../../resources/js/pages/NewsletterUnsubscribe.vue');
 
-    assert.match(publicPage, /<Head[^>]*title=/);
-    assert.match(unsubscribePage, /<Head[^>]*title=/);
+    assert.match(publicPage, /<Head>\s*<title>[\s\S]*?<\/title>\s*<\/Head>/);
+    assert.match(unsubscribePage, /<Head>\s*<title>[\s\S]*?<\/title>\s*<\/Head>/);
     assert.match(publicPage, /<output v-if="feedback"/);
     assert.match(unsubscribePage, /<output v-if="feedback"/);
     assert.doesNotMatch(publicPage, /role="status"/);

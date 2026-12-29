@@ -210,14 +210,6 @@ export function contextNavigation(
                     ],
                 },
                 {
-                    id: 'engage',
-                    label: ['Engage', 'Participación'],
-                    items: [
-                        socialLink('community', ['Community', 'Comunidad'], 'community', 'users'),
-                        socialLink('inbox', ['Inbox', 'Bandeja de entrada'], 'inbox', 'message'),
-                    ],
-                },
-                {
                     id: 'analyze',
                     label: ['Analyze', 'Análisis'],
                     items: [
@@ -452,18 +444,16 @@ const publishingViews = [
     'published',
     'attention',
     'preferences',
-    'community',
-    'inbox',
     'insights',
     'reports',
 ] as const;
 export type PublishingView = (typeof publishingViews)[number];
 
-export type PublishingNetwork = 'linkedin' | 'threads';
+export type PublishingNetwork = 'linkedin' | 'threads' | 'all';
 
 export function publishingNetworkFromUrl(url: string): PublishingNetwork | undefined {
     const network = queryValue(url, 'network');
-    return network === 'linkedin' || network === 'threads' ? network : undefined;
+    return network === 'linkedin' || network === 'threads' || network === 'all' ? network : undefined;
 }
 
 export function publishingViewFromUrl(url: string): PublishingView {

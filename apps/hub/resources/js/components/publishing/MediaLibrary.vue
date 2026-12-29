@@ -33,7 +33,7 @@ const props = defineProps<{
     picker?: boolean;
     selected?: string;
 }>();
-const emit = defineEmits<{ choose: [id: string] }>();
+const emit = defineEmits<{ choose: [id: string | undefined] }>();
 const busy = ref(false),
     message = ref(''),
     notice = ref('');
@@ -248,7 +248,7 @@ async function remove(file: MediaFile) {
         </div>
         <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
         <output v-if="notice" class="block text-sm text-muted-foreground">{{ notice }}</output>
-        <Alert v-if="!picker && repeated.length">
+        <Alert v-if="!picker && repeated.length" role="note">
             <Copy />
             <AlertTitle>{{ t('You have identical images', 'Tienes imágenes repetidas') }}</AlertTitle>
             <AlertDescription>
@@ -327,9 +327,10 @@ async function remove(file: MediaFile) {
                 class="min-w-0 overflow-hidden rounded-lg border"
             >
                 <button
-                    :aria-pressed="selected === file.id"
+                    type="button"
                     class="block w-full text-left hover:bg-muted"
-                    @click="emit('choose', file.id)"
+                    :aria-pressed="selected === file.id"
+                    @click="emit('choose', selected === file.id ? undefined : file.id)"
                 >
                     <img
                         :src="path + '/' + file.id"

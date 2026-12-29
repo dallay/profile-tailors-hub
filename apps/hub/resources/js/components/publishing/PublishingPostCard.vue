@@ -56,9 +56,16 @@ const badgeVariant = computed(() => {
 
 <template>
     <article
-        class="group/post flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs transition-colors hover:border-ring/60"
+        class="group/post relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs transition-colors hover:border-ring/60"
     >
-        <div class="flex min-w-0 flex-col gap-3 p-4">
+        <!-- The whole card opens the post; its own controls sit above this button. -->
+        <button class="absolute inset-0 z-0 rounded-xl" type="button" @click="emit('edit', entry.id)">
+            <span class="sr-only"
+                >{{ text || t('Empty post', 'Publicación vacía') }}
+                {{ entry.mine ? '' : t(`· By ${entry.author}`, `· De ${entry.author}`) }}</span
+            >
+        </button>
+        <div class="pointer-events-none flex min-w-0 flex-col gap-3 p-4">
             <header class="flex min-w-0 items-center gap-3">
                 <Avatar class="shrink-0">
                     <AvatarFallback class="text-xs font-medium">{{ initials || '?' }}</AvatarFallback>
@@ -78,13 +85,13 @@ const badgeVariant = computed(() => {
                     <Lock aria-hidden="true" />
                     {{ t('Private', 'Privada') }}
                 </Badge>
-                <Badge :variant="badgeVariant">{{ entry.idea ? t('Idea', 'Idea') : stateLabel(entry.state) }}</Badge>
+                <Badge :variant="badgeVariant">{{ entry.idea ? 'Idea' : stateLabel(entry.state) }}</Badge>
             </header>
             <p v-if="text" class="text-sm leading-relaxed break-words whitespace-pre-line">
                 {{ visible }}
                 <button
                     v-if="folded || expanded"
-                    class="font-medium text-muted-foreground hover:text-foreground hover:underline"
+                    class="pointer-events-auto relative z-10 font-medium text-muted-foreground hover:text-foreground hover:underline"
                     type="button"
                     @click="expanded = !expanded"
                 >
@@ -93,10 +100,10 @@ const badgeVariant = computed(() => {
             </p>
             <p v-else class="text-sm text-muted-foreground italic">{{ t('Empty post', 'Publicación vacía') }}</p>
             <PublishingImageGrid v-if="images?.length" :images="images" class="max-w-md" />
-            <p v-if="entry.error" class="text-sm text-destructive" role="status">{{ errorLabel(entry.error) }}</p>
+            <output v-if="entry.error" class="block text-sm text-destructive">{{ errorLabel(entry.error) }}</output>
         </div>
         <Separator />
-        <footer class="flex min-w-0 flex-wrap items-center gap-2 bg-muted/30 px-4 py-2.5">
+        <footer class="relative z-10 flex min-w-0 flex-wrap items-center gap-2 bg-muted/30 px-4 py-2.5">
             <p class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {{
                     entry.mine

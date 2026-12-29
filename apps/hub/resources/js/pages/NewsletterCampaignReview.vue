@@ -95,7 +95,7 @@ const formatNumber = (value: number) => new Intl.NumberFormat(language.value).fo
 /** Under 1 KB a rounded kilobyte figure would read as 0, so small messages show bytes. */
 const formatSize = (bytes: number) =>
     bytes < 1000
-        ? `${formatNumber(bytes)} ${t('bytes', 'bytes')}`
+        ? `${formatNumber(bytes)} bytes`
         : `${new Intl.NumberFormat(language.value, { maximumFractionDigits: 1 }).format(bytes / 1000)} KB`;
 const senderLabel = computed(() =>
     props.review.sender

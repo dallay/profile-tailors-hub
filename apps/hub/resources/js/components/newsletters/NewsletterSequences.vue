@@ -123,7 +123,7 @@ function sequenceUrl(sequence: Sequence) {
                 <li v-for="step in sequenceSteps" :key="step.id" class="rounded-md border p-3">
                     <span class="font-medium"
                         >{{ step.position }}.
-                        {{ step.kind === 'email' ? t('Email', 'Email') : t('Wait', 'Esperar') }}</span
+                        {{ step.kind === 'email' ? t('Email', 'Correo') : t('Wait', 'Esperar') }}</span
                     >
                     <span v-if="step.kind === 'email'" class="ml-2 text-sm text-muted-foreground">{{
                         step.templateName

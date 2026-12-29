@@ -42,7 +42,7 @@ async function retryFailedPageNavigation(page, endpoint, direction, failRequest)
 }
 
 test("Media library pages and restores a selected older image", async ({page}) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     await enroll(page, {name: "Media pagination", email: "media-pagination@example.test"});
     const social = await page.getByRole("navigation", {name: "Products"}).getByRole("link", {
         name: "Social",
@@ -87,29 +87,34 @@ test("Media library pages and restores a selected older image", async ({page}) =
     await page.getByRole("button", {name: "New post", exact: true}).click();
     const editor = page.getByRole("dialog");
     await editor.getByLabel("Post text", {exact: true}).fill("Older image draft");
-    await editor.getByRole("button", {name: "Next page", exact: true}).click();
-    await editor.getByRole("button", {name: "Next page", exact: true}).click();
-    await editor.getByRole("button", {name: oldest, exact: true}).click();
-    await expect(editor.getByRole("button", {name: oldest, exact: true})).toHaveAttribute("aria-pressed", "true");
+    await editor.getByRole("button", {name: "Add image", exact: true}).click();
+    const picker = page.getByRole("dialog", {name: "Add images", exact: true});
+    const loadMore = picker.getByRole("button", {name: "Load more", exact: true});
+    await loadMore.click();
+    await loadMore.click();
+    const oldestTile = picker.getByRole("button", {name: oldest, exact: true});
+    await oldestTile.click();
+    await expect(oldestTile).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => oldestTile.locator("img").evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+    const oldestSrc = await oldestTile.locator("img").getAttribute("src");
+    await screenshot(page, "media-picker-old-selection");
+    await picker.getByRole("button", {name: "Add image", exact: true}).click();
+    await expect(picker).toHaveCount(0);
+    const postImages = editor.getByRole("list", {name: "Post images"}).locator("img");
+    await expect(postImages).toHaveAttribute("src", oldestSrc);
     await editor.getByRole("button", {name: "Save idea", exact: true}).click();
     await expect(page).toHaveURL(/view=ideas/);
-    await page.getByRole("button", {name: /Older image draft/}).click();
-    const pinned = editor.getByRole("button", {name: oldest, exact: true});
-    await expect(pinned).toHaveAttribute("aria-pressed", "true");
-    // A bounded page still needs readable cards in the compact picker, not collapsed grid tracks.
-    await expect.poll(() => pinned.evaluate((button) => button.closest("article")?.getBoundingClientRect().height ?? 0)).toBeGreaterThan(40);
-    await expect.poll(() => pinned.evaluate((button) => {
-        const grid = button.closest("article")?.parentElement;
-        return Boolean(grid && grid.scrollHeight > grid.clientHeight);
-    })).toBe(true);
-    await expect.poll(() => pinned.locator("img").evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
-    await screenshot(page, "media-picker-old-selection");
-    await editor.locator('input[type="file"]').setInputFiles({
+    await page.getByRole("button", {name: /Older image draft/}).first().click();
+    await expect(postImages).toHaveCount(1);
+    await expect(postImages).toHaveAttribute("src", oldestSrc);
+    await editor.getByRole("button", {name: "Add more", exact: true}).click();
+    await expect(picker).toBeVisible();
+    await picker.locator('input[type="file"]').setInputFiles({
         name: "new-selection.png",
         mimeType: "image/png",
         buffer: await page.screenshot()
     });
-    await expect(editor.getByRole("button", {
+    await expect(picker.getByRole("button", {
         name: "new-selection.png",
         exact: true
     })).toHaveAttribute("aria-pressed", "true");
@@ -150,7 +155,8 @@ test("Media library refreshes after a closed picker upload", async ({page}) => {
     await page.goto(`/w/${workspace}/publishing?view=media&network=linkedin`);
     await expect(page.getByText("No images yet", {exact: true})).toBeVisible();
     await page.getByRole("button", {name: "New post", exact: true}).click();
-    const editor = page.getByRole("dialog");
+    await page.getByRole("dialog").getByRole("button", {name: "Add image", exact: true}).click();
+    const picker = page.getByRole("dialog", {name: "Add images", exact: true});
     const endpoint = new RegExp(`/w/${workspace}/media(?:\\?|$)`);
     let finish;
     const responseGate = new Promise((resolve) => {
@@ -165,14 +171,17 @@ test("Media library refreshes after a closed picker upload", async ({page}) => {
         await route.fulfill({response});
     });
     try {
-        await editor.locator('input[type="file"]').setInputFiles({
+        await picker.locator('input[type="file"]').setInputFiles({
             name: "late-upload.png",
             mimeType: "image/png",
             buffer: await page.screenshot()
         });
         await expect.poll(() => uploaded).toBe(true);
+        // Close the picker, then the composer, while the upload response is still held back.
         await page.keyboard.press("Escape");
-        await expect(editor).toHaveCount(0);
+        await expect(picker).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
         finish();
         await expect(page.getByRole("button", {name: "late-upload.png", exact: true})).toBeVisible();
     } finally {

@@ -2,21 +2,20 @@
 import { Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import PublishingPostCard, { type PostCardEntry } from '@/components/publishing/PublishingPostCard.vue';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { type Hold, queueDays } from '@/lib/publishing-queue';
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
-type QueueEntry = PostCardEntry & { due_at: number | null; media_ids: string[] };
+type QueueEntry = PostCardEntry & { network: 'linkedin' | 'threads'; due_at: number | null; media_ids: string[] };
 const props = defineProps<{
     entries: QueueEntry[];
     slots: number[];
     /** Slots the server reports as taken, also by posts on other pages. */
     held?: Hold[];
     zone: string;
-    network: 'linkedin' | 'threads';
     mediaBase: string;
     scheduleEnabled: boolean;
     preferencesHref: string;
@@ -49,13 +48,19 @@ function time(at: number) {
         at * 1000,
     );
 }
+
+const emptyActions = computed<EmptyStateAction[]>(() =>
+    props.scheduleEnabled
+        ? [{ label: t('Create a post', 'Crear una publicación'), onClick: () => emit('create', '') }]
+        : [{ label: t('Configure posting times', 'Configurar horarios'), href: props.preferencesHref }],
+);
 </script>
 <template>
     <section
         :aria-label="t('Queue by day', 'Cola por día')"
         class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8"
     >
-        <p v-if="!scheduleEnabled" class="text-sm text-muted-foreground" role="status">
+        <output v-if="!scheduleEnabled" class="block text-sm text-muted-foreground">
             {{
                 t(
                     'Add to queue needs posting times. Open slots appear here once they are set in ',
@@ -66,7 +71,7 @@ function time(at: number) {
                 >{{ t('Preferences', 'Preferencias') }}
             </Link>
             .
-        </p>
+        </output>
         <section v-for="group in days" :key="group.day" class="flex min-w-0 flex-col gap-4">
             <h2 class="text-base font-semibold">
                 <template v-if="group.day === today"
@@ -93,7 +98,7 @@ function time(at: number) {
                         :entry="item.post"
                         :error-label="errorLabel"
                         :images="item.post.media_ids.map((id) => mediaBase + '/' + id)"
-                        :network="network"
+                        :network="item.post.network"
                         :state-label="stateLabel"
                         @edit="emit('edit', $event)"
                     />
@@ -112,15 +117,15 @@ function time(at: number) {
                 </li>
             </ol>
         </section>
-        <Empty v-if="!days.length" class="rounded-xl border border-dashed">
-            <EmptyHeader>
-                <EmptyTitle as="h2">{{ t('Nothing in the queue', 'La cola está vacía') }}</EmptyTitle>
-                <EmptyDescription
-                    >{{
-                        t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.')
-                    }}
-                </EmptyDescription>
-            </EmptyHeader>
-        </Empty>
+        <ActionEmptyState
+            v-if="!days.length"
+            :actions="emptyActions"
+            :description="
+                t('Posts waiting to publish will appear here.', 'Las publicaciones pendientes aparecerán aquí.')
+            "
+            :title="t('Nothing in the queue', 'La cola está vacía')"
+            class="rounded-xl border border-dashed"
+            title-as="h2"
+        />
     </section>
 </template>

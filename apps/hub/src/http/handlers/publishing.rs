@@ -3,7 +3,7 @@ use crate::{
     models::User,
     publishing::{
         accounts::Profile,
-        application::{Author, Edit},
+        application::{self, Author, BatchCreate, Edit, NetworkScope},
         infrastructure::{self, driver},
         listing::Window,
         now,
@@ -13,7 +13,7 @@ use crate::{
 };
 use laravel::{
     auth::Authenticated,
-    http::{IntoResponse, Json, Response},
+    http::{IntoResponse, Json, Response, StatusCode},
     inertia::{self, props},
     prelude::*,
     routing::Params,
@@ -50,6 +50,16 @@ impl Channel {
             _ => return Err(laravel::abort(422)),
         };
         Ok(author)
+    }
+
+    pub(super) fn network_scope(self, scope: Scope, user: &User) -> laravel::Result<NetworkScope> {
+        match self.network.as_deref() {
+            Some("all") => Ok(NetworkScope::All {
+                workspace: scope.workspace,
+                user: user.id,
+            }),
+            _ => Ok(NetworkScope::Single(self.author(scope, user)?)),
+        }
     }
 }
 
@@ -97,27 +107,65 @@ pub(crate) async fn index(
         .iter()
         .find(|s| s.id == scope.workspace)
         .ok_or_else(|| laravel::abort(404))?;
-    let author = channel.author(
+    let network_scope = channel.network_scope(
         Scope {
             workspace: scope.workspace,
         },
         &user,
     )?;
-    let page = author.read(window).await?;
-    let transfers = crate::publishing::transfer::overview(author).await?;
-    let account_shares = crate::publishing::account_shares::list(author).await?;
-    let upcoming_slots = page
-        .schedule
-        .upcoming_slots(now(), crate::publishing::schedule::QUEUE_HORIZON_DAYS);
+    let base_author = network_scope.base_author();
+    let page = application::read_page(network_scope, window).await?;
+    let transfers = crate::publishing::transfer::overview(base_author).await?;
+    let account_shares = crate::publishing::account_shares::list(base_author).await?;
+    let upcoming_slots = match network_scope {
+        NetworkScope::Single(author) if author.threads => page.channels.threads.upcoming_slots.clone(),
+        NetworkScope::Single(_) => page.channels.linkedin.upcoming_slots.clone(),
+        NetworkScope::All { .. } => Vec::new(),
+    };
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
         "Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(author.threads),deliveryTarget=>page.target,network=>author.network(),transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(author.threads),unsplash=>crate::media::unsplash::enabled(),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(base_author.threads),deliveryTarget=>page.target,network=>network_scope.network_name(),channels=>page.channels,transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(base_author.threads),unsplash=>crate::media::unsplash::enabled(),
         },
     )
     .into_response())
+}
+
+pub(crate) async fn store(
+    Authenticated(user): Authenticated<User>,
+    Params(scope): Params<Scope>,
+    Json(input): Json<BatchCreate>,
+) -> laravel::Result<Response> {
+    let immediate = input.action == "publish";
+    match application::batch_create(scope.workspace, user.id, input).await? {
+        Ok(posts) => {
+            if immediate {
+                for post in &posts {
+                    if (Publish { id: post.id }).dispatch().await.is_err() {
+                        tracing::warn!(id = %post.id, network = post.network, "Publication awaiting scheduler");
+                    }
+                }
+            }
+            Ok(Json(json!({"posts": posts})).into_response())
+        }
+        Err(failure) => {
+            let status = if failure.conflict {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::UNPROCESSABLE_ENTITY
+            };
+            Ok((
+                status,
+                Json(json!({
+                    "message": failure.message,
+                    "errors": failure.errors,
+                })),
+            )
+                .into_response())
+        }
+    }
 }
 
 pub(crate) async fn edit(

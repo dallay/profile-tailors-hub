@@ -354,3 +354,219 @@ test('detector::typed_props_declaration', () => {
     assert.equal(hasTypedProps('<!-- defineProps<{ id: number }> -->'), false);
     assert.equal(hasTypedProps('const props = usePage().props;'), false);
 });
+
+/**
+ * Internal env vars, test-harness names, and transport terms that must not leak into user-facing
+ * Hub Vue files.
+ */
+const FORBIDDEN_UI_JARGON = [
+    { pattern: /\bLINKS_PUBLIC_URL\b/, term: 'LINKS_PUBLIC_URL' },
+    { pattern: /\bMAIL_FROM_NAME\b/, term: 'MAIL_FROM_NAME' },
+    { pattern: /\bMAIL_FROM_ADDRESS\b/, term: 'MAIL_FROM_ADDRESS' },
+    { pattern: /\bWireMock\b/, term: 'WireMock' },
+    { pattern: /\bBYOK\b/, term: 'BYOK' },
+    { pattern: /\bmailer\b/i, term: 'mailer' },
+];
+
+function jargonTerms(source) {
+    const code = stripComments(source);
+    const found = [];
+    for (const { pattern, term } of FORBIDDEN_UI_JARGON) {
+        if (pattern.test(code) && !found.includes(term)) {
+            found.push(term);
+        }
+    }
+    return found;
+}
+
+test('conventions::no_jargon_in_vue_files', () => {
+    const violations = [];
+    for (const file of walk('apps/hub/resources/js', '.vue')) {
+        for (const term of jargonTerms(read(file))) {
+            violations.push(`${file} exposes ${term}`);
+        }
+    }
+
+    assert.deepEqual(
+        violations,
+        [],
+        'Vue files must use plain user-facing copy instead of env vars, test-harness names, or transport jargon.',
+    );
+});
+
+test('detector::jargon_terms', () => {
+    assert.deepEqual(jargonTerms('<p>Set LINKS_PUBLIC_URL first.</p>'), ['LINKS_PUBLIC_URL']);
+    assert.deepEqual(jargonTerms('<p>Uses MAIL_FROM_NAME and MAIL_FROM_ADDRESS.</p>'), [
+        'MAIL_FROM_NAME',
+        'MAIL_FROM_ADDRESS',
+    ]);
+    assert.deepEqual(jargonTerms('<Button>Run WireMock test</Button>'), ['WireMock']);
+    assert.deepEqual(jargonTerms('<Button v-if="deliveryTarget === \'wiremock\'">Run test post</Button>'), []);
+    assert.deepEqual(jargonTerms('<p>Uses BYOK or the app mailer.</p>'), ['BYOK', 'mailer']);
+    assert.deepEqual(jargonTerms('<!-- WireMock BYOK mailer -->'), []);
+});
+
+function parseCallArguments(source, start) {
+    const args = [];
+    let current = '';
+    let depth = 0;
+    let quote = null;
+
+    for (let index = start; index < source.length; index += 1) {
+        const ch = source[index];
+        if (quote) {
+            current += ch;
+            if (ch === '\\') {
+                if (index + 1 < source.length) {
+                    current += source[index + 1];
+                    index += 1;
+                }
+                continue;
+            }
+            if (ch === quote) {
+                quote = null;
+            }
+            continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') {
+            quote = ch;
+            current += ch;
+            continue;
+        }
+        if (ch === '(' || ch === '[' || ch === '{') {
+            depth += 1;
+            current += ch;
+            continue;
+        }
+        if (ch === ')' || ch === ']' || ch === '}') {
+            if (depth === 0) {
+                if (ch === ')') {
+                    args.push(current);
+                    return args;
+                }
+                return null;
+            }
+            depth -= 1;
+            current += ch;
+            continue;
+        }
+        if (ch === ',' && depth === 0) {
+            args.push(current);
+            current = '';
+            continue;
+        }
+        current += ch;
+    }
+
+    return null;
+}
+
+function identicalTranslationCalls(source) {
+    const code = stripComments(source);
+    const matches = [];
+    const pattern = /(?:^|[^\w$.])t\s*\(/g;
+    let match;
+
+    while ((match = pattern.exec(code)) !== null) {
+        const start = match.index + match[0].length;
+        const args = parseCallArguments(code, start);
+        if (!args) {
+            continue;
+        }
+        const nonEmpty = args.map((arg) => arg.trim()).filter(Boolean);
+        if (nonEmpty.length === 2 && nonEmpty[0] === nonEmpty[1]) {
+            matches.push(`t(${nonEmpty[0]}, ${nonEmpty[1]})`);
+        }
+    }
+
+    return matches;
+}
+
+test('conventions::no_identical_translation_calls', () => {
+    const violations = [];
+    for (const file of appVueFiles()) {
+        for (const call of identicalTranslationCalls(read(file))) {
+            violations.push(`${file} calls ${call}`);
+        }
+    }
+
+    assert.deepEqual(
+        violations,
+        [],
+        'Calls to t(en, es) must provide distinct localized values instead of repeating identical arguments.',
+    );
+});
+
+test('detector::identical_translation_calls', () => {
+    assert.deepEqual(identicalTranslationCalls('{{ t(run.status, run.status) }}'), ['t(run.status, run.status)']);
+    assert.deepEqual(identicalTranslationCalls("{{ t('Submit', 'Submit') }}"), ["t('Submit', 'Submit')"]);
+    assert.deepEqual(identicalTranslationCalls("{{ t(\n  'Submit',\n  'Submit',\n) }}"), ["t('Submit', 'Submit')"]);
+    assert.deepEqual(identicalTranslationCalls("{{ t('Save, now', 'Guardar, ahora') }}"), []);
+    assert.deepEqual(identicalTranslationCalls('{{ obj.t(x, x) }}'), []);
+});
+
+function importsLocale(source) {
+    return /from\s+["']@\/lib\/locale["']/.test(stripComments(source));
+}
+
+test('conventions::pages_import_locale', () => {
+    const missing = [];
+    for (const file of walk('apps/hub/resources/js/pages', '.vue')) {
+        if (!importsLocale(read(file))) {
+            missing.push(relative(root, join(root, file)));
+        }
+    }
+
+    assert.deepEqual(missing, [], 'Every page under apps/hub/resources/js/pages/ must import @/lib/locale.');
+});
+
+test('detector::imports_locale', () => {
+    assert.equal(importsLocale("import { t } from '@/lib/locale';"), true);
+    assert.equal(importsLocale('import { language, t } from "@/lib/locale";'), true);
+    assert.equal(importsLocale("// import { t } from '@/lib/locale';"), false);
+    assert.equal(importsLocale("import { Button } from '@/components/ui/button';"), false);
+});
+
+function headWithoutTitle(source) {
+    const templateMatch = source.match(/<template\b[^>]*>([\s\S]*)<\/template>/i);
+    if (!templateMatch) {
+        return false;
+    }
+    const template = templateMatch[1].replace(/<!--[\s\S]*?-->/g, '');
+    if (!/<Head(?:\s|>|\/)/i.test(template)) {
+        return false;
+    }
+    const pairedHeadPattern = /<Head(?:\s[^>]*)?>([\s\S]*?)<\/Head>/gi;
+    let foundPaired = false;
+    let match;
+    while ((match = pairedHeadPattern.exec(template)) !== null) {
+        foundPaired = true;
+        if (!/<title(?:\s[^>]*)?>[\s\S]*?<\/title>/i.test(match[1])) {
+            return true;
+        }
+    }
+    const withoutPaired = template.replace(pairedHeadPattern, '');
+    return !foundPaired || /<Head(?:\s[^>]*)?\/>/i.test(withoutPaired);
+}
+
+test('conventions::head_tags_include_title', () => {
+    const violations = [];
+    for (const file of appVueFiles()) {
+        if (headWithoutTitle(read(file))) {
+            violations.push(relative(root, join(root, file)));
+        }
+    }
+
+    assert.deepEqual(
+        violations,
+        [],
+        'Inertia <Head> tags must include an explicit <title> child element instead of self-closing <Head :title="..." />.',
+    );
+});
+
+test('detector::head_without_title', () => {
+    assert.equal(headWithoutTitle('<template><Head :title="title" /></template>'), true);
+    assert.equal(headWithoutTitle('<template><Head><meta name="x" /></Head></template>'), true);
+    assert.equal(headWithoutTitle('<template><Head><title>Page</title></Head></template>'), false);
+    assert.equal(headWithoutTitle('<template><main>No head</main></template>'), false);
+});

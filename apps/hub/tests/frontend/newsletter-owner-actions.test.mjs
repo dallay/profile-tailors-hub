@@ -62,3 +62,19 @@ test('newsletter page keeps the subscriber list owner-only', () => {
     assert.ok(paginationOpening, 'expected the pagination to open with a nav tag');
     assert.match(paginationOpening[0], /v-if="isOwner\s*&&\s*subscribers/);
 });
+
+test('newsletter page hides CSV subscriber import controls from non-owners', () => {
+    const csvImport = read('../../resources/js/components/newsletters/NewsletterSubscriberImport.vue');
+    assert.deepEqual(parse(csvImport).errors, []);
+    assert.match(subscribers, /<NewsletterSubscriberImport\s+v-if="isOwner"\s*\/>/);
+    for (const controlId of [
+        'csv-import-file',
+        'csv-import-email-column',
+        'csv-import-status-column',
+        'csv-import-consent-source',
+        'csv-import-confirmed',
+    ]) {
+        assert.match(csvImport, new RegExp(`id="${controlId}"`), `expected input id ${controlId}`);
+        assert.match(csvImport, new RegExp(`for="${controlId}"`), `expected label for ${controlId}`);
+    }
+});

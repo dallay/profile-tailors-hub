@@ -1,4 +1,4 @@
-<script lang="ts" setup>
+<script setup lang="ts">
 import { toRefs } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { t } from '@/lib/locale';
-import { type Sequence, sequenceStatusLabel, useNewsletterWorkspace } from './workspace';
+import { sequenceRunStatusLabel, sequenceStatusLabel, useNewsletterWorkspace, type Sequence } from './workspace';
 
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, updateSequenceStatus } = workspace;
@@ -34,15 +34,15 @@ function sequenceUrl(sequence: Sequence) {
     <Empty v-if="!sequences.length">
         <EmptyHeader>
             <EmptyTitle>{{ t('No workflows yet', 'Todavía no hay flujos') }}</EmptyTitle>
-            <EmptyDescription
-                >{{ t('Create a Sequence and activate it to begin.', 'Crea una secuencia y actívala para comenzar.') }}
-            </EmptyDescription>
+            <EmptyDescription>{{
+                t('Create a Sequence and activate it to begin.', 'Crea una secuencia y actívala para comenzar.')
+            }}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
             <Button as-child variant="outline">
-                <Link :href="`${path}?publicationId=${activePublication.id}&tab=sequences`"
-                    >{{ t('Open sequences', 'Abrir secuencias') }}
-                </Link>
+                <Link :href="`${path}?publicationId=${activePublication.id}&tab=sequences`">{{
+                    t('Open sequences', 'Abrir secuencias')
+                }}</Link>
             </Button>
         </EmptyContent>
     </Empty>
@@ -51,14 +51,14 @@ function sequenceUrl(sequence: Sequence) {
             <Card class="h-full">
                 <CardHeader>
                     <CardTitle>{{ sequence.name }}</CardTitle>
-                    <CardDescription
-                        >{{ t('Trigger: subscriber confirmed', 'Activador: suscriptor confirmado') }}
-                    </CardDescription>
+                    <CardDescription>{{
+                        t('Trigger: subscriber confirmed', 'Activador: suscriptor confirmado')
+                    }}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-wrap items-center gap-2">
-                    <Badge :variant="sequence.status === 'active' ? 'secondary' : 'outline'"
-                        >{{ sequenceStatusLabel(sequence.status) }}
-                    </Badge>
+                    <Badge :variant="sequence.status === 'active' ? 'secondary' : 'outline'">{{
+                        sequenceStatusLabel(sequence.status)
+                    }}</Badge>
                     <span class="text-sm text-muted-foreground">
                         {{ sequence.stepCount }} {{ t('steps', 'pasos') }} · {{ sequence.runCount }}
                         {{ t('runs', 'ejecuciones') }}
@@ -67,9 +67,9 @@ function sequenceUrl(sequence: Sequence) {
                 <CardFooter class="flex flex-wrap gap-2">
                     <Button
                         v-if="isOwner"
-                        :disabled="busy"
-                        size="sm"
                         type="button"
+                        size="sm"
+                        :disabled="busy"
                         @click="updateSequenceStatus(sequence, sequence.status === 'active' ? 'paused' : 'active')"
                     >
                         {{
@@ -78,7 +78,7 @@ function sequenceUrl(sequence: Sequence) {
                                 : t('Activate workflow', 'Activar flujo')
                         }}
                     </Button>
-                    <Button as-child size="sm" type="button" variant="outline">
+                    <Button as-child type="button" size="sm" variant="outline">
                         <Link :href="sequenceUrl(sequence)">{{ t('View sequence', 'Ver secuencia') }}</Link>
                     </Button>
                 </CardFooter>
@@ -92,14 +92,12 @@ function sequenceUrl(sequence: Sequence) {
         <Empty v-if="!sequenceRuns.length">
             <EmptyHeader>
                 <EmptyTitle>{{ t('No sequence runs yet', 'Todavía no hay ejecuciones') }}</EmptyTitle>
-                <EmptyDescription
-                    >{{
-                        t(
-                            'A run starts after a subscriber confirms while a workflow is active.',
-                            'Una ejecución comienza cuando alguien confirma mientras un flujo está activo.',
-                        )
-                    }}
-                </EmptyDescription>
+                <EmptyDescription>{{
+                    t(
+                        'A run starts after a subscriber confirms while a workflow is active.',
+                        'Una ejecución comienza cuando alguien confirma mientras un flujo está activo.',
+                    )
+                }}</EmptyDescription>
             </EmptyHeader>
         </Empty>
         <ul v-else class="grid gap-2">
@@ -109,7 +107,7 @@ function sequenceUrl(sequence: Sequence) {
                 class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
             >
                 <span class="font-medium">{{ run.sequenceName }} · {{ run.subscriberEmail }}</span>
-                <Badge variant="outline">{{ t(run.status, run.status) }}</Badge>
+                <Badge variant="outline">{{ sequenceRunStatusLabel(run.status) }}</Badge>
             </li>
         </ul>
     </div>

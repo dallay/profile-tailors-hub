@@ -41,7 +41,7 @@ function pickTime(value: string | number) {
 </script>
 
 <template>
-    <div :aria-label="label" class="flex min-w-0 flex-wrap items-center gap-2" role="group">
+    <fieldset :aria-label="label" :data-value="model" class="flex min-w-0 flex-wrap items-center gap-2">
         <Popover v-model:open="open">
             <PopoverTrigger as-child>
                 <Button
@@ -82,5 +82,5 @@ function pickTime(value: string | number) {
         >
             <X />
         </Button>
-    </div>
+    </fieldset>
 </template>

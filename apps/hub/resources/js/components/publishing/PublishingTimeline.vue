@@ -5,12 +5,11 @@ import PublishingPostCard, { type PostCardEntry } from '@/components/publishing/
 import { wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
 
-type TimelineEntry = PostCardEntry & { due_at: number | null; media_ids: string[] };
+type TimelineEntry = PostCardEntry & { network: 'linkedin' | 'threads'; due_at: number | null; media_ids: string[] };
 
 const props = defineProps<{
     entries: TimelineEntry[];
     zone: string;
-    network: 'linkedin' | 'threads';
     mediaBase: string;
     stateLabel: (state: string) => string;
     errorLabel: (error: string) => string;
@@ -76,7 +75,7 @@ function time(at: number) {
                         :entry="entry"
                         :error-label="errorLabel"
                         :images="entry.media_ids.map((id) => mediaBase + '/' + id)"
-                        :network="network"
+                        :network="entry.network"
                         :state-label="stateLabel"
                         @edit="emit('edit', $event)"
                     />

@@ -3,6 +3,7 @@ import { computed, toRefs } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
+import NewsletterSubscriberImport from './NewsletterSubscriberImport.vue';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
@@ -81,6 +82,7 @@ function unsubscribe(id: string) {
         </p>
         <Button :disabled="busy" class="w-fit" type="submit">{{ t('Add subscriber', 'Añadir suscriptor') }}</Button>
     </form>
+    <NewsletterSubscriberImport v-if="isOwner" />
     <section v-if="isOwner && subscribers" class="max-w-2xl divide-y rounded-lg border">
         <p v-if="!subscribers.data.length" class="p-4 text-sm text-muted-foreground">
             {{ t('No subscribers yet.', 'Todavía no hay suscriptores.') }}

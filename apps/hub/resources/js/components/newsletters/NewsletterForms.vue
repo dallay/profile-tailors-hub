@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { t } from '@/lib/locale';
@@ -25,9 +24,9 @@ const { publicFormUrl } = useNewsletterWorkspace();
             <CardContent>
                 <p class="mb-3 break-all text-sm text-muted-foreground">{{ publicFormUrl }}</p>
                 <Button as-child variant="outline">
-                    <Link :href="publicFormUrl" rel="noopener noreferrer" target="_blank"
+                    <a :href="publicFormUrl" rel="noopener noreferrer" target="_blank"
                         >{{ t('Open public form', 'Abrir formulario público') }}
-                    </Link>
+                    </a>
                 </Button>
             </CardContent>
         </Card>

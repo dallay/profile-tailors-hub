@@ -5,7 +5,7 @@ import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldSeparator } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { escapeHeadText } from '@/lib/head-text';
@@ -43,12 +43,12 @@ const providers = computed(() => (props.socialProviders ?? []).filter((name) => 
                         <FieldGroup>
                             <div class="flex flex-col items-center gap-2 text-center">
                                 <img :src="'/brand/isotype.svg'" alt="" height="32" width="32" class="md:hidden" />
-                                <h1 class="text-2xl font-bold">{{ t('Welcome back', 'Hola de nuevo') }}</h1>
+                                <h1 class="text-2xl font-bold">{{ t('Sign in', 'Iniciar sesión') }}</h1>
                                 <p class="text-balance text-muted-foreground">
                                     {{
                                         t(
-                                            'Sign in to your Profile Tailors account',
-                                            'Entra en tu cuenta de Profile Tailors',
+                                            'Welcome back to your Profile Tailors account',
+                                            'Hola de nuevo, entra en tu cuenta de Profile Tailors',
                                         )
                                     }}
                                 </p>
@@ -57,7 +57,9 @@ const providers = computed(() => (props.socialProviders ?? []).filter((name) => 
                                 <AlertDescription>{{ notice }}</AlertDescription>
                             </Alert>
                             <Field :data-invalid="errors.email ? true : undefined">
-                                <FieldLabel for="email" :text="t('Email', 'Correo electrónico')" />
+                                <label class="text-sm leading-snug font-medium" for="email">{{
+                                    t('Email', 'Correo electrónico')
+                                }}</label>
                                 <Input
                                     id="email"
                                     name="email"
@@ -71,7 +73,9 @@ const providers = computed(() => (props.socialProviders ?? []).filter((name) => 
                             </Field>
                             <Field :data-invalid="errors.password ? true : undefined">
                                 <div class="flex items-center">
-                                    <FieldLabel for="password" :text="t('Password', 'Contraseña')" />
+                                    <label class="text-sm leading-snug font-medium" for="password">{{
+                                        t('Password', 'Contraseña')
+                                    }}</label>
                                     <Link
                                         href="/forgot-password"
                                         class="ml-auto text-sm underline-offset-4 hover:underline"

@@ -2,6 +2,7 @@ import { computed, inject, type InjectionKey, provide, ref, watch } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { type NewsletterTab, newsletterTabFromUrl } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
+import { sequenceRunStatusLabel as formatSequenceRunStatusLabel } from '@/lib/newsletter-labels';
 import {
     createDraftMemory,
     type DraftEdit,
@@ -127,6 +128,47 @@ export type SequenceRun = {
     startedAt: number;
     finishedAt: number | null;
 };
+export type SubscriberImportRowError = {
+    row: number;
+    email: string;
+    reason: string;
+};
+export type SubscriberImportCounts = {
+    total: number;
+    eligible: number;
+    imported: number;
+    duplicateInFile: number;
+    existingSubscriber: number;
+    unsubscribed: number;
+    globallySuppressed: number;
+    nonSendableStatus: number;
+    invalidEmail: number;
+    processed: number;
+};
+export type SubscriberImportPreview = {
+    importId: string;
+    previewToken: string;
+    fileName: string;
+    headers: string[];
+    emailColumn: string;
+    statusColumn: string | null;
+    counts: SubscriberImportCounts;
+    rowErrors: SubscriberImportRowError[];
+    expiresAt: number;
+};
+export type SubscriberImportJob = {
+    id: string;
+    status: 'previewed' | 'queued' | 'running' | 'completed' | 'failed' | 'expired';
+    fileName: string;
+    emailColumn: string;
+    statusColumn: string | null;
+    consentSource: string | null;
+    counts: SubscriberImportCounts;
+    rowErrors: SubscriberImportRowError[];
+    createdAt: number;
+    startedAt: number | null;
+    finishedAt: number | null;
+};
 export type Paginated<T> = {
     data: T[];
     current_page: number;
@@ -157,6 +199,7 @@ export type NewsletterPageProps = {
     mailDriver: string;
     csrfToken: string;
     subscribers: Paginated<Subscriber> | null;
+    subscriberImports: SubscriberImportJob[];
     campaigns: Paginated<Campaign>;
 };
 
@@ -340,6 +383,10 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         updateSequenceStatus,
         clearErrors,
     };
+}
+
+export function sequenceRunStatusLabel(status: string) {
+    return formatSequenceRunStatusLabel(status, t);
 }
 
 export function sequenceStatusLabel(status: Sequence['status']) {

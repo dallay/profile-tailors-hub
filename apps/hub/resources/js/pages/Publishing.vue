@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import ActionAlert from '@/components/ActionAlert.vue';
+import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import ComposerMedia from '@/components/publishing/ComposerMedia.vue';
 import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
@@ -22,10 +24,10 @@ import {
     Plus,
     Send,
     Trash2,
-    X,
 } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import DateTimePicker from '@/components/DateTimePicker.vue';
@@ -49,14 +51,29 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { post, RequestError } from '@/lib/workspace-requests';
+import { formatRequestError, type RequestErrorRecovery } from '@/lib/request-errors';
 import { calendarWindow, dayPreview, movePlannerDate, plannerDates, undatedDrafts } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { refreshPublishingData, submitPublishingRequest } from '@/lib/publishing-delivery-target';
 import { deliveryError } from '@/lib/publishing-errors';
-import { type Hold, nextFreeSlot as queueSlotAfter } from '@/lib/publishing-queue';
-import { listTabViews, type ListView, type PostCounts, postList, postListTabs } from '@/lib/publishing-lists';
-import { confirmsBeforePublishing, postText, type PublishingCapability } from '@/lib/publishing-composer';
-import { type PublishingView, publishingViewFromUrl } from '@/lib/application-navigation';
+import { nextFreeSlot as queueSlotAfter, type Hold } from '@/lib/publishing-queue';
+import { listTabViews, postList, postListTabs, type ListView, type PostCounts } from '@/lib/publishing-lists';
+import {
+    ALL_CHANNELS,
+    anyChannelConfirmsPublish,
+    channelDisplayName,
+    disconnectedChannels,
+    evaluateChannels,
+    formatBatchErrors,
+    postText,
+    unqueueableChannels,
+    type ChannelMap,
+    type DeliveryTarget,
+    type PublishingCapability,
+    type PublishingChannelKey,
+    type PublishingNetworkFilter,
+} from '@/lib/publishing-composer';
+import { publishingViewFromUrl, type PublishingView } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
@@ -65,6 +82,7 @@ type Entry = {
     idea: boolean;
     media_ids: string[];
     id: string;
+    network: PublishingChannelKey;
     revision: number;
     body: string;
     state: string;
@@ -93,11 +111,12 @@ const props = defineProps<{
     transfers: TransferOverview;
     accounts: ChannelAccount[];
     accountShares: ShareRequest[];
-    network: 'linkedin' | 'threads';
+    network: PublishingNetworkFilter;
+    channels: ChannelMap;
     csrfToken: string;
     connected: boolean;
     driver: string;
-    deliveryTarget: 'live' | 'wiremock' | 'simulated' | null;
+    deliveryTarget: DeliveryTarget;
     schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
     upcomingSlots: number[];
     capabilities: PublishingCapability;
@@ -146,17 +165,164 @@ function pasteImages(event: ClipboardEvent) {
 function invalidateMedia(path: string) {
     if (path === mediaBase.value) mediaRefresh.value++;
 }
-
-const networkName = computed(() => (props.network === 'threads' ? 'Threads' : 'LinkedIn'));
+const networkName = computed(() =>
+    props.network === 'all' ? t('All channels', 'Todos los canales') : channelDisplayName(props.network),
+);
+const networkFilterOptions: { value: PublishingNetworkFilter; label: () => string }[] = [
+    { value: 'all', label: () => t('All channels', 'Todos los canales') },
+    { value: 'linkedin', label: () => 'LinkedIn' },
+    { value: 'threads', label: () => 'Threads' },
+];
 const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 const calendarModeIcons = { list: LayoutList, week: CalendarDays, month: CalendarDays } as const;
+type ActionErrorState = {
+    message: string;
+    recovery: RequestErrorRecovery;
+    action?: string;
+};
 const busy = ref(false),
     open = ref(false),
-    error = ref(''),
+    error = ref<ActionErrorState | null>(null),
     body = ref(''),
     local = ref('');
-const text = computed(() => postText(body.value, props.capabilities));
-const unsendable = computed(() => text.value.empty || text.value.over);
+const errorActionLabel = computed(() => {
+    if (!error.value) return undefined;
+    if (error.value.recovery === 'refresh') return t('Refresh', 'Actualizar');
+    if (error.value.recovery === 'retry' && error.value.action) return t('Try again', 'Intentar de nuevo');
+    return undefined;
+});
+function recoverFromError() {
+    if (!error.value) return;
+    const { recovery, action } = error.value;
+    error.value = null;
+    if (recovery === 'refresh') {
+        refresh();
+    } else if (recovery === 'retry' && action) {
+        void submit(action);
+    }
+}
+const selected = ref<Entry>();
+const selectedChannels = ref<PublishingChannelKey[]>(['linkedin']);
+const channelOverrides = ref<Partial<Record<PublishingChannelKey, string | undefined>>>({});
+const activeCopyTab = ref<'shared' | PublishingChannelKey>('shared');
+
+const composerChannels = computed<PublishingChannelKey[]>(() =>
+    selected.value ? [selected.value.network] : selectedChannels.value,
+);
+const channelCapabilities = computed(() => ({
+    linkedin: props.channels.linkedin.capabilities,
+    threads: props.channels.threads.capabilities,
+}));
+const channelEvaluations = computed(() =>
+    evaluateChannels(composerChannels.value, body.value, channelOverrides.value, channelCapabilities.value),
+);
+const overLimitEvaluations = computed(() => channelEvaluations.value.filter((item) => item.status.over));
+const activeChannelKey = computed<PublishingChannelKey>(() => {
+    if (selected.value) return selected.value.network;
+    if (activeCopyTab.value !== 'shared') return activeCopyTab.value;
+    return composerChannels.value[0] ?? 'linkedin';
+});
+const activeTabCustomized = computed(
+    () => activeCopyTab.value !== 'shared' && channelOverrides.value[activeCopyTab.value] !== undefined,
+);
+const activeCopyText = computed({
+    get: () => {
+        if (selected.value || activeCopyTab.value === 'shared') return body.value;
+        return channelOverrides.value[activeCopyTab.value] ?? body.value;
+    },
+    set: (value: string) => {
+        if (selected.value || activeCopyTab.value === 'shared') {
+            body.value = value;
+            return;
+        }
+        channelOverrides.value = { ...channelOverrides.value, [activeCopyTab.value]: value };
+    },
+});
+const activeTextStatus = computed(() => {
+    if (!selected.value && activeCopyTab.value === 'shared') {
+        const strictestMax = composerChannels.value.length
+            ? Math.min(...composerChannels.value.map((net) => props.channels[net].capabilities.maxCharacters))
+            : props.capabilities.maxCharacters;
+        return postText(body.value, { maxCharacters: strictestMax });
+    }
+    return postText(activeCopyText.value, props.channels[activeChannelKey.value].capabilities);
+});
+const unsendable = computed(
+    () =>
+        composerChannels.value.length === 0 ||
+        channelEvaluations.value.some((item) => item.status.empty || item.status.over),
+);
+const disconnectedSelected = computed(() => disconnectedChannels(composerChannels.value, props.channels));
+const allSelectedConnected = computed(
+    () => composerChannels.value.length > 0 && disconnectedSelected.value.length === 0,
+);
+const unqueueableSelected = computed(() =>
+    unqueueableChannels(composerChannels.value, props.channels, selected.value?.id),
+);
+const allSelectedQueueable = computed(() => allSelectedConnected.value && unqueueableSelected.value.length === 0);
+const composerNextSlots = computed(() =>
+    composerChannels.value.map((network) => ({
+        network,
+        slot: queueSlotAfter(
+            props.channels[network].upcomingSlots,
+            props.channels[network].heldSlots,
+            selected.value?.id,
+        ),
+        scheduleEnabled: props.channels[network].schedule.enabled && props.channels[network].schedule.slots.length > 0,
+    })),
+);
+const anySelectedWiremock = computed(
+    () =>
+        composerChannels.value.length > 0 &&
+        composerChannels.value.every((network) => props.channels[network].deliveryTarget === 'wiremock'),
+);
+const composerChannelNames = computed(() =>
+    composerChannels.value.map((network) => channelDisplayName(network)).join(' & '),
+);
+const composerDescription = computed(() => {
+    if (selected.value?.state === 'mocked') {
+        return t(
+            'Test mode accepted this post; no public post was created.',
+            'El modo de prueba aceptó esta publicación; no se creó una publicación pública.',
+        );
+    }
+    const targets = composerChannels.value.map((net) => props.channels[net].deliveryTarget);
+    if (targets.some((target) => target === null)) {
+        return t('Provider configuration is incomplete.', 'La configuración del proveedor está incompleta.');
+    }
+    if (targets.length > 0 && targets.every((target) => target === 'wiremock')) {
+        return t(
+            'Test mode only; no public post will be created.',
+            'Solo modo de prueba; no se creará una publicación pública.',
+        );
+    }
+    if (targets.length > 0 && targets.every((target) => target === 'simulated')) {
+        return t('Simulation only', 'Solo simulación');
+    }
+    return t('Public post on ', 'Publicación pública en ') + (composerChannelNames.value || networkName.value);
+});
+function toggleChannel(network: PublishingChannelKey, checked: boolean | 'indeterminate') {
+    const isChecked = checked === true;
+    const next = isChecked
+        ? ALL_CHANNELS.filter((item) => item === network || selectedChannels.value.includes(item))
+        : selectedChannels.value.filter((item) => item !== network);
+    selectedChannels.value = next;
+    if (!isChecked && activeCopyTab.value === network) {
+        activeCopyTab.value = 'shared';
+    }
+}
+function setChannelOverride(network: PublishingChannelKey, enabled: boolean) {
+    if (enabled) {
+        channelOverrides.value = {
+            ...channelOverrides.value,
+            [network]: channelOverrides.value[network] ?? body.value,
+        };
+    } else {
+        const next = { ...channelOverrides.value };
+        delete next[network];
+        channelOverrides.value = next;
+    }
+}
 /** A post is sent through its author's own connection, so only the author sends it. */
 const canSend = computed(() => !selected.value || selected.value.can_publish);
 const composerPanel = ref<'edit' | 'preview'>('edit');
@@ -164,52 +330,68 @@ type ScheduleMode = 'now' | 'next' | 'custom';
 const scheduleMode = ref<ScheduleMode>('custom');
 const confirmPublish = ref(false);
 const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
-const selected = ref<Entry>();
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const zones = [...new Set([zone.value, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const view = ref(publishingViewFromUrl(page.url));
 const showCalendarModes = computed(() => calendarModes.some((mode) => mode === view.value));
-// The server reports which upcoming slots of the reader's queue are taken, with the allocator's
-// own query; the post being edited may keep its own slot.
-const nextFreeSlot = computed(() => queueSlotAfter(props.upcomingSlots, props.heldSlots, selected.value?.id));
 const authorName = computed(() =>
     selected.value && !selected.value.mine ? selected.value.author : String(page.props.accountName ?? ''),
 );
-/** The composer can send only an editable post of the reader's own, through a connected profile. */
-const canDeliver = computed(() => editable.value && canSend.value && props.connected);
+/** The composer can send only an editable post of the reader's own, through connected profiles. */
+const canDeliver = computed(() => editable.value && canSend.value && allSelectedConnected.value);
+/** Images every selected channel accepts. */
+const maxMedia = computed(() =>
+    Math.min(...composerChannels.value.map((network) => props.channels[network].capabilities.maxMedia ?? 1), 20),
+);
 const primaryLabel = computed(() => {
-    const wiremock = props.deliveryTarget === 'wiremock';
+    const wiremock = anySelectedWiremock.value;
     if (scheduleMode.value === 'now')
-        return wiremock ? t('Run WireMock test', 'Ejecutar prueba WireMock') : t('Publish now', 'Publicar ahora');
+        return wiremock ? t('Run test post', 'Ejecutar publicación de prueba') : t('Publish now', 'Publicar ahora');
     if (scheduleMode.value === 'next')
-        return wiremock ? t('Queue WireMock test', 'Encolar prueba WireMock') : t('Add to queue', 'Añadir a la cola');
+        return wiremock ? t('Queue test post', 'Encolar publicación de prueba') : t('Add to queue', 'Añadir a la cola');
     return t('Schedule', 'Programar');
 });
 const primaryDisabled = computed(
     () =>
         busy.value ||
         unsendable.value ||
-        (scheduleMode.value === 'next' && !nextFreeSlot.value) ||
+        (scheduleMode.value === 'next' && !allSelectedQueueable.value) ||
         (scheduleMode.value === 'custom' && !local.value),
 );
 const scheduleHelp = computed(() => {
     if (scheduleMode.value === 'now')
-        return t(`Sends to ${networkName.value} right away.`, `Se envía a ${networkName.value} al momento.`);
-    if (nextFreeSlot.value)
-        return (
-            t('Next free slot: ', 'Próximo hueco libre: ') + wallTime(nextFreeSlot.value, zone.value).replace('T', ' ')
+        return t(
+            `Sends to ${composerChannelNames.value} right away.`,
+            `Se envía a ${composerChannelNames.value} al momento.`,
         );
-    if (props.schedule.enabled && props.schedule.slots.length)
+    if (allSelectedQueueable.value)
+        return (
+            t('Next free slot: ', 'Próximo hueco libre: ') +
+            composerNextSlots.value
+                .map((item) => {
+                    const when = wallTime(item.slot!, zone.value).replace('T', ' ');
+                    return composerNextSlots.value.length > 1 ? `${channelDisplayName(item.network)} ${when}` : when;
+                })
+                .join(' · ')
+        );
+    if (composerNextSlots.value.some((item) => item.slot === undefined && item.scheduleEnabled))
         return t(
             'No free posting slot in the next 14 days. Pick a date instead.',
             'No hay huecos libres en los próximos 14 días. Elige una fecha.',
         );
     return t(
-        'The queue needs posting times. Set them in Preferences.',
-        'La cola necesita horarios. Configúralos en Preferencias.',
+        'The queue needs posting times for every selected channel. Set them in Preferences.',
+        'La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.',
     );
 });
+
+function overLimit(network: PublishingChannelKey, over: number) {
+    return t(
+        `${over} ${over === 1 ? 'character' : 'characters'} over the ${channelDisplayName(network)} limit`,
+        `${over} ${over === 1 ? 'carácter' : 'caracteres'} por encima del límite de ${channelDisplayName(network)}`,
+    );
+}
 
 function runPrimary() {
     if (scheduleMode.value === 'now') publishNow();
@@ -341,15 +523,10 @@ const reportRows = computed(() => [
         value: props.postCounts.uncertain,
     },
 ]);
-const connectionStatus = computed(() =>
-    props.connected
-        ? t('Connected to ', 'Conectado a ') + networkName.value
-        : t('This channel is not connected.', 'Este canal no está conectado.'),
-);
 const pageTitle = computed(() => {
     switch (view.value) {
         case 'ideas':
-            return t('Ideas', 'Ideas');
+            return 'Ideas';
         case 'drafts':
             return t('Drafts', 'Borradores');
         case 'media':
@@ -362,10 +539,6 @@ const pageTitle = computed(() => {
             return t('Needs attention', 'Por revisar');
         case 'preferences':
             return t('Preferences', 'Preferencias');
-        case 'community':
-            return t('Community', 'Comunidad');
-        case 'inbox':
-            return t('Inbox', 'Bandeja de entrada');
         case 'insights':
             return t('Insights', 'Estadísticas');
         case 'reports':
@@ -374,7 +547,9 @@ const pageTitle = computed(() => {
         case 'month':
             return t('Calendar', 'Calendario');
         default:
-            return t('Posts on ', 'Publicaciones en ') + networkName.value;
+            return props.network === 'all'
+                ? t('Posts across all channels', 'Publicaciones en todos los canales')
+                : t('Posts on ', 'Publicaciones en ') + networkName.value;
     }
 });
 const emptyState = computed(() => {
@@ -419,6 +594,27 @@ const emptyState = computed(() => {
                 ),
             ];
     }
+});
+const emptyListActions = computed<EmptyStateAction[]>(() => {
+    if (view.value === 'attention') return [];
+    const primaryLabel =
+        view.value === 'ideas'
+            ? t('Save an idea', 'Guardar una idea')
+            : view.value === 'drafts'
+              ? t('Create a draft', 'Crear un borrador')
+              : t('Create a post', 'Crear una publicación');
+    const actions: EmptyStateAction[] = [{ label: primaryLabel, onClick: () => editor() }];
+    if (!props.connected && props.driver !== 'disabled') {
+        actions.push({
+            label:
+                props.driver === 'simulated'
+                    ? t('Set up simulator', 'Configurar simulador')
+                    : t('Connect a profile', 'Conectar un perfil'),
+            onClick: () => void submit('connect'),
+            disabled: busy.value,
+        });
+    }
+    return actions;
 });
 const today = () => wallTime(Date.now() / 1000, zone.value).slice(0, 10);
 const cursor = shallowRef(calendarDate(today()));
@@ -515,6 +711,10 @@ function move(n: number) {
 }
 
 function createAtLocalTime(value: string) {
+    if (!value) {
+        editor();
+        return;
+    }
     editor(undefined, value.slice(0, 10));
     local.value = value;
 }
@@ -551,6 +751,17 @@ function setView(next: PublishingView) {
     );
 }
 
+function setNetwork(next: PublishingNetworkFilter) {
+    const window =
+        view.value === 'week' || view.value === 'month'
+            ? { ...calendarWindow(plannerDates(cursor.value, view.value), zone.value), zone: zone.value }
+            : {};
+    router.get(
+        '/w/' + props.activeWorkspace.id + '/publishing',
+        { view: view.value, network: next, ...window },
+        { preserveState: true, preserveScroll: true },
+    );
+}
 function formatCalendarDate(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
     return new Intl.DateTimeFormat(t('en-US', 'es-ES'), { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
 }
@@ -577,7 +788,7 @@ function label(state: string) {
         queue: ['Queue', 'Cola'],
         scheduled: ['Scheduled', 'Programada'],
         published: ['Published', 'Publicada'],
-        mocked: ['WireMock test', 'Prueba WireMock'],
+        mocked: ['Test mode', 'Modo de prueba'],
         queued: ['Queued', 'En cola'],
         publishing: ['Publishing', 'Enviando'],
         failed: ['Failed', 'Fallida'],
@@ -600,20 +811,27 @@ function editor(entry?: Entry, day?: string, hour?: number) {
     selected.value = entry;
     mediaIds.value = [...(entry?.media_ids ?? [])];
     requestKey = crypto.randomUUID();
-    error.value = '';
+    error.value = null;
     composerPanel.value = 'edit';
+    activeCopyTab.value = 'shared';
+    channelOverrides.value = {};
+    selectedChannels.value = entry
+        ? [entry.network]
+        : props.network === 'all'
+          ? ['linkedin', 'threads']
+          : [props.network];
     body.value = entry?.body ?? '';
     local.value = entry?.due_at
         ? wallTime(entry.due_at, zone.value)
         : day
           ? `${day}T${String(hour ?? 9).padStart(2, '0')}:00`
           : '';
-    scheduleMode.value = entry?.due_at || day || !nextFreeSlot.value ? 'custom' : 'next';
+    scheduleMode.value = entry?.due_at || day || !allSelectedQueueable.value ? 'custom' : 'next';
     open.value = true;
 }
 
 function publishNow() {
-    if (confirmsBeforePublishing(props.deliveryTarget)) confirmPublish.value = true;
+    if (anyChannelConfirmsPublish(composerChannels.value, props.channels)) confirmPublish.value = true;
     else void submit('publish');
 }
 
@@ -641,9 +859,12 @@ onUnmounted(() => clearInterval(timer));
 async function submit(action: string) {
     if (busy.value) return;
     const due = instant(local.value, zone.value);
-    error.value = '';
+    error.value = null;
     if (action === 'schedule' && (!due || due * 1000 <= Date.now())) {
-        error.value = t('Choose an unambiguous future time.', 'Elige una hora futura sin ambigüedad.');
+        error.value = {
+            message: t('Choose an unambiguous future time.', 'Elige una hora futura sin ambigüedad.'),
+            recovery: 'none',
+        };
         return;
     }
     if (
@@ -656,31 +877,66 @@ async function submit(action: string) {
     if (action === 'delete' && !window.confirm(t('Delete this draft?', '¿Eliminar el borrador?'))) return;
     busy.value = true;
     try {
-        const data: Record<string, string | number | string[] | null> = {
-            action,
-            body: body.value,
-            zone: zone.value,
-            request_key: requestKey,
-            driver: props.driver,
-        };
-        if (selected.value) {
-            data.id = selected.value.id;
-            data.revision = selected.value.revision;
+        const isConnectionAction = ['connect', 'disconnect'].includes(action);
+        let result: { next?: string; path?: string };
+        if (isConnectionAction) {
+            const targetNetwork = props.network === 'threads' ? 'threads' : 'linkedin';
+            const data: Record<string, string | number | null> = {
+                action,
+                zone: zone.value,
+                request_key: requestKey,
+                driver: props.driver,
+            };
+            result = await submitPublishingRequest(
+                (payload) => post(base.value + action + '?network=' + targetNetwork, payload, props.csrfToken),
+                data,
+                props.deliveryTarget,
+            );
+        } else if (selected.value) {
+            const entryNetwork = selected.value.network;
+            const channelMeta = props.channels[entryNetwork];
+            const data: Record<string, string | number | string[] | null> = {
+                action,
+                body: body.value,
+                zone: zone.value,
+                request_key: requestKey,
+                driver: channelMeta.driver,
+                id: selected.value.id,
+                revision: selected.value.revision,
+                media_ids: mediaIds.value,
+            };
+            if (due) data.due = due;
+            result = await submitPublishingRequest(
+                (payload) => post(base.value + 'posts?network=' + entryNetwork, payload, props.csrfToken),
+                data,
+                channelMeta.deliveryTarget,
+            );
+        } else {
+            result = await post(
+                base.value + 'posts/batch',
+                {
+                    action,
+                    body: body.value,
+                    zone: zone.value,
+                    request_key: requestKey,
+                    media_ids: mediaIds.value,
+                    due: due ?? null,
+                    channels: composerChannels.value.map((network) => ({
+                        network,
+                        body: channelOverrides.value[network] !== undefined ? channelOverrides.value[network] : null,
+                        driver: props.channels[network].driver,
+                        expected_delivery_target: props.channels[network].deliveryTarget,
+                    })),
+                },
+                props.csrfToken,
+            );
         }
-        data.media_ids = mediaIds.value;
-        if (due) data.due = due;
-        const endpoint = ['connect', 'disconnect'].includes(action) ? action : 'posts';
-        const result = await submitPublishingRequest(
-            (payload) => post(base.value + endpoint + '?network=' + props.network, payload, props.csrfToken),
-            data,
-            props.deliveryTarget,
-        );
         if (result.next) {
             window.location.assign(result.next);
             return;
         }
         if (action === 'schedule') cursor.value = calendarDate(local.value.slice(0, 10));
-        if (endpoint === 'posts') open.value = false;
+        if (!isConnectionAction) open.value = false;
         if (action === 'idea') setView('ideas');
         else if (action === 'save') setView('drafts');
         else if (action === 'queue') setView('queue');
@@ -688,16 +944,24 @@ async function submit(action: string) {
         else if (action === 'schedule') setView('week');
         else refresh();
     } catch (reason) {
-        error.value =
-            reason instanceof RequestError && reason.status === 403
-                ? t(
-                      'Only its author can send this post, and only its author or an owner can cancel or delete it.',
-                      'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
-                  )
-                : t(
-                      'Could not confirm the change. Refresh before retrying.',
-                      'No se pudo confirmar el cambio. Actualiza antes de reintentar.',
-                  );
+        const batchDetail = reason instanceof RequestError ? formatBatchErrors(reason.body) : null;
+        if (batchDetail) {
+            error.value = { message: batchDetail, recovery: 'none' };
+        } else {
+            const mapped = formatRequestError(reason, t, {
+                uncertainDelivery: ['publish', 'queue', 'schedule'].includes(action),
+                overrides: {
+                    403: {
+                        message: [
+                            'Only its author can send this post, and only its author or an owner can cancel or delete it.',
+                            'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
+                        ],
+                        recovery: 'none',
+                    },
+                },
+            });
+            error.value = { ...mapped, action };
+        }
     } finally {
         busy.value = false;
     }
@@ -732,8 +996,14 @@ async function submit(action: string) {
                     }}</span>
                 </p>
             </div>
+            <div v-if="network === 'all'" class="flex flex-wrap items-center gap-2">
+                <Badge v-for="ch in ALL_CHANNELS" :key="ch" :variant="channels[ch].connected ? 'secondary' : 'outline'">
+                    {{ channelDisplayName(ch) }} ·
+                    {{ channels[ch].connected ? t('Connected', 'Conectado') : t('Not connected', 'Sin conectar') }}
+                </Badge>
+            </div>
             <Button
-                v-if="driver !== 'disabled'"
+                v-else-if="driver !== 'disabled'"
                 :disabled="busy"
                 variant="outline"
                 @click="submit(connected ? 'disconnect' : 'connect')"
@@ -746,7 +1016,13 @@ async function submit(action: string) {
                 }}
             </Button>
         </section>
-        <p v-if="error && !open" class="text-sm font-medium text-destructive" role="alert">{{ error }}</p>
+        <ActionAlert
+            v-if="error && !open"
+            :message="error.message"
+            :action-label="errorActionLabel"
+            :action-disabled="busy"
+            @action="recoverFromError"
+        />
         <div
             v-if="view !== 'media' && view !== 'preferences'"
             class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b"
@@ -787,11 +1063,25 @@ async function submit(action: string) {
                 <Button size="sm" variant="outline" @click="goToday">{{ t('Today', 'Hoy') }}</Button>
             </div>
             <div class="flex flex-wrap items-center gap-2 pb-3 sm:ml-auto sm:justify-end">
-                <div
+                <fieldset
+                    :aria-label="t('Channel filter', 'Filtro de canales')"
+                    class="inline-flex rounded-lg border bg-background p-0.5"
+                >
+                    <Button
+                        v-for="option in networkFilterOptions"
+                        :key="option.value"
+                        :aria-pressed="network === option.value"
+                        :class="cn('text-muted-foreground', network === option.value && 'bg-muted text-foreground')"
+                        size="sm"
+                        variant="ghost"
+                        @click="setNetwork(option.value)"
+                        >{{ option.label() }}
+                    </Button>
+                </fieldset>
+                <fieldset
                     v-if="showCalendarModes"
                     :aria-label="t('Calendar view', 'Vista del calendario')"
                     class="inline-flex rounded-lg border bg-background p-0.5"
-                    role="group"
                 >
                     <Button
                         v-for="mode in calendarModes"
@@ -803,7 +1093,7 @@ async function submit(action: string) {
                         @click="setView(mode)"
                         ><component :is="calendarModeIcons[mode]" data-icon="inline-start" />{{ label(mode) }}
                     </Button>
-                </div>
+                </fieldset>
                 <NativeSelect v-model="zone" :aria-label="t('Time zone', 'Zona horaria')" class="max-w-56" size="sm">
                     <NativeSelectOption v-for="item in zones" :key="item" :value="item">{{ item }}</NativeSelectOption>
                 </NativeSelect>
@@ -817,7 +1107,11 @@ async function submit(action: string) {
             :refresh="mediaRefresh"
         />
         <div v-else-if="view === 'preferences'" class="grid gap-8">
-            <PublishingPreferences :network="network" :schedule="schedule" :workspace-id="activeWorkspace.id" />
+            <PublishingPreferences
+                :schedule="schedule"
+                :workspace-id="activeWorkspace.id"
+                :network="network === 'threads' ? 'threads' : 'linkedin'"
+            />
             <AccountSharing
                 :accounts="accounts"
                 :csrf="csrfToken"
@@ -832,79 +1126,9 @@ async function submit(action: string) {
                 :workspace-id="activeWorkspace.id"
             />
         </div>
-        <section v-else-if="view === 'community'" class="grid gap-4">
+        <section v-else-if="view === 'insights'" class="grid gap-4">
             <article>
                 <Card>
-                    <CardHeader>
-                        <CardTitle as="h2">{{ t('Community activity', 'Actividad de la comunidad') }}</CardTitle>
-                        <CardDescription>{{ t('Activity for ', 'Actividad para ') + networkName }}</CardDescription>
-                    </CardHeader>
-                    <CardContent class="grid gap-4">
-                        <p class="text-sm" role="status">
-                            <Badge :variant="connected ? 'secondary' : 'outline'">{{ connectionStatus }}</Badge>
-                        </p>
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyTitle as="h3"
-                                    >{{ t('No community activity', 'No hay actividad de comunidad') }}
-                                </EmptyTitle>
-                                <EmptyDescription
-                                    >{{
-                                        connected
-                                            ? t(
-                                                  'This connection does not provide comments or replies here.',
-                                                  'Esta conexión no proporciona comentarios ni respuestas aquí.',
-                                              )
-                                            : t(
-                                                  'Connect this channel to check for activity.',
-                                                  'Conecta este canal para revisar su actividad.',
-                                              )
-                                    }}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
-                    </CardContent>
-                </Card>
-            </article>
-        </section>
-        <section v-else-if="view === 'inbox'" class="grid gap-4">
-            <article>
-                <Card>
-                    <CardHeader>
-                        <CardTitle as="h2">{{ t('Conversations', 'Conversaciones') }}</CardTitle>
-                        <CardDescription>{{ t('Messages for ', 'Mensajes para ') + networkName }}</CardDescription>
-                    </CardHeader>
-                    <CardContent class="grid gap-4">
-                        <p class="text-sm" role="status">
-                            <Badge :variant="connected ? 'secondary' : 'outline'">{{ connectionStatus }}</Badge>
-                        </p>
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyTitle as="h3"
-                                    >{{ t('No conversations yet', 'Todavía no hay conversaciones') }}
-                                </EmptyTitle>
-                                <EmptyDescription
-                                    >{{
-                                        connected
-                                            ? t(
-                                                  'This connection does not provide inbox messages here.',
-                                                  'Esta conexión no proporciona mensajes de bandeja aquí.',
-                                              )
-                                            : t(
-                                                  'Connect this channel to check for messages.',
-                                                  'Conecta este canal para revisar mensajes.',
-                                              )
-                                    }}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
-                    </CardContent>
-                </Card>
-            </article>
-        </section>
-        <section v-else-if="view === 'insights'" class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
-            <article>
-                <Card class="h-full">
                     <CardHeader>
                         <CardTitle as="h2">{{ t('Publishing activity', 'Actividad de publicación') }}</CardTitle>
                         <CardDescription
@@ -927,39 +1151,12 @@ async function submit(action: string) {
                                 </EmptyDescription>
                             </EmptyHeader>
                         </Empty>
-                        <dl v-else class="grid gap-4 sm:grid-cols-2">
+                        <dl v-else class="grid gap-4 sm:grid-cols-3">
                             <div v-for="metric in insightsMetrics" :key="metric.label" class="rounded-md border p-3">
                                 <dt class="text-sm text-muted-foreground">{{ metric.label }}</dt>
                                 <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ metric.value }}</dd>
                             </div>
                         </dl>
-                    </CardContent>
-                </Card>
-            </article>
-            <article>
-                <Card class="h-full">
-                    <CardHeader>
-                        <CardTitle as="h2">{{ t('Engagement', 'Participación') }}</CardTitle>
-                        <CardDescription
-                            >{{ t('External engagement results', 'Resultados de participación externa') }}
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyTitle as="h3"
-                                    >{{ t('Engagement data unavailable', 'Datos de participación no disponibles') }}
-                                </EmptyTitle>
-                                <EmptyDescription
-                                    >{{
-                                        t(
-                                            'This channel connection does not provide likes, comments, or reach data here.',
-                                            'Esta conexión no proporciona datos de reacciones, comentarios ni alcance aquí.',
-                                        )
-                                    }}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
                     </CardContent>
                 </Card>
             </article>
@@ -1022,12 +1219,12 @@ async function submit(action: string) {
             class="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_16rem]"
         >
             <div :aria-busy="calendarLoading" class="min-w-0">
-                <p v-if="calendarLoading" class="mb-2 text-sm text-muted-foreground" role="status">
+                <output v-if="calendarLoading" class="block mb-2 text-sm text-muted-foreground">
                     {{ t('Loading this period…', 'Cargando este período…') }}
-                </p>
-                <p v-else-if="!hasVisibleCalendarEntries" class="mb-2 text-sm text-muted-foreground" role="status">
+                </output>
+                <output v-else-if="!hasVisibleCalendarEntries" class="block mb-2 text-sm text-muted-foreground">
                     {{ t('No scheduled posts in this period.', 'No hay publicaciones programadas en este período.') }}
-                </p>
+                </output>
                 <ul
                     v-if="view === 'week' && partialDays.length"
                     :aria-label="t('Days not fully listed', 'Días no listados del todo')"
@@ -1109,9 +1306,16 @@ async function submit(action: string) {
                                 @click="editor(entry)"
                             >
                                 <span class="sr-only">{{ formatCalendarDate(day, { dateStyle: 'full' }) }}, </span>
-                                <span class="block truncate text-muted-foreground tabular-nums"
-                                    >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
-                                >
+                                <span class="flex min-w-0 items-center gap-1 text-muted-foreground tabular-nums">
+                                    <span class="truncate"
+                                        >{{ wallTime(entry.due_at!, zone).slice(11) }} · {{ label(entry.state) }}</span
+                                    >
+                                    <span
+                                        v-if="network === 'all'"
+                                        class="shrink-0 rounded bg-muted px-1 text-[10px] font-medium text-foreground"
+                                        >{{ channelDisplayName(entry.network) }}</span
+                                    >
+                                </span>
                                 <span class="block truncate text-foreground">{{ entry.body }}</span>
                             </button>
                             <Button
@@ -1180,6 +1384,9 @@ async function submit(action: string) {
                             type="button"
                             @click="editor(entry)"
                         >
+                            <Badge variant="outline" class="mb-1 text-[10px]">{{
+                                channelDisplayName(entry.network)
+                            }}</Badge>
                             <span class="line-clamp-2 break-words">{{ entry.body }}</span>
                         </button>
                     </li>
@@ -1190,12 +1397,11 @@ async function submit(action: string) {
             v-else-if="view === 'queue'"
             :entries="entries"
             :error-label="errorText"
-            :held="heldSlots"
+            :held="network === 'all' ? [] : heldSlots"
             :media-base="mediaBase"
-            :network="network"
-            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${network}`"
-            :schedule-enabled="schedule.enabled && schedule.slots.length > 0"
-            :slots="prevCursor ? [] : upcomingSlots"
+            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${network === 'threads' ? 'threads' : 'linkedin'}`"
+            :schedule-enabled="network === 'all' ? true : schedule.enabled && schedule.slots.length > 0"
+            :slots="prevCursor || network === 'all' ? [] : upcomingSlots"
             :state-label="label"
             :zone="zone"
             @create="createAtLocalTime"
@@ -1215,21 +1421,18 @@ async function submit(action: string) {
                 :entries="entries"
                 :error-label="errorText"
                 :media-base="mediaBase"
-                :network="network"
                 :state-label="label"
                 :zone="zone"
                 @edit="editEntry"
             />
-            <Empty v-else class="mx-auto w-full max-w-3xl rounded-xl border border-dashed">
-                <EmptyHeader>
-                    <EmptyTitle as="h2">{{ emptyState[0] }}</EmptyTitle>
-                    <EmptyDescription>{{ emptyState[1] }}</EmptyDescription>
-                </EmptyHeader>
-                <Button size="sm" @click="editor()">
-                    <Plus data-icon="inline-start" />
-                    {{ t('New post', 'Nueva publicación') }}
-                </Button>
-            </Empty>
+            <ActionEmptyState
+                v-else
+                :actions="emptyListActions"
+                :description="emptyState[1]"
+                :title="emptyState[0]"
+                class="mx-auto w-full max-w-3xl rounded-xl border border-dashed"
+                title-as="h2"
+            />
         </div>
         <nav
             v-if="
@@ -1279,34 +1482,11 @@ async function submit(action: string) {
                                 : t('Create post', 'Crear publicación')
                         }}
                     </DialogTitle>
-                    <DialogDescription
-                        >{{
-                            selected?.state === 'mocked'
-                                ? t(
-                                      'WireMock accepted this test; no public post was created.',
-                                      'WireMock aceptó esta prueba; no se creó una publicación pública.',
-                                  )
-                                : props.deliveryTarget === 'wiremock'
-                                  ? t(
-                                        'WireMock test only; no public post will be created.',
-                                        'Solo es una prueba de WireMock; no se creará una publicación pública.',
-                                    )
-                                  : props.deliveryTarget === null
-                                    ? t(
-                                          'Provider configuration is incomplete.',
-                                          'La configuración del proveedor está incompleta.',
-                                      )
-                                    : driver === 'simulated'
-                                      ? t('Simulation only', 'Solo simulación')
-                                      : t('Public post on ', 'Publicación pública en ') + networkName
-                        }}
-                        · {{ zone }}
-                    </DialogDescription>
+                    <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription>
                 </DialogHeader>
-                <div
+                <fieldset
                     :aria-label="t('Composer panels', 'Paneles del editor')"
                     class="flex gap-1 border-b px-4 py-2 lg:hidden"
-                    role="group"
                 >
                     <Button
                         v-for="panel in ['edit', 'preview'] as const"
@@ -1318,7 +1498,7 @@ async function submit(action: string) {
                         @click="composerPanel = panel"
                         >{{ panel === 'edit' ? t('Edit', 'Editar') : t('Preview', 'Vista previa') }}
                     </Button>
-                </div>
+                </fieldset>
                 <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden">
                     <div
                         :class="
@@ -1328,11 +1508,81 @@ async function submit(action: string) {
                             )
                         "
                     >
+                        <fieldset v-if="!selected" class="flex flex-col gap-2">
+                            <legend class="sr-only">{{ t('Channels', 'Canales') }}</legend>
+                            <div class="flex flex-wrap gap-2">
+                                <label
+                                    v-for="ch in ALL_CHANNELS"
+                                    :key="ch"
+                                    :class="
+                                        cn(
+                                            'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50',
+                                            selectedChannels.includes(ch) && 'border-foreground/40 bg-muted',
+                                        )
+                                    "
+                                    :for="'channel-' + ch"
+                                >
+                                    <Checkbox
+                                        :id="'channel-' + ch"
+                                        :model-value="selectedChannels.includes(ch)"
+                                        @update:model-value="toggleChannel(ch, $event)"
+                                    />
+                                    <span class="font-medium">{{ channelDisplayName(ch) }}</span>
+                                    <span v-if="!channels[ch].connected" class="text-xs text-muted-foreground">{{
+                                        t('Not connected', 'Sin conectar')
+                                    }}</span>
+                                </label>
+                            </div>
+                            <p v-if="!selectedChannels.length" class="text-xs text-destructive">
+                                {{ t('Select at least one channel.', 'Selecciona al menos un canal.') }}
+                            </p>
+                        </fieldset>
+                        <div
+                            v-if="!selected && selectedChannels.length > 1"
+                            class="flex flex-wrap items-center justify-between gap-2"
+                        >
+                            <ToggleGroup
+                                :aria-label="t('Copy per channel', 'Texto por canal')"
+                                :model-value="activeCopyTab"
+                                size="sm"
+                                type="single"
+                                variant="outline"
+                                @update:model-value="(tab) => tab && (activeCopyTab = tab as typeof activeCopyTab)"
+                            >
+                                <ToggleGroupItem value="shared">{{ t('Shared', 'Compartido') }}</ToggleGroupItem>
+                                <ToggleGroupItem
+                                    v-for="evaluation in channelEvaluations"
+                                    :key="evaluation.network"
+                                    :value="evaluation.network"
+                                >
+                                    {{ channelDisplayName(evaluation.network) }}
+                                    <Badge v-if="evaluation.status.over" variant="destructive"
+                                        >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
+                                    >
+                                    <Badge v-else-if="evaluation.customized" variant="secondary">{{
+                                        t('Custom', 'Propio')
+                                    }}</Badge>
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                            <Button
+                                v-if="activeCopyTab !== 'shared'"
+                                size="xs"
+                                type="button"
+                                variant="ghost"
+                                @click="setChannelOverride(activeCopyTab, !activeTabCustomized)"
+                            >
+                                {{
+                                    activeTabCustomized
+                                        ? t('Use shared copy', 'Usar texto compartido')
+                                        : t('Customize copy', 'Personalizar texto')
+                                }}
+                            </Button>
+                        </div>
                         <div
                             :class="
                                 cn(
                                     'relative flex min-h-72 flex-1 flex-col rounded-xl border bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-                                    text.over &&
+                                    activeTextStatus.over &&
                                         'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
                                     droppingFiles && 'border-ring ring-3 ring-ring/50',
                                 )
@@ -1352,9 +1602,16 @@ async function submit(action: string) {
                                 </span>
                             </div>
                             <Textarea
-                                v-model="body"
-                                :aria-invalid="text.over || undefined"
-                                :aria-label="t('Post text', 'Texto')"
+                                v-model="activeCopyText"
+                                :aria-invalid="activeTextStatus.over || undefined"
+                                :aria-label="
+                                    activeCopyTab === 'shared'
+                                        ? t('Post text', 'Texto')
+                                        : t(
+                                              `${channelDisplayName(activeCopyTab)} post text`,
+                                              `Texto para ${channelDisplayName(activeCopyTab)}`,
+                                          )
+                                "
                                 :placeholder="t('What would you like to share?', '¿Qué quieres compartir?')"
                                 :readonly="!editable"
                                 aria-describedby="post-text-count"
@@ -1367,32 +1624,35 @@ async function submit(action: string) {
                                     v-model="mediaIds"
                                     :csrf="csrfToken"
                                     :editable="editable"
-                                    :max="capabilities.maxMedia ?? 1"
+                                    :max="maxMedia"
                                     :path="mediaBase"
                                     :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
                                     class="flex-1"
-                                    @uploaded="invalidateMedia(mediaBase)"
+                                    :invalidate="invalidateMedia"
                                 />
                                 <p
                                     id="post-text-count"
-                                    :class="
-                                        cn(
-                                            'ml-auto text-xs text-muted-foreground tabular-nums',
-                                            text.over && 'font-medium text-destructive',
-                                        )
-                                    "
                                     aria-live="polite"
+                                    class="ml-auto flex flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums"
                                 >
-                                    {{ text.count }} / {{ text.max }}
-                                    <span v-if="text.over">
-                                        ·
-                                        {{
-                                            t(
-                                                `${text.count - text.max} over the ${networkName} limit`,
-                                                `${text.count - text.max} por encima del límite de ${networkName}`,
-                                            )
-                                        }}</span
+                                    <span
+                                        v-for="evaluation in channelEvaluations"
+                                        :key="evaluation.network"
+                                        :class="cn(evaluation.status.over && 'font-medium text-destructive')"
                                     >
+                                        <template v-if="channelEvaluations.length > 1"
+                                            >{{ channelDisplayName(evaluation.network) }} </template
+                                        >{{ evaluation.status.count }} / {{ evaluation.status.max }}
+                                        <template v-if="evaluation.status.over">
+                                            ·
+                                            {{
+                                                overLimit(
+                                                    evaluation.network,
+                                                    evaluation.status.count - evaluation.status.max,
+                                                )
+                                            }}
+                                        </template>
+                                    </span>
                                 </p>
                             </div>
                         </div>
@@ -1408,14 +1668,24 @@ async function submit(action: string) {
                             )
                         "
                     >
-                        <div class="flex-1 p-5 lg:overflow-y-auto">
+                        <div class="flex flex-1 flex-col gap-6 p-5 lg:overflow-y-auto">
                             <PublishingPostPreview
+                                v-for="evaluation in channelEvaluations"
+                                :key="evaluation.network"
                                 :author="authorName"
-                                :body="body"
+                                :body="evaluation.body"
                                 :images="mediaIds.map((id) => mediaBase + '/' + id)"
-                                :network="network"
+                                :network="evaluation.network"
                                 :when="previewWhen"
                             />
+                            <p v-if="!channelEvaluations.length" class="text-sm text-muted-foreground">
+                                {{
+                                    t(
+                                        'Select a channel to see its preview.',
+                                        'Selecciona un canal para ver su vista previa.',
+                                    )
+                                }}
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -1449,9 +1719,9 @@ async function submit(action: string) {
                                 v-model="local"
                                 :label="t('Schedule for', 'Programar para')"
                             />
-                            <p v-else class="self-center text-sm text-muted-foreground" role="status">
+                            <output v-else class="block self-center text-sm text-muted-foreground">
                                 {{ scheduleHelp }}
-                            </p>
+                            </output>
                         </div>
                         <p v-else-if="!canSend" class="text-sm text-muted-foreground">
                             {{
@@ -1461,16 +1731,22 @@ async function submit(action: string) {
                                 )
                             }}
                         </p>
-                        <p v-else class="text-sm text-muted-foreground">
+                        <p v-else-if="disconnectedSelected.length" class="text-sm text-muted-foreground">
                             {{
                                 t(
-                                    'Connect a profile to publish. You can save drafts meanwhile.',
-                                    'Conecta un perfil para publicar. Mientras tanto puedes guardar borradores.',
+                                    `Connect ${disconnectedSelected.map(channelDisplayName).join(' & ')} to publish, queue, or schedule. You can still save as an idea or draft.`,
+                                    `Conecta ${disconnectedSelected.map(channelDisplayName).join(' y ')} para publicar, encolar o programar. Aún puedes guardar como idea o borrador.`,
                                 )
                             }}
                         </p>
                     </template>
-                    <p v-if="error" class="text-sm font-medium text-destructive" role="alert">{{ error }}</p>
+                    <ActionAlert
+                        v-if="error"
+                        :action-disabled="busy"
+                        :action-label="errorActionLabel"
+                        :message="error.message"
+                        @action="recoverFromError"
+                    />
                     <div class="flex flex-wrap items-center gap-2">
                         <Button
                             v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
@@ -1526,7 +1802,9 @@ async function submit(action: string) {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle
-                        >{{ t(`Publish on ${networkName} now?`, `¿Publicar ahora en ${networkName}?`) }}
+                        >{{
+                            t(`Publish on ${composerChannelNames} now?`, `¿Publicar ahora en ${composerChannelNames}?`)
+                        }}
                     </AlertDialogTitle>
                     <AlertDialogDescription
                         >{{

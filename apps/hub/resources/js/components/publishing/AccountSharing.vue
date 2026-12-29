@@ -61,7 +61,7 @@ function date(seconds: number) {
 }
 
 function reload() {
-    router.reload({ only: ['accounts', 'accountShares'] });
+    router.reload({ only: ['accounts', 'accountShares', 'channels'] });
 }
 
 /** Runs one action at a time; a failure says why, and a conflict reloads what changed. */
@@ -311,7 +311,7 @@ function confirm() {
             </section>
 
             <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
-            <p v-else-if="notice" class="text-sm" role="status">{{ notice }}</p>
+            <output v-else-if="notice" class="block text-sm">{{ notice }}</output>
         </CardContent>
     </Card>
 

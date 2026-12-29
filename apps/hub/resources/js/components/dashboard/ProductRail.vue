@@ -1,13 +1,13 @@
-<script lang="ts" setup>
+<script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { CalendarDays, LayoutDashboard, Link2, Mail, MessageCircle, Send, Settings2, UsersRound } from '@lucide/vue';
-import { type Component, computed } from 'vue';
+import { computed, type Component } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/components/ui/sidebar';
-import { productForUrl, type ProductRailItem, productRailItems } from '@/lib/application-navigation';
-import { t } from '@/lib/locale';
 import { cn } from 'cn';
+import { productForUrl, productRailItems, type ProductRailItem } from '@/lib/application-navigation';
+import { t } from '@/lib/locale';
 
 const page = usePage<{ activeWorkspace?: { id: string } | null }>();
 const { isMobile } = useSidebar();
@@ -37,26 +37,26 @@ function isActive(item: ProductRailItem) {
         class="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center justify-between overflow-x-auto border-b bg-sidebar px-2 text-sidebar-foreground md:h-svh md:w-16 md:flex-col md:justify-start md:overflow-visible md:border-b-0 md:border-r md:px-2 md:py-3"
     >
         <Link
-            :aria-label="t('PT Profile Tailors', 'PT Profile Tailors')"
-            class="flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             href="/"
+            aria-label="PT Profile Tailors"
+            class="flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-            <img :src="'/brand/app-icon.svg'" alt="" class="size-10" height="40" width="40" />
+            <img :src="'/brand/app-icon.svg'" alt="" width="40" height="40" class="size-10" />
         </Link>
         <nav :aria-label="t('Products', 'Productos')" class="flex shrink-0 items-center gap-1 md:mt-4 md:flex-col">
             <div v-for="item in products" :key="item.id" class="shrink-0">
                 <Tooltip>
                     <TooltipTrigger as-child>
                         <Button
-                            :class="cn(isActive(item) && 'bg-sidebar-accent text-sidebar-accent-foreground')"
                             as-child
-                            size="icon"
                             variant="ghost"
+                            size="icon"
+                            :class="cn(isActive(item) && 'bg-sidebar-accent text-sidebar-accent-foreground')"
                         >
                             <Link
-                                :aria-current="isActive(item) ? 'page' : undefined"
-                                :aria-label="t(...item.label)"
                                 :href="item.href"
+                                :aria-label="t(...item.label)"
+                                :aria-current="isActive(item) ? 'page' : undefined"
                                 :title="t(...item.label)"
                             >
                                 <component :is="icons[item.icon]" aria-hidden="true" />
@@ -77,16 +77,16 @@ function isActive(item: ProductRailItem) {
                 <Tooltip>
                     <TooltipTrigger as-child>
                         <Button
-                            :class="cn(isActive(item) && 'bg-sidebar-accent text-sidebar-accent-foreground')"
                             as-child
-                            size="icon"
                             variant="ghost"
+                            size="icon"
+                            :class="cn(isActive(item) && 'bg-sidebar-accent text-sidebar-accent-foreground')"
                         >
                             <Link
-                                :aria-current="isActive(item) ? 'page' : undefined"
-                                :aria-label="t(...item.label)"
-                                :data-workspace-tour="item.id === 'settings' ? 'settings' : undefined"
                                 :href="item.href"
+                                :aria-label="t(...item.label)"
+                                :aria-current="isActive(item) ? 'page' : undefined"
+                                :data-workspace-tour="item.id === 'settings' ? 'settings' : undefined"
                                 :title="t(...item.label)"
                             >
                                 <component :is="icons[item.icon]" aria-hidden="true" />

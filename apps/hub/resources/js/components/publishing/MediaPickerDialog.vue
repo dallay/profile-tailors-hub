@@ -31,8 +31,10 @@ const props = defineProps<{
     /** Images the post already has; they are shown as added. */
     attached: string[];
     initialSource?: 'library' | 'unsplash';
+    /** Refreshes a media library; called even when the upload outlives this component. */
+    invalidate: (path: string) => void;
 }>();
-const emit = defineEmits<{ add: [ids: string[]]; uploaded: [] }>();
+const emit = defineEmits<{ add: [ids: string[]] }>();
 
 type Source = 'library' | 'unsplash';
 const source = ref<Source>('library');
@@ -150,7 +152,7 @@ async function upload(list: File[]) {
         }
     }
     if (images.length) {
-        emit('uploaded');
+        props.invalidate(props.path);
         await loadLibrary();
     }
 }
@@ -174,7 +176,7 @@ async function choosePhoto(photo: StockPhoto) {
         const { id } = await post<{ id: string }>(props.unsplash, { id: photo.id }, props.csrf);
         imported.value = { ...imported.value, [photo.id]: id };
         staged.value = [...staged.value, id];
-        emit('uploaded');
+        props.invalidate(props.path);
     } catch {
         photoState.value = 'error';
     } finally {
@@ -286,6 +288,7 @@ const tileClass = (selected: boolean) =>
                                 <span class="sr-only">{{ file.name }}</span>
                                 <span
                                     v-if="order(file.id) !== null"
+                                    aria-hidden="true"
                                     class="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
                                     >{{ order(file.id) }}</span
                                 >

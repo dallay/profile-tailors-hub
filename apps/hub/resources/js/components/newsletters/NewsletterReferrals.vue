@@ -65,9 +65,9 @@ function referralUrl(subscriber: Subscriber) {
                 </p>
             </div>
             <Button as-child size="sm" variant="outline">
-                <Link :href="referralUrl(subscriber)" rel="noopener noreferrer" target="_blank"
+                <a :href="referralUrl(subscriber)" rel="noopener noreferrer" target="_blank"
                     >{{ t('Open referral form', 'Abrir formulario de referido') }}
-                </Link>
+                </a>
             </Button>
         </article>
     </div>

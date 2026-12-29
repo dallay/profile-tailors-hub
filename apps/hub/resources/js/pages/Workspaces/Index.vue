@@ -1,4 +1,4 @@
-<script lang="ts" setup>
+<script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import { Archive, Ellipsis, Plus, UsersRound } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
 import { t } from '@/lib/locale';
+import { workspaceRoleLabel } from '@/lib/workspace-roles';
 
 type Workspace = { id: string; name: string; role: string };
 const props = defineProps<{
@@ -76,56 +77,46 @@ async function submit(url: string, data: Record<string, string>, switchOnly = fa
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <Button as-child variant="outline">
-                    <Link href="/workspaces/archived">
-                        <Archive />
-                        {{ t('Archived', 'Archivados') }}
-                    </Link>
-                </Button>
+                <Button as-child variant="outline"
+                    ><Link href="/workspaces/archived"><Archive />{{ t('Archived', 'Archivados') }}</Link></Button
+                >
                 <CreateWorkspaceDialog v-model:open="createOpen" :csrf-token="csrfToken" input-id="new-workspace">
-                    <DialogTrigger as-child>
-                        <Button>
-                            <Plus />
-                            {{ t('New workspace', 'Nuevo espacio de trabajo') }}
-                        </Button>
-                    </DialogTrigger>
+                    <DialogTrigger as-child
+                        ><Button><Plus />{{ t('New workspace', 'Nuevo espacio de trabajo') }}</Button></DialogTrigger
+                    >
                 </CreateWorkspaceDialog>
             </div>
         </div>
-        <Alert v-if="error" variant="destructive">
-            <AlertDescription>{{ error }}</AlertDescription>
-        </Alert>
+        <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
         <Card>
-            <CardHeader>
-                <CardTitle>{{ t('Your workspaces', 'Tus espacios de trabajo') }} </CardTitle>
-                <CardDescription
-                    >{{
-                        t(
-                            'Switch your current workspace or open its settings.',
-                            'Cambia de espacio de trabajo o abre su configuración.',
-                        )
-                    }}
-                </CardDescription>
-            </CardHeader>
+            <CardHeader
+                ><CardTitle>{{ t('Your workspaces', 'Tus espacios de trabajo') }}</CardTitle
+                ><CardDescription>{{
+                    t(
+                        'Switch your current workspace or open its settings.',
+                        'Cambia de espacio de trabajo o abre su configuración.',
+                    )
+                }}</CardDescription></CardHeader
+            >
             <CardContent class="flex flex-col gap-4">
                 <TextInput
                     v-model="query"
+                    type="search"
                     :aria-label="t('Search workspaces', 'Buscar espacios de trabajo')"
                     :placeholder="t('Search workspaces…', 'Buscar espacios de trabajo…')"
                     class="max-w-xs"
-                    type="search"
                 />
                 <div v-if="filtered.length" class="rounded-md border">
                     <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{{ t('Workspace', 'Espacio de trabajo') }} </TableHead>
-                                <TableHead>{{ t('Role', 'Rol') }} </TableHead>
-                                <TableHead class="w-12"
+                        <TableHeader
+                            ><TableRow
+                                ><TableHead>{{ t('Workspace', 'Espacio de trabajo') }}</TableHead
+                                ><TableHead>{{ t('Role', 'Rol') }}</TableHead
+                                ><TableHead class="w-12"
                                     ><span class="sr-only">{{ t('Actions', 'Acciones') }}</span></TableHead
-                                >
-                            </TableRow>
-                        </TableHeader>
+                                ></TableRow
+                            ></TableHeader
+                        >
                         <TableBody>
                             <TableRow v-for="space in filtered" :key="space.id">
                                 <TableCell>
@@ -133,39 +124,39 @@ async function submit(url: string, data: Record<string, string>, switchOnly = fa
                                         <Link
                                             :href="'/workspaces/' + space.id"
                                             class="font-medium break-words hover:underline"
-                                            >{{ space.name }}
-                                        </Link>
-                                        <Badge v-if="space.id === activeWorkspace?.id" variant="outline"
-                                            >{{ t('Current', 'Actual') }}
-                                        </Badge>
+                                            >{{ space.name }}</Link
+                                        >
+                                        <Badge v-if="space.id === activeWorkspace?.id" variant="outline">{{
+                                            t('Current', 'Actual')
+                                        }}</Badge>
                                     </div>
                                 </TableCell>
-                                <TableCell>
-                                    <Badge class="capitalize" variant="secondary">{{ space.role }}</Badge>
-                                </TableCell>
+                                <TableCell
+                                    ><Badge variant="secondary" class="capitalize">{{
+                                        workspaceRoleLabel(space.role, t)
+                                    }}</Badge></TableCell
+                                >
                                 <TableCell>
                                     <DropdownMenu>
-                                        <DropdownMenuTrigger as-child>
-                                            <Button
-                                                :aria-label="t('Actions for ', 'Acciones para ') + space.name"
-                                                size="icon-sm"
+                                        <DropdownMenuTrigger as-child
+                                            ><Button
                                                 variant="ghost"
-                                            >
-                                                <Ellipsis />
-                                            </Button>
-                                        </DropdownMenuTrigger>
+                                                size="icon-sm"
+                                                :aria-label="t('Actions for ', 'Acciones para ') + space.name"
+                                                ><Ellipsis /></Button
+                                        ></DropdownMenuTrigger>
                                         <DropdownMenuContent align="end">
                                             <DropdownMenuGroup>
-                                                <DropdownMenuItem as-child>
-                                                    <Link :href="'/workspaces/' + space.id"
-                                                        >{{ t('Workspace settings', 'Configuración del espacio') }}
-                                                    </Link>
-                                                </DropdownMenuItem>
+                                                <DropdownMenuItem as-child
+                                                    ><Link :href="'/workspaces/' + space.id">{{
+                                                        t('Workspace settings', 'Configuración del espacio')
+                                                    }}</Link></DropdownMenuItem
+                                                >
                                                 <DropdownMenuItem
                                                     :disabled="busy"
                                                     @select="submit('/workspaces/' + space.id + '/select', {}, true)"
-                                                    >{{ t('Switch workspace', 'Cambiar de espacio') }}
-                                                </DropdownMenuItem>
+                                                    >{{ t('Switch workspace', 'Cambiar de espacio') }}</DropdownMenuItem
+                                                >
                                             </DropdownMenuGroup>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
@@ -175,39 +166,33 @@ async function submit(url: string, data: Record<string, string>, switchOnly = fa
                     </Table>
                 </div>
                 <Empty v-else>
-                    <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <UsersRound />
-                        </EmptyMedia>
-                        <EmptyTitle
-                            >{{ t('No workspaces found', 'No se encontraron espacios de trabajo') }}
-                        </EmptyTitle>
-                        <EmptyDescription
-                            >{{
-                                query
-                                    ? t('Try a different search.', 'Prueba otra búsqueda.')
-                                    : t(
-                                          'Create a workspace or join one with an invitation.',
-                                          'Crea un espacio o únete con una invitación.',
-                                      )
-                            }}
-                        </EmptyDescription>
-                    </EmptyHeader>
+                    <EmptyHeader
+                        ><EmptyMedia variant="icon"><UsersRound /></EmptyMedia
+                        ><EmptyTitle>{{
+                            t('No workspaces found', 'No se encontraron espacios de trabajo')
+                        }}</EmptyTitle>
+                        <EmptyDescription>{{
+                            query
+                                ? t('Try a different search.', 'Prueba otra búsqueda.')
+                                : t(
+                                      'Create a workspace or join one with an invitation.',
+                                      'Crea un espacio o únete con una invitación.',
+                                  )
+                        }}</EmptyDescription></EmptyHeader
+                    >
                 </Empty>
             </CardContent>
         </Card>
         <Card>
-            <CardHeader>
-                <CardTitle>{{ t('Join a workspace', 'Unirse a un espacio') }} </CardTitle>
-                <CardDescription
-                    >{{
-                        t(
-                            'Use the invitation link shared with your verified account.',
-                            'Usa el enlace de invitación enviado a tu cuenta verificada.',
-                        )
-                    }}
-                </CardDescription>
-            </CardHeader>
+            <CardHeader
+                ><CardTitle>{{ t('Join a workspace', 'Unirse a un espacio') }}</CardTitle
+                ><CardDescription>{{
+                    t(
+                        'Use the invitation link shared with your verified account.',
+                        'Usa el enlace de invitación enviado a tu cuenta verificada.',
+                    )
+                }}</CardDescription></CardHeader
+            >
             <CardContent>
                 <form
                     class="flex flex-wrap items-end gap-3"
@@ -215,14 +200,14 @@ async function submit(url: string, data: Record<string, string>, switchOnly = fa
                 >
                     <Field class="min-w-0 flex-1 basis-52">
                         <FieldLabel
-                            :text="t('Invitation link or code', 'Enlace o código de invitación')"
                             for="invite-link"
+                            :text="t('Invitation link or code', 'Enlace o código de invitación')"
                         />
                         <TextInput id="invite-link" v-model="token" autocomplete="off" required />
                     </Field>
-                    <Button :disabled="busy" variant="outline"
-                        >{{ t('Accept invitation', 'Aceptar invitación') }}
-                    </Button>
+                    <Button :disabled="busy" variant="outline">{{
+                        t('Accept invitation', 'Aceptar invitación')
+                    }}</Button>
                 </form>
             </CardContent>
         </Card>
