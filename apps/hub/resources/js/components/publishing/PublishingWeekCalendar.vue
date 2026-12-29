@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { hourForLocalTime, TIMELINE_HOURS } from '@/lib/publishing-calendar';
 import { instant, wallTime } from '@/lib/publishing-time';
 import { t } from '@/lib/locale';
+import { Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -254,23 +255,32 @@ onUnmounted(() => clearInterval(clockTimer));
                         :key="`${date.toString()}-${hour}`"
                         :class="
                             cn(
-                                isToday(date) && 'bg-muted/30',
-                                !isToday(date) && 'bg-background',
+                                'bg-background',
+                                isPastSlot(date, hour) && 'past-slot cursor-not-allowed',
                                 isExpanded(date, hour) && 'overflow-y-auto',
                             )
                         "
-                        class="relative min-w-0 border-r p-0 last:border-r-0"
+                        class="group/slot relative min-w-0 border-r p-0 last:border-r-0"
                     >
                         <button
                             :aria-label="slotLabel(date, hour)"
                             :data-calendar-slot="`${date.toString()}-${hour}`"
                             :disabled="isPastSlot(date, hour)"
                             :tabindex="slotTabIndex(date, hour)"
-                            class="absolute inset-0 z-0 size-full rounded-none bg-transparent p-0 hover:bg-muted/30 focus-visible:z-20 focus-visible:ring-inset"
+                            class="absolute inset-0 z-0 flex size-full items-end justify-end rounded-none bg-transparent p-1.5 outline-none hover:bg-muted/40 focus-visible:z-20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:pointer-events-none"
                             type="button"
                             @click="emit('create', date.toString(), hour)"
                             @keydown="moveSlotFocus($event, date, hour)"
-                        />
+                        >
+                            <span
+                                v-if="!isPastSlot(date, hour)"
+                                aria-hidden="true"
+                                class="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-xs transition-opacity group-focus-within/slot:opacity-100 group-hover/slot:opacity-100"
+                            >
+                                <Plus class="size-3" />
+                                {{ t('New', 'Nueva') }}
+                            </span>
+                        </button>
                         <div
                             v-if="isToday(date) && currentHour === hour"
                             :style="{ top: `${(currentMinute * 96) / 60}px` }"
@@ -317,3 +327,15 @@ onUnmounted(() => clearInterval(clockTimer));
         </table>
     </div>
 </template>
+
+<style scoped>
+/* A time that has gone by cannot take a post: it reads as hatched, like a closed slot. */
+.past-slot {
+    background-color: color-mix(in oklab, var(--muted) 45%, transparent);
+    background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 10px,
+        color-mix(in oklab, var(--border) 70%, transparent) 10px 11px
+    );
+}
+</style>
