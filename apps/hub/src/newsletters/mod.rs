@@ -40,7 +40,22 @@ pub(crate) struct Subscriber {
     referral_code: String,
     referral_count: i64,
 }
-#[derive(FromRow, Serialize)]
+#[derive(FromRow)]
+struct CampaignSummaryRow {
+    id: uuid::Uuid,
+    subject: String,
+    body_format: String,
+    revision: i64,
+    state: String,
+    sent: i64,
+    pending: i64,
+    uncertain: i64,
+    suppressed: i64,
+    failed: i64,
+    updated_at: i64,
+}
+
+#[derive(Serialize)]
 pub(crate) struct Campaign {
     id: uuid::Uuid,
     subject: String,
@@ -56,6 +71,39 @@ pub(crate) struct Campaign {
     suppressed: i64,
     failed: i64,
     updated_at: i64,
+}
+
+impl From<CampaignSummaryRow> for Campaign {
+    fn from(row: CampaignSummaryRow) -> Self {
+        Self {
+            id: row.id,
+            subject: row.subject,
+            body: String::new(),
+            body_format: row.body_format,
+            body_document: None,
+            revision: row.revision,
+            state: row.state,
+            sent: row.sent,
+            pending: row.pending,
+            uncertain: row.uncertain,
+            suppressed: row.suppressed,
+            failed: row.failed,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
+/// Editable content of a single campaign loaded on demand when selected in the composer.
+#[derive(FromRow, Serialize)]
+pub(crate) struct CampaignContent {
+    id: uuid::Uuid,
+    subject: String,
+    body: String,
+    body_format: String,
+    #[serde(serialize_with = "content::serialize_stored")]
+    body_document: Option<String>,
+    revision: i64,
+    state: String,
 }
 
 #[derive(FromRow)]
@@ -394,6 +442,77 @@ async fn detail(
     Ok((publications, publication, detail))
 }
 
+/// Loads one campaign's editable body and block document on demand with workspace and publication authorization.
+pub(crate) async fn campaign_content(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    id: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+) -> laravel::Result<CampaignContent> {
+    db::transaction(async move |tx| {
+        authorize(tx, workspace, user).await?;
+        let publication = publications::resolve(tx, workspace, publication_id).await?;
+        tx.query(
+            "SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state
+             FROM newsletter_campaigns c
+             WHERE c.id=$1 AND c.workspace_id=$2 AND c.publication_id=$3 AND c.is_automation=false",
+        )
+        .bind(id)
+        .bind(workspace)
+        .bind(publication.id)
+        .select_one_as::<CampaignContent>()
+        .await?
+        .ok_or_else(|| laravel::abort(404))
+    })
+    .await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NewsletterTab {
+    Overview,
+    Issues,
+    Drafts,
+    Templates,
+    Subscribers,
+    Segments,
+    Forms,
+    Workflows,
+    Sequences,
+    Pages,
+    Appearance,
+    Recommendations,
+    Referrals,
+    Sending,
+    Domains,
+    Analytics,
+    Deliverability,
+}
+
+impl NewsletterTab {
+    fn from_query(tab: &str) -> Self {
+        match tab {
+            "overview" => Self::Overview,
+            "issues" | "campaigns" => Self::Issues,
+            "drafts" => Self::Drafts,
+            "templates" => Self::Templates,
+            "subscribers" => Self::Subscribers,
+            "segments" => Self::Segments,
+            "forms" => Self::Forms,
+            "workflows" => Self::Workflows,
+            "sequences" => Self::Sequences,
+            "pages" => Self::Pages,
+            "appearance" => Self::Appearance,
+            "recommendations" => Self::Recommendations,
+            "referrals" => Self::Referrals,
+            "sending" => Self::Sending,
+            "domains" => Self::Domains,
+            "analytics" => Self::Analytics,
+            "deliverability" => Self::Deliverability,
+            _ => Self::Overview,
+        }
+    }
+}
+
 pub(crate) struct ListInput<'a> {
     pub workspace: uuid::Uuid,
     pub user: uuid::Uuid,
@@ -437,122 +556,242 @@ pub(crate) async fn list(
         subscribers_page,
         campaigns_page,
     } = input;
+    let active_tab = NewsletterTab::from_query(tab);
     db::transaction(async move |tx| {
         let role = authorize(tx, workspace, user).await?;
         let (publications, active_publication) = publications::select(tx, workspace, publication_id).await?;
-        let active_segment = if let Some(id) = segment_id {
-            if role != Role::Owner {
-                return Err(laravel::abort(404));
-            }
-            Some(
-                segments::find(tx, active_publication.id, id)
-                    .await?
-                    .ok_or_else(|| laravel::abort(404))?,
-            )
-        } else {
-            None
-        };
-        let segment_status = active_segment.as_ref().and_then(|segment| segment.status.clone());
-        let segment_consent_source = active_segment
-            .as_ref()
-            .and_then(|segment| segment.consent_source.clone());
         let subscribers_page = subscribers_page.clamp(1, MAX_PAGE);
         let campaigns_page = campaigns_page.clamp(1, MAX_PAGE);
-        let subscriber_tab = if tab == "referrals" { "referrals" } else { "subscribers" };
-        let campaign_filter = match tab {
-            "drafts" => "drafts",
-            "issues" => "issues",
-            "campaigns" => "issues",
-            _ => "none",
-        };
-        let campaign_tab = if campaign_filter == "drafts" { "drafts" } else { "issues" };
-        let has_campaign_tab = matches!(campaign_filter, "all" | "issues" | "drafts");
-        let subscribers = if role == Role::Owner {
-            let subscriber_rows = tx
-                .query("SELECT s.id,s.email,s.consent_source,s.consented_at,s.status,s.referral_code,
-                 (SELECT COUNT(*) FROM newsletter_subscribers r WHERE r.referred_by=s.id AND r.publication_id=s.publication_id AND r.status='subscribed') AS referral_count
-                 FROM newsletter_subscribers s WHERE s.publication_id=$1
-                 AND ($2::text IS NULL OR s.status=$2) AND ($3::text IS NULL OR s.consent_source=$3)
-                 ORDER BY s.id DESC LIMIT $4 OFFSET $5")
-                .bind(active_publication.id)
-                .bind(segment_status)
-                .bind(segment_consent_source)
-                .bind(PAGE_SIZE + 1)
-                .bind(((subscribers_page - 1) as i64) * PAGE_SIZE)
-                .select_as::<Subscriber>()
-                .await?;
-            let subscriber_has_more = subscriber_rows.len() > PAGE_SIZE as usize;
-            Some(page(
-                subscriber_rows,
-                subscribers_page,
-                (subscribers_page > 1).then(|| page_url(workspace, active_publication.id, segment_id, subscribers_page - 1, campaigns_page, subscriber_tab)),
-                subscriber_has_more.then(|| page_url(workspace, active_publication.id, segment_id, subscribers_page + 1, campaigns_page, subscriber_tab)),
-            ))
-        } else {
-            None
-        };
-        let campaign_rows = tx
-            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state,c.updated_at,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c WHERE c.workspace_id=$1 AND c.publication_id=$2 AND c.is_automation=false
-            AND ($3='all' OR ($3='issues' AND c.state<>'draft') OR ($3='drafts' AND c.state='draft'))
-            ORDER BY c.id DESC LIMIT $4 OFFSET $5")
-            .bind(workspace)
-            .bind(active_publication.id)
-            .bind(campaign_filter)
-            .bind(PAGE_SIZE + 1)
-            .bind(((campaigns_page - 1) as i64) * PAGE_SIZE)
-            .select_as::<Campaign>()
-            .await?;
-        let campaign_has_more = campaign_rows.len() > PAGE_SIZE as usize;
-        let campaigns = page(
-            campaign_rows,
-            campaigns_page,
-            (has_campaign_tab && campaigns_page > 1).then(|| page_url(workspace, active_publication.id, segment_id, subscribers_page, campaigns_page - 1, campaign_tab)),
-            (has_campaign_tab && campaign_has_more).then(|| page_url(workspace, active_publication.id, segment_id, subscribers_page, campaigns_page + 1, campaign_tab)),
-        );
-        let templates = templates::list(tx, active_publication.id).await?;
-        let segments = if role == Role::Owner {
-            segments::list(tx, active_publication.id).await?
-        } else {
-            Vec::new()
-        };
-        let sequence_items = sequences::list(tx, active_publication.id).await?;
-        let active_sequence = if let Some(id) = sequence_id {
-            Some(
-                sequence_items
-                    .iter()
-                    .find(|sequence| sequence.id == id)
-                    .cloned()
-                    .ok_or_else(|| laravel::abort(404))?,
-            )
-        } else {
-            None
-        };
-        let sequence_steps = if let Some(sequence) = active_sequence.as_ref() {
-            sequences::steps(tx, active_publication.id, sequence.id).await?
-        } else {
-            Vec::new()
-        };
-        let sequence_runs = if role == Role::Owner {
-            sequences::runs(tx, active_publication.id).await?
-        } else {
-            Vec::new()
-        };
-        let recommendations = recommendations::list(tx, active_publication.id).await?;
-        let resend_account = providers::resend_status(tx, workspace).await?;
-        let (analytics, deliverability) = analytics::summarize(tx, active_publication.id).await?;
-        let domains = domains::list(tx, workspace).await?;
-        let sender = senders::get(tx, active_publication.id).await?;
-        let subscriber_imports = if role == Role::Owner {
-            imports::list_for_publication(tx, active_publication.id).await?
-        } else {
-            Vec::new()
-        };
+
+        let mut active_segment = None;
+        let mut subscribers = None;
+        let mut campaigns = page(Vec::new(), campaigns_page, None, None);
+        let mut templates = Vec::new();
+        let mut segments = Vec::new();
+        let mut sequence_items = Vec::new();
+        let mut active_sequence = None;
+        let mut sequence_steps = Vec::new();
+        let mut sequence_runs = Vec::new();
+        let mut recommendations = Vec::new();
+        let mut resend_account = providers::ResendAccount::default();
+        let mut analytics = analytics::Analytics::default();
+        let mut deliverability = analytics::Deliverability::default();
+        let mut domains = Vec::new();
+        let mut sender = None;
+        let mut subscriber_imports = Vec::new();
+
+        match active_tab {
+            NewsletterTab::Overview => {
+                (analytics, deliverability) = analytics::summarize(tx, active_publication.id).await?;
+                sender = senders::get(tx, active_publication.id).await?;
+                templates = templates::exists_stub(tx, active_publication.id).await?;
+            }
+            NewsletterTab::Issues | NewsletterTab::Drafts => {
+                let campaign_filter = if active_tab == NewsletterTab::Drafts {
+                    "drafts"
+                } else {
+                    "issues"
+                };
+                let campaign_rows: Vec<Campaign> = tx
+                    .query(
+                        "SELECT c.id,c.subject,c.body_format,c.revision,c.state,c.updated_at,
+                        (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
+                        (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
+                        (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
+                        (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
+                        (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
+                        FROM newsletter_campaigns c WHERE c.workspace_id=$1 AND c.publication_id=$2 AND c.is_automation=false
+                        AND (($3='issues' AND c.state<>'draft') OR ($3='drafts' AND c.state='draft'))
+                        ORDER BY c.id DESC LIMIT $4 OFFSET $5",
+                    )
+                    .bind(workspace)
+                    .bind(active_publication.id)
+                    .bind(campaign_filter)
+                    .bind(PAGE_SIZE + 1)
+                    .bind(((campaigns_page - 1) as i64) * PAGE_SIZE)
+                    .select_as::<CampaignSummaryRow>()
+                    .await?
+                    .into_iter()
+                    .map(Campaign::from)
+                    .collect();
+                let campaign_has_more = campaign_rows.len() > PAGE_SIZE as usize;
+                campaigns = page(
+                    campaign_rows,
+                    campaigns_page,
+                    (campaigns_page > 1).then(|| {
+                        page_url(
+                            workspace,
+                            active_publication.id,
+                            segment_id,
+                            subscribers_page,
+                            campaigns_page - 1,
+                            campaign_filter,
+                        )
+                    }),
+                    campaign_has_more.then(|| {
+                        page_url(
+                            workspace,
+                            active_publication.id,
+                            segment_id,
+                            subscribers_page,
+                            campaigns_page + 1,
+                            campaign_filter,
+                        )
+                    }),
+                );
+            }
+            NewsletterTab::Templates => {
+                templates = templates::list_previews(tx, active_publication.id).await?;
+            }
+            NewsletterTab::Subscribers => {
+                active_segment = if let Some(id) = segment_id {
+                    if role != Role::Owner {
+                        return Err(laravel::abort(404));
+                    }
+                    Some(
+                        segments::find(tx, active_publication.id, id)
+                            .await?
+                            .ok_or_else(|| laravel::abort(404))?,
+                    )
+                } else {
+                    None
+                };
+                if role == Role::Owner {
+                    let segment_status = active_segment.as_ref().and_then(|segment| segment.status.clone());
+                    let segment_consent_source = active_segment
+                        .as_ref()
+                        .and_then(|segment| segment.consent_source.clone());
+                    let subscriber_rows = tx
+                        .query(
+                            "SELECT s.id,s.email,s.consent_source,s.consented_at,s.status,s.referral_code,
+                             (SELECT COUNT(*) FROM newsletter_subscribers r WHERE r.referred_by=s.id AND r.publication_id=s.publication_id AND r.status='subscribed') AS referral_count
+                             FROM newsletter_subscribers s WHERE s.publication_id=$1
+                             AND ($2::text IS NULL OR s.status=$2) AND ($3::text IS NULL OR s.consent_source=$3)
+                             ORDER BY s.id DESC LIMIT $4 OFFSET $5",
+                        )
+                        .bind(active_publication.id)
+                        .bind(segment_status)
+                        .bind(segment_consent_source)
+                        .bind(PAGE_SIZE + 1)
+                        .bind(((subscribers_page - 1) as i64) * PAGE_SIZE)
+                        .select_as::<Subscriber>()
+                        .await?;
+                    let subscriber_has_more = subscriber_rows.len() > PAGE_SIZE as usize;
+                    subscribers = Some(page(
+                        subscriber_rows,
+                        subscribers_page,
+                        (subscribers_page > 1).then(|| {
+                            page_url(
+                                workspace,
+                                active_publication.id,
+                                segment_id,
+                                subscribers_page - 1,
+                                campaigns_page,
+                                "subscribers",
+                            )
+                        }),
+                        subscriber_has_more.then(|| {
+                            page_url(
+                                workspace,
+                                active_publication.id,
+                                segment_id,
+                                subscribers_page + 1,
+                                campaigns_page,
+                                "subscribers",
+                            )
+                        }),
+                    ));
+                    subscriber_imports = imports::list_for_publication(tx, active_publication.id).await?;
+                }
+            }
+            NewsletterTab::Segments => {
+                if role == Role::Owner {
+                    segments = segments::list(tx, active_publication.id).await?;
+                }
+            }
+            NewsletterTab::Forms | NewsletterTab::Pages | NewsletterTab::Appearance => {}
+            NewsletterTab::Workflows => {
+                sequence_items = sequences::list(tx, active_publication.id).await?;
+                if role == Role::Owner {
+                    sequence_runs = sequences::runs(tx, active_publication.id).await?;
+                }
+            }
+            NewsletterTab::Sequences => {
+                templates = templates::list_names(tx, active_publication.id).await?;
+                sequence_items = sequences::list(tx, active_publication.id).await?;
+                active_sequence = if let Some(id) = sequence_id {
+                    Some(
+                        sequence_items
+                            .iter()
+                            .find(|sequence| sequence.id == id)
+                            .cloned()
+                            .ok_or_else(|| laravel::abort(404))?,
+                    )
+                } else {
+                    None
+                };
+                if let Some(sequence) = active_sequence.as_ref() {
+                    sequence_steps = sequences::steps(tx, active_publication.id, sequence.id).await?;
+                }
+            }
+            NewsletterTab::Recommendations => {
+                recommendations = recommendations::list(tx, active_publication.id).await?;
+            }
+            NewsletterTab::Referrals => {
+                if role == Role::Owner {
+                    let subscriber_rows = tx
+                        .query(
+                            "SELECT s.id,s.email,s.consent_source,s.consented_at,s.status,s.referral_code,
+                             (SELECT COUNT(*) FROM newsletter_subscribers r WHERE r.referred_by=s.id AND r.publication_id=s.publication_id AND r.status='subscribed') AS referral_count
+                             FROM newsletter_subscribers s WHERE s.publication_id=$1
+                             ORDER BY s.id DESC LIMIT $2 OFFSET $3",
+                        )
+                        .bind(active_publication.id)
+                        .bind(PAGE_SIZE + 1)
+                        .bind(((subscribers_page - 1) as i64) * PAGE_SIZE)
+                        .select_as::<Subscriber>()
+                        .await?;
+                    let subscriber_has_more = subscriber_rows.len() > PAGE_SIZE as usize;
+                    subscribers = Some(page(
+                        subscriber_rows,
+                        subscribers_page,
+                        (subscribers_page > 1).then(|| {
+                            page_url(
+                                workspace,
+                                active_publication.id,
+                                None,
+                                subscribers_page - 1,
+                                campaigns_page,
+                                "referrals",
+                            )
+                        }),
+                        subscriber_has_more.then(|| {
+                            page_url(
+                                workspace,
+                                active_publication.id,
+                                None,
+                                subscribers_page + 1,
+                                campaigns_page,
+                                "referrals",
+                            )
+                        }),
+                    ));
+                }
+            }
+            NewsletterTab::Sending => {
+                resend_account = providers::resend_status(tx, workspace).await?;
+                domains = domains::list(tx, workspace).await?;
+                sender = senders::get(tx, active_publication.id).await?;
+            }
+            NewsletterTab::Domains => {
+                resend_account = providers::resend_status(tx, workspace).await?;
+                domains = domains::list(tx, workspace).await?;
+            }
+            NewsletterTab::Analytics | NewsletterTab::Deliverability => {
+                (analytics, deliverability) = analytics::summarize(tx, active_publication.id).await?;
+            }
+        }
+
         Ok((
             publications,
             active_publication,
@@ -573,7 +812,8 @@ pub(crate) async fn list(
             sender,
             subscriber_imports,
         ))
-    }).await
+    })
+    .await
 }
 #[laravel::input]
 #[validate(authenticated)]

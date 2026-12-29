@@ -1,4 +1,5 @@
 import { computed, inject, type InjectionKey, provide, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { type NewsletterTab, newsletterTabFromUrl } from '@/lib/application-navigation';
 import { t } from '@/lib/locale';
@@ -212,6 +213,7 @@ const draftMemory = typeof window === 'undefined' ? undefined : createDraftMemor
  * and the campaign it edits live here together, so they are kept or dropped as one.
  */
 export function createNewsletterWorkspace(props: NewsletterPageProps) {
+    const { t: ti } = useI18n();
     const page = usePage();
     const path = '/w/' + props.activeWorkspace.id + '/newsletters';
     const tab = computed(() => newsletterTabFromUrl(page.url));
@@ -228,8 +230,15 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
     const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
     const sendForm = useForm({ revision: 0 });
     const actionForm = useForm({});
+    const loadingItem = ref(false);
+    const loadError = ref('');
     const busy = computed(
-        () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
+        () =>
+            loadingItem.value ||
+            campaignForm.processing ||
+            subscriberForm.processing ||
+            sendForm.processing ||
+            actionForm.processing,
     );
     const editingCampaign = ref<EditedCampaign>();
 
@@ -298,6 +307,7 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         () => {
             openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
             subscriberForm.reset();
+            loadError.value = '';
             clearErrors();
         },
     );
@@ -353,6 +363,50 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         router.post(mutationUrl(path + `/sequences/${sequence.id}/status`, 'workflows'), { status }, requestOptions());
     }
 
+    async function fetchCampaignContent(campaignId: string): Promise<EditedCampaign | null> {
+        if (busy.value) return null;
+        loadingItem.value = true;
+        loadError.value = '';
+        try {
+            const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
+            const response = await fetch(`${path}/campaigns/${campaignId}/content?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            if (!response.ok) {
+                loadError.value = ti('newsletters.errors.loadIssue');
+                return null;
+            }
+            return (await response.json()) as EditedCampaign;
+        } catch {
+            loadError.value = ti('newsletters.errors.loadIssueNetwork');
+            return null;
+        } finally {
+            loadingItem.value = false;
+        }
+    }
+
+    async function fetchTemplate(templateId: string): Promise<Template | null> {
+        if (busy.value) return null;
+        loadingItem.value = true;
+        loadError.value = '';
+        try {
+            const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
+            const response = await fetch(`${path}/templates/${templateId}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            if (!response.ok) {
+                loadError.value = ti('newsletters.errors.loadTemplate');
+                return null;
+            }
+            return (await response.json()) as Template;
+        } catch {
+            loadError.value = ti('newsletters.errors.loadTemplateNetwork');
+            return null;
+        } finally {
+            loadingItem.value = false;
+        }
+    }
+
     function clearErrors() {
         campaignForm.clearErrors();
         subscriberForm.clearErrors();
@@ -366,6 +420,7 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         tab,
         isOwner,
         busy,
+        loadError,
         campaignForm,
         subscriberForm,
         sendForm,
@@ -373,6 +428,8 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         editingCampaign,
         campaignHasUnsavedChanges,
         editCampaign,
+        fetchCampaignContent,
+        fetchTemplate,
         useBlocks,
         requestOptions,
         mutationUrl,

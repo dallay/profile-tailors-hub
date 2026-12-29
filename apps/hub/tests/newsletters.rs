@@ -727,38 +727,46 @@ async fn newsletter_lists_can_reach_records_beyond_the_first_200(app: Applicatio
     })
     .await?;
 
-    let url = format!(
+    let root = format!("/w/{workspace}/newsletters?publicationId={publication}");
+    app.get(format!(
+        "{}?publicationId={publication}&subscribers_page=3&campaigns_page=4&tab=subscribers",
+        urls::newsletter_index(workspace)?
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_inertia()
+    .component("Newsletters")
+    .has_count("subscribers.data", 50)
+    .equals("subscribers.data.0.email", "subscriber-105@example.test")
+    .equals("subscribers.current_page", 3)
+    .equals(
+        "subscribers.previous_page_url",
+        format!("{root}&subscribers_page=2&campaigns_page=4&tab=subscribers"),
+    )
+    .equals(
+        "subscribers.next_page_url",
+        format!("{root}&subscribers_page=4&campaigns_page=4&tab=subscribers"),
+    );
+
+    app.get(format!(
         "{}?publicationId={publication}&subscribers_page=3&campaigns_page=4&tab=drafts",
         urls::newsletter_index(workspace)?
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_inertia()
+    .component("Newsletters")
+    .has_count("campaigns.data", 50)
+    .equals("campaigns.data.0.subject", "Campaign 55")
+    .equals("campaigns.current_page", 4)
+    .equals(
+        "campaigns.previous_page_url",
+        format!("{root}&subscribers_page=3&campaigns_page=3&tab=drafts"),
+    )
+    .equals(
+        "campaigns.next_page_url",
+        format!("{root}&subscribers_page=3&campaigns_page=5&tab=drafts"),
     );
-    let root = format!("/w/{workspace}/newsletters?publicationId={publication}");
-    app.get(url)
-        .acting_as(&owner)
-        .await
-        .assert_inertia()
-        .component("Newsletters")
-        .has_count("subscribers.data", 50)
-        .equals("subscribers.data.0.email", "subscriber-105@example.test")
-        .equals("subscribers.current_page", 3)
-        .equals(
-            "subscribers.previous_page_url",
-            format!("{root}&subscribers_page=2&campaigns_page=4&tab=subscribers"),
-        )
-        .equals(
-            "subscribers.next_page_url",
-            format!("{root}&subscribers_page=4&campaigns_page=4&tab=subscribers"),
-        )
-        .has_count("campaigns.data", 50)
-        .equals("campaigns.data.0.subject", "Campaign 55")
-        .equals("campaigns.current_page", 4)
-        .equals(
-            "campaigns.previous_page_url",
-            format!("{root}&subscribers_page=3&campaigns_page=3&tab=drafts"),
-        )
-        .equals(
-            "campaigns.next_page_url",
-            format!("{root}&subscribers_page=3&campaigns_page=5&tab=drafts"),
-        );
     Ok(())
 }
 

@@ -192,6 +192,7 @@ pub fn routes(route: &mut Router) {
                 newsletter_senders::store,
             );
             route.post("/w/{workspace}/newsletters/templates", newsletter_templates::store);
+            route.get("/w/{workspace}/newsletters/templates/{id}", newsletter_templates::show);
             route.post(
                 "/w/{workspace}/newsletters/templates/{id}/delete",
                 newsletter_templates::destroy,
@@ -247,6 +248,10 @@ pub fn routes(route: &mut Router) {
             );
             route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
             route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
+            route.get(
+                "/w/{workspace}/newsletters/campaigns/{id}/content",
+                newsletter_campaigns::content,
+            );
             route.get(
                 "/w/{workspace}/newsletters/campaigns/{id}/review",
                 newsletter_campaign_reviews::show,

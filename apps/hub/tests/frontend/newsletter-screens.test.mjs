@@ -144,3 +144,45 @@ test('unsaved changes compare an edit with its campaign and a new draft with not
         true,
     );
 });
+
+test('editing a campaign and using a template fetch full bodies on demand with busy and confirm guards', () => {
+    const workspaceSrc = readFileSync(
+        new URL('../../resources/js/components/newsletters/workspace.ts', import.meta.url),
+        'utf8',
+    );
+    const postsSrc = readFileSync(
+        new URL('../../resources/js/components/newsletters/NewsletterPosts.vue', import.meta.url),
+        'utf8',
+    );
+    const templatesSrc = readFileSync(
+        new URL('../../resources/js/components/newsletters/NewsletterTemplates.vue', import.meta.url),
+        'utf8',
+    );
+    const overviewSrc = readFileSync(
+        new URL('../../resources/js/components/newsletters/NewsletterOverview.vue', import.meta.url),
+        'utf8',
+    );
+
+    // Workspace exposes on-demand fetchers and folds loadingItem into busy.
+    assert.match(workspaceSrc, /loadingItem\.value \|\|/);
+    assert.match(workspaceSrc, /\/campaigns\/\$\{campaignId\}\/content\?/);
+    assert.match(workspaceSrc, /\/templates\/\$\{templateId\}\?/);
+
+    // NewsletterPosts.vue loads campaign content on demand while guarding busy and unsaved edits.
+    assert.match(postsSrc, /async function edit\(/);
+    assert.match(postsSrc, /if \(busy\.value\) return;/);
+    assert.match(postsSrc, /window\.confirm\(/);
+    assert.match(postsSrc, /const loaded = await fetchCampaignContent\(campaign\.id\);/);
+    assert.match(postsSrc, /editCampaign\(loaded\);/);
+
+    // NewsletterTemplates.vue loads full template body on demand while guarding busy and unsaved edits.
+    assert.match(templatesSrc, /async function useTemplate\(/);
+    assert.match(templatesSrc, /busy\.value \|\|/);
+    assert.match(templatesSrc, /window\.confirm\(/);
+    assert.match(templatesSrc, /const loaded = await fetchTemplate\(template\.id\);/);
+    assert.match(templatesSrc, /campaignForm\.body = loaded\.body;/);
+    assert.match(templatesSrc, /:disabled="busy"[^>]*@click="useTemplate\(template\)"/);
+
+    // NewsletterOverview.vue still detects saved templates for setupSteps via templates.value.length.
+    assert.match(overviewSrc, /templates: templates\.value\.length/);
+});

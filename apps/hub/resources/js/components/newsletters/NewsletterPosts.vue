@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Link, router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
@@ -9,9 +10,16 @@ import type { EditedCampaign } from '@/lib/newsletter-draft-memory';
 import NewsletterBlockEditor from './NewsletterBlockEditor.vue';
 import { useNewsletterWorkspace } from './workspace';
 
+const { t: ti } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { campaignForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
-const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
+const {
+    editingCampaign: editing,
+    campaignHasUnsavedChanges,
+    editCampaign,
+    fetchCampaignContent,
+    useBlocks,
+} = workspace;
 const composerId = useId();
 const showBlockProblems = ref(false);
 /** A problem with the whole document rather than one block, such as too many paragraphs. */
@@ -49,11 +57,24 @@ const campaignBodyError = computed(() =>
         : t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.'),
 );
 
-function edit(campaign?: EditedCampaign) {
+async function edit(campaign?: EditedCampaign) {
     if (busy.value) return;
     showBlockProblems.value = false;
     documentError.value = '';
-    editCampaign(campaign);
+    if (!campaign) {
+        editCampaign();
+        return;
+    }
+    if (
+        campaignHasUnsavedChanges.value &&
+        editing.value?.id !== campaign.id &&
+        !window.confirm(ti('newsletters.posts.confirmDiscardChanges'))
+    ) {
+        return;
+    }
+    const loaded = await fetchCampaignContent(campaign.id);
+    if (!loaded) return;
+    editCampaign(loaded);
 }
 
 async function chooseBlocks() {

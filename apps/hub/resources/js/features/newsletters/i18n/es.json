@@ -1,0 +1,11 @@
+{
+    "errors": {
+        "loadIssue": "No se pudo cargar esta edición. Actualiza e inténtalo de nuevo.",
+        "loadIssueNetwork": "No se pudo cargar esta edición. Comprueba tu conexión e inténtalo de nuevo.",
+        "loadTemplate": "No se pudo cargar esta plantilla. Actualiza e inténtalo de nuevo.",
+        "loadTemplateNetwork": "No se pudo cargar esta plantilla. Comprueba tu conexión e inténtalo de nuevo."
+    },
+    "posts": {
+        "confirmDiscardChanges": "¿Descartar los cambios sin guardar del borrador y abrir esta edición?"
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "errors": {
+        "loadIssue": "Could not load this issue. Refresh and try again.",
+        "loadIssueNetwork": "Could not load this issue. Check your connection and try again.",
+        "loadTemplate": "Could not load this template. Refresh and try again.",
+        "loadTemplateNetwork": "Could not load this template. Check your connection and try again."
+    },
+    "posts": {
+        "confirmDiscardChanges": "Discard your unsaved draft changes and open this issue?"
+    }
+}

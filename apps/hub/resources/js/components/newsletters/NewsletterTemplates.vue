@@ -13,8 +13,18 @@ import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { type Template, useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
-const { campaignForm, campaignHasUnsavedChanges, editCampaign, busy, isOwner, path, mutationUrl, postAction, setTab } =
-    workspace;
+const {
+    campaignForm,
+    campaignHasUnsavedChanges,
+    editCampaign,
+    fetchTemplate,
+    busy,
+    isOwner,
+    path,
+    mutationUrl,
+    postAction,
+    setTab,
+} = workspace;
 const { templates } = toRefs(workspace.props);
 const templateDialog = ref(false);
 const templateBody = ref('');
@@ -25,7 +35,7 @@ const templateBodyError = computed(() =>
 );
 
 // A template always starts a new draft, so it never saves over the draft being edited.
-function useTemplate(template: Template) {
+async function useTemplate(template: Template) {
     if (
         busy.value ||
         (campaignHasUnsavedChanges.value &&
@@ -37,9 +47,11 @@ function useTemplate(template: Template) {
             ))
     )
         return;
+    const loaded = await fetchTemplate(template.id);
+    if (!loaded) return;
     editCampaign();
-    campaignForm.subject = template.subject;
-    campaignForm.body = template.body;
+    campaignForm.subject = loaded.subject;
+    campaignForm.body = loaded.body;
     setTab('drafts');
 }
 
@@ -79,7 +91,7 @@ function deleteTemplate(id: string) {
                     </p>
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
-                    <Button size="sm" type="button" @click="useTemplate(template)"
+                    <Button :disabled="busy" size="sm" type="button" @click="useTemplate(template)"
                         >{{ t('Use template', 'Usar plantilla') }}
                     </Button>
                     <Button
