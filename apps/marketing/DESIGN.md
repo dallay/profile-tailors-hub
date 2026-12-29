@@ -98,7 +98,7 @@ radius:
 
 # Profile Tailors — Design System
 
-The v3.2 identity is authoritative for both `apps/marketing` and `apps/hub`.
+The v3.3 identity is authoritative for both `apps/marketing` and `apps/hub`.
 Use the [brand guidelines](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/README.md),
 the [v3.2 theme (a5S8EIeu base, recolored)](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/theme-source.css), and
 the [messaging release rules](https://github.com/dallay/profile-tailors-hub/blob/main/docs/brand/messaging-release.md).
@@ -129,6 +129,8 @@ Surfaces, accent, ring and borders are neutral in both modes; red is reserved fo
 call to action (`bg-primary text-primary-foreground`, white text at WCAG AA). Hover, selection and focus states use the
 neutral `accent`/`ring` tokens, never red. Destructive actions use the `destructive` variant plus an explicit label and
 icon. Use `brand-red-text` only for small red text on neutral surfaces (it lightens in dark mode).
+The mark is `#CD1F2A` on light surfaces and `#F75D59` on dark ones (v3.3); use the shared adaptive SVGs and keep the
+page `color-scheme` in step with the theme so they pick the right one.
 Inter is the UI and display family; JetBrains Mono is the technical family; Noto Serif Georgian is the serif family.
 Keep the approved radius and shadow tokens.
 
