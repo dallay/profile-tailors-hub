@@ -135,9 +135,28 @@ pub(crate) fn list_url(
     )
 }
 
-async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
+enum WorkspaceLock {
+    Read,
+    Write,
+}
+
+async fn authorize_locked(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    lock: WorkspaceLock,
+) -> laravel::Result<Role> {
+    // Workspace mutations take exclusive locks first. A shared lock lets concurrent readers
+    // coexist while membership removal, archive, and sender changes still wait for active reads.
     let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
+        .query(match lock {
+            WorkspaceLock::Read => {
+                "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR SHARE OF w,m"
+            }
+            WorkspaceLock::Write => {
+                "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m"
+            }
+        })
         .bind(workspace)
         .bind(user)
         .select_one()
@@ -148,6 +167,14 @@ async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::
         "member" => Ok(Role::Member),
         _ => Err(laravel::abort(500)),
     }
+}
+
+async fn authorize_read(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
+    authorize_locked(tx, workspace, user, WorkspaceLock::Read).await
+}
+
+async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
+    authorize_locked(tx, workspace, user, WorkspaceLock::Write).await
 }
 
 /// Sending to the subscriber list and suppressing a subscriber are owner actions, because both
@@ -185,7 +212,7 @@ pub(crate) async fn overview(
     workspace: uuid::Uuid,
     user: uuid::Uuid,
 ) -> laravel::Result<Overview> {
-    authorize(tx, workspace, user).await?;
+    authorize_read(tx, workspace, user).await?;
     let drafts = tx
         .query(
             "SELECT id,subject FROM newsletter_campaigns
@@ -276,7 +303,7 @@ pub(crate) async fn campaign(
     CampaignDetail,
 )> {
     db::transaction(async move |tx| {
-        authorize(tx, workspace, user).await?;
+        authorize_read(tx, workspace, user).await?;
         detail(tx, workspace, id, requested).await
     })
     .await
@@ -295,7 +322,7 @@ pub(crate) async fn campaign_review(
     review::Review,
 )> {
     db::transaction(async move |tx| {
-        let role = authorize(tx, workspace, user).await?;
+        let role = authorize_read(tx, workspace, user).await?;
         let (publications, publication, detail) = detail(tx, workspace, id, requested).await?;
         if detail.state != "draft" {
             return Err(laravel::abort(404));
@@ -438,7 +465,7 @@ pub(crate) async fn list(
         campaigns_page,
     } = input;
     db::transaction(async move |tx| {
-        let role = authorize(tx, workspace, user).await?;
+        let role = authorize_read(tx, workspace, user).await?;
         let (publications, active_publication) = publications::select(tx, workspace, publication_id).await?;
         let active_segment = if let Some(id) = segment_id {
             if role != Role::Owner {

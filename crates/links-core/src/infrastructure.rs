@@ -38,11 +38,27 @@ impl From<LinkRow> for Link {
     }
 }
 
-async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
-    tx.query(
-        "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
-        WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m",
-    )
+enum WorkspaceLock {
+    Read,
+    Write,
+}
+
+async fn authorize(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    lock: WorkspaceLock,
+) -> laravel::Result<()> {
+    tx.query(match lock {
+        WorkspaceLock::Read => {
+            "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
+        WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR SHARE OF w,m"
+        }
+        WorkspaceLock::Write => {
+            "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
+        WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR UPDATE OF w,m"
+        }
+    })
     .bind(workspace)
     .bind(user)
     .select_one()
@@ -56,7 +72,7 @@ impl LinkStore for PostgresLinkStore {
 
     async fn list(&self, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Vec<Link>> {
         let rows: Vec<LinkRow> = db::transaction(async move |tx| {
-            authorize(tx, workspace, user).await?;
+            authorize(tx, workspace, user, WorkspaceLock::Read).await?;
             tx.query("SELECT l.id,l.slug,l.destination,l.collection_id,c.name AS collection_name,l.archived,l.expires_at,l.clicks,l.revision,l.created_at
                       FROM short_links l LEFT JOIN link_collections c ON c.id=l.collection_id AND c.workspace_id=l.workspace_id
                       WHERE l.workspace_id=$1 ORDER BY l.id DESC LIMIT 200")
@@ -78,7 +94,7 @@ impl LinkStore for PostgresLinkStore {
         F: FnOnce(Option<i64>) -> Result<LinkChange, LinkError> + Send,
     {
         db::transaction(async move |tx| {
-            authorize(tx, workspace, user).await?;
+            authorize(tx, workspace, user, WorkspaceLock::Write).await?;
             let revision = if let Some(id) = id {
                 let Some(row) = tx
                     .query("SELECT revision FROM short_links WHERE id=$1 AND workspace_id=$2 FOR UPDATE")

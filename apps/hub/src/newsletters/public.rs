@@ -248,7 +248,7 @@ async fn dispatch_one_confirmation_with(reference: Option<&str>, mailer: &impl M
         // email is the address lock key; corrupt historical ciphertext is never
         // needed to cancel an invalid or revoked confirmation.
         let locked = if let Some(subscriber) = subscriber {
-            tx.query("SELECT s.email FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1 FOR UPDATE OF s,w SKIP LOCKED")
+            tx.query("SELECT s.email FROM newsletter_subscribers s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=$1 FOR UPDATE OF s SKIP LOCKED FOR SHARE OF w SKIP LOCKED")
                 .bind(subscriber).select_one().await?
         } else { None };
         let Some(locked) = locked else {
