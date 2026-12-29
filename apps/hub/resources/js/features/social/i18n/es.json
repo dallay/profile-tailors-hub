@@ -442,7 +442,7 @@
             },
             "drafts": {
                 "title": "Todavía no hay borradores",
-                "description": "Puedes guardar un borrador antes de conectar tu perfil."
+                "description": "Los borradores que guardes aparecerán aquí."
             },
             "queue": {
                 "title": "La cola está vacía",
@@ -458,7 +458,7 @@
             },
             "list": {
                 "title": "Aún no hay publicaciones",
-                "description": "Puedes guardar un borrador antes de conectar tu perfil."
+                "description": "Las publicaciones que crees aparecerán aquí."
             }
         },
         "emptyActions": {

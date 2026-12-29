@@ -161,7 +161,7 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await member.getByRole("link", { name: "Social", exact: true }).click();
     await expect(member.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
     await expect(member.getByRole("heading", { name: "No posts yet" })).toBeVisible();
-    await expect(member.getByText("Save a draft before connecting your profile.")).toBeVisible();
+    await expect(member.getByText("Posts you create appear here.")).toBeVisible();
     const lightA11y = await new AxeBuilder({ page: member }).analyze();
     expect(lightA11y.violations).toEqual([]);
 

@@ -15,10 +15,10 @@ export type ChannelAccount = {
     canManage: boolean;
 };
 
-/** The reader's own account for a network: the connection their posts are sent through. */
+/** The reader's own private account for a network: the connection their posts are sent through.
+ * An account they shared belongs to the workspace now, so it is not their connection. */
 export function ownAccount(accounts: ChannelAccount[], network: string): ChannelAccount | undefined {
-    const own = accounts.filter((item) => item.provider === network && item.mine);
-    return own.find((item) => item.visibility === 'private') ?? own[0];
+    return accounts.find((item) => item.provider === network && item.mine && item.visibility === 'private');
 }
 
 export type ShareStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';

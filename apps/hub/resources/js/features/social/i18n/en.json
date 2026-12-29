@@ -442,7 +442,7 @@
             },
             "drafts": {
                 "title": "No drafts yet",
-                "description": "Save a draft before connecting your profile."
+                "description": "Drafts you save appear here."
             },
             "queue": {
                 "title": "Nothing in the queue",
@@ -458,7 +458,7 @@
             },
             "list": {
                 "title": "No posts yet",
-                "description": "Save a draft before connecting your profile."
+                "description": "Posts you create appear here."
             }
         },
         "emptyActions": {

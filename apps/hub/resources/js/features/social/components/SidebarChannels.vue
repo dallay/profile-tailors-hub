@@ -58,12 +58,13 @@ function channelLink(network: PublishingChannelKey): NavigationItem {
     };
 }
 
-/** One row per network the reader posts to, shown as the profile it is sent through. */
+/** One row per network the server says the reader is connected on, shown as the profile it sends
+ * through; the row still links to the network when that profile is not in the list. */
 const connected = computed(() =>
     props.networks.flatMap((network) => {
+        if (!props.channels[network]?.connected) return [];
         const account = ownAccount(props.accounts, network);
-        if (!account) return [];
-        const name = account.displayName || channelDisplayName(network);
+        const name = account?.displayName || channelDisplayName(network);
         return [{ network, account, name, link: channelLink(network) }];
     }),
 );
@@ -121,14 +122,14 @@ const unconnected = computed(() =>
                         :on-success="() => emit('navigate')"
                     >
                         <ChannelAvatar
-                            :avatar-url="row.account.avatarUrl"
-                            :health="row.account.health ?? 'connected'"
+                            :avatar-url="row.account?.avatarUrl"
+                            :health="row.account?.health ?? 'connected'"
                             :name="row.name"
                             :network="row.network"
                             size="sm"
                         />
                         <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
-                        <span v-if="row.account.health === 'needs_reconnect'" class="text-xs text-destructive">{{
+                        <span v-if="row.account?.health === 'needs_reconnect'" class="text-xs text-destructive">{{
                             t('social.channels.reconnect')
                         }}</span>
                     </Link>

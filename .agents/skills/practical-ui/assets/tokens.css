@@ -3,7 +3,8 @@
     --brand-on: var(--primary-foreground);
     --text-strong: var(--foreground);
     --text-weak: var(--brand-muted-text);
-    --stroke-strong: var(--brand-strong-border);
+    /* Input borders and meaningful icons need 3:1 against fills; the brand's strong border is ~2:1. */
+    --stroke-strong: var(--muted-foreground);
     --stroke-weak: var(--border);
     --fill: var(--muted);
     --surface: var(--background);
