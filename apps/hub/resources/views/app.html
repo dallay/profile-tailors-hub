@@ -22,7 +22,8 @@
         } catch {
         }
         try {
-            language = document.cookie.match(/(?:^|;\s*)pt_language=([a-z]{2})(?:;|$)/)?.[1] ?? language
+            const cookieLanguage = document.cookie.match(/(?:^|;\s*)pt_language=([a-z]{2})(?:;|$)/)?.[1]
+            if (locales.includes(cookieLanguage)) language = cookieLanguage
             theme = document.cookie.match(/(?:^|;\s*)pt_theme=(light|dark|system)(?:;|$)/)?.[1] ?? theme
         } catch {
         }
