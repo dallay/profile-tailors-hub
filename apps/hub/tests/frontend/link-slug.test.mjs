@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {normalizeLinkSlug} from '../../resources/js/lib/link-slug.ts';
+import { test } from 'node:test';
+import { normalizeLinkSlug } from '../../resources/js/lib/link-slug.ts';
 
 test('short-link slugs normalize accents and collapse separator runs', () => {
     assert.equal(normalizeLinkSlug('  Café / hello---world!  '), 'cafe-hello-world');

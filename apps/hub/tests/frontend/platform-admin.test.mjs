@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {test} from 'node:test';
-import {parse} from '@vue/compiler-sfc';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { parse } from '@vue/compiler-sfc';
 
 const source = readFileSync(new URL('../../resources/js/pages/PlatformAdmin.vue', import.meta.url), 'utf8');
 

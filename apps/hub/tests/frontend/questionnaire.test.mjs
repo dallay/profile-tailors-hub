@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {getShortcutKeys, hasInputValue} from '../../resources/js/components/ui/questionnaire/useQuestionnaire.ts';
+import { test } from 'node:test';
+import { getShortcutKeys, hasInputValue } from '../../resources/js/components/ui/questionnaire/useQuestionnaire.ts';
 
 test('questionnaire treats object values as empty answers', () => {
     assert.equal(hasInputValue('  '), false);
     assert.equal(hasInputValue('answer'), true);
     assert.equal(hasInputValue(['', 'answer']), true);
-    assert.equal(hasInputValue({answer: 'yes'}), false);
+    assert.equal(hasInputValue({ answer: 'yes' }), false);
 });
 
 test('questionnaire shortcuts retain the exact A–Z and 1–9 sequences', () => {

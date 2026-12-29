@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {test} from 'node:test';
-import {parse} from '@vue/compiler-sfc';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { parse } from '@vue/compiler-sfc';
 
 function source(path) {
     const file = readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -18,7 +18,7 @@ test('workspace settings use the product rail and platform controls stay account
     const switcher = source('../../resources/js/components/dashboard/WorkspaceSwitcher.vue');
     assert.match(rail, /productRailItems\(page\.props\.activeWorkspace\?\.id\)/);
     assert.equal(
-        applicationNavigation.productRailItems(42).find(({id}) => id === 'settings')?.href,
+        applicationNavigation.productRailItems(42).find(({ id }) => id === 'settings')?.href,
         '/workspaces/42',
     );
     assert.match(switcher, /t\('Switch workspace', 'Cambiar de espacio'\)/);
@@ -94,13 +94,13 @@ test('Publishing refreshes and submits the current delivery target', async () =>
     const requests = [];
     let deliveryTarget = 'wiremock';
     const send = async (data) => requests.push(data);
-    const data = {action: 'publish', body: 'Test post', zone: 'UTC', request_key: 'test', driver: 'linkedin'};
+    const data = { action: 'publish', body: 'Test post', zone: 'UTC', request_key: 'test', driver: 'linkedin' };
     await publishingDeliveryTarget.submitPublishingRequest(send, data, deliveryTarget);
     deliveryTarget = 'live';
     await publishingDeliveryTarget.submitPublishingRequest(send, data, deliveryTarget);
 
     assert.deepEqual(
-        requests.map(({expected_delivery_target}) => expected_delivery_target),
+        requests.map(({ expected_delivery_target }) => expected_delivery_target),
         ['wiremock', 'live'],
     );
 });

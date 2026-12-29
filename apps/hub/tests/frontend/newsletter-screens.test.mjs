@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {test} from 'node:test';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
 
-const {setupSteps, percentOf, deliveryRecords} = await import('../../resources/js/lib/newsletter-overview.ts');
+const { setupSteps, percentOf, deliveryRecords } = await import('../../resources/js/lib/newsletter-overview.ts');
 const navigation = await import('../../resources/js/lib/application-navigation.ts');
 
 const page = readFileSync(new URL('../../resources/js/pages/Newsletters.vue', import.meta.url), 'utf8');
 
 const byName = (left, right) => left.localeCompare(right);
-const fresh = {description: '', senderDomainStatus: null, templates: 0, subscribers: 0, deliveries: 0};
+const fresh = { description: '', senderDomainStatus: null, templates: 0, subscribers: 0, deliveries: 0 };
 
 test('every newsletter navigation item opens a screen of its own tab', () => {
     const screens = page.match(/const screens: Record<NewsletterTab, Component> = \{([\s\S]*?)\};/);
@@ -18,7 +18,7 @@ test('every newsletter navigation item opens a screen of its own tab', () => {
     const tabs = navigation
         .contextNavigation('newsletters', 42, 17)
         .flatMap((group) => group.items)
-        .map(({id}) => id);
+        .map(({ id }) => id);
 
     assert.deepEqual(mapped.toSorted(byName), tabs.toSorted(byName));
     for (const tab of tabs) {
@@ -34,7 +34,7 @@ test('a newsletters URL without a known tab opens the overview', () => {
 
 test('a fresh publication has every setup step left, each pointing to the screen that completes it', () => {
     assert.deepEqual(
-        setupSteps(fresh).map(({id, done, tab}) => [id, done, tab]),
+        setupSteps(fresh).map(({ id, done, tab }) => [id, done, tab]),
         [
             ['identity', false, 'appearance'],
             ['sender', false, 'sending'],
@@ -53,11 +53,11 @@ test('setup steps are done only when the proving record exists', () => {
         subscribers: 3,
         deliveries: 2,
     });
-    assert.ok(steps.every(({done}) => done));
+    assert.ok(steps.every(({ done }) => done));
 
-    assert.equal(setupSteps({...fresh, description: '   '})[0].done, false);
-    assert.equal(setupSteps({...fresh, senderDomainStatus: 'pending'})[1].done, false);
-    assert.equal(setupSteps({...fresh, senderDomainStatus: 'failed'})[1].done, false);
+    assert.equal(setupSteps({ ...fresh, description: '   ' })[0].done, false);
+    assert.equal(setupSteps({ ...fresh, senderDomainStatus: 'pending' })[1].done, false);
+    assert.equal(setupSteps({ ...fresh, senderDomainStatus: 'failed' })[1].done, false);
 });
 
 test('percentages need a denominator', () => {
@@ -72,12 +72,12 @@ test('percentages need a denominator', () => {
 });
 
 test('delivery records count every delivery state once', () => {
-    assert.equal(deliveryRecords({sent: 4, pending: 3, uncertain: 2, failed: 1, suppressed: 5}), 15);
-    assert.equal(deliveryRecords({sent: 0, pending: 0, uncertain: 0, failed: 0, suppressed: 0}), 0);
+    assert.equal(deliveryRecords({ sent: 4, pending: 3, uncertain: 2, failed: 1, suppressed: 5 }), 15);
+    assert.equal(deliveryRecords({ sent: 0, pending: 0, uncertain: 0, failed: 0, suppressed: 0 }), 0);
 });
 
 const memory = await import('../../resources/js/lib/newsletter-draft-memory.ts');
-const saved = {id: 'draft-1', state: 'draft', subject: 'Saved subject', body: 'Saved body', revision: 3};
+const saved = { id: 'draft-1', state: 'draft', subject: 'Saved subject', body: 'Saved body', revision: 3 };
 
 test('a remembered draft edit keeps the campaign it edits, and only within its publication', () => {
     const drafts = memory.createDraftMemory();
@@ -106,7 +106,7 @@ test('a remembered draft edit keeps the campaign it edits, and only within its p
 test('an empty composer forgets its publication draft', () => {
     const drafts = memory.createDraftMemory();
     const key = memory.draftKey('ws', 'main');
-    drafts.remember(key, {...memory.emptyDraft(), subject: 'New idea'});
+    drafts.remember(key, { ...memory.emptyDraft(), subject: 'New idea' });
     drafts.remember(key, memory.emptyDraft());
     assert.deepEqual(drafts.recall(key), memory.emptyDraft());
 });
@@ -114,15 +114,15 @@ test('an empty composer forgets its publication draft', () => {
 test('recalled drafts are copies, so typing does not rewrite the memory', () => {
     const drafts = memory.createDraftMemory();
     const key = memory.draftKey('ws', 'main');
-    drafts.remember(key, {...memory.emptyDraft(), subject: 'Kept'});
+    drafts.remember(key, { ...memory.emptyDraft(), subject: 'Kept' });
     drafts.recall(key).subject = 'Changed elsewhere';
     assert.equal(drafts.recall(key).subject, 'Kept');
 });
 
 test('unsaved changes compare an edit with its campaign and a new draft with nothing', () => {
     assert.equal(memory.hasUnsavedChanges(memory.emptyDraft()), false);
-    assert.equal(memory.hasUnsavedChanges({...memory.emptyDraft(), subject: '  '}), false);
-    assert.equal(memory.hasUnsavedChanges({...memory.emptyDraft(), body: 'text'}), true);
+    assert.equal(memory.hasUnsavedChanges({ ...memory.emptyDraft(), subject: '  ' }), false);
+    assert.equal(memory.hasUnsavedChanges({ ...memory.emptyDraft(), body: 'text' }), true);
     assert.equal(
         memory.hasUnsavedChanges({
             ...memory.emptyDraft(),

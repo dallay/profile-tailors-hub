@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import { test } from 'node:test';
 
-const {accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor} =
+const { accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor } =
     await import('../../resources/js/lib/publishing-account-shares.ts');
 
 test('an account is named by its profile, or by its provider when the profile has no name', () => {
-    assert.deepEqual(accountName({provider: 'linkedin', displayName: 'Ana Pérez'}), ['Ana Pérez', 'Ana Pérez']);
-    assert.deepEqual(accountName({provider: 'threads', displayName: null}), ['Threads account', 'Cuenta de Threads']);
-    assert.deepEqual(accountName({provider: null, displayName: null}), [
+    assert.deepEqual(accountName({ provider: 'linkedin', displayName: 'Ana Pérez' }), ['Ana Pérez', 'Ana Pérez']);
+    assert.deepEqual(accountName({ provider: 'threads', displayName: null }), ['Threads account', 'Cuenta de Threads']);
+    assert.deepEqual(accountName({ provider: null, displayName: null }), [
         'A disconnected account',
         'Una cuenta desconectada',
     ]);
@@ -44,9 +44,9 @@ test('only the reader’s own waiting request for that account counts', () => {
         ...overrides,
     });
     assert.equal(waitingFor(account, [request({})]).id, 'r');
-    assert.equal(waitingFor(account, [request({status: 'rejected'})]), undefined);
-    assert.equal(waitingFor(account, [request({mine: false})]), undefined);
-    assert.equal(waitingFor(account, [request({account: 'b'})]), undefined);
+    assert.equal(waitingFor(account, [request({ status: 'rejected' })]), undefined);
+    assert.equal(waitingFor(account, [request({ mine: false })]), undefined);
+    assert.equal(waitingFor(account, [request({ account: 'b' })]), undefined);
 });
 
 test('a conflict, a refusal, a missing row and anything else each say what happened', () => {

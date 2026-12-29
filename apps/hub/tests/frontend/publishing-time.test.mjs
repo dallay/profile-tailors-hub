@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {instant, wallTime} from '../../resources/js/lib/publishing-time.ts';
+import { test } from 'node:test';
+import { instant, wallTime } from '../../resources/js/lib/publishing-time.ts';
 
 test('Madrid schedules round-trip in UTC and reject daylight saving gaps and folds', () => {
     const zone = 'Europe/Madrid';
