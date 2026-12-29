@@ -23,6 +23,13 @@ async fn login_is_public_but_workspace_routes_require_a_session(app: Application
 }
 
 #[laravel::test]
+async fn the_login_page_renders_the_auth_feature_page(app: Application) {
+    let page = app.get("/login").await;
+    page.assert_ok();
+    assert!(page.text().contains(r#""component":"auth\/Login""#));
+}
+
+#[laravel::test]
 async fn invite_only_default_does_not_create_an_account_from_an_uninvited_request(
     app: Application,
 ) -> laravel::Result<()> {

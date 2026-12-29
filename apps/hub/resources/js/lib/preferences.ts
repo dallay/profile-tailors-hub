@@ -1,6 +1,8 @@
+import type { Locale } from '../shared/i18n/locales';
+
 type Preference = 'language' | 'theme';
 
-export function storePreference(key: 'language', value: 'en' | 'es'): void;
+export function storePreference(key: 'language', value: Locale): void;
 export function storePreference(key: 'theme', value: 'light' | 'dark' | 'system'): void;
 export function storePreference(key: Preference, value: string) {
     if (typeof window === 'undefined') return;
