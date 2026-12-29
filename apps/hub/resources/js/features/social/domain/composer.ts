@@ -2,6 +2,8 @@ import type { Hold } from './queue';
 
 export type PublishingChannelKey = 'linkedin' | 'threads';
 export type PublishingNetworkFilter = PublishingChannelKey | 'all';
+/** When the composer sends a post: now, in the next free queue slot, or at a chosen time. */
+export type ScheduleMode = 'now' | 'next' | 'custom';
 export type DeliveryTarget = 'live' | 'wiremock' | 'simulated' | null;
 
 /** What the server says a network accepts; see `domain::Capability`. */

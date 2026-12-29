@@ -1,0 +1,119 @@
+<script lang="ts" setup>
+import { Trash2 } from '@lucide/vue';
+import { useI18n } from 'vue-i18n';
+import ActionAlert from '@/components/ActionAlert.vue';
+import DateTimePicker from '@/components/DateTimePicker.vue';
+import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { Spinner } from '@/components/ui/spinner';
+import ComposerScheduleMenu from '@/features/social/components/ComposerScheduleMenu.vue';
+import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
+import { channelDisplayName } from '@/features/social/domain/composer';
+import { cn } from '@/lib/utils';
+
+const { t } = useI18n();
+const {
+    selected,
+    busy,
+    error,
+    errorActionLabel,
+    recoverFromError,
+    editable,
+    nothingToPostTo,
+    canSend,
+    canDeliver,
+    unsendable,
+    disconnectedSelected,
+    scheduleMode,
+    local,
+    primaryLabel,
+    primaryDisabled,
+    scheduleHelp,
+    runPrimary,
+    submit,
+} = usePostComposerContext();
+</script>
+
+<template>
+    <footer class="flex flex-col gap-3 border-t px-5 py-3">
+        <template v-if="editable && !nothingToPostTo">
+            <p v-if="!canSend" class="text-sm text-muted-foreground">
+                {{ t('social.composer.onlyAuthor', { author: selected?.author }) }}
+            </p>
+            <p v-else-if="disconnectedSelected.length" class="text-sm text-muted-foreground">
+                {{
+                    t('social.composer.connectToSend', {
+                        channels: disconnectedSelected
+                            .map(channelDisplayName)
+                            .join(t('social.composer.channelSeparator')),
+                    })
+                }}
+            </p>
+        </template>
+        <ActionAlert
+            v-if="error"
+            :action-disabled="busy"
+            :action-label="errorActionLabel"
+            :message="error.message"
+            @action="recoverFromError"
+        />
+        <div class="flex flex-wrap items-center gap-2">
+            <Button
+                v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
+                :aria-label="selected?.idea ? t('social.composer.deleteIdea') : t('social.composer.deleteDraft')"
+                :disabled="busy"
+                size="icon"
+                variant="ghost"
+                class="text-destructive hover:text-destructive"
+                @click="submit('delete')"
+            >
+                <Trash2 />
+            </Button>
+            <Button
+                v-if="selected?.can_cancel && ['scheduled', 'queued'].includes(selected.state)"
+                :disabled="busy"
+                variant="outline"
+                @click="submit('cancel')"
+                >{{ t('social.composer.cancelDelivery') }}
+            </Button>
+            <template v-if="editable && !nothingToPostTo">
+                <Button
+                    v-if="!selected || selected.state === 'draft'"
+                    :disabled="busy || unsendable"
+                    class="text-muted-foreground"
+                    variant="ghost"
+                    @click="submit('idea')"
+                    >{{ t('social.composer.saveIdea') }}
+                </Button>
+                <Button
+                    :disabled="busy || unsendable"
+                    :class="cn(canDeliver && 'text-muted-foreground', !canDeliver && 'max-sm:flex-1 sm:ml-auto')"
+                    :variant="canDeliver ? 'ghost' : 'default'"
+                    @click="submit('save')"
+                    >{{ t('social.composer.saveDraft') }}
+                </Button>
+                <div v-if="canDeliver" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+                    <DateTimePicker
+                        v-if="scheduleMode === 'custom'"
+                        id="post-schedule"
+                        v-model="local"
+                        :label="t('social.composer.scheduleFor')"
+                    />
+                    <ButtonGroup class="max-sm:w-full">
+                        <ComposerScheduleMenu v-model="scheduleMode" />
+                        <Button :disabled="primaryDisabled" class="min-w-36 max-sm:flex-1" @click="runPrimary">
+                            <Spinner v-if="busy" data-icon="inline-start" />
+                            {{ primaryLabel }}
+                        </Button>
+                    </ButtonGroup>
+                </div>
+            </template>
+        </div>
+        <output
+            v-if="editable && canDeliver && scheduleMode !== 'custom'"
+            class="block text-right text-xs text-muted-foreground"
+        >
+            {{ scheduleHelp }}
+        </output>
+    </footer>
+</template>

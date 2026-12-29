@@ -1,4 +1,4 @@
-import type { CalendarDate } from '@internationalized/date';
+import { CalendarDate } from '@internationalized/date';
 
 export type PlannerView = 'week' | 'month';
 
@@ -16,6 +16,17 @@ export function plannerDates(date: CalendarDate, view: PlannerView) {
 export function movePlannerDate(date: CalendarDate, view: PlannerView, direction: number) {
     const anchor = view === 'month' ? date.set({ day: 1 }) : date;
     return view === 'month' ? anchor.add({ months: direction }) : anchor.add({ days: 7 * direction });
+}
+
+/** The calendar day of a `YYYY-MM-DD` wall-clock date. */
+export function calendarDate(value: string) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new CalendarDate(year, month, day);
+}
+
+/** A calendar day has no time zone, so it is formatted at UTC midnight to keep its date. */
+export function formatCalendarDate(date: CalendarDate, locale: string, options: Intl.DateTimeFormatOptions) {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(date.toDate('UTC'));
 }
 
 export function hourForLocalTime(value: string) {

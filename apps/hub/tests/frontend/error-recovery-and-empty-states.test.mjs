@@ -148,14 +148,20 @@ test('Error.vue reads shared accountName and wires recovery actions', () => {
 
 test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState with calm attention zero-state', () => {
     const publishing = readVue('../../resources/js/features/social/pages/Publishing.vue');
-    assert.match(publishing.source, /formatRequestError\(reason, legacyT,/);
-    assert.match(publishing.source, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
-    assert.match(publishing.source, /Only its author can send this post/);
+    const composer = readFileSync(
+        new URL('../../resources/js/features/social/composables/usePostComposer.ts', import.meta.url),
+        'utf8',
+    );
+    const composerFooter = readVue('../../resources/js/features/social/components/ComposerFooter.vue');
+    const listPanel = readVue('../../resources/js/features/social/components/PostListPanel.vue');
+    assert.match(composer, /formatRequestError\(reason, legacyT,/);
+    assert.match(composer, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
+    assert.match(composer, /Only its author can send this post/);
     assert.match(publishing.source, /<ActionAlert[\s\S]*v-if="error && !open"/);
-    assert.match(publishing.source, /<ActionAlert[\s\S]*v-if="error"/);
+    assert.match(composerFooter.source, /<ActionAlert[\s\S]*v-if="error"/);
     assert.doesNotMatch(publishing.source, /<p v-if="error && !open" role="alert">/);
-    assert.match(publishing.source, /if \(view\.value === 'attention'\) return \[\];/);
-    assert.match(publishing.source, /<ActionEmptyState[\s\S]*:actions="emptyListActions"/);
+    assert.match(listPanel.source, /if \(props\.view === 'attention'\) return \[\];/);
+    assert.match(listPanel.source, /<ActionEmptyState[\s\S]*:actions="emptyListActions"/);
 });
 
 test('PublishingQueue, Dashboard, and Links adopt ActionEmptyState and respect permissions and calm states', () => {

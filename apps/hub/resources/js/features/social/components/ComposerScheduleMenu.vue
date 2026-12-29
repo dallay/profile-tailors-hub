@@ -10,8 +10,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-
-export type ScheduleMode = 'now' | 'next' | 'custom';
+import type { ScheduleMode } from '@/features/social/domain/composer';
 
 const mode = defineModel<ScheduleMode>({ required: true });
 const { t } = useI18n();
