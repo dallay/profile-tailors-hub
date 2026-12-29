@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const { LOCALES } = await import('../../resources/js/shared/i18n/locales.ts');
+const { collectMessages } = await import('../../resources/js/shared/i18n/messages.ts');
+const { pagePath } = await import('../../resources/js/shared/pages.ts');
+
+const root = fileURLToPath(new URL('../../resources/js/', import.meta.url));
+const featuresDir = join(root, 'features');
+const FEATURE_FOLDERS = ['components', 'composables', 'domain', 'i18n', 'pages'];
+const baseline = JSON.parse(readFileSync(new URL('./legacy-i18n-baseline.json', import.meta.url), 'utf8'));
+
+function sourceFiles(dir = root) {
+    return readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) return name === 'ui' ? [] : sourceFiles(path);
+        return /\.(vue|ts)$/.test(name) ? [path] : [];
+    });
+}
+
+function messageFiles() {
+    const files = {};
+    const dirs = [join(root, 'shared/i18n/messages')];
+    if (existsSync(featuresDir)) {
+        for (const feature of readdirSync(featuresDir)) dirs.push(join(featuresDir, feature, 'i18n'));
+    }
+    for (const dir of dirs.filter(existsSync)) {
+        for (const name of readdirSync(dir)) {
+            const path = join(dir, name);
+            files['/' + relative(root, path)] = { default: JSON.parse(readFileSync(path, 'utf8')) };
+        }
+    }
+    return files;
+}
+
+function keys(tree, prefix = '') {
+    return Object.entries(tree).flatMap(([key, value]) =>
+        typeof value === 'string' ? [prefix + key] : keys(value, `${prefix}${key}.`),
+    );
+}
+
+function lookup(tree, key) {
+    return key.split('.').reduce((node, part) => (node && typeof node === 'object' ? node[part] : undefined), tree);
+}
+
+const messages = collectMessages(messageFiles(), LOCALES);
+
+test('conventions::every_locale_has_the_same_message_keys', () => {
+    const english = keys(messages.en).sort();
+    for (const locale of LOCALES) {
+        assert.deepEqual(keys(messages[locale]).sort(), english, `${locale} must translate exactly the English keys`);
+        for (const key of english) {
+            const value = lookup(messages[locale], key);
+            assert.ok(typeof value === 'string' && value.trim(), `${locale}: ${key} is empty`);
+        }
+    }
+});
+
+test('conventions::every_message_folder_has_a_file_per_locale', () => {
+    const folders = [join(root, 'shared/i18n/messages')];
+    if (existsSync(featuresDir)) {
+        for (const feature of readdirSync(featuresDir)) {
+            if (existsSync(join(featuresDir, feature, 'i18n'))) folders.push(join(featuresDir, feature, 'i18n'));
+        }
+    }
+    for (const folder of folders) {
+        assert.deepEqual(
+            readdirSync(folder).sort(),
+            LOCALES.map((locale) => `${locale}.json`).sort(),
+            `${relative(root, folder)} needs exactly one file per shipped locale`,
+        );
+    }
+});
+
+test('conventions::message_keys_used_in_code_exist', () => {
+    const missing = [];
+    for (const file of sourceFiles()) {
+        const source = readFileSync(file, 'utf8');
+        if (!source.includes("from 'vue-i18n'")) continue;
+        for (const [, key] of source.matchAll(/\bt\(\s*'([a-z][\w-]*(?:\.[\w-]+)+)'/g)) {
+            if (typeof lookup(messages.en, key) !== 'string') missing.push(`${relative(root, file)}: ${key}`);
+        }
+    }
+    assert.deepEqual(missing, [], 'Every t() key must exist in the message files.');
+});
+
+test('conventions::root_view_ships_the_same_locales', () => {
+    const view = readFileSync(new URL('../../resources/views/app.html', import.meta.url), 'utf8');
+    const declared = /const locales = \[([^\]]*)\]/.exec(view)?.[1];
+    assert.ok(declared, 'resources/views/app.html must declare its locales once');
+    assert.deepEqual(
+        [...declared.matchAll(/'([a-z]{2})'/g)].map((match) => match[1]),
+        [...LOCALES],
+        'The root view and shared/i18n/locales.ts must list the same languages.',
+    );
+});
+
+/** Inline `t('English', 'Español')` calls, from before message files: they may only shrink. */
+function legacyCalls(source) {
+    if (!/import \{[^}]*\bt\b[^}]*\} from '(?:@\/lib|\.\.?(?:\/\.\.)*\/lib|\.)\/locale'/.test(source)) return 0;
+    return [...source.matchAll(/\bt\(/g)].length;
+}
+
+test('conventions::inline_translations_only_shrink', () => {
+    const grown = [];
+    const current = {};
+    for (const file of sourceFiles()) {
+        const count = legacyCalls(readFileSync(file, 'utf8'));
+        if (!count) continue;
+        const path = relative(root, file);
+        current[path] = count;
+        if (count > (baseline[path] ?? 0)) grown.push(`${path}: ${count} (allowed ${baseline[path] ?? 0})`);
+    }
+    assert.deepEqual(grown, [], "New copy goes in the feature's i18n/<locale>.json, not in t('English', 'Español').");
+    const stale = Object.keys(baseline).filter((path) => (current[path] ?? 0) < baseline[path]);
+    assert.deepEqual(
+        stale,
+        [],
+        'These files lost inline translations: lower their count in tests/frontend/legacy-i18n-baseline.json.',
+    );
+});
+
+test('conventions::features_hold_only_known_folders', () => {
+    if (!existsSync(featuresDir)) return;
+    for (const feature of readdirSync(featuresDir)) {
+        assert.match(feature, /^[a-z][a-z-]*$/, `features/${feature} must be a lowercase domain name`);
+        const unknown = readdirSync(join(featuresDir, feature)).filter((name) => !FEATURE_FOLDERS.includes(name));
+        assert.deepEqual(unknown, [], `features/${feature} may only contain ${FEATURE_FOLDERS.join(', ')}`);
+    }
+});
+
+test('conventions::features_do_not_import_each_other', () => {
+    if (!existsSync(featuresDir)) return;
+    const crossings = [];
+    for (const feature of readdirSync(featuresDir)) {
+        for (const file of sourceFiles(join(featuresDir, feature))) {
+            for (const [, other] of readFileSync(file, 'utf8').matchAll(/from '@\/features\/([a-z-]+)\//g)) {
+                if (other !== feature) crossings.push(`${relative(root, file)} imports features/${other}`);
+            }
+        }
+    }
+    assert.deepEqual(crossings, [], 'A feature reaches another only through shared/; move what both need there.');
+});
+
+test('detector::page_path', () => {
+    assert.equal(pagePath('auth/Login'), 'features/auth/pages/Login.vue');
+    assert.equal(pagePath('social/posts/Edit'), 'features/social/pages/posts/Edit.vue');
+    assert.equal(pagePath('Publishing'), 'pages/Publishing.vue');
+    assert.equal(pagePath('Workspaces/Settings'), 'pages/Workspaces/Settings.vue');
+});
+
+test('detector::legacy_calls', () => {
+    assert.equal(legacyCalls("import { t } from '@/lib/locale';\nt('a', 'b'); t('c', 'd');"), 2);
+    assert.equal(legacyCalls("import { language, t } from '@/lib/locale';\nt('a', 'b');"), 1);
+    assert.equal(legacyCalls("import { useI18n } from 'vue-i18n';\nt('auth.signIn');"), 0);
+});
