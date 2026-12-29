@@ -1,13 +1,25 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, ref } from 'vue';
+import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
+import { errorPageActions, type ErrorPageActionKind } from '@/lib/request-errors';
 
 const props = defineProps<{
     error: {
         status: number;
         message: string;
     };
+    accountName?: string;
 }>();
+
+const page = usePage<{ accountName?: string }>();
+const canGoBack = ref(false);
+onMounted(() => {
+    canGoBack.value = typeof window !== 'undefined' && window.history.length > 1;
+});
+
+const signedIn = computed(() => Boolean((props.accountName ?? page.props.accountName ?? '').trim()));
 
 const messages: Record<number, [string, string]> = {
     401: ['Sign in to continue.', 'Para continuar, inicia sesión.'],
@@ -24,16 +36,41 @@ const message = computed(() => {
     const description = messages[props.error.status];
     return description ? t(...description) : props.error.message;
 });
+const recoveryActions = computed(() => errorPageActions(props.error.status, signedIn.value, canGoBack.value));
+
+function runAction(kind: ErrorPageActionKind) {
+    if (typeof window === 'undefined') return;
+    if (kind === 'reload') window.location.reload();
+    else if (kind === 'back') window.history.back();
+}
 </script>
 
 <template>
     <div class="flex min-h-dvh items-center justify-center bg-background px-6 text-foreground">
-        <main class="flex items-center gap-4 text-muted-foreground" aria-labelledby="error-heading">
-            <h1 id="error-heading" class="sr-only">{{ t('Request error', 'Error de solicitud') }}</h1>
-            <span class="border-r border-border pr-4 text-lg font-medium text-foreground">
-                {{ error.status }}
-            </span>
-            <p class="text-sm">{{ message }}</p>
+        <main class="grid max-w-md justify-items-center gap-6 text-center" aria-labelledby="error-heading">
+            <div class="flex items-center gap-4 text-left text-muted-foreground">
+                <h1 id="error-heading" class="sr-only">{{ t('Request error', 'Error de solicitud') }}</h1>
+                <span class="border-r border-border pr-4 text-lg font-medium text-foreground tabular-nums">
+                    {{ error.status }}
+                </span>
+                <p class="text-sm">{{ message }}</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+                <template v-for="action in recoveryActions" :key="action.kind + (action.href ?? '')">
+                    <Button v-if="action.href" as-child :variant="action.primary ? 'default' : 'outline'" size="sm">
+                        <Link :href="action.href">{{ t(...action.label) }}</Link>
+                    </Button>
+                    <Button
+                        v-else
+                        type="button"
+                        :variant="action.primary ? 'default' : 'outline'"
+                        size="sm"
+                        @click="runAction(action.kind)"
+                    >
+                        {{ t(...action.label) }}
+                    </Button>
+                </template>
+            </div>
         </main>
     </div>
 </template>
