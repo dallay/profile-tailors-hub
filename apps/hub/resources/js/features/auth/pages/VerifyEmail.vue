@@ -1,23 +1,16 @@
 <script lang="ts" setup>
 import { Form } from '@inertiajs/vue3';
-import AuthCard from '@/components/auth/AuthCard.vue';
+import AuthCard from '@/features/auth/components/AuthCard.vue';
 import { Button } from '@/components/ui/button';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 defineProps<{ status?: string }>();
 </script>
 
 <template>
-    <AuthCard
-        :title="t('Verify your email', 'Verifica tu correo electrónico')"
-        :description="
-            t(
-                'Follow the link in your inbox to verify your email address and continue.',
-                'Abre el enlace de tu correo para verificar tu dirección y continuar.',
-            )
-        "
-        :status="status"
-    >
+    <AuthCard :title="t('auth.verify.title')" :description="t('auth.verify.description')" :status="status">
         <div class="grid gap-3">
             <Form
                 action="/email/verification-notification"
@@ -26,13 +19,11 @@ defineProps<{ status?: string }>();
                 class="grid gap-2"
             >
                 <p v-if="errors.email" role="alert" class="text-sm text-destructive">{{ errors.email }}</p>
-                <Button type="submit" class="w-full" :disabled="processing">{{
-                    t('Resend verification email', 'Reenviar correo de verificación')
-                }}</Button>
+                <Button type="submit" class="w-full" :disabled="processing">{{ t('auth.verify.resend') }}</Button>
             </Form>
             <Form action="/logout" method="post" v-slot="{ processing }">
                 <Button type="submit" class="w-full" variant="outline" :disabled="processing">{{
-                    t('Sign out', 'Cerrar sesión')
+                    t('auth.signOut')
                 }}</Button>
             </Form>
         </div>

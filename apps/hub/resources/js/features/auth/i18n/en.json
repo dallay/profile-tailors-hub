@@ -1,0 +1,49 @@
+{
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password",
+    "backToSignIn": "Back to sign in",
+    "login": {
+        "welcome": "Welcome back to your Profile Tailors account",
+        "forgotPassword": "Forgot your password?",
+        "orContinueWith": "Or continue with",
+        "continueWith": "Continue with {provider}",
+        "existingAccountsOnly": "Only for existing accounts with the same email.",
+        "noAccount": "Don't have an account?",
+        "signUp": "Sign up",
+        "tagline": "Social posts, links and newsletters, stitched into one workspace."
+    },
+    "register": {
+        "invitationTitle": "Workspace invitation",
+        "title": "Create an account",
+        "description": "Set up your account to start using your workspace.",
+        "acceptWithVerified": "Accept this invitation with your verified account.",
+        "acceptInvitation": "Accept invitation",
+        "verifyEmailLink": "Verify your email",
+        "thenReopen": ", then reopen this invitation.",
+        "backToWorkspaces": "Back to workspaces",
+        "name": "Name",
+        "confirmPassword": "Confirm password",
+        "pleaseWait": "Please wait…",
+        "invitationOnly": "Registration is by invitation. Open your invitation link to create an account.",
+        "haveAccount": "Already have an account?"
+    },
+    "forgot": {
+        "title": "Reset your password",
+        "description": "Enter your email address to request a reset link.",
+        "send": "Send reset link"
+    },
+    "reset": {
+        "title": "Set a new password",
+        "description": "Use a new password for this account.",
+        "newPassword": "New password",
+        "confirmNewPassword": "Confirm new password",
+        "save": "Save new password"
+    },
+    "verify": {
+        "title": "Verify your email",
+        "description": "Follow the link in your inbox to verify your email address and continue.",
+        "resend": "Resend verification email"
+    }
+}

@@ -42,7 +42,13 @@ frontend that uses shadcn-vue components.
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — SQL migrations.
-- `resources/js/pages/` — Inertia Vue single-file page components.
+- `resources/js/features/<domain>/` — Frontend code by business domain (`auth`, later `social`,
+  `newsletters`, `links`, …): `pages/` (Inertia pages, rendered as `<domain>/<Page>`),
+  `components/`, `composables/`, `domain/` (framework-free logic) and `i18n/<locale>.json`.
+- `resources/js/shared/` — Frontend code every domain uses: i18n setup, page resolution. UI
+  primitives stay in `resources/js/components/ui/` (shadcn-vue).
+- `resources/js/pages/`, `components/`, `lib/` — Code not yet moved into a feature. Move a domain
+  whole when you rework it; don't add new domain code here.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 The Laravel paths above are relative to `apps/hub/`. The standalone redirect and marketing
@@ -87,6 +93,22 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and
   shallow structure over layers of indirection (no speculative repositories or abstract wrappers).
   Use comments sparingly—only for a non-obvious _why_, never to narrate what the code does.
+- Put frontend code in its domain's `features/<domain>/` folder, using only `pages/`, `components/`,
+  `composables/`, `domain/` and `i18n/`. A feature never imports another feature; what two features
+  share moves to `shared/`. **Why**: The folder tree says what the product does, and a domain can
+  change without touching the others.
+  Enforced by: node --test · conventions::features_hold_only_known_folders
+  Enforced by: node --test · conventions::features_do_not_import_each_other
+- Write user-facing copy as vue-i18n keys (`t('auth.login.forgotPassword')`) in the feature's
+  `i18n/<locale>.json`, one file per locale with the same keys. Never add inline
+  `t('English', 'Español')` copy; the files that still have it may only lose it. Adding a language
+  means a `<locale>.json` beside each message file, the code in `shared/i18n/locales.ts`, and the
+  same list in `resources/views/app.html`. **Why**: Translators work in one file per language, and
+  a missing translation fails the build instead of reaching a reader.
+  Enforced by: node --test · conventions::every_locale_has_the_same_message_keys
+  Enforced by: node --test · conventions::message_keys_used_in_code_exist
+  Enforced by: node --test · conventions::inline_translations_only_shrink
+  Enforced by: node --test · conventions::root_view_ships_the_same_locales
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`,
   `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs,
   listeners, and scheduled logic directly in their own test files. Verify changes with real tests

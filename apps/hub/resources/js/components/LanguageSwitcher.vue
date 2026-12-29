@@ -11,19 +11,21 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { language as currentLocale, setLanguage, t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
+import { language as currentLocale, setLanguage } from '@/lib/locale';
+import { isLocale, LOCALES } from '@/shared/i18n/locales';
 
-const languages = [
-    { value: 'en', name: 'English', code: 'EN' },
-    { value: 'es', name: 'Español', code: 'ES' },
-] as const;
+const { t } = useI18n();
+// Each language is named in itself, so a reader finds theirs whatever the page shows.
+const languages = LOCALES.map((value) => {
+    const name = new Intl.DisplayNames([value], { type: 'language' }).of(value) ?? value;
+    return { value, name: name.charAt(0).toLocaleUpperCase(value) + name.slice(1), code: value.toUpperCase() };
+});
 
-const languageButtonLabel = computed(() => `${t('Language', 'Idioma')}: ${currentLocale.value.toUpperCase()}`);
+const languageButtonLabel = computed(() => `${t('common.language')}: ${currentLocale.value.toUpperCase()}`);
 
 function updateLocale(locale: unknown): void {
-    if (locale === 'en' || locale === 'es') {
-        setLanguage(locale);
-    }
+    if (isLocale(locale)) setLanguage(locale);
 }
 </script>
 
@@ -38,7 +40,7 @@ function updateLocale(locale: unknown): void {
         <DropdownMenuContent align="end" class="min-w-44">
             <DropdownMenuRadioGroup :model-value="currentLocale" @update:model-value="updateLocale">
                 <DropdownMenuGroup>
-                    <DropdownMenuLabel>{{ t('Language', 'Idioma') }}</DropdownMenuLabel>
+                    <DropdownMenuLabel>{{ t('common.language') }}</DropdownMenuLabel>
                     <DropdownMenuRadioItem v-for="language in languages" :key="language.value" :value="language.value">
                         {{ language.name }}
                         <span class="ml-auto text-xs text-muted-foreground">{{ language.code }}</span>
