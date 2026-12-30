@@ -25,7 +25,7 @@ const current = computed(() => modes.value.find((item) => item.value === mode.va
 <template>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
-            <Button :aria-label="t('social.composer.schedule.label')" variant="outline">
+            <Button :aria-label="t('social.composer.schedule.trigger', { mode: current.label })" variant="outline">
                 <component :is="current.icon" data-icon="inline-start" />
                 <span class="max-sm:sr-only">{{ current.label }}</span>
                 <ChevronDown data-icon="inline-end" />

@@ -13,7 +13,7 @@
             "description": "Posts are sent through your own connected profiles. Connect LinkedIn or Threads to start writing."
         },
         "schedule": {
-            "label": "When to publish",
+            "trigger": "{mode}, choose when to publish",
             "now": "Publish now",
             "next": "Next free slot",
             "custom": "Pick a date"

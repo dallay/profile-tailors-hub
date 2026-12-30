@@ -48,7 +48,6 @@ function accountName(network: PublishingChannelKey) {
         <button
             v-for="network in channels"
             :key="network"
-            :aria-label="`${accountName(network)} (${channelDisplayName(network)})`"
             :aria-pressed="selected.includes(network)"
             :class="
                 cn(
@@ -62,6 +61,7 @@ function accountName(network: PublishingChannelKey) {
             @click="emit('toggle', network)"
         >
             <ChannelAvatar :avatar-url="account(network)?.avatarUrl" :name="accountName(network)" :network="network" />
+            <span class="sr-only">{{ accountName(network) }} ({{ channelDisplayName(network) }})</span>
         </button>
         <DropdownMenu v-if="connectable.length && !locked">
             <DropdownMenuTrigger as-child>

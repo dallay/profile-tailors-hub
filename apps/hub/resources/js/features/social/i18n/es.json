@@ -13,7 +13,7 @@
             "description": "Las publicaciones se envían con tus propios perfiles conectados. Conecta LinkedIn o Threads para empezar a escribir."
         },
         "schedule": {
-            "label": "Cuándo publicar",
+            "trigger": "{mode}, elegir cuándo publicar",
             "now": "Publicar ahora",
             "next": "Próximo hueco libre",
             "custom": "Elegir fecha"

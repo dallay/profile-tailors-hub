@@ -5,7 +5,9 @@ import { firstOpenMinute, hourForLocalTime, TIMELINE_HOURS } from '@/features/so
 import { instant, wallTime } from '@/features/social/domain/time';
 import { useI18n } from 'vue-i18n';
 import { Plus } from '@lucide/vue';
+import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Button } from '@/components/ui/button';
+import { channelDisplayName } from '@/features/social/domain/composer';
 import { cn } from '@/lib/utils';
 
 type CalendarEntry = {
@@ -95,13 +97,18 @@ function toggleSlot(date: CalendarDate, hour: number) {
     expandedSlots.value = next;
 }
 
+/** An hour fits two posts, or one post and the link to the rest. */
+function collapsedCount(date: CalendarDate, hour: number) {
+    return slotEntries(date, hour).length > 2 ? 1 : 2;
+}
+
 function visibleEntries(date: CalendarDate, hour: number) {
     const entries = slotEntries(date, hour);
-    return isExpanded(date, hour) ? entries : entries.slice(0, 2);
+    return isExpanded(date, hour) ? entries : entries.slice(0, collapsedCount(date, hour));
 }
 
 function hiddenEntryCount(date: CalendarDate, hour: number) {
-    return Math.max(0, slotEntries(date, hour).length - 2);
+    return Math.max(0, slotEntries(date, hour).length - collapsedCount(date, hour));
 }
 
 function formatDate(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
@@ -273,6 +280,7 @@ onUnmounted(() => clearInterval(clockTimer));
                                 'bg-background',
                                 isPastSlot(date, hour) && 'past-slot cursor-not-allowed',
                                 isExpanded(date, hour) && 'overflow-y-auto',
+                                !isExpanded(date, hour) && 'overflow-hidden',
                             )
                         "
                         class="group/slot relative min-w-0 border-r p-0 last:border-r-0"
@@ -312,7 +320,7 @@ onUnmounted(() => clearInterval(clockTimer));
                         <button
                             v-for="entry in visibleEntries(date, hour)"
                             :key="entry.id"
-                            class="group relative z-10 m-1 flex max-h-20 w-[calc(100%-0.5rem)] min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border bg-card px-2 py-1.5 text-left text-xs shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            class="group relative z-10 mx-1 mt-1 flex w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-1.5 py-1 text-left text-[11px] leading-4 shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                             type="button"
                             @click.stop="emit('edit', entry.id)"
                         >
@@ -320,18 +328,24 @@ onUnmounted(() => clearInterval(clockTimer));
                             <span
                                 class="flex min-w-0 items-center gap-1 text-muted-foreground group-hover:text-foreground"
                             >
-                                <span class="truncate font-medium tabular-nums">{{ formatEntryTime(entry) }}</span>
+                                <SocialProviderIcon
+                                    v-if="entry.network"
+                                    :provider="entry.network"
+                                    aria-hidden="true"
+                                    class="size-3 shrink-0"
+                                />
+                                <span class="sr-only"
+                                    >{{ entry.network ? channelDisplayName(entry.network) : networkName }},
+                                </span>
+                                <span class="shrink-0 font-medium tabular-nums">{{ formatEntryTime(entry) }}</span>
                                 <span class="truncate">· {{ stateLabel(entry.state) }}</span>
-                                <span class="ml-auto shrink-0 text-[10px]">{{
-                                    entry.network ? (entry.network === 'threads' ? 'Threads' : 'LinkedIn') : networkName
-                                }}</span>
                             </span>
-                            <span class="line-clamp-2 leading-4 text-foreground">{{ entry.body }}</span>
+                            <span class="truncate text-foreground">{{ entry.body }}</span>
                         </button>
                         <Button
                             v-if="hiddenEntryCount(date, hour)"
                             :aria-expanded="isExpanded(date, hour)"
-                            class="relative z-10 mx-1 text-muted-foreground"
+                            class="relative z-10 mx-1 mt-0.5 h-5 text-muted-foreground"
                             size="xs"
                             variant="ghost"
                             @click.stop="toggleSlot(date, hour)"

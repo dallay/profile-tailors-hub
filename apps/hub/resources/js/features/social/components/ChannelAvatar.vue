@@ -33,7 +33,8 @@ function initials(name: string) {
 </script>
 
 <template>
-    <span class="relative inline-flex shrink-0">
+    <!-- The account is always named next to its avatar, so the initials stay out of its label. -->
+    <span aria-hidden="true" class="relative inline-flex shrink-0">
         <Avatar :class="sizes[props.size].avatar">
             <AvatarImage v-if="avatarUrl" :src="avatarUrl" alt="" />
             <AvatarFallback class="text-xs font-medium">{{ initials(name) }}</AvatarFallback>

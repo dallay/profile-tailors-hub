@@ -393,7 +393,7 @@ const tileClass = (selected: boolean) =>
                     </p>
                 </TabsContent>
             </Tabs>
-            <DialogFooter class="items-center border-t px-5 py-3 sm:justify-between">
+            <DialogFooter class="m-0 items-center border-t px-5 py-3 sm:justify-between">
                 <p
                     :class="cn('text-sm text-muted-foreground', over && 'font-medium text-destructive')"
                     aria-live="polite"

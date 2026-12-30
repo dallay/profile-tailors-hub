@@ -40,8 +40,44 @@ pub(super) async fn exchange(
     let settings = config.section::<Threads>();
     let base = infrastructure::threads_api_base(settings.api_base_url.as_deref())?;
     let (subject, token, expires_in) = exchange_with_base(&http, code, &base, client_id, secret, redirect).await?;
-    // Threads reports no profile or scopes in this exchange.
-    Some(Profile::bare(subject, token, now().checked_add(expires_in)?))
+    let mut profile = Profile::bare(subject, token, now().checked_add(expires_in)?);
+    if let Some((name, avatar)) = profile_details(&http, &base, &profile.token).await {
+        profile.display_name = name;
+        profile.avatar_url = avatar;
+    }
+    Some(profile)
+}
+
+/// The member's name and picture. The token exchange reports neither, and a connection
+/// still succeeds when this lookup fails.
+pub(super) async fn profile_details(
+    http: &Client,
+    base: &str,
+    token: &str,
+) -> Option<(Option<String>, Option<String>)> {
+    let mut url = api_endpoint(base, "v1.0/me")?;
+    url.query_pairs_mut()
+        .append_pair("fields", "id,username,name,threads_profile_picture_url")
+        .append_pair("access_token", token);
+    let profile = http
+        .get(url)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json::<Value>()
+        .await
+        .ok()?;
+    let text = |key: &str| {
+        profile[key]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    let name = text("name").or_else(|| text("username"));
+    let avatar = text("threads_profile_picture_url").filter(|picture| picture.starts_with("https://"));
+    Some((name, avatar))
 }
 
 pub(super) async fn exchange_with_base(

@@ -74,7 +74,7 @@ async function chooseScheduleMode(page, mode, english = false) {
     next: english ? "Next free slot" : "Próximo hueco libre",
     custom: english ? "Pick a date" : "Elegir fecha",
   };
-  await page.getByRole("button", { name: english ? "When to publish" : "Cuándo publicar", exact: true }).click();
+  await page.getByRole("button", { name: english ? /, choose when to publish$/ : /, elegir cuándo publicar$/ }).click();
   await page.getByRole("menuitemradio", { name: labels[mode], exact: true }).click();
 }
 
@@ -1267,9 +1267,10 @@ test.describe("Social month calendar", () => {
       await more.click();
       // The week opens with its window, so the calendar never waits for a second request.
       await expect(page).toHaveURL(/view=week&network=linkedin&from=\d+&to=\d+&zone=/);
-      await expect(busy).toHaveCount(2);
+      // A crowded hour shows one post and the link to the rest, so nothing spills into the next hour.
+      await expect(busy).toHaveCount(1);
       const hourMore = page.getByRole("button", {
-        name: english ? /^\+3 more scheduled posts$/ : /^\+3 publicaciones programadas más$/,
+        name: english ? /^\+4 more scheduled posts$/ : /^\+4 publicaciones programadas más$/,
       });
       await expect(hourMore).toHaveAttribute("aria-expanded", "false");
       await hourMore.click();

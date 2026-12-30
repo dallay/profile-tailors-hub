@@ -20,7 +20,9 @@ const actions = computed(() => [
 </script>
 
 <template>
-    <article class="w-full overflow-hidden rounded-lg border bg-card font-[system-ui] text-card-foreground shadow-xs">
+    <article
+        class="@container w-full overflow-hidden rounded-lg border bg-card font-[system-ui] text-card-foreground shadow-xs"
+    >
         <header class="flex items-start gap-2 px-4 pt-3">
             <Avatar class="size-12 shrink-0">
                 <AvatarImage v-if="author.avatarUrl" :src="author.avatarUrl" alt="" />
@@ -50,7 +52,8 @@ const actions = computed(() => [
         >
             <span v-for="action in actions" :key="action.label" class="inline-flex items-center gap-1.5 px-2 py-2.5">
                 <component :is="action.icon" class="size-4" />
-                {{ action.label }}
+                <!-- On a narrow card LinkedIn shows the icons alone, as its phone app does. -->
+                <span class="@max-[21rem]:hidden">{{ action.label }}</span>
             </span>
         </footer>
     </article>

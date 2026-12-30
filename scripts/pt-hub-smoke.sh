@@ -78,6 +78,21 @@ export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYP
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database
 # Pin Threads too: a developer's apps/hub/.env may point it at WireMock, and the suite expects it unset up.
 export THREADS_DRIVER=disabled
+# SAAS_SMOKE_SOCIAL=wiremock points LinkedIn and Threads at the local WireMock container instead, for
+# e2e/social-wiremock.spec.mjs: run it with SAAS_SMOKE_GREP="WireMock" after `just infra-up`.
+if [[ "${SAAS_SMOKE_SOCIAL:-}" == "wiremock" ]]; then
+  wiremock="${SAAS_SMOKE_WIREMOCK_URL:-http://localhost:8089}"
+  curl --silent --fail --max-time 2 "$wiremock/__admin/health" >/dev/null || {
+    printf 'WireMock is not answering at %s; start it with: just infra-up\n' "$wiremock" >&2
+    exit 1
+  }
+  export PUBLISHING_DRIVER=linkedin THREADS_DRIVER=threads
+  export LINKEDIN_BASE_URL="$wiremock" LINKEDIN_TOKEN_BASE_URL="$wiremock" LINKEDIN_AUTHORIZATION_BASE_URL="$wiremock"
+  export THREADS_API_BASE_URL="$wiremock" THREADS_AUTHORIZATION_BASE_URL="$wiremock"
+  export LINKEDIN_WIREMOCK_CLIENT_ID=wiremock-linkedin-client LINKEDIN_WIREMOCK_CLIENT_SECRET=wiremock-linkedin-secret
+  export THREADS_WIREMOCK_CLIENT_ID=wiremock-threads-client THREADS_WIREMOCK_CLIENT_SECRET=wiremock-threads-secret
+  export LINKEDIN_REDIRECT_URI="$APP_URL/oauth/linkedin/callback" THREADS_REDIRECT_URI="$APP_URL/oauth/threads/callback"
+fi
 export INERTIA_SSR=false OTEL_SDK_DISABLED=true LOG_LEVEL=info LOG_CHANNEL=stderr
 export PT_HUB_SMOKE_URL="$APP_URL" SAAS_SMOKE_LOG="$scratch/web.log"
 export SAAS_QUEUE_LOG="$scratch/queue.log"
