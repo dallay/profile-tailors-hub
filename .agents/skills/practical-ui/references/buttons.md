@@ -4,7 +4,8 @@
 
 ## Three weights
 
-- Primary: solid brand fill, white text. Max one; none if no action dominates.
+- Primary: solid brand fill, white text (dark text on a light brand fill, as in dark themes; see colour.md). Max
+  one; none if no action dominates.
 - Secondary: brand border and text, no fill. Equal-weight choices both use this.
 - Tertiary: underlined brand text. Least important or destructive actions.
   Hierarchy must not depend on colour alone. Same shape across weights. Avoid light grey secondaries (read as disabled).
