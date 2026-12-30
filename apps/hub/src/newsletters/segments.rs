@@ -24,11 +24,27 @@ pub(crate) struct NewSegment {
 
 pub(crate) async fn list(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Segment>> {
     tx.query(
-        "SELECT g.id,g.name,g.status,g.consent_source,
-         (SELECT COUNT(*) FROM newsletter_subscribers s WHERE s.publication_id=g.publication_id
-            AND (g.status IS NULL OR s.status=g.status)
-            AND (g.consent_source IS NULL OR s.consent_source=g.consent_source)) AS subscriber_count
-         FROM newsletter_segments g WHERE g.publication_id=$1 ORDER BY g.name,g.id LIMIT 100",
+        "WITH subscriber_counts AS (
+             SELECT status, consent_source, COUNT(*) AS cnt
+             FROM newsletter_subscribers
+             WHERE publication_id=$1
+             GROUP BY status, consent_source
+         ),
+         page_segments AS (
+             SELECT id, name, status, consent_source
+             FROM newsletter_segments
+             WHERE publication_id=$1
+             ORDER BY name, id
+             LIMIT 100
+         )
+         SELECT g.id, g.name, g.status, g.consent_source,
+                COALESCE(SUM(c.cnt), 0)::bigint AS subscriber_count
+         FROM page_segments g
+         LEFT JOIN subscriber_counts c
+           ON (g.status IS NULL OR c.status=g.status)
+          AND (g.consent_source IS NULL OR c.consent_source=g.consent_source)
+         GROUP BY g.id, g.name, g.status, g.consent_source
+         ORDER BY g.name, g.id",
     )
     .bind(publication)
     .select_as::<Segment>()
