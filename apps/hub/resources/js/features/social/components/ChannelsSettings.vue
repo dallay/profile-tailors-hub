@@ -2,8 +2,9 @@
 import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Link } from '@inertiajs/vue3';
 import { EllipsisVertical, Plus, Settings } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,8 +61,16 @@ function scheduleHref(network: PublishingChannelKey) {
     return `/w/${props.workspaceId}/publishing?view=preferences&network=${network}`;
 }
 
-function confirmDisconnect(network: PublishingChannelKey) {
-    if (window.confirm(t('social.page.confirmDisconnect'))) void disconnect(network);
+const pendingDisconnect = ref<PublishingChannelKey | null>(null);
+
+async function confirmDisconnect() {
+    const network = pendingDisconnect.value;
+    if (!network || busy.value) return;
+    try {
+        await disconnect(network);
+    } finally {
+        pendingDisconnect.value = null;
+    }
 }
 </script>
 
@@ -155,7 +164,7 @@ function confirmDisconnect(network: PublishingChannelKey) {
                                 <DropdownMenuItem
                                     :disabled="busy"
                                     variant="destructive"
-                                    @select="confirmDisconnect(row.network)"
+                                    @select="pendingDisconnect = row.network"
                                 >
                                     {{ t('social.page.disconnect') }}
                                 </DropdownMenuItem>
@@ -180,5 +189,21 @@ function confirmDisconnect(network: PublishingChannelKey) {
                 </li>
             </ul>
         </div>
+
+        <ConfirmActionDialog
+            :busy="busy"
+            :confirm-label="t('common.confirm.publishing.disconnectConfirm')"
+            :description="t('common.confirm.publishing.disconnectDescription')"
+            :open="Boolean(pendingDisconnect)"
+            :title="
+                pendingDisconnect
+                    ? t('common.confirm.publishing.disconnectTitle', { channel: channelDisplayName(pendingDisconnect) })
+                    : ''
+            "
+            confirm-variant="destructive"
+            @cancel="pendingDisconnect = null"
+            @confirm="confirmDisconnect"
+            @update:open="(value) => !value && (pendingDisconnect = null)"
+        />
     </section>
 </template>

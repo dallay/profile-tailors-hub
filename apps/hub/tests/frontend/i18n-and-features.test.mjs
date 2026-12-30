@@ -80,8 +80,10 @@ test('conventions::message_keys_used_in_code_exist', () => {
     for (const file of sourceFiles()) {
         const source = readFileSync(file, 'utf8');
         if (!source.includes("from 'vue-i18n'")) continue;
+        // A file moving off the legacy helper may keep `t` for it and name vue-i18n's `t` otherwise.
+        const name = /\{\s*t\s*:\s*(\w+)\s*\}\s*=\s*useI18n\(/.exec(source)?.[1] ?? 't';
         const keys = [
-            ...source.matchAll(/\bt\(\s*'([^'\\]*)'/g),
+            ...source.matchAll(new RegExp(`\\b${name}\\(\\s*'([^'\\\\]*)'`, 'g')),
             ...source.matchAll(/<I18nT\b[^>]*\skeypath="([^"]*)"/g),
         ];
         for (const [, key] of keys) {

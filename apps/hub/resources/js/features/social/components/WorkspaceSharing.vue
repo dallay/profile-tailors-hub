@@ -2,16 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { computed, reactive, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,7 +33,6 @@ const preview = ref<TransferCounts>();
 const busy = ref(false);
 const message = ref('');
 const undoing = ref<{ request: TransferRequest; preview: UndoPreview }>();
-const confirmed = ref<TransferRequest>();
 
 const own = computed(() => props.transfers.private);
 // The server counts ideas with posts here, so name items rather than kinds.
@@ -149,18 +139,18 @@ const previewUndo = (request: TransferRequest) =>
     run(async () => {
         const answer = await post<UndoPreview>(`${base.value}/${request.id}/undo`, { dry_run: true }, props.csrf);
         undoing.value = { request, preview: answer };
-        confirmed.value = request;
     }, true);
 
 const undo = () =>
     run(async () => {
-        // The dialog clears `undoing` as it closes, which can happen before this click handler.
-        const request = confirmed.value;
-        undoing.value = undefined;
-        confirmed.value = undefined;
+        const request = undoing.value?.request;
         if (!request) return;
-        await post(`${base.value}/${request.id}/undo`, { dry_run: false }, props.csrf);
-        refresh();
+        try {
+            await post(`${base.value}/${request.id}/undo`, { dry_run: false }, props.csrf);
+            refresh();
+        } finally {
+            undoing.value = undefined;
+        }
     }, true);
 </script>
 
@@ -265,35 +255,36 @@ const undo = () =>
         </CardContent>
     </Card>
 
-    <AlertDialog :open="!!undoing" @update:open="(open) => !open && (undoing = undefined)">
-        <AlertDialogContent v-if="undoing">
-            <AlertDialogHeader>
-                <AlertDialogTitle>{{ t('social.workspaceSharing.undoDialog.title') }} </AlertDialogTitle>
-                <AlertDialogDescription class="grid gap-2">
-                    <span>{{
-                        undoing.request.mine
-                            ? t('social.workspaceSharing.undoDialog.privateAgainForYou', { items: restored })
-                            : t('social.workspaceSharing.undoDialog.privateAgainFor', {
-                                  author: undoing.request.author,
-                                  items: restored,
-                              })
-                    }}</span>
-                    <span v-if="kept">{{ kept }}</span>
-                    <span
-                        v-for="item in undoing.preview.blockers"
-                        :key="item.code"
-                        class="text-destructive"
-                        role="alert"
-                        >{{ blocker(item) }}</span
-                    >
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>{{ t('social.workspaceSharing.undoDialog.keepShared') }}</AlertDialogCancel>
-                <AlertDialogAction :disabled="undoing.preview.blockers.length > 0" @click="undo"
-                    >{{ t('social.workspaceSharing.undoDialog.makePrivate') }}
-                </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :cancel-label="t('social.workspaceSharing.undoDialog.keepShared')"
+        :confirm-disabled="(undoing?.preview.blockers.length ?? 0) > 0"
+        :confirm-label="t('social.workspaceSharing.undoDialog.makePrivate')"
+        :description="
+            undoing
+                ? undoing.request.mine
+                    ? t('social.workspaceSharing.undoDialog.privateAgainForYou', { items: restored })
+                    : t('social.workspaceSharing.undoDialog.privateAgainFor', {
+                          author: undoing.request.author,
+                          items: restored,
+                      })
+                : ''
+        "
+        :open="Boolean(undoing)"
+        :title="t('social.workspaceSharing.undoDialog.title')"
+        confirm-variant="default"
+        @cancel="undoing = undefined"
+        @confirm="undo"
+        @update:open="(value) => !value && (undoing = undefined)"
+    >
+        <div
+            v-if="undoing && (kept || undoing.preview.blockers.length)"
+            class="grid gap-2 text-sm text-muted-foreground"
+        >
+            <p v-if="kept">{{ kept }}</p>
+            <p v-for="item in undoing.preview.blockers" :key="item.code" class="text-destructive" role="alert">
+                {{ blocker(item) }}
+            </p>
+        </div>
+    </ConfirmActionDialog>
 </template>

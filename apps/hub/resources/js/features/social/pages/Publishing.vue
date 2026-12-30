@@ -4,6 +4,7 @@ import { Plus } from '@lucide/vue';
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import AccountSharing from '@/features/social/components/AccountSharing.vue';
 import CalendarNotices from '@/features/social/components/CalendarNotices.vue';
@@ -95,8 +96,40 @@ const { hasVisibleEntries, partialDays, undatedTotal, previewOf } = useCalendarP
 );
 const { paging, listTotal, nextPage, previousPage } = usePostPaging(props, listView);
 const { mediaBase, mediaRefresh, invalidateMedia } = useMediaLibrary(() => props.activeWorkspace.id);
-const { open, busy, error, errorActionLabel, recoverFromError, editor, createAtLocalTime, submit, connect } =
-    usePostComposer(props, { zone, cursor, networkName, setView, refresh });
+const {
+    open,
+    busy,
+    error,
+    errorActionLabel,
+    recoverFromError,
+    editor,
+    createAtLocalTime,
+    submit,
+    connect,
+    selected,
+    pendingConfirm,
+    confirmPending,
+} = usePostComposer(props, { zone, cursor, networkName, setView, refresh });
+const pendingConfirmDialog = computed(() => {
+    if (pendingConfirm.value === 'disconnect') {
+        return {
+            title: t('social.page.confirmDisconnect'),
+            description: t('common.confirm.publishing.disconnectDescription'),
+            confirmLabel: t('common.confirm.publishing.disconnectConfirm'),
+        };
+    }
+    if (pendingConfirm.value === 'delete') {
+        const idea = Boolean(selected.value?.idea);
+        return {
+            title: idea ? t('common.confirm.publishing.deleteIdeaTitle') : t('social.page.confirmDelete'),
+            description: idea
+                ? t('common.confirm.publishing.deleteIdeaDescription')
+                : t('common.confirm.publishing.deleteDraftDescription'),
+            confirmLabel: t('common.confirm.publishing.deleteConfirm'),
+        };
+    }
+    return null;
+});
 
 const entries = computed(() => postList(props.posts, listView.value));
 const preferencesNetwork = computed(() => (props.network === 'threads' ? 'threads' : 'linkedin'));
@@ -304,5 +337,16 @@ onUnmounted(() => clearInterval(timer));
             :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
         />
         <PublishConfirmDialog />
+        <ConfirmActionDialog
+            :busy="busy"
+            :confirm-label="pendingConfirmDialog?.confirmLabel"
+            :description="pendingConfirmDialog?.description"
+            :open="Boolean(pendingConfirm)"
+            :title="pendingConfirmDialog?.title ?? ''"
+            confirm-variant="destructive"
+            @cancel="pendingConfirm = null"
+            @confirm="confirmPending"
+            @update:open="(value) => !value && (pendingConfirm = null)"
+        />
     </WorkspaceShell>
 </template>

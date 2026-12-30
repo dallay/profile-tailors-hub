@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 import { Copy, ImagePlus, Trash2 } from '@lucide/vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -38,6 +39,7 @@ const { t } = useI18n();
 const busy = ref(false),
     message = ref(''),
     notice = ref('');
+const pendingRemove = ref<MediaFile | null>(null);
 const input = ref<HTMLInputElement>();
 const uploadInputId = useId();
 const emptyPage = (): MediaPage => ({ files: [], next_cursor: null, selected: null });
@@ -186,8 +188,14 @@ async function upload() {
     }
 }
 
-async function remove(file: MediaFile) {
-    if (busy.value || !window.confirm(t('social.media.library.confirmRemove'))) return;
+function requestRemove(file: MediaFile) {
+    if (busy.value) return;
+    pendingRemove.value = file;
+}
+
+async function confirmRemove() {
+    const file = pendingRemove.value;
+    if (!file || busy.value) return;
     busy.value = true;
     message.value = '';
     const path = props.path;
@@ -200,6 +208,7 @@ async function remove(file: MediaFile) {
         message.value = t('social.media.library.removeFailed');
     } finally {
         busy.value = false;
+        pendingRemove.value = null;
     }
 }
 </script>
@@ -378,7 +387,7 @@ async function remove(file: MediaFile) {
                         :disabled="busy"
                         size="icon"
                         variant="ghost"
-                        @click="remove(file)"
+                        @click="requestRemove(file)"
                     >
                         <Trash2 />
                     </Button>
@@ -392,6 +401,18 @@ async function remove(file: MediaFile) {
             :file="merging"
             :path="path"
             @merged="merged"
+        />
+        <ConfirmActionDialog
+            v-if="!picker"
+            :busy="busy"
+            :confirm-label="t('common.confirm.media.removeConfirm')"
+            :description="t('common.confirm.media.removeDescription')"
+            :open="Boolean(pendingRemove)"
+            :title="t('social.media.library.confirmRemove')"
+            confirm-variant="destructive"
+            @cancel="pendingRemove = null"
+            @confirm="confirmRemove"
+            @update:open="(value) => !value && (pendingRemove = null)"
         />
     </section>
 </template>

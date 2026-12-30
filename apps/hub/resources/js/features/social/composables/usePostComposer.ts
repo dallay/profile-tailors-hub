@@ -81,6 +81,8 @@ export function usePostComposer(
     const composerPanel = ref<'edit' | 'preview'>('edit');
     const scheduleMode = ref<ScheduleMode>('custom');
     const confirmPublish = ref(false);
+    /** A destructive action waiting for the reader to confirm it in a dialog. */
+    const pendingConfirm = ref<'disconnect' | 'delete' | null>(null);
     let requestKey = '';
     let connectTarget: PublishingChannelKey | undefined;
 
@@ -334,8 +336,12 @@ export function usePostComposer(
         void submit('connect');
     }
 
-    async function submit(action: string) {
+    async function submit(action: string, confirmed = false) {
         if (busy.value) return;
+        if ((action === 'disconnect' || action === 'delete') && !confirmed) {
+            pendingConfirm.value = action;
+            return;
+        }
         const due = instant(local.value, zone.value);
         error.value = null;
         if (action === 'schedule' && (!due || due * 1000 <= Date.now())) {
@@ -345,8 +351,6 @@ export function usePostComposer(
             };
             return;
         }
-        if (action === 'disconnect' && !window.confirm(t('social.page.confirmDisconnect'))) return;
-        if (action === 'delete' && !window.confirm(t('social.page.confirmDelete'))) return;
         busy.value = true;
         try {
             const isConnectionAction = ['connect', 'disconnect'].includes(action);
@@ -441,6 +445,16 @@ export function usePostComposer(
         }
     }
 
+    async function confirmPending() {
+        const action = pendingConfirm.value;
+        if (!action || busy.value) return;
+        try {
+            await submit(action, true);
+        } finally {
+            pendingConfirm.value = null;
+        }
+    }
+
     const composer = {
         open,
         busy,
@@ -477,6 +491,8 @@ export function usePostComposer(
         primaryDisabled,
         scheduleHelp,
         confirmPublish,
+        pendingConfirm,
+        confirmPending,
         zone,
         toggleChannel,
         setChannelBody,

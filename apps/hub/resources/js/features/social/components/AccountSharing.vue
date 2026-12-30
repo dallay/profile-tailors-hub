@@ -2,16 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,8 +36,6 @@ const error = ref('');
 const notice = ref('');
 /** What the open confirmation would share: the reader's own account, or a member's request. */
 const confirming = ref<{ name: string; run: () => Promise<void> }>();
-/** The same action, kept apart because the dialog clears `confirming` before the click runs. */
-const chosen = ref<() => Promise<void>>();
 
 const own = computed(() => props.accounts.filter((account) => account.mine));
 const shared = computed(() => props.accounts.filter((account) => account.visibility === 'workspace'));
@@ -94,7 +83,6 @@ function share(account: ChannelAccount) {
 
 function ask(name: string, action: () => Promise<void>) {
     confirming.value = { name, run: action };
-    chosen.value = action;
 }
 
 function approve(request: ShareRequest) {
@@ -129,11 +117,14 @@ const allowMembers = (account: ChannelAccount, membersCanPublish: boolean) =>
         switchNotice(membersCanPublish, say(accountName(account))),
     );
 
-function confirm() {
-    const action = chosen.value;
-    confirming.value = undefined;
-    chosen.value = undefined;
-    void action?.();
+async function confirm() {
+    const action = confirming.value?.run;
+    if (!action || busy.value) return;
+    try {
+        await action();
+    } finally {
+        confirming.value = undefined;
+    }
 }
 </script>
 
@@ -294,18 +285,16 @@ function confirm() {
         </CardContent>
     </Card>
 
-    <AlertDialog :open="!!confirming" @update:open="(open) => !open && (confirming = undefined)">
-        <AlertDialogContent v-if="confirming">
-            <AlertDialogHeader>
-                <AlertDialogTitle
-                    >{{ t('social.accountSharing.confirm.title', { name: confirming.name }) }}
-                </AlertDialogTitle>
-                <AlertDialogDescription>{{ t('social.accountSharing.confirm.description') }} </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>{{ t('social.accountSharing.confirm.keepPrivate') }}</AlertDialogCancel>
-                <AlertDialogAction @click="confirm">{{ t('social.accountSharing.confirm.share') }}</AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :cancel-label="t('social.accountSharing.confirm.keepPrivate')"
+        :confirm-label="t('social.accountSharing.confirm.share')"
+        :description="t('social.accountSharing.confirm.description')"
+        :open="Boolean(confirming)"
+        :title="confirming ? t('social.accountSharing.confirm.title', { name: confirming.name }) : ''"
+        confirm-variant="default"
+        @cancel="confirming = undefined"
+        @confirm="confirm"
+        @update:open="(value) => !value && (confirming = undefined)"
+    />
 </template>
