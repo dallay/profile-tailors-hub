@@ -502,3 +502,73 @@ async fn batch_gives_each_channel_its_own_images_and_rejects_a_channel_over_its_
     app.assert_database_count("posts", 4).await;
     Ok(())
 }
+
+/// A channel's own images pass the same checks as the shared ones: each must exist in this
+/// workspace and be readable to the author, or nothing is written.
+#[laravel::test]
+async fn batch_rejects_channel_images_the_author_may_not_attach(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let member = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Batch Image Denials").await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: workspace, user_id: member.id, role: "member" })
+        .await?;
+    let outsider = User::factory().create().await?;
+    let elsewhere = create_workspace(&app, &outsider, "Elsewhere").await?;
+    let foreign = shared_image(elsewhere, &outsider, "foreign").await?;
+    let private = shared_image(workspace, &owner, "owners-private").await?;
+    db::table("media_files")
+        .filter(col("id").eq(private))
+        .update(values! { visibility: "private" })
+        .await?;
+    let own = shared_image(workspace, &member, "members-own").await?;
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+
+    // A teammate's private image is hidden as if it did not exist; the others read as unavailable.
+    for (key, image, status) in [
+        ("foreign-image", foreign, 422),
+        ("private-image", private, 404),
+        ("missing-image", uuid::Uuid::new_v4(), 422),
+    ] {
+        let response = app
+            .post(&batch_url)
+            .acting_as(&member)
+            .json(json!({
+                "request_key": key,
+                "action": "save",
+                "body": "Launch",
+                "media_ids": [own],
+                "channels": [
+                    { "network": "linkedin" },
+                    { "network": "threads", "media_ids": [image] }
+                ]
+            }))
+            .await;
+        response.assert_status(status);
+        if status == 422 {
+            let errors: serde_json::Value = response.json();
+            assert!(errors.to_string().contains("no longer available"), "{key}: {errors}");
+        }
+    }
+    app.assert_database_count("posts", 0).await;
+    app.assert_database_count("post_media", 0).await;
+
+    // Shared images that every channel replaced are not attached anywhere, so they are not checked.
+    app.post(&batch_url)
+        .acting_as(&member)
+        .json(json!({
+            "request_key": "replaced-shared",
+            "action": "save",
+            "body": "Launch",
+            "media_ids": [foreign],
+            "channels": [
+                { "network": "linkedin", "media_ids": [own] },
+                { "network": "threads", "media_ids": [] }
+            ]
+        }))
+        .await
+        .assert_ok();
+    assert_eq!(post_images("replaced-shared:linkedin").await?, vec![own]);
+    assert!(post_images("replaced-shared:threads").await?.is_empty());
+    Ok(())
+}

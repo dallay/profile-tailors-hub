@@ -840,16 +840,23 @@ pub(crate) async fn batch_create(
     let action = input.action;
     let shared_body = input.body;
     let shared_images = input.media_ids.unwrap_or_else(|| input.media_id.into_iter().collect());
-    // Every image any channel attaches, each once, so one lookup checks them all.
-    let images: Vec<uuid::Uuid> = std::iter::once(&shared_images)
-        .chain(channels.iter().filter_map(|channel| channel.media_ids.as_ref()))
+    // The images each channel actually attaches: its own list, or the shared one when it has none.
+    // Shared images every channel replaced are not attached anywhere, so they are not checked.
+    let attached: Vec<&Vec<uuid::Uuid>> = channels
+        .iter()
+        .map(|channel| channel.media_ids.as_ref().unwrap_or(&shared_images))
+        .collect();
+    // Every attached image, each once, so one lookup checks them all.
+    let images: Vec<uuid::Uuid> = attached
+        .iter()
+        .copied()
         .flatten()
         .copied()
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let repeated = std::iter::once(&shared_images)
-        .chain(channels.iter().filter_map(|channel| channel.media_ids.as_ref()))
+    let repeated = attached
+        .iter()
         .any(|list| list.iter().collect::<BTreeSet<_>>().len() != list.len());
     let image_list = images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
     let requested_due = input.due;
