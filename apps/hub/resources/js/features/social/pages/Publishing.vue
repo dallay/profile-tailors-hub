@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { Plus } from '@lucide/vue';
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
@@ -21,6 +21,7 @@ import PublishConfirmDialog from '@/features/social/components/PublishConfirmDia
 import PublishingFilters from '@/features/social/components/PublishingFilters.vue';
 import PublishingHeader from '@/features/social/components/PublishingHeader.vue';
 import PublishingPreferences from '@/features/social/components/PublishingPreferences.vue';
+import PublishedPostPopover from '@/features/social/components/PublishedPostPopover.vue';
 import PublishingQueue from '@/features/social/components/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/features/social/components/PublishingWeekCalendar.vue';
 import ReportsPanel from '@/features/social/components/ReportsPanel.vue';
@@ -47,7 +48,7 @@ import {
     type PublishingNetworkFilter,
 } from '@/features/social/domain/composer';
 import { postList, type PostCounts } from '@/features/social/domain/lists';
-import type { PublishingPost } from '@/features/social/domain/posts';
+import { isPublished, type PublishingPost } from '@/features/social/domain/posts';
 import type { Hold } from '@/features/social/domain/queue';
 import type { TransferOverview } from '@/features/social/domain/transfers';
 import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
@@ -150,9 +151,22 @@ function isClosedDay(day: CalendarDate) {
     return calendarLocked.value || isPastDay(day);
 }
 
-function editEntry(id: string) {
+/** A published post opens read-only beside its calendar entry; any other opens in the composer. */
+const viewing = shallowRef<{ post: PublishingPost; anchor: HTMLElement }>();
+
+function openPost(entry: PublishingPost, anchor?: HTMLElement) {
+    if (anchor && isPublished(entry)) viewing.value = { post: entry, anchor };
+    else editor(entry);
+}
+
+function editEntry(id: string, anchor?: HTMLElement) {
     const entry = props.posts.find((item) => item.id === id);
-    if (entry) editor(entry);
+    if (entry) openPost(entry, anchor);
+}
+
+function openDetails(post: PublishingPost) {
+    viewing.value = undefined;
+    editor(post);
 }
 
 /** A day opens the composer at its first time still open: 09:00 on a later day, the next free quarter hour today. */
@@ -302,7 +316,7 @@ onUnmounted(() => clearInterval(timer));
                     :show-network="network === 'all'"
                     :zone="zone"
                     @create="createOnDay"
-                    @edit="editor"
+                    @edit="openPost"
                     @show-week="showWeekOf"
                 />
             </div>
@@ -350,6 +364,15 @@ onUnmounted(() => clearInterval(timer));
             :invalidate-media="invalidateMedia"
             :media-base="mediaBase"
             :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
+        />
+        <PublishedPostPopover
+            :accounts="accounts"
+            :anchor="viewing?.anchor ?? null"
+            :media-base="mediaBase"
+            :post="viewing?.post ?? null"
+            :zone="zone"
+            @close="viewing = undefined"
+            @details="openDetails"
         />
         <PublishConfirmDialog />
         <ConfirmActionDialog

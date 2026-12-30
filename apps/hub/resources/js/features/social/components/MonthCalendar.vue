@@ -18,7 +18,7 @@ defineProps<{
 
 const emit = defineEmits<{
     create: [day: CalendarDate];
-    edit: [entry: PublishingPost];
+    edit: [entry: PublishingPost, anchor: HTMLElement];
     showWeek: [day: CalendarDate];
 }>();
 const { t, locale } = useI18n();
@@ -52,7 +52,7 @@ const weekdays = computed(() =>
             :show-network="showNetwork"
             :zone="zone"
             @create="emit('create', day)"
-            @edit="emit('edit', $event)"
+            @edit="(entry, anchor) => emit('edit', entry, anchor)"
             @show-week="emit('showWeek', day)"
         />
     </div>

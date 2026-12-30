@@ -21,7 +21,7 @@ const props = defineProps<{
     inCurrentMonth: boolean;
 }>();
 
-const emit = defineEmits<{ create: []; edit: [entry: PublishingPost]; showWeek: [] }>();
+const emit = defineEmits<{ create: []; edit: [entry: PublishingPost, anchor: HTMLElement]; showWeek: [] }>();
 const { t, locale } = useI18n();
 const { stateLabel } = usePostLabels();
 const fullDate = computed(() => formatCalendarDate(props.day, locale.value, { dateStyle: 'full' }));
@@ -56,7 +56,7 @@ const shortDate = computed(() => formatCalendarDate(props.day, locale.value, { w
             :key="entry.id"
             class="block w-full min-w-0 overflow-hidden rounded-md border bg-card px-1.5 py-1 text-left text-xs text-foreground shadow-xs hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             type="button"
-            @click="emit('edit', entry)"
+            @click="emit('edit', entry, $event.currentTarget as HTMLElement)"
         >
             <span class="sr-only">{{ fullDate }}, </span>
             <span class="flex min-w-0 items-center gap-1 text-muted-foreground tabular-nums">
