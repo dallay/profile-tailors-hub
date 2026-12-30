@@ -177,8 +177,10 @@ export function contextNavigation(
                 },
             ];
         case 'social': {
-            const channel = publishingNetwork ? `&network=${publishingNetwork}` : '';
-            const socialView = (view: PublishingView) => `${base}/publishing?view=${view}${channel}`;
+            // Sections show every channel; only preferences belong to the channel being looked at.
+            const channel = publishingNetwork && publishingNetwork !== 'all' ? `&network=${publishingNetwork}` : '';
+            const socialView = (view: PublishingView) =>
+                `${base}/publishing?view=${view}${view === 'preferences' ? channel : ''}`;
             const socialLink = (
                 id: string,
                 label: [string, string],
@@ -241,7 +243,10 @@ export function contextNavigation(
                 {
                     id: 'settings',
                     label: ['Settings', 'Configuración'],
-                    items: [socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings')],
+                    items: [
+                        socialLink('channel-settings', ['Channels', 'Canales'], 'channels', 'users'),
+                        socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings'),
+                    ],
                 },
             ];
         }
@@ -444,6 +449,7 @@ const publishingViews = [
     'published',
     'attention',
     'preferences',
+    'channels',
     'insights',
     'reports',
 ] as const;

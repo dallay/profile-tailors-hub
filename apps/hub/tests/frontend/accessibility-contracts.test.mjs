@@ -48,7 +48,7 @@ test('calendar month and year selectors have localized accessible names', () => 
 });
 
 test('hidden media upload input is associated with its visible label', () => {
-    const mediaLibrary = source('../../resources/js/components/publishing/MediaLibrary.vue');
+    const mediaLibrary = source('../../resources/js/features/social/components/MediaLibrary.vue');
 
     assert.match(mediaLibrary, /:id="uploadInputId"/);
     assert.match(mediaLibrary, /:for="uploadInputId"/);
@@ -109,13 +109,13 @@ test('newsletter controls expose explicit accessible names', () => {
         assert.ok(label?.[0].includes(`id="${labelId}"`), `${id} should reference its visible label`);
     }
 
-    const preferences = source('../../resources/js/components/publishing/PublishingPreferences.vue');
+    const preferences = source('../../resources/js/features/social/components/PublishingPreferences.vue');
     assert.match(preferences, /<FieldLabel\s+id="posting-time-zone-label"\s+for="posting-time-zone"/);
     assert.match(preferences, /id="posting-time-zone"[\s\S]*?aria-labelledby="posting-time-zone-label"/);
 });
 
 test('posting schedule add buttons use unique IDs and focus the visible button on errors', () => {
-    const preferences = source('../../resources/js/components/publishing/PublishingPreferences.vue');
+    const preferences = source('../../resources/js/features/social/components/PublishingPreferences.vue');
     const buttonIds = [...preferences.matchAll(/\bid="(add-posting-slot[^"]*)"/g)].map(([, id]) => id);
 
     assert.deepEqual(buttonIds, ['add-posting-slot-empty', 'add-posting-slot']);

@@ -19,7 +19,10 @@ import {
     UsersRound,
 } from '@lucide/vue';
 import { type Component, computed, ref } from 'vue';
+import SidebarChannels from '@/features/social/components/SidebarChannels.vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
+import type { ChannelAccount } from '@/features/social/domain/account-shares';
+import { channelNetworks, type ChannelMap } from '@/features/social/domain/composer';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import CreateWorkspaceDialog from '@/components/dashboard/CreateWorkspaceDialog.vue';
@@ -62,6 +65,10 @@ const page = usePage<{
     workspaces?: Workspace[];
     accountName?: string;
     platformAdmin?: boolean;
+    /** The Publishing page's social accounts, shown as its channels. */
+    accounts?: ChannelAccount[];
+    /** The networks the Publishing page offers. */
+    channels?: ChannelMap;
     csrfToken: string;
 }>();
 const { isMobile, setOpenMobile } = useSidebar();
@@ -139,28 +146,40 @@ async function selectWorkspace(id: string) {
             </Alert>
         </SidebarHeader>
         <SidebarContent :aria-label="t('Product navigation', 'Navegación del producto')" role="navigation">
-            <SidebarGroup v-for="group in groups" :key="group.id">
-                <SidebarGroupLabel>{{ t(...group.label) }}</SidebarGroupLabel>
-                <SidebarMenu>
-                    <SidebarMenuItem v-for="item in group.items" :key="item.id">
-                        <SidebarMenuButton
-                            :is-active="isContextItemActive(page.url, item)"
-                            :tooltip="t(...item.label)"
-                            as-child
-                        >
-                            <Link
-                                :aria-current="isContextItemActive(page.url, item) ? 'page' : undefined"
-                                :aria-label="t(...item.label)"
-                                :href="item.href"
-                                :on-success="() => setOpenMobile(false)"
+            <template v-for="group in groups" :key="group.id">
+                <SidebarChannels
+                    v-if="group.id === 'channels' && page.props.accounts && page.props.activeWorkspace"
+                    :accounts="page.props.accounts"
+                    :channels="page.props.channels ?? {}"
+                    :csrf="page.props.csrfToken"
+                    :networks="channelNetworks(page.props.channels ?? {})"
+                    :url="page.url"
+                    :workspace-id="page.props.activeWorkspace.id"
+                    @navigate="setOpenMobile(false)"
+                />
+                <SidebarGroup v-else>
+                    <SidebarGroupLabel>{{ t(...group.label) }}</SidebarGroupLabel>
+                    <SidebarMenu>
+                        <SidebarMenuItem v-for="item in group.items" :key="item.id">
+                            <SidebarMenuButton
+                                :is-active="isContextItemActive(page.url, item)"
+                                :tooltip="t(...item.label)"
+                                as-child
                             >
-                                <component :is="icons[item.icon]" aria-hidden="true" />
-                                <span>{{ t(...item.label) }}</span>
-                            </Link>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-            </SidebarGroup>
+                                <Link
+                                    :aria-current="isContextItemActive(page.url, item) ? 'page' : undefined"
+                                    :aria-label="t(...item.label)"
+                                    :href="item.href"
+                                    :on-success="() => setOpenMobile(false)"
+                                >
+                                    <component :is="icons[item.icon]" aria-hidden="true" />
+                                    <span>{{ t(...item.label) }}</span>
+                                </Link>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    </SidebarMenu>
+                </SidebarGroup>
+            </template>
         </SidebarContent>
         <SidebarFooter>
             <SidebarMenu>

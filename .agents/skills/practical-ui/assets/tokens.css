@@ -1,0 +1,41 @@
+:root {
+    --brand: var(--primary);
+    --brand-on: var(--primary-foreground);
+    --text-strong: var(--foreground);
+    --text-weak: var(--brand-muted-text);
+    /* Input borders and meaningful icons need 3:1 against fills; the brand's strong border is ~2:1. */
+    --stroke-strong: var(--muted-foreground);
+    --stroke-weak: var(--border);
+    --fill: var(--muted);
+    --surface: var(--background);
+    --surface-raised: var(--card);
+    --surface-overlay: var(--popover);
+    --error: var(--brand-destructive-text);
+    --warning: #854d0e;
+    --success: #166534;
+    --space-xs: 0.5rem;
+    --space-s: 1rem;
+    --space-m: 1.5rem;
+    --space-l: 2rem;
+    --space-xl: 3rem;
+    --space-xxl: 5rem;
+    --radius-s: var(--radius-md);
+    --radius-m: var(--radius);
+    --radius-l: calc(var(--radius) + 8px);
+    --shadow-raised: var(--shadow-sm);
+    --shadow-overlay: var(--shadow-lg);
+    --font-body: var(--font-sans);
+    --text-s: 1rem;
+    --text-body: 1.125rem;
+    --text-h3: 1.5rem;
+    --text-h2: 2rem;
+    --text-h1: 2.5rem;
+    --leading-body: 1.6;
+    --leading-heading: 1.2;
+    --target-min: 48px;
+}
+
+.dark {
+    --warning: #fde68a;
+    --success: #86efac;
+}

@@ -61,6 +61,7 @@ test('context navigation contains only supported product views', () => {
             ['reports', '/w/42/publishing?view=reports'],
             ['linkedin', '/w/42/publishing?network=linkedin'],
             ['threads', '/w/42/publishing?network=threads'],
+            ['channel-settings', '/w/42/publishing?view=channels'],
             ['preferences', '/w/42/publishing?view=preferences'],
         ],
     );
@@ -247,7 +248,7 @@ test('UUID workspace routes keep the active product', () => {
     }
 });
 
-test('social sections keep the selected channel', () => {
+test('social sections show every channel; only preferences keep the one being looked at', () => {
     assert.equal(typeof navigation.publishingNetworkFromUrl, 'function');
     if (typeof navigation.publishingNetworkFromUrl !== 'function') return;
 
@@ -258,9 +259,9 @@ test('social sections keep the selected channel', () => {
 
     const items = navigation.contextNavigation('social', 42, undefined, 'threads').flatMap((group) => group.items);
     const hrefs = Object.fromEntries(items.map(({ id, href }) => [id, href]));
-    assert.equal(hrefs.ideas, '/w/42/publishing?view=ideas&network=threads');
-    assert.equal(hrefs.calendar, '/w/42/publishing?view=week&network=threads');
-    assert.equal(hrefs.queue, '/w/42/publishing?view=queue&network=threads');
+    assert.equal(hrefs.ideas, '/w/42/publishing?view=ideas');
+    assert.equal(hrefs.calendar, '/w/42/publishing?view=week');
+    assert.equal(hrefs.queue, '/w/42/publishing?view=queue');
     assert.equal(hrefs.preferences, '/w/42/publishing?view=preferences&network=threads');
     assert.equal(hrefs.linkedin, '/w/42/publishing?network=linkedin');
     assert.equal(hrefs.threads, '/w/42/publishing?network=threads');

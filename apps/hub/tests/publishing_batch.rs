@@ -372,3 +372,203 @@ async fn batch_publish_dispatches_and_delivers_each_selected_channel(app: Applic
     }
     Ok(())
 }
+
+async fn shared_image(workspace: uuid::Uuid, owner: &User, digest: &str) -> laravel::Result<uuid::Uuid> {
+    db::table("media_blobs")
+        .insert(values! {
+            workspace_id: workspace,
+            digest: digest,
+            content: vec![0x89_u8, 0x50, 0x4e, 0x47],
+            mime: "image/png",
+        })
+        .await?;
+    db::table("media_files")
+        .insert(values! {
+            workspace_id: workspace,
+            user_id: owner.id,
+            created_by: owner.id,
+            visibility: "workspace",
+            digest: digest,
+            name: format!("{digest}.png"),
+        })
+        .await?;
+    Ok(db::table("media_files")
+        .filter(col("workspace_id").eq(workspace))
+        .filter(col("digest").eq(digest))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .unwrap())
+}
+
+async fn post_images(request_key: &str) -> laravel::Result<Vec<uuid::Uuid>> {
+    let post = db::table("posts")
+        .filter(col("request_key").eq(request_key))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .unwrap();
+    db::transaction(async move |tx| {
+        tx.query("SELECT media_id FROM post_media WHERE post_id=$1 ORDER BY position")
+            .bind(post)
+            .select()
+            .await?
+            .into_iter()
+            .map(|row| row.try_get("media_id"))
+            .collect()
+    })
+    .await
+}
+
+#[laravel::test]
+async fn batch_gives_each_channel_its_own_images_and_rejects_a_channel_over_its_limit(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Batch Images").await?;
+    let first = shared_image(workspace, &owner, "first").await?;
+    let second = shared_image(workspace, &owner, "second").await?;
+    let third = shared_image(workspace, &owner, "third").await?;
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+
+    // LinkedIn keeps the shared images; Threads carries only the image chosen for it.
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "per-channel-images",
+            "action": "save",
+            "body": "Launch",
+            "media_ids": [first, second],
+            "channels": [
+                { "network": "linkedin" },
+                { "network": "threads", "media_ids": [third] }
+            ]
+        }))
+        .await
+        .assert_ok();
+    assert_eq!(post_images("per-channel-images:linkedin").await?, vec![first, second]);
+    assert_eq!(post_images("per-channel-images:threads").await?, vec![third]);
+
+    // A channel may also go without images while the others keep theirs.
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "text-only-threads",
+            "action": "save",
+            "body": "Launch",
+            "media_ids": [first],
+            "channels": [
+                { "network": "linkedin" },
+                { "network": "threads", "media_ids": [] }
+            ]
+        }))
+        .await
+        .assert_ok();
+    assert_eq!(post_images("text-only-threads:linkedin").await?, vec![first]);
+    assert!(post_images("text-only-threads:threads").await?.is_empty());
+
+    // An image twice in one channel's list, or more images than a channel takes, rejects the whole batch.
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "repeated-image",
+            "action": "save",
+            "body": "Launch",
+            "channels": [
+                { "network": "linkedin", "media_ids": [first] },
+                { "network": "threads", "media_ids": [second, second] }
+            ]
+        }))
+        .await
+        .assert_status(422);
+    let mut many = Vec::new();
+    for index in 0..21 {
+        many.push(shared_image(workspace, &owner, &format!("many-{index}")).await?);
+    }
+    let response = app
+        .post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "too-many-images",
+            "action": "save",
+            "body": "Launch",
+            "channels": [
+                { "network": "linkedin", "media_ids": [first] },
+                { "network": "threads", "media_ids": many }
+            ]
+        }))
+        .await;
+    response.assert_status(422);
+    let errors: serde_json::Value = response.json();
+    assert!(errors.to_string().contains("Attach at most 20 images."), "{errors}");
+    app.assert_database_count("posts", 4).await;
+    Ok(())
+}
+
+/// A channel's own images pass the same checks as the shared ones: each must exist in this
+/// workspace and be readable to the author, or nothing is written.
+#[laravel::test]
+async fn batch_rejects_channel_images_the_author_may_not_attach(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let member = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Batch Image Denials").await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: workspace, user_id: member.id, role: "member" })
+        .await?;
+    let outsider = User::factory().create().await?;
+    let elsewhere = create_workspace(&app, &outsider, "Elsewhere").await?;
+    let foreign = shared_image(elsewhere, &outsider, "foreign").await?;
+    let private = shared_image(workspace, &owner, "owners-private").await?;
+    db::table("media_files")
+        .filter(col("id").eq(private))
+        .update(values! { visibility: "private" })
+        .await?;
+    let own = shared_image(workspace, &member, "members-own").await?;
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+
+    // A teammate's private image is hidden as if it did not exist; the others read as unavailable.
+    for (key, image, status) in [
+        ("foreign-image", foreign, 422),
+        ("private-image", private, 404),
+        ("missing-image", uuid::Uuid::new_v4(), 422),
+    ] {
+        let response = app
+            .post(&batch_url)
+            .acting_as(&member)
+            .json(json!({
+                "request_key": key,
+                "action": "save",
+                "body": "Launch",
+                "media_ids": [own],
+                "channels": [
+                    { "network": "linkedin" },
+                    { "network": "threads", "media_ids": [image] }
+                ]
+            }))
+            .await;
+        response.assert_status(status);
+        if status == 422 {
+            let errors: serde_json::Value = response.json();
+            assert!(errors.to_string().contains("no longer available"), "{key}: {errors}");
+        }
+    }
+    app.assert_database_count("posts", 0).await;
+    app.assert_database_count("post_media", 0).await;
+
+    // Shared images that every channel replaced are not attached anywhere, so they are not checked.
+    app.post(&batch_url)
+        .acting_as(&member)
+        .json(json!({
+            "request_key": "replaced-shared",
+            "action": "save",
+            "body": "Launch",
+            "media_ids": [foreign],
+            "channels": [
+                { "network": "linkedin", "media_ids": [own] },
+                { "network": "threads", "media_ids": [] }
+            ]
+        }))
+        .await
+        .assert_ok();
+    assert_eq!(post_images("replaced-shared:linkedin").await?, vec![own]);
+    assert!(post_images("replaced-shared:threads").await?.is_empty());
+    Ok(())
+}

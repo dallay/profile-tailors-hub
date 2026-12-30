@@ -140,6 +140,12 @@ async fn respond(State(state): State<MockState>, request: Request<Body>) -> Resp
             StatusCode::OK,
             Some(r#"{"access_token":"mock-threads-short-token","user_id":"mock-threads-user-001"}"#),
         ),
+        ("GET", "/v1.0/me") => (
+            StatusCode::OK,
+            Some(
+                r#"{"id":"mock-threads-user-001","username":"mock_threads","name":"Mock Threads Member","threads_profile_picture_url":"https://media.example/threads.jpg"}"#,
+            ),
+        ),
         ("GET", "/access_token") => (
             StatusCode::OK,
             Some(r#"{"access_token":"mock-threads-long-token","expires_in":5184000}"#),
@@ -241,6 +247,28 @@ async fn threads_oauth_uses_the_configured_mock_base_url() {
             .starts_with("/access_token?grant_type=th_exchange_token")
     );
     assert!(requests[1].uri.contains("access_token=mock-threads-short-token"));
+}
+
+#[tokio::test]
+async fn threads_profile_details_name_the_member_and_keep_only_a_secure_picture() {
+    let mock = MockServer::start().await;
+    let details = threads::profile_details(&Client::new(), &mock.base_url, "mock-threads-long-token").await;
+
+    assert_eq!(
+        details,
+        Some((
+            Some("Mock Threads Member".to_owned()),
+            Some("https://media.example/threads.jpg".to_owned())
+        ))
+    );
+    let requests = mock.requests().await;
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .uri
+            .starts_with("/v1.0/me?fields=id%2Cusername%2Cname%2Cthreads_profile_picture_url")
+    );
+    assert!(requests[0].uri.contains("access_token=mock-threads-long-token"));
 }
 
 #[test]

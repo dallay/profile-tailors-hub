@@ -1,0 +1,367 @@
+<script lang="ts" setup>
+import type { CalendarDate } from '@internationalized/date';
+import { Plus } from '@lucide/vue';
+import { computed, onMounted, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
+import ActionAlert from '@/components/ActionAlert.vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
+import { Button } from '@/components/ui/button';
+import AccountSharing from '@/features/social/components/AccountSharing.vue';
+import CalendarNotices from '@/features/social/components/CalendarNotices.vue';
+import ChannelsSettings from '@/features/social/components/ChannelsSettings.vue';
+import CalendarPeriodNav from '@/features/social/components/CalendarPeriodNav.vue';
+import InsightsPanel from '@/features/social/components/InsightsPanel.vue';
+import MediaLibrary from '@/features/social/components/MediaLibrary.vue';
+import MonthCalendar from '@/features/social/components/MonthCalendar.vue';
+import PostComposerDialog from '@/features/social/components/PostComposerDialog.vue';
+import PostListPanel from '@/features/social/components/PostListPanel.vue';
+import PostListTabs from '@/features/social/components/PostListTabs.vue';
+import PostPager from '@/features/social/components/PostPager.vue';
+import PublishConfirmDialog from '@/features/social/components/PublishConfirmDialog.vue';
+import PublishingFilters from '@/features/social/components/PublishingFilters.vue';
+import PublishingHeader from '@/features/social/components/PublishingHeader.vue';
+import PublishingPreferences from '@/features/social/components/PublishingPreferences.vue';
+import PublishingQueue from '@/features/social/components/PublishingQueue.vue';
+import PublishingWeekCalendar from '@/features/social/components/PublishingWeekCalendar.vue';
+import ReportsPanel from '@/features/social/components/ReportsPanel.vue';
+import WorkspaceSharing from '@/features/social/components/WorkspaceSharing.vue';
+import { useCalendarPeriod } from '@/features/social/composables/useCalendarPeriod';
+import { useCalendarPosts } from '@/features/social/composables/useCalendarPosts';
+import { useMediaLibrary } from '@/features/social/composables/useMediaLibrary';
+import { usePostComposer } from '@/features/social/composables/usePostComposer';
+import { usePostLabels } from '@/features/social/composables/usePostLabels';
+import { usePostPaging } from '@/features/social/composables/usePostPaging';
+import { usePublishingNavigation } from '@/features/social/composables/usePublishingNavigation';
+import { usePublishingView } from '@/features/social/composables/usePublishingView';
+import { useTimeZone } from '@/features/social/composables/useTimeZone';
+import type { ChannelAccount, ShareRequest } from '@/features/social/domain/account-shares';
+import { TIMELINE_HOURS } from '@/features/social/domain/calendar';
+import { openSlotMinute } from '@/features/social/domain/time';
+import {
+    channelNetworks,
+    connectableNetworks,
+    connectedNetworks,
+    type ChannelMap,
+    type DeliveryTarget,
+    type PublishingCapability,
+    type PublishingNetworkFilter,
+} from '@/features/social/domain/composer';
+import { postList, type PostCounts } from '@/features/social/domain/lists';
+import type { PublishingPost } from '@/features/social/domain/posts';
+import type { Hold } from '@/features/social/domain/queue';
+import type { TransferOverview } from '@/features/social/domain/transfers';
+import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
+
+const props = defineProps<{
+    activeWorkspace: { id: string; name: string; role: string };
+    /** One window of posts: a page of the current list, or the calendar's visible days. */
+    posts: PublishingPost[];
+    nextCursor: string | null;
+    prevCursor: string | null;
+    postCounts: PostCounts;
+    calendar: { days: { day: string; total: number }[]; undated: number } | null;
+    heldSlots: Hold[];
+    transfers: TransferOverview;
+    accounts: ChannelAccount[];
+    accountShares: ShareRequest[];
+    network: PublishingNetworkFilter;
+    channels: ChannelMap;
+    csrfToken: string;
+    connected: boolean;
+    driver: string;
+    deliveryTarget: DeliveryTarget;
+    schedule: { enabled: boolean; timeZone: string; slots: { weekday: number; localTime: string }[] };
+    upcomingSlots: number[];
+    capabilities: PublishingCapability;
+    /** Whether the server can search Unsplash. */
+    unsplash?: boolean;
+}>();
+
+const { t } = useI18n();
+const { stateLabel, errorText } = usePostLabels();
+const { view, listView, networkName, pageTitle, isCalendar, showListTabs, showCalendarModes, isPaged } =
+    usePublishingView(() => props.network);
+const { zone, zones } = useTimeZone();
+const { cursor, dates, periodLabel, loading, tick, move, goToday, isPastDay, isToday, isInCurrentMonth } =
+    useCalendarPeriod(view, zone);
+const { setView, setNetwork, refresh } = usePublishingNavigation({
+    workspaceId: () => props.activeWorkspace.id,
+    network: () => props.network,
+    view,
+    cursor,
+    zone,
+});
+const { hasVisibleEntries, partialDays, undatedTotal, previewOf } = useCalendarPosts(
+    () => props.posts,
+    () => props.calendar,
+    dates,
+    zone,
+);
+const { paging, listTotal, nextPage, previousPage } = usePostPaging(props, listView);
+const { mediaBase, mediaRefresh, invalidateMedia } = useMediaLibrary(() => props.activeWorkspace.id);
+const {
+    open,
+    busy,
+    error,
+    errorActionLabel,
+    recoverFromError,
+    editor,
+    createAtLocalTime,
+    submit,
+    connect,
+    selected,
+    pendingConfirm,
+    confirmPending,
+} = usePostComposer(props, { zone, cursor, networkName, setView, refresh });
+const pendingConfirmDialog = computed(() => {
+    if (pendingConfirm.value === 'disconnect') {
+        return {
+            title: t('social.page.confirmDisconnect'),
+            description: t('common.confirm.publishing.disconnectDescription'),
+            confirmLabel: t('common.confirm.publishing.disconnectConfirm'),
+        };
+    }
+    if (pendingConfirm.value === 'delete') {
+        const idea = Boolean(selected.value?.idea);
+        return {
+            title: idea ? t('common.confirm.publishing.deleteIdeaTitle') : t('social.page.confirmDelete'),
+            description: idea
+                ? t('common.confirm.publishing.deleteIdeaDescription')
+                : t('common.confirm.publishing.deleteDraftDescription'),
+            confirmLabel: t('common.confirm.publishing.deleteConfirm'),
+        };
+    }
+    return null;
+});
+
+const entries = computed(() => postList(props.posts, listView.value));
+const preferencesNetwork = computed(() => (props.network === 'threads' ? 'threads' : 'linkedin'));
+const owner = computed(() => props.activeWorkspace.role === 'owner');
+const connectedChannels = computed(() => connectedNetworks(props.channels));
+/** With no channel to post to the calendar has nowhere to plan a post; drafts-only channels take drafts. */
+const calendarLocked = computed(
+    () =>
+        connectedChannels.value.length === 0 &&
+        !channelNetworks(props.channels).some((network) => props.channels[network].driver === 'disabled'),
+);
+const unconnectedChannels = computed(() => connectableNetworks(props.channels));
+
+function isClosedDay(day: CalendarDate) {
+    return calendarLocked.value || isPastDay(day);
+}
+
+function editEntry(id: string) {
+    const entry = props.posts.find((item) => item.id === id);
+    if (entry) editor(entry);
+}
+
+/** A day opens the composer at its first time still open: 09:00 on a later day, the next free quarter hour today. */
+function createOnDay(day: CalendarDate) {
+    tick();
+    if (isClosedDay(day)) return;
+    const key = day.toString();
+    const hours = isToday(day) ? TIMELINE_HOURS : [9];
+    for (const hour of hours) {
+        const minute = openSlotMinute(key, hour, zone.value, Date.now());
+        if (minute !== null) return editor(undefined, key, hour, minute);
+    }
+    editor(undefined, key);
+}
+
+function showWeekOf(day: CalendarDate) {
+    cursor.value = day;
+    setView('week');
+}
+
+let timer: ReturnType<typeof setInterval>;
+onMounted(() => {
+    timer = setInterval(() => {
+        tick();
+        if (!open.value && !document.hidden && props.postCounts.queue > 0) refresh();
+    }, 15000);
+});
+onUnmounted(() => clearInterval(timer));
+</script>
+<template>
+    <WorkspaceShell :title="pageTitle">
+        <template #toolbar>
+            <Button size="sm" @click="editor()">
+                <Plus />
+                {{ t('social.page.newPost') }}
+            </Button>
+        </template>
+        <PublishingHeader
+            :busy="busy"
+            :channels="channels"
+            :connected="connected"
+            :driver="driver"
+            :network="network"
+            :network-name="networkName"
+            :title="pageTitle"
+            :workspace-name="activeWorkspace.name"
+            @connect="submit('connect')"
+            @disconnect="submit('disconnect')"
+        />
+        <ActionAlert
+            v-if="error && !open"
+            :message="error.message"
+            :action-label="errorActionLabel"
+            :action-disabled="busy"
+            @action="recoverFromError"
+        />
+        <div
+            v-if="view !== 'media' && view !== 'preferences' && view !== 'channels'"
+            class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b"
+        >
+            <PostListTabs
+                v-if="showListTabs"
+                :counts="postCounts"
+                :network="network"
+                :view="view"
+                :workspace-id="activeWorkspace.id"
+            />
+            <CalendarPeriodNav v-else-if="isCalendar" :period-label="periodLabel" @move="move" @today="goToday" />
+            <PublishingFilters
+                v-model:zone="zone"
+                :network="network"
+                :networks="connectedChannels"
+                :show-calendar-modes="showCalendarModes"
+                :view="view"
+                :zones="zones"
+                @network="setNetwork"
+                @view="setView"
+            />
+        </div>
+        <MediaLibrary
+            v-if="view === 'media'"
+            :csrf="csrfToken"
+            :invalidate="invalidateMedia"
+            :path="mediaBase"
+            :refresh="mediaRefresh"
+        />
+        <ChannelsSettings
+            v-else-if="view === 'channels'"
+            :accounts="accounts"
+            :channels="channels"
+            :csrf="csrfToken"
+            :workspace-id="activeWorkspace.id"
+        />
+        <div v-else-if="view === 'preferences'" class="grid gap-8">
+            <PublishingPreferences
+                :schedule="schedule"
+                :workspace-id="activeWorkspace.id"
+                :network="preferencesNetwork"
+            />
+            <AccountSharing
+                :accounts="accounts"
+                :csrf="csrfToken"
+                :owner="owner"
+                :requests="accountShares"
+                :workspace-id="activeWorkspace.id"
+            />
+            <WorkspaceSharing
+                :csrf="csrfToken"
+                :owner="owner"
+                :transfers="transfers"
+                :workspace-id="activeWorkspace.id"
+            />
+        </div>
+        <InsightsPanel v-else-if="view === 'insights'" :counts="postCounts" :network-name="networkName" />
+        <ReportsPanel v-else-if="view === 'reports'" :counts="postCounts" :network-name="networkName" />
+        <section v-else-if="isCalendar" class="min-w-0">
+            <div :aria-busy="loading" class="min-w-0">
+                <CalendarNotices
+                    :connectable="unconnectedChannels"
+                    :empty="!hasVisibleEntries"
+                    :loading="loading"
+                    :locked="calendarLocked"
+                    :partial-days="view === 'week' ? partialDays : []"
+                    :undated="undatedTotal"
+                    @connect="connect"
+                    @open-all="setView('list')"
+                    @open-drafts="setView('drafts')"
+                />
+                <PublishingWeekCalendar
+                    v-if="view === 'week'"
+                    :dates="dates"
+                    :entries="entries"
+                    :locked="calendarLocked"
+                    :network-name="networkName"
+                    :state-label="stateLabel"
+                    :zone="zone"
+                    @create="(day, hour, minute) => editor(undefined, day, hour, minute)"
+                    @edit="editEntry"
+                />
+                <MonthCalendar
+                    v-else
+                    :dates="dates"
+                    :is-in-current-month="isInCurrentMonth"
+                    :is-past-day="isClosedDay"
+                    :is-today="isToday"
+                    :preview-of="previewOf"
+                    :show-network="network === 'all'"
+                    :zone="zone"
+                    @create="createOnDay"
+                    @edit="editor"
+                    @show-week="showWeekOf"
+                />
+            </div>
+        </section>
+        <PublishingQueue
+            v-else-if="view === 'queue'"
+            :entries="entries"
+            :error-label="errorText"
+            :held="network === 'all' ? [] : heldSlots"
+            :media-base="mediaBase"
+            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${preferencesNetwork}`"
+            :schedule-enabled="network === 'all' ? true : schedule.enabled && schedule.slots.length > 0"
+            :slots="prevCursor || network === 'all' ? [] : upcomingSlots"
+            :state-label="stateLabel"
+            :zone="zone"
+            @create="createAtLocalTime"
+            @edit="editEntry"
+        />
+        <PostListPanel
+            v-else
+            :busy="busy"
+            :connected="connected"
+            :driver="driver"
+            :entries="entries"
+            :media-base="mediaBase"
+            :view="view"
+            :zone="zone"
+            @connect="submit('connect')"
+            @create="editor()"
+            @edit="editEntry"
+        />
+        <PostPager
+            v-if="isPaged && (prevCursor || nextCursor)"
+            :disabled="busy || paging"
+            :next-cursor="nextCursor"
+            :prev-cursor="prevCursor"
+            :shown="posts.length"
+            :total="listTotal"
+            @next="nextPage"
+            @previous="previousPage"
+        />
+        <PostComposerDialog
+            :accounts="accounts"
+            :csrf="csrfToken"
+            :invalidate-media="invalidateMedia"
+            :media-base="mediaBase"
+            :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
+        />
+        <PublishConfirmDialog />
+        <ConfirmActionDialog
+            :busy="busy"
+            :confirm-label="pendingConfirmDialog?.confirmLabel"
+            :description="pendingConfirmDialog?.description"
+            :open="Boolean(pendingConfirm)"
+            :title="pendingConfirmDialog?.title ?? ''"
+            confirm-variant="destructive"
+            @cancel="pendingConfirm = null"
+            @confirm="confirmPending"
+            @update:open="(value) => !value && (pendingConfirm = null)"
+        />
+    </WorkspaceShell>
+</template>
