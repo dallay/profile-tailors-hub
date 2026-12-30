@@ -129,6 +129,12 @@
             "tomorrow": "Tomorrow",
             "noTime": "No time",
             "draft": "Draft"
+        },
+        "published": {
+            "label": "Published post by {author}, {when}",
+            "state": "Published",
+            "details": "Open the full post",
+            "live": "Go to live post"
         }
     },
     "queue": {

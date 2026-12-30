@@ -129,6 +129,12 @@
             "tomorrow": "Mañana",
             "noTime": "Sin hora",
             "draft": "Borrador"
+        },
+        "published": {
+            "label": "Publicación de {author}, {when}",
+            "state": "Publicada",
+            "details": "Abrir la publicación completa",
+            "live": "Ver publicación en vivo"
         }
     },
     "queue": {

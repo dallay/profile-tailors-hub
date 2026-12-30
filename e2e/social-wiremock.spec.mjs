@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { enroll } from "./fixtures/pt-hub.mjs";
+import { enroll, sql } from "./fixtures/pt-hub.mjs";
 
 const base = new URL(process.env.PT_HUB_SMOKE_URL);
 
@@ -163,6 +163,34 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await page.goto(`/w/${workspace}/publishing?view=list&network=all`);
   await expect(page.getByText("Test mode").first()).toBeVisible();
   await shot(page, "06-sent-list");
+
+  // A post that went out live opens read-only beside its calendar entry, with a link to it; a test
+  // result still opens in the composer. WireMock runs end in test mode, so the live result is set here.
+  const urn = "urn:li:share:7280000000000000001";
+  sql(
+    `UPDATE publications SET state='published', external_id='${urn}' FROM posts
+     WHERE publications.post_id=posts.id AND posts.body='${single}'`,
+  );
+  await page.goto(`/w/${workspace}/publishing?view=month&network=all`);
+  await page.getByRole("button", { name: new RegExp(single) }).click();
+  const published = page.getByRole("dialog", { name: /^Published post by / });
+  await expect(published).toContainText(single);
+  await expect(published).toContainText(new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date()));
+  await expect(published.getByRole("link", { name: "Go to live post" })).toHaveAttribute(
+    "href",
+    `https://www.linkedin.com/feed/update/${urn}/`,
+  );
+  await expect(published.locator('img[src*="/media/"]')).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Run test post", exact: true })).toHaveCount(0);
+  await shot(page, "06a-published-popover");
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+  await published.getByRole("button", { name: "Open the full post" }).click();
+  await expect(published).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByLabel("Post text", { exact: true })).not.toBeEditable();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: new RegExp(threadsCopy) }).click();
+  await expect(page.getByRole("dialog").getByLabel("Post text", { exact: true })).toHaveValue(threadsCopy);
+  await page.keyboard.press("Escape");
 
   // Two networks, scheduled from a calendar slot: both appear on the calendar, nothing is sent yet.
   since = Date.now();

@@ -31,7 +31,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     create: [day: string, hour: number, minute: number];
-    edit: [entryId: string];
+    edit: [entryId: string, anchor: HTMLElement];
 }>();
 
 const viewport = ref<HTMLElement>();
@@ -321,7 +321,7 @@ onUnmounted(() => clearInterval(clockTimer));
                             :key="entry.id"
                             class="group relative z-10 mx-1 mt-1 flex w-[calc(100%-0.5rem)] min-w-0 flex-col overflow-hidden rounded-md border bg-card px-1.5 py-1 text-left text-[11px] leading-4 shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                             type="button"
-                            @click.stop="emit('edit', entry.id)"
+                            @click.stop="emit('edit', entry.id, $event.currentTarget as HTMLElement)"
                         >
                             <span class="sr-only">{{ formatDate(date, { dateStyle: 'full' }) }}, </span>
                             <span
