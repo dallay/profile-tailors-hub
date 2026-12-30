@@ -135,6 +135,12 @@ pub(crate) fn list_url(
     )
 }
 
+// Workspace mutations take exclusive locks first. A shared lock lets concurrent readers
+// coexist while membership removal, archive, and sender changes still wait for active reads.
+async fn authorize_read(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
+    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Shared).await
+}
+
 async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
     crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Exclusive).await
 }
@@ -160,7 +166,7 @@ pub(crate) async fn overview(
     workspace: uuid::Uuid,
     user: uuid::Uuid,
 ) -> laravel::Result<Overview> {
-    authorize(tx, workspace, user).await?;
+    authorize_read(tx, workspace, user).await?;
     let drafts = tx
         .query(
             "SELECT id,subject FROM newsletter_campaigns
@@ -251,7 +257,7 @@ pub(crate) async fn campaign(
     CampaignDetail,
 )> {
     db::transaction(async move |tx| {
-        authorize(tx, workspace, user).await?;
+        authorize_read(tx, workspace, user).await?;
         detail(tx, workspace, id, requested).await
     })
     .await
@@ -270,7 +276,7 @@ pub(crate) async fn campaign_review(
     review::Review,
 )> {
     db::transaction(async move |tx| {
-        let role = authorize(tx, workspace, user).await?;
+        let role = authorize_read(tx, workspace, user).await?;
         let (publications, publication, detail) = detail(tx, workspace, id, requested).await?;
         if detail.state != "draft" {
             return Err(laravel::abort(404));
@@ -428,7 +434,7 @@ pub(crate) async fn list(
         campaigns_page,
     } = input;
     db::transaction(async move |tx| {
-        let role = authorize(tx, workspace, user).await?;
+        let role = authorize_read(tx, workspace, user).await?;
         let (publications, active_publication) = publications::select(tx, workspace, publication_id).await?;
         let active_segment = if let Some(id) = segment_id {
             if role != Role::Owner {

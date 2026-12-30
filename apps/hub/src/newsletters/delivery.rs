@@ -74,7 +74,7 @@ async fn final_gate(tx: &mut Transaction<'_>, claim: &Claim) -> laravel::Result<
     if !address_locked {
         return Ok(FinalGate::Contended);
     }
-    let locked = tx.query("SELECT 1 FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id WHERE d.campaign_id=$1 AND d.subscriber_id=$2 AND d.provider_ref=$3 AND d.pre_io_claim_ref=$3 AND d.attempts=$4 AND d.state='sending' AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL FOR UPDATE OF d,c,s,w SKIP LOCKED")
+    let locked = tx.query("SELECT 1 FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id WHERE d.campaign_id=$1 AND d.subscriber_id=$2 AND d.provider_ref=$3 AND d.pre_io_claim_ref=$3 AND d.attempts=$4 AND d.state='sending' AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL FOR UPDATE OF d,c,s SKIP LOCKED FOR SHARE OF w SKIP LOCKED")
         .bind(claim.campaign).bind(claim.subscriber).bind(&claim.reference).bind(claim.attempt).select_one().await?;
     if locked.is_none() {
         // A skipped row is not a revoked consent. Retry outside the transaction if the same
@@ -274,7 +274,7 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
                 JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id
                 WHERE sr.campaign_id=c.id AND q.status='active' AND r.status IN ('running','waiting','completed')
               ))
-            ORDER BY d.campaign_id,d.subscriber_id LIMIT 1 FOR UPDATE OF d,s,w SKIP LOCKED",
+            ORDER BY d.campaign_id,d.subscriber_id LIMIT 1 FOR UPDATE OF d,s SKIP LOCKED FOR SHARE OF w SKIP LOCKED",
             )
             .bind(now)
             .select_one()

@@ -9,6 +9,9 @@ use crate::workspaces::Role;
 pub(crate) enum Lock {
     /// Reads workspace archival and membership state without taking row locks.
     Unlocked,
+    /// Locks the workspace and membership rows (`FOR SHARE OF w,m`) for the transaction,
+    /// allowing concurrent readers while workspace mutations (`FOR UPDATE`) wait.
+    Shared,
     /// Locks the workspace and membership rows (`FOR UPDATE OF w,m`) for the transaction.
     Exclusive,
 }
@@ -23,6 +26,10 @@ async fn query_role(
         Lock::Unlocked => {
             "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id \
              WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2"
+        }
+        Lock::Shared => {
+            "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id \
+             WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR SHARE OF w,m"
         }
         Lock::Exclusive => {
             "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id \
@@ -176,7 +183,7 @@ mod tests {
         let outsider = as_uuid(4usize);
 
         let run = async {
-            for lock in [Lock::Unlocked, Lock::Exclusive] {
+            for lock in [Lock::Unlocked, Lock::Shared, Lock::Exclusive] {
                 let mut outcome = None;
                 let _rollback: laravel::Result<()> = db::transaction(async |tx| {
                     outcome = Some(
@@ -237,6 +244,45 @@ mod tests {
             })
             .await;
             unlocked_outcome.expect("unlocked check should execute")?;
+
+            // Shared queries must allow concurrent FOR SHARE locks while blocking FOR UPDATE locks.
+            let mut shared_outcome = None;
+            let _rollback: laravel::Result<()> = db::transaction(async |tx| {
+                shared_outcome = Some(
+                    async {
+                        assert_eq!(role(tx, active, owner, Lock::Shared).await?, Role::Owner);
+                        external
+                            .batch_execute(
+                                "SELECT id FROM workspaces WHERE name='Workspace access active' FOR SHARE NOWAIT",
+                            )
+                            .await
+                            .map_err(failure)?;
+                        external
+                            .batch_execute(
+                                "SELECT m.user_id FROM workspace_memberships m JOIN users u ON u.id=m.user_id \
+                                 WHERE u.email='ws-access-owner@example.test' FOR SHARE OF m NOWAIT",
+                            )
+                            .await
+                            .map_err(failure)?;
+                        expect_locked(
+                            &external,
+                            "SELECT id FROM workspaces WHERE name='Workspace access active' FOR UPDATE NOWAIT",
+                        )
+                        .await?;
+                        expect_locked(
+                            &external,
+                            "SELECT m.user_id FROM workspace_memberships m JOIN users u ON u.id=m.user_id \
+                             WHERE u.email='ws-access-owner@example.test' FOR UPDATE OF m NOWAIT",
+                        )
+                        .await?;
+                        Ok::<(), laravel::Error>(())
+                    }
+                    .await,
+                );
+                Err(laravel::Error::msg("release test locks"))
+            })
+            .await;
+            shared_outcome.expect("shared check should execute")?;
 
             // Exclusive queries must hold FOR UPDATE OF w,m locks until transaction end.
             let mut locked_outcome = None;

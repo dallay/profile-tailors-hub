@@ -12,7 +12,7 @@ pub(crate) async fn overview(
     workspace: uuid::Uuid,
     user: uuid::Uuid,
 ) -> laravel::Result<Overview> {
-    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Exclusive).await?;
+    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Shared).await?;
 
     let row = tx
         .query(

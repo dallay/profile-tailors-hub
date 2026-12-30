@@ -1159,7 +1159,7 @@ pub(crate) async fn overview(
         user,
         threads: false,
     };
-    access::authorize(tx, actor, Action::View).await?;
+    access::authorize_read(tx, actor).await?;
 
     let drafts = tx
         .query(
