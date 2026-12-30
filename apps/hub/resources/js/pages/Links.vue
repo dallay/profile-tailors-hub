@@ -736,8 +736,7 @@ async function savePreferences() {
                             class="font-medium text-brand-red-text underline"
                             rel="noopener noreferrer"
                             target="_blank"
-                            >{{ address(link) }}</a
-                        ><span v-else class="font-medium">{{ link.slug }}</span>
+                            >{{ address(link) }}</a><span v-else class="font-medium">{{ link.slug }}</span>
                         <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
                         <p v-if="link.collection_name" class="text-xs text-muted-foreground">
                             {{ t('Collection: ', 'Colección: ') }}{{ link.collection_name }}
