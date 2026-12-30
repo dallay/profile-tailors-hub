@@ -4,6 +4,8 @@ use laravel::{
 };
 use serde::Serialize;
 
+use crate::workspaces::access::{self, Lock};
+
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ResendAccount {
@@ -18,20 +20,6 @@ pub(crate) struct ResendAccount {
 pub(crate) struct ResendKeyInput {
     #[validate(required, max_length(512))]
     api_key: String,
-}
-
-async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
-    let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if row.try_get::<String>("role")? != "owner" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
 }
 
 pub(crate) async fn resend_status(tx: &mut Transaction<'_>, workspace: uuid::Uuid) -> laravel::Result<ResendAccount> {
@@ -99,7 +87,7 @@ pub(crate) async fn store_resend_key(
         .rev()
         .collect::<String>();
     db::transaction(async move |tx| {
-        authorize_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         if let Some(existing) = tx
             .query("SELECT encrypted_key FROM newsletter_provider_accounts WHERE workspace_id=$1 AND provider='resend' FOR UPDATE")
             .bind(workspace)
@@ -146,7 +134,7 @@ pub(crate) async fn store_resend_key(
 
 pub(crate) async fn delete_resend_key(workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
-        authorize_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         let has_dependencies = tx
             .query(
                 "SELECT 1 FROM newsletter_domains WHERE workspace_id=$1

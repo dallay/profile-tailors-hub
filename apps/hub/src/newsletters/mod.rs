@@ -136,38 +136,13 @@ pub(crate) fn list_url(
 }
 
 async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
-    let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    match row.try_get::<String>("role")?.as_str() {
-        "owner" => Ok(Role::Owner),
-        "member" => Ok(Role::Member),
-        _ => Err(laravel::abort(500)),
-    }
+    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Exclusive).await
 }
 
 /// Sending to the subscriber list and suppressing a subscriber are owner actions, because both
 /// act on every contact of the workspace from its own sending identity.
 async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
-    let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?;
-    let Some(row) = row else {
-        return Err(laravel::abort(404));
-    };
-    let role = match row.try_get::<String>("role")?.as_str() {
-        "owner" => Role::Owner,
-        "member" => Role::Member,
-        _ => return Err(laravel::abort(500)),
-    };
-    if role != Role::Owner {
+    if authorize(tx, workspace, user).await? != Role::Owner {
         return Err(laravel::abort(403));
     }
     Ok(())
