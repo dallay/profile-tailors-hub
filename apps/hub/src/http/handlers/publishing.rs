@@ -52,9 +52,10 @@ impl Channel {
         Ok(author)
     }
 
+    /// What a page lists: every channel unless the address names one.
     pub(super) fn network_scope(self, scope: Scope, user: &User) -> laravel::Result<NetworkScope> {
         match self.network.as_deref() {
-            Some("all") => Ok(NetworkScope::All {
+            None | Some("all") => Ok(NetworkScope::All {
                 workspace: scope.workspace,
                 user: user.id,
             }),
