@@ -117,6 +117,9 @@ const unconnected = computed(() =>
                 >
                     <Link
                         :aria-current="isContextItemActive(url, row.link) ? 'page' : undefined"
+                        :aria-describedby="
+                            row.account?.health === 'needs_reconnect' ? `channel-reconnect-${row.network}` : undefined
+                        "
                         :aria-label="`${row.name} (${channelDisplayName(row.network)})`"
                         :href="row.link.href"
                         :on-success="() => emit('navigate')"
@@ -129,9 +132,12 @@ const unconnected = computed(() =>
                             size="sm"
                         />
                         <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
-                        <span v-if="row.account?.health === 'needs_reconnect'" class="text-xs text-destructive">{{
-                            t('social.channels.reconnect')
-                        }}</span>
+                        <span
+                            v-if="row.account?.health === 'needs_reconnect'"
+                            :id="`channel-reconnect-${row.network}`"
+                            class="text-xs text-destructive"
+                            >{{ t('social.channels.reconnect') }}</span
+                        >
                     </Link>
                 </SidebarMenuButton>
             </SidebarMenuItem>

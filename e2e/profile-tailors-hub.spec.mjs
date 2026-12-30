@@ -1173,7 +1173,7 @@ test("Social post lists show their counts and keep the channel", async ({ page }
   }
 });
 
-test("Social week calendar needs a channel, closes past hours, and keeps the current hour open while it has time", async ({
+test("Social week calendar takes drafts for a drafts-only channel, closes past hours, and keeps the current hour open while it has time", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -1187,12 +1187,13 @@ test("Social week calendar needs a channel, closes past hours, and keeps the cur
       .getAttribute("href");
     const workspace = /\/w\/([0-9a-f-]{36})\/publishing/.exec(socialHref ?? "")?.[1];
     expect(workspace).toBeDefined();
-    // Nothing connected: the calendar plans nothing and says how to change that.
+    // Nothing connected, but Threads takes drafts here: the calendar stays open for them. With no channel
+    // at all it locks; the WireMock journey covers that. The filter stays so LinkedIn can be left.
     await page.goto(`/w/${workspace}/publishing?view=week&network=linkedin`);
-    await expect(page.getByText("Connect a channel to plan posts on the calendar.")).toBeVisible();
     await expect(page.locator("[data-calendar-slot]").first()).toBeVisible();
-    await expect(page.locator("[data-calendar-slot]:not([disabled])")).toHaveCount(0);
-    await expect(page.getByRole("group", { name: "Channel filter" })).toHaveCount(0);
+    await expect(page.getByText("Connect a channel to plan posts on the calendar.")).toHaveCount(0);
+    await expect(page.locator("[data-calendar-slot]:not([disabled])").first()).toBeVisible();
+    await expect(page.getByRole("group", { name: "Channel filter" })).toBeVisible();
 
     await page.goto(`/w/${workspace}/publishing?network=linkedin`);
     await page.getByRole("button", { name: "Connect simulator", exact: true }).click();

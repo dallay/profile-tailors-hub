@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { firstOpenMinute, hourForLocalTime, TIMELINE_HOURS } from '@/features/social/domain/calendar';
-import { instant, wallTime } from '@/features/social/domain/time';
+import { hourForLocalTime, TIMELINE_HOURS } from '@/features/social/domain/calendar';
+import { openSlotMinute, wallTime } from '@/features/social/domain/time';
 import { useI18n } from 'vue-i18n';
 import { Plus } from '@lucide/vue';
 import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
@@ -138,8 +138,7 @@ function isToday(date: CalendarDate) {
 function openMinute(date: CalendarDate, hour: number): number | null {
     const dateKey = date.toString();
     if (props.locked || dateKey < todayKey.value) return null;
-    if (dateKey > todayKey.value) return 0;
-    return firstOpenMinute(instant(`${dateKey}T${String(hour).padStart(2, '0')}:00`, props.zone), now.value);
+    return openSlotMinute(dateKey, hour, props.zone, now.value);
 }
 
 function isPastSlot(date: CalendarDate, hour: number) {

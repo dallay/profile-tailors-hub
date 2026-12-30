@@ -84,17 +84,3 @@ test('a month cell counts every post of the day, not only those on the page', ()
     assert.deepEqual(calendar.dayPreview(['a', 'b', 'c'], 3, 2000), { shown: ['a', 'b', 'c'], more: 1997 });
     assert.deepEqual(calendar.dayPreview(['a'], 3), { shown: ['a'], more: 0 });
 });
-
-test('the hour the clock is in stays open while a quarter hour with lead time is left', () => {
-    const at = (h, m) => Date.UTC(2026, 11, 29, h, m);
-    const hour = (h) => at(h, 0) / 1000;
-    // 19:58: 19h is gone, 20h opens at 20:15 (20:03 plus lead time, rounded up to a quarter).
-    assert.equal(calendar.firstOpenMinute(hour(19), at(19, 58)), null);
-    assert.equal(calendar.firstOpenMinute(hour(20), at(19, 58)), 15);
-    assert.equal(calendar.firstOpenMinute(hour(21), at(19, 58)), 0);
-    // 19:30: the rest of 19h is still open from 19:45.
-    assert.equal(calendar.firstOpenMinute(hour(19), at(19, 30)), 45);
-    // 19:50: 19:55 rounds up to 20:00, so 19h has nothing left.
-    assert.equal(calendar.firstOpenMinute(hour(19), at(19, 50)), null);
-    assert.equal(calendar.firstOpenMinute(null, at(19, 0)), null);
-});

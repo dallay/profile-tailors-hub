@@ -35,7 +35,10 @@ import { usePublishingNavigation } from '@/features/social/composables/usePublis
 import { usePublishingView } from '@/features/social/composables/usePublishingView';
 import { useTimeZone } from '@/features/social/composables/useTimeZone';
 import type { ChannelAccount, ShareRequest } from '@/features/social/domain/account-shares';
+import { TIMELINE_HOURS } from '@/features/social/domain/calendar';
+import { openSlotMinute } from '@/features/social/domain/time';
 import {
+    channelNetworks,
     connectableNetworks,
     connectedNetworks,
     type ChannelMap,
@@ -135,8 +138,12 @@ const entries = computed(() => postList(props.posts, listView.value));
 const preferencesNetwork = computed(() => (props.network === 'threads' ? 'threads' : 'linkedin'));
 const owner = computed(() => props.activeWorkspace.role === 'owner');
 const connectedChannels = computed(() => connectedNetworks(props.channels));
-/** With no connected channel the calendar has nowhere to plan a post for. */
-const calendarLocked = computed(() => connectedChannels.value.length === 0);
+/** With no channel to post to the calendar has nowhere to plan a post; drafts-only channels take drafts. */
+const calendarLocked = computed(
+    () =>
+        connectedChannels.value.length === 0 &&
+        !channelNetworks(props.channels).some((network) => props.channels[network].driver === 'disabled'),
+);
 const unconnectedChannels = computed(() => connectableNetworks(props.channels));
 
 function isClosedDay(day: CalendarDate) {
@@ -148,9 +155,17 @@ function editEntry(id: string) {
     if (entry) editor(entry);
 }
 
+/** A day opens the composer at its first time still open: 09:00 on a later day, the next free quarter hour today. */
 function createOnDay(day: CalendarDate) {
     tick();
-    if (!isClosedDay(day)) editor(undefined, day.toString());
+    if (isClosedDay(day)) return;
+    const key = day.toString();
+    const hours = isToday(day) ? TIMELINE_HOURS : [9];
+    for (const hour of hours) {
+        const minute = openSlotMinute(key, hour, zone.value, Date.now());
+        if (minute !== null) return editor(undefined, key, hour, minute);
+    }
+    editor(undefined, key);
 }
 
 function showWeekOf(day: CalendarDate) {

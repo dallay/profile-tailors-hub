@@ -46,7 +46,7 @@ const modeOptions = computed(() =>
 <template>
     <div class="flex flex-wrap items-center gap-2 pb-3 sm:ml-auto sm:justify-end">
         <SegmentedControl
-            v-if="networks.length"
+            v-if="networks.length || network !== 'all'"
             :label="t('social.page.channelFilter')"
             :model-value="network"
             :options="networkOptions"

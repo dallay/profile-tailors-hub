@@ -87,6 +87,7 @@ export function usePostComposer(
     const uploads = ref(0);
     let requestKey = '';
     let connectTarget: PublishingChannelKey | undefined;
+    let retryTarget: PublishingChannelKey | undefined;
 
     const errorActionLabel = computed(() => {
         if (!error.value) return undefined;
@@ -102,7 +103,8 @@ export function usePostComposer(
         if (recovery === 'refresh') {
             refresh();
         } else if (recovery === 'retry' && action) {
-            void submit(action);
+            if (action === 'connect' || action === 'disconnect') connectTarget = retryTarget;
+            void submit(action, action === 'disconnect');
         }
     }
 
@@ -361,6 +363,8 @@ export function usePostComposer(
             if (isConnectionAction) {
                 const targetNetwork = connectTarget ?? (props.network === 'threads' ? 'threads' : 'linkedin');
                 connectTarget = undefined;
+                // A failed connection is retried for the network it was meant for.
+                retryTarget = targetNetwork;
                 const data: Record<string, string | number | null> = {
                     action,
                     zone: zone.value,

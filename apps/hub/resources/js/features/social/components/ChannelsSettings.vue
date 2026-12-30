@@ -132,31 +132,33 @@ async function confirmDisconnect() {
                     <Badge v-if="row.account.health === 'needs_reconnect'" variant="destructive">
                         {{ t('social.channels.reconnect') }}
                     </Badge>
-                    <Button
-                        :aria-label="t('social.channelSettings.schedule', { name: row.name })"
-                        as-child
-                        size="icon-sm"
-                        variant="ghost"
-                    >
-                        <Link :href="scheduleHref(row.network)"><Settings /></Link>
-                    </Button>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                            <Button
-                                :aria-label="t('social.channelSettings.actions', { name: row.name })"
-                                size="icon-sm"
-                                variant="ghost"
-                            >
-                                <EllipsisVertical />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem as-child>
-                                <Link :href="scheduleHref(row.network)">{{
-                                    t('social.channelSettings.postingSchedule')
-                                }}</Link>
-                            </DropdownMenuItem>
-                            <template v-if="row.account.mine">
+                    <!-- Schedule and connection actions act on the reader's own private profile; a shared
+                         account is managed in Preferences, account by account. -->
+                    <template v-if="row.account.mine && row.account.visibility === 'private'">
+                        <Button
+                            :aria-label="t('social.channelSettings.schedule', { name: row.name })"
+                            as-child
+                            size="icon-sm"
+                            variant="ghost"
+                        >
+                            <Link :href="scheduleHref(row.network)"><Settings /></Link>
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger as-child>
+                                <Button
+                                    :aria-label="t('social.channelSettings.actions', { name: row.name })"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                >
+                                    <EllipsisVertical />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem as-child>
+                                    <Link :href="scheduleHref(row.network)">{{
+                                        t('social.channelSettings.postingSchedule')
+                                    }}</Link>
+                                </DropdownMenuItem>
                                 <DropdownMenuItem :disabled="busy" @select="connect(row.network)">
                                     {{ t('social.channels.reconnect') }}
                                 </DropdownMenuItem>
@@ -168,9 +170,9 @@ async function confirmDisconnect() {
                                 >
                                     {{ t('social.page.disconnect') }}
                                 </DropdownMenuItem>
-                            </template>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </template>
                 </li>
             </ul>
         </div>

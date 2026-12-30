@@ -58,19 +58,3 @@ export function undatedDrafts<T extends { idea: boolean; state: string; due_at: 
 ): T[] {
     return posts.filter((post) => !post.idea && post.state === 'draft' && post.due_at === null);
 }
-
-// A post needs a few minutes of lead time, and the composer offers quarter hours.
-const LEAD_MINUTES = 5;
-const STEP_MINUTES = 15;
-
-/**
- * The first minute of an hour starting at `start` (Unix seconds) that a post can still take at
- * `now` (milliseconds), or null once the hour has no time left.
- */
-export function firstOpenMinute(start: number | null, now: number): number | null {
-    if (start === null) return null;
-    const earliest = now + LEAD_MINUTES * 60_000;
-    if (start * 1000 >= earliest) return 0;
-    const minute = Math.ceil((earliest - start * 1000) / 60_000 / STEP_MINUTES) * STEP_MINUTES;
-    return minute < 60 ? minute : null;
-}

@@ -538,7 +538,7 @@
     },
     "channelSettings": {
         "title": "Channels",
-        "description": "The social profiles this workspace posts through. Connect as many accounts as you need on each network.",
+        "description": "The social profiles this workspace posts through. You connect one profile of your own per network; connecting another replaces it, and posts waiting on the old one then ask you to reconnect it.",
         "connect": "Connect channel",
         "connected": "No channels connected | {count} channel connected | {count} channels connected",
         "empty": "No channel is connected yet. Connect one to plan and publish posts.",
