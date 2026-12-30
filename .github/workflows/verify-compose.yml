@@ -20,6 +20,16 @@ jobs:
             - name: Validate Docker Compose syntax
               run: docker compose config --quiet
 
+            - name: Verify PostgreSQL network isolation
+              run: |
+                db_networks="$(docker compose --profile mailpit --profile social-mocks --profile monitoring config --format json \
+                  | jq -c '.services.db.networks | keys | sort')"
+                echo "Resolved db networks: ${db_networks}"
+                if [ "${db_networks}" != '["database","postgres-host-access"]' ]; then
+                  echo "Expected db networks to be [\"database\",\"postgres-host-access\"], got ${db_networks}" >&2
+                  exit 1
+                fi
+
             - name: Build and start services
               run: docker compose up -d --wait --wait-timeout 60
 
