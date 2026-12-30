@@ -564,7 +564,7 @@ pub(crate) async fn list(
         let campaigns_page = campaigns_page.clamp(1, MAX_PAGE);
 
         let mut active_segment = None;
-        let mut subscribers = None;
+        let mut subscribers = (role == Role::Owner).then(|| page(Vec::new(), subscribers_page, None, None));
         let mut campaigns = page(Vec::new(), campaigns_page, None, None);
         let mut templates = Vec::new();
         let mut segments = Vec::new();

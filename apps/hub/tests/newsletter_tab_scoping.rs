@@ -318,12 +318,19 @@ async fn every_newsletter_tab_runs_only_its_mapped_queries(app: Application) -> 
 
     for &(tab, required, forbidden) in cases {
         captured.lock().unwrap().clear();
-        app.get(format!(
-            "/w/{workspace}/newsletters?publicationId={publication}&tab={tab}"
-        ))
-        .acting_as(&owner)
-        .await
-        .assert_ok();
+        let response = app
+            .get(format!(
+                "/w/{workspace}/newsletters?publicationId={publication}&tab={tab}"
+            ))
+            .acting_as(&owner)
+            .await;
+        response.assert_ok();
+        if tab == "overview" {
+            response
+                .assert_inertia()
+                .equals("subscribers.current_page", 1)
+                .has_count("subscribers.data", 0);
+        }
         let queries = captured.lock().unwrap().clone();
         for table in required {
             assert!(
@@ -495,7 +502,8 @@ async fn on_demand_campaign_and_template_endpoints_enforce_authorization_and_ret
     .acting_as(&member)
     .await
     .assert_inertia()
-    .has_count("templates", 0);
+    .has_count("templates", 0)
+    .equals("subscribers", serde_json::Value::Null);
 
     // 5. On-demand campaign content endpoint returns full text & block documents for members/owners.
     let text_content: serde_json::Value = app
