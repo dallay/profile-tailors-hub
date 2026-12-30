@@ -1,1 +1,59 @@
-{ "language": "Idioma" }
+{
+    "language": "Idioma",
+    "confirm": {
+        "cancel": "Cancelar",
+        "confirm": "Confirmar",
+        "delete": "Eliminar",
+        "publishing": {
+            "disconnectTitle": "¿Desconectar {channel}?",
+            "disconnectDescription": "Se cancelarán las publicaciones pendientes de este canal y no se enviarán.",
+            "disconnectConfirm": "Desconectar",
+            "deleteDraftTitle": "¿Eliminar este borrador?",
+            "deleteDraftDescription": "Esto elimina el borrador de forma permanente y no se puede deshacer.",
+            "deleteIdeaTitle": "¿Eliminar esta idea?",
+            "deleteIdeaDescription": "Esto elimina la idea de forma permanente y no se puede deshacer.",
+            "deleteConfirm": "Eliminar"
+        },
+        "media": {
+            "removeTitle": "¿Eliminar {name}?",
+            "removeDescription": "Esto elimina la imagen de tu biblioteca de forma permanente.",
+            "removeConfirm": "Eliminar imagen"
+        },
+        "platformAdmin": {
+            "deleteWaitlistTitle": "¿Eliminar la solicitud de {email}?",
+            "deleteWaitlistDescription": "Esto elimina esta solicitud de la lista de espera y su registro asociado. Esta acción no se puede deshacer.",
+            "deleteWaitlistConfirm": "Eliminar solicitud"
+        },
+        "links": {
+            "deleteDomainTitle": "¿Eliminar el dominio {name}?",
+            "deleteDomainDescription": "Los enlaces cortos dejarán de funcionar en este dominio personalizado. Esta acción no se puede deshacer.",
+            "deleteDomainConfirm": "Eliminar dominio",
+            "deleteCollectionTitle": "¿Eliminar la colección {name}?",
+            "deleteCollectionDescription": "La colección se eliminará. Los enlaces que contiene seguirán activos.",
+            "deleteCollectionConfirm": "Eliminar colección"
+        },
+        "newsletters": {
+            "useTemplateTitle": "¿Descartar los cambios sin guardar?",
+            "useTemplateDescription": "Empezar un nuevo borrador con {name} descartará los cambios sin guardar del borrador actual.",
+            "useTemplateConfirm": "Descartar y usar plantilla",
+            "deleteTemplateTitle": "¿Eliminar la plantilla {name}?",
+            "deleteTemplateDescription": "Esto elimina la plantilla guardada de forma permanente. Los borradores existentes no se ven afectados.",
+            "deleteTemplateConfirm": "Eliminar plantilla",
+            "deleteDomainTitle": "¿Eliminar el dominio de envío {name}?",
+            "deleteDomainDescription": "Esto elimina el dominio y su configuración DNS de este espacio.",
+            "deleteDomainConfirm": "Eliminar dominio",
+            "deleteResendKeyTitle": "¿Quitar la clave Resend del espacio?",
+            "deleteResendKeyDescription": "Los correos volverán a enviarse con el proveedor de correo predeterminado de la plataforma hasta que guardes una nueva clave.",
+            "deleteResendKeyConfirm": "Quitar clave",
+            "deleteSegmentTitle": "¿Eliminar el segmento {name}?",
+            "deleteSegmentDescription": "Esto elimina el filtro guardado. Los suscriptores no se eliminan.",
+            "deleteSegmentConfirm": "Eliminar segmento",
+            "deleteRecommendationTitle": "¿Quitar la recomendación {name}?",
+            "deleteRecommendationDescription": "Este enlace dejará de aparecer en el archivo de esta publicación.",
+            "deleteRecommendationConfirm": "Quitar recomendación",
+            "unsubscribeTitle": "¿Registrar baja para {email}?",
+            "unsubscribeDescription": "Este suscriptor dejará de recibir futuras ediciones de esta publicación.",
+            "unsubscribeConfirm": "Registrar baja"
+        }
+    }
+}

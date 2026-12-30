@@ -1,15 +1,19 @@
 <script lang="ts" setup>
-import { computed, toRefs } from 'vue';
+import { computed, ref, toRefs } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Link } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import NewsletterSubscriberImport from './NewsletterSubscriberImport.vue';
-import { useNewsletterWorkspace } from './workspace';
+import { type Subscriber, useNewsletterWorkspace } from './workspace';
 
+const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { subscriberForm, actionForm, busy, isOwner, path, mutationUrl, requestOptions, clearErrors, tabUrl } = workspace;
 const { subscribers, activeSegment } = toRefs(workspace.props);
 const allSubscribersUrl = computed(() => tabUrl('subscribers'));
+const pendingUnsubscribe = ref<Subscriber | null>(null);
 
 function saveSubscriber() {
     subscriberForm.post(mutationUrl(path + '/subscribers', 'subscribers'), {
@@ -23,9 +27,20 @@ function saveSubscriber() {
 
 // Recording an unsubscribe is an owner action; the server enforces it as well.
 function unsubscribe(id: string) {
-    actionForm.post(mutationUrl(path + '/subscribers/' + id + '/unsubscribe', 'subscribers'), {
+    if (busy.value) return;
+    const subscriber = subscribers.value?.data.find((item) => item.id === id) ?? null;
+    if (subscriber) pendingUnsubscribe.value = subscriber;
+}
+
+function confirmUnsubscribe() {
+    const subscriber = pendingUnsubscribe.value;
+    if (!subscriber || busy.value) return;
+    actionForm.post(mutationUrl(path + '/subscribers/' + subscriber.id + '/unsubscribe', 'subscribers'), {
         ...requestOptions(),
         onSuccess: clearErrors,
+        onFinish: () => {
+            pendingUnsubscribe.value = null;
+        },
     });
 }
 </script>
@@ -138,4 +153,19 @@ function unsubscribe(id: string) {
             {{ t('More subscribers', 'Más suscriptores') }}
         </Link>
     </nav>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="tr('common.confirm.newsletters.unsubscribeConfirm')"
+        :description="tr('common.confirm.newsletters.unsubscribeDescription')"
+        :open="Boolean(pendingUnsubscribe)"
+        :title="
+            pendingUnsubscribe
+                ? tr('common.confirm.newsletters.unsubscribeTitle', { email: pendingUnsubscribe.email })
+                : ''
+        "
+        confirm-variant="destructive"
+        @cancel="pendingUnsubscribe = null"
+        @confirm="confirmUnsubscribe"
+        @update:open="(value) => !value && (pendingUnsubscribe = null)"
+    />
 </template>

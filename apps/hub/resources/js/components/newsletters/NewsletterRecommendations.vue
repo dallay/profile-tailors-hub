@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { ref, toRefs } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Form } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,15 +11,23 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { t } from '@/lib/locale';
-import { useNewsletterWorkspace } from './workspace';
+import { type Recommendation, useNewsletterWorkspace } from './workspace';
 
+const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
 const { recommendations } = toRefs(workspace.props);
 const recommendationDialog = ref(false);
+const pendingDelete = ref<Recommendation | null>(null);
 
-function deleteRecommendation(id: string) {
-    postAction(path + '/recommendations/' + id + '/delete', 'recommendations');
+function confirmDeleteRecommendation() {
+    const recommendation = pendingDelete.value;
+    if (!recommendation || busy.value) return;
+    postAction(path + '/recommendations/' + recommendation.id + '/delete', 'recommendations', {
+        onFinish: () => {
+            pendingDelete.value = null;
+        },
+    });
 }
 </script>
 
@@ -84,7 +94,7 @@ function deleteRecommendation(id: string) {
                         size="sm"
                         type="button"
                         variant="outline"
-                        @click="deleteRecommendation(recommendation.id)"
+                        @click="pendingDelete = recommendation"
                     >
                         {{ t('Remove recommendation', 'Quitar recomendación') }}
                     </Button>
@@ -172,4 +182,19 @@ function deleteRecommendation(id: string) {
             </Form>
         </DialogContent>
     </Dialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="tr('common.confirm.newsletters.deleteRecommendationConfirm')"
+        :description="tr('common.confirm.newsletters.deleteRecommendationDescription')"
+        :open="Boolean(pendingDelete)"
+        :title="
+            pendingDelete
+                ? tr('common.confirm.newsletters.deleteRecommendationTitle', { name: pendingDelete.name })
+                : ''
+        "
+        confirm-variant="destructive"
+        @cancel="pendingDelete = null"
+        @confirm="confirmDeleteRecommendation"
+        @update:open="(value) => !value && (pendingDelete = null)"
+    />
 </template>
