@@ -12,10 +12,10 @@ const wiremock = process.env.SAAS_SMOKE_WIREMOCK_URL ?? "http://localhost:8089";
 test.skip(process.env.SAAS_SMOKE_SOCIAL !== "wiremock", "Needs SAAS_SMOKE_SOCIAL=wiremock and the WireMock container.");
 
 const shots = process.env.SAAS_SCREENSHOT_DIR;
-async function shot(page, name) {
+async function shot(page, name, options = {}) {
   if (!shots) return;
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: `${shots}/social-wiremock-${name}.png`, animations: "disabled" });
+  await page.screenshot({ path: `${shots}/social-wiremock-${name}.png`, animations: "disabled", ...options });
 }
 
 /** Form bodies arrive URL-encoded; uploads are binary and stay as they are. */
@@ -96,6 +96,20 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await expect(avatars).toHaveCount(2);
   await expect.poll(() => avatars.evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
   await shot(page, "02-channels-connected");
+
+  // Preferences list the same accounts, each with its picture, in one column of settings sections.
+  await page.goto(`/w/${workspace}/publishing?view=preferences&network=linkedin`);
+  const accounts = page.locator('[aria-labelledby="account-sharing-title"]');
+  const accountAvatars = accounts.locator('img[src^="data:image/svg+xml"]');
+  await expect(accountAvatars).toHaveCount(2);
+  await expect.poll(() => accountAvatars.evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
+  await page.getByRole("button", { name: "Add time slot", exact: true }).click();
+  await page.getByRole("button", { name: "Add time slot", exact: true }).click();
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+  await shot(page, "02b-preferences", { fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot(page, "02c-preferences-dark", { fullPage: true });
+  await page.emulateMedia({ colorScheme: "light" });
 
   // A new post starts on every connected channel unless it was started from one channel.
   for (const path of [`/w/${workspace}/publishing?view=week`, `/w/${workspace}/publishing?view=queue`]) {

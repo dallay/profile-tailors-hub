@@ -290,7 +290,7 @@ onUnmounted(() => clearInterval(timer));
             :csrf="csrfToken"
             :workspace-id="activeWorkspace.id"
         />
-        <div v-else-if="view === 'preferences'" class="grid gap-8">
+        <div v-else-if="view === 'preferences'" class="max-w-5xl">
             <PublishingPreferences
                 :schedule="schedule"
                 :workspace-id="activeWorkspace.id"

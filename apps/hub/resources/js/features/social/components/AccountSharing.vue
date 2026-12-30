@@ -5,10 +5,11 @@ import { useI18n } from 'vue-i18n';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Switch } from '@/components/ui/switch';
+import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
+import SettingsSection from '@/features/social/components/SettingsSection.vue';
 import {
     accountName,
     type ChannelAccount,
@@ -20,6 +21,7 @@ import {
     switchNotice,
     waitingFor,
 } from '@/features/social/domain/account-shares';
+import type { PublishingChannelKey } from '@/features/social/domain/composer';
 import { post, RequestError } from '@/lib/workspace-requests';
 
 const props = defineProps<{
@@ -44,6 +46,11 @@ const mine = computed(() => props.requests.filter((request) => request.mine));
 const waiting = computed(() => others.value.filter((request) => request.status === 'pending'));
 const nowShared: Message = { key: 'social.accountSharing.notice.shared' };
 
+/** The network an account belongs to; anything not Threads is drawn as LinkedIn. */
+function channelKey(provider: string): PublishingChannelKey {
+    return provider === 'threads' ? 'threads' : 'linkedin';
+}
+
 function say(message: Message) {
     return t(message.key, message.params ?? {});
 }
@@ -66,8 +73,8 @@ async function run(action: () => Promise<void>, done: Message) {
         await action();
         notice.value = say(done);
         reload();
-    } catch (failure) {
-        const status = failure instanceof RequestError ? failure.status : 0;
+    } catch (error_) {
+        const status = error_ instanceof RequestError ? error_.status : 0;
         error.value = say(shareFailure(status));
         if (status === 409 || status === 404) reload();
     } finally {
@@ -129,16 +136,14 @@ async function confirm() {
 </script>
 
 <template>
-    <Card :aria-busy="busy" aria-labelledby="account-sharing-title" class="max-w-3xl">
-        <CardHeader>
-            <CardTitle id="account-sharing-title" as="h2">{{ t('social.accountSharing.title') }}</CardTitle>
-            <CardDescription
-                >{{
-                    owner ? t('social.accountSharing.description.owner') : t('social.accountSharing.description.member')
-                }}
-            </CardDescription>
-        </CardHeader>
-        <CardContent class="grid gap-5">
+    <SettingsSection
+        :description="
+            owner ? t('social.accountSharing.description.owner') : t('social.accountSharing.description.member')
+        "
+        :title="t('social.accountSharing.title')"
+        title-id="account-sharing-title"
+    >
+        <div :aria-busy="busy" class="grid gap-8">
             <section aria-labelledby="own-accounts-title" class="grid gap-3">
                 <h3 id="own-accounts-title" class="text-sm font-medium">
                     {{ t('social.accountSharing.yourAccounts') }}
@@ -148,6 +153,14 @@ async function confirm() {
                 </p>
                 <ItemGroup v-else :aria-label="t('social.accountSharing.yourAccounts')">
                     <Item v-for="account in own" :key="account.id" role="listitem" size="sm" variant="outline">
+                        <ItemMedia>
+                            <ChannelAvatar
+                                :avatar-url="account.avatarUrl"
+                                :name="say(accountName(account))"
+                                :network="channelKey(account.provider)"
+                                size="sm"
+                            />
+                        </ItemMedia>
                         <ItemContent>
                             <ItemTitle>{{ say(accountName(account)) }}</ItemTitle>
                             <ItemDescription class="flex flex-wrap items-center gap-2">
@@ -172,7 +185,12 @@ async function confirm() {
                                 @click="withdraw(waitingFor(account, requests)!)"
                                 >{{ t('social.accountSharing.withdrawRequest') }}
                             </Button>
-                            <Button v-else-if="account.canShare" :disabled="busy" size="sm" @click="share(account)"
+                            <Button
+                                v-else-if="account.canShare"
+                                :disabled="busy"
+                                size="sm"
+                                variant="outline"
+                                @click="share(account)"
                                 >{{
                                     owner
                                         ? t('social.accountSharing.shareWithWorkspace')
@@ -193,6 +211,14 @@ async function confirm() {
                 </p>
                 <ItemGroup v-else :aria-label="t('social.accountSharing.sharedAccounts')">
                     <Item v-for="account in shared" :key="account.id" role="listitem" size="sm" variant="outline">
+                        <ItemMedia>
+                            <ChannelAvatar
+                                :avatar-url="account.avatarUrl"
+                                :name="say(accountName(account))"
+                                :network="channelKey(account.provider)"
+                                size="sm"
+                            />
+                        </ItemMedia>
                         <ItemContent>
                             <ItemTitle>{{ say(accountName(account)) }}</ItemTitle>
                             <Field v-if="account.canManage" class="mt-1" orientation="horizontal">
@@ -282,8 +308,8 @@ async function confirm() {
 
             <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
             <output v-else-if="notice" class="block text-sm">{{ notice }}</output>
-        </CardContent>
-    </Card>
+        </div>
+    </SettingsSection>
 
     <ConfirmActionDialog
         :busy="busy"
