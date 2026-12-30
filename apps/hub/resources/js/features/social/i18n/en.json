@@ -16,7 +16,10 @@
             "trigger": "{mode}, choose when to publish",
             "now": "Publish now",
             "next": "Next free slot",
-            "custom": "Pick a date"
+            "custom": "Pick a date",
+            "time": "Time",
+            "more": "More posting actions",
+            "done": "Done"
         },
         "mocked": "Test mode accepted this post; no public post was created.",
         "incomplete": "Provider configuration is incomplete.",
@@ -66,7 +69,9 @@
         "channelPost": "{network} post",
         "customized": "Customized",
         "resetChannel": "Use the shared post",
-        "mediaOver": "{network} takes up to {max} image. Remove some here. | {network} takes up to {max} images. Remove some here."
+        "mediaOver": "{network} takes up to {max} image. Remove some here. | {network} takes up to {max} images. Remove some here.",
+        "editChannel": "Edit the {network} post",
+        "emptyChannel": "No text yet"
     },
     "calendar": {
         "weekly": "Weekly publishing calendar",
@@ -115,7 +120,8 @@
             "placeholder": "Your post preview appears here.",
             "heading": "Post previews",
             "info": "Approximate layout. Each network decides how the post finally looks.",
-            "empty": "See your post's preview here"
+            "empty": "See your post's preview here",
+            "networkHeading": "{network} preview"
         },
         "timeline": {
             "unscheduled": "Unscheduled",

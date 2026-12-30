@@ -1,9 +1,10 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ComposerChannelPicker from '@/features/social/components/ComposerChannelPicker.vue';
+import ComposerChannelSummary from '@/features/social/components/ComposerChannelSummary.vue';
 import ComposerChannelEditor from '@/features/social/components/ComposerChannelEditor.vue';
 import ComposerEditor from '@/features/social/components/ComposerEditor.vue';
 import ComposerFooter from '@/features/social/components/ComposerFooter.vue';
@@ -63,6 +64,23 @@ function authorFor(evaluation: ChannelEvaluation) {
     const name = account?.displayName || authorName.value || channelDisplayName(evaluation.network);
     return previewAuthor(name, account?.avatarUrl);
 }
+/** While customizing, one channel's post is open; the others fold to a line. */
+const openChannel = ref<string>();
+watch(
+    () => [step.value, channelEvaluations.value.map((item) => item.network).join()] as const,
+    () => {
+        const networks = channelEvaluations.value.map((item) => item.network);
+        if (!openChannel.value || !networks.includes(openChannel.value as never)) openChannel.value = networks[0];
+    },
+    { immediate: true },
+);
+/** The preview follows the channel being customized; writing once previews every channel. */
+const previewed = computed(() =>
+    step.value === 'customize'
+        ? channelEvaluations.value.filter((item) => item.network === openChannel.value)
+        : channelEvaluations.value,
+);
+
 const panels = computed(() => [
     { value: 'edit' as const, label: t('social.composer.edit') },
     { value: 'preview' as const, label: t('social.composer.preview') },
@@ -125,20 +143,27 @@ const panels = computed(() => [
                         </div>
                         <template v-if="step === 'customize'">
                             <p class="text-sm text-muted-foreground">{{ t('social.composer.customizeHint') }}</p>
-                            <ComposerChannelEditor
-                                v-for="evaluation in channelEvaluations"
-                                :key="evaluation.network"
-                                :author="authorFor(evaluation)"
-                                :csrf="csrf"
-                                :editable="editable"
-                                :evaluation="evaluation"
-                                :invalidate="invalidateMedia"
-                                :media-base="mediaBase"
-                                :unsplash="unsplash"
-                                @body="(value) => setChannelBody(evaluation.network, value)"
-                                @media="(ids) => setChannelMedia(evaluation.network, ids)"
-                                @reset="resetChannel(evaluation.network)"
-                            />
+                            <template v-for="evaluation in channelEvaluations" :key="evaluation.network">
+                                <ComposerChannelSummary
+                                    v-if="evaluation.network !== openChannel"
+                                    :evaluation="evaluation"
+                                    :media-base="mediaBase"
+                                    @open="openChannel = evaluation.network"
+                                />
+                                <ComposerChannelEditor
+                                    v-else
+                                    :author="authorFor(evaluation)"
+                                    :csrf="csrf"
+                                    :editable="editable"
+                                    :evaluation="evaluation"
+                                    :invalidate="invalidateMedia"
+                                    :media-base="mediaBase"
+                                    :unsplash="unsplash"
+                                    @body="(value) => setChannelBody(evaluation.network, value)"
+                                    @media="(ids) => setChannelMedia(evaluation.network, ids)"
+                                    @reset="resetChannel(evaluation.network)"
+                                />
+                            </template>
                         </template>
                         <ComposerEditor
                             v-else
@@ -164,7 +189,7 @@ const panels = computed(() => [
                 <ComposerPreviewPane
                     :active="composerPanel === 'preview'"
                     :author-for="authorFor"
-                    :evaluations="channelEvaluations"
+                    :evaluations="previewed"
                     :media-base="mediaBase"
                     :when="previewWhen"
                 />

@@ -16,7 +16,10 @@
             "trigger": "{mode}, elegir cuándo publicar",
             "now": "Publicar ahora",
             "next": "Próximo hueco libre",
-            "custom": "Elegir fecha"
+            "custom": "Elegir fecha",
+            "time": "Hora",
+            "more": "Más opciones de publicación",
+            "done": "Listo"
         },
         "mocked": "El modo de prueba aceptó esta publicación; no se creó una publicación pública.",
         "incomplete": "La configuración del proveedor está incompleta.",
@@ -66,7 +69,9 @@
         "channelPost": "Publicación en {network}",
         "customized": "Personalizado",
         "resetChannel": "Usar la publicación común",
-        "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí."
+        "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí.",
+        "editChannel": "Editar la publicación de {network}",
+        "emptyChannel": "Todavía sin texto"
     },
     "calendar": {
         "weekly": "Calendario semanal de publicaciones",
@@ -115,7 +120,8 @@
             "placeholder": "Aquí verás la vista previa de tu publicación.",
             "heading": "Vistas previas",
             "info": "Disposición aproximada. Cada red decide cómo se ve finalmente la publicación.",
-            "empty": "Aquí verás la vista previa de tu publicación"
+            "empty": "Aquí verás la vista previa de tu publicación",
+            "networkHeading": "Vista previa de {network}"
         },
         "timeline": {
             "unscheduled": "Sin programar",

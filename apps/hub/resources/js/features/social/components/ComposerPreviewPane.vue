@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { useI18n } from 'vue-i18n';
 import PostPreview from '@/features/social/components/PostPreview.vue';
-import type { ChannelEvaluation } from '@/features/social/domain/composer';
+import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
 import type { PreviewAuthor } from '@/features/social/domain/preview';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +22,15 @@ const { t } = useI18n();
     <div :class="cn('flex min-h-0 min-w-0 flex-col bg-muted/30 lg:border-l', !active && 'hidden lg:flex')">
         <div class="flex flex-1 flex-col gap-5 p-5 lg:overflow-y-auto">
             <div class="flex flex-col gap-1">
-                <h3 class="text-base font-semibold">{{ t('social.post.preview.heading') }}</h3>
+                <h3 class="text-base font-semibold">
+                    {{
+                        evaluations.length === 1
+                            ? t('social.post.preview.networkHeading', {
+                                  network: channelDisplayName(evaluations[0].network),
+                              })
+                            : t('social.post.preview.heading')
+                    }}
+                </h3>
                 <p class="text-xs text-muted-foreground">{{ t('social.post.preview.info') }}</p>
             </div>
             <PostPreview

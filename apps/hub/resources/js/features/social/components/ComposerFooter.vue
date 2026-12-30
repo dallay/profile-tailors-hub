@@ -3,11 +3,10 @@ import { ArrowLeft, ArrowRight, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
-import DateTimePicker from '@/components/DateTimePicker.vue';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Spinner } from '@/components/ui/spinner';
-import ComposerScheduleMenu from '@/features/social/components/ComposerScheduleMenu.vue';
+import ComposerWhenPicker from '@/features/social/components/ComposerWhenPicker.vue';
 import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
 import { channelDisplayName } from '@/features/social/domain/composer';
 import { cn } from '@/lib/utils';
@@ -36,6 +35,7 @@ const {
     multiChannel,
     customize,
     backToCompose,
+    zone,
 } = usePostComposerContext();
 
 /** Several channels are each given their own look before the post goes out. */
@@ -111,15 +111,9 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
                     <ArrowRight data-icon="inline-end" />
                 </Button>
                 <div v-if="showDelivery" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-                    <DateTimePicker
-                        v-if="scheduleMode === 'custom'"
-                        id="post-schedule"
-                        v-model="local"
-                        :label="t('social.composer.scheduleFor')"
-                    />
                     <ButtonGroup class="max-sm:w-full">
-                        <ComposerScheduleMenu v-model="scheduleMode" />
-                        <Button :disabled="primaryDisabled" class="min-w-36 max-sm:flex-1" @click="runPrimary">
+                        <ComposerWhenPicker v-model:local="local" v-model:mode="scheduleMode" :zone="zone" />
+                        <Button :disabled="primaryDisabled" class="min-w-32 max-sm:flex-1" @click="runPrimary">
                             <Spinner v-if="busy" data-icon="inline-start" />
                             {{ primaryLabel }}
                         </Button>

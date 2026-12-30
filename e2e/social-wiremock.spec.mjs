@@ -53,7 +53,11 @@ async function openComposer(page, workspace, network) {
 
 async function chooseScheduleMode(composer, label) {
   await composer.getByRole("button", { name: /, choose when to publish$/ }).click();
-  await composer.page().getByRole("menuitemradio", { name: label, exact: true }).click();
+  const option = composer.page().getByRole("menuitemradio", { name: label, exact: true });
+  const more = composer.page().getByRole("button", { name: "More posting actions" });
+  await expect(option.or(more)).toBeVisible();
+  if (!(await option.isVisible())) await more.click();
+  await option.click();
 }
 
 test("Social publishes to one and to two networks through WireMock, scheduled, queued and right away", async ({ page }) => {
@@ -141,6 +145,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await shot(page, "04-two-networks-shared");
   await composer.getByRole("button", { name: "Customize for each network" }).click();
   const threadsCopy = "The short Threads version of the story.";
+  await composer.getByRole("button", { name: /^Edit the Threads post/ }).click();
   await composer.getByLabel("Threads post text", { exact: true }).fill(threadsCopy);
   await chooseScheduleMode(composer, "Publish now");
   // The send button turns enabled once Threads fits; let its fade finish before checking contrast.
@@ -172,6 +177,14 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   composer = page.getByRole("dialog");
   await composer.getByLabel("Post text", { exact: true }).fill("Scheduled for both networks.");
   await composer.getByRole("button", { name: "Customize for each network" }).click();
+  // The date opens as one panel: the calendar, the time in the reader's zone, and the other ways to send.
+  await composer.getByRole("button", { name: /, choose when to publish$/ }).click();
+  await expect(page.locator('[data-slot="calendar-cell-trigger"]').first()).toBeVisible();
+  await expect(page.getByLabel("Time", { exact: true })).toHaveValue("10:00");
+  await page.waitForTimeout(300);
+  await shot(page, "07a-date-panel");
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await composer.getByRole("button", { name: "Schedule", exact: true }).click();
   await expect(composer).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Scheduled for both networks/ })).toHaveCount(2);
@@ -208,6 +221,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   composer = await openComposer(page, workspace, "all");
   await composer.getByLabel("Post text", { exact: true }).fill(linkedinCopy);
   await composer.getByRole("button", { name: "Customize for each network" }).click();
+  await composer.getByRole("button", { name: /^Edit the Threads post/ }).click();
   await composer.getByLabel("Threads post text", { exact: true }).fill(threadsCopy);
   await expect(composer.getByRole("button", { name: "Schedule", exact: true })).toBeVisible();
   await page.waitForTimeout(300); // the footer's buttons fade when their state settles
@@ -221,6 +235,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await composer.getByRole("button", { name: "Customize for each network" }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await shot(page, "10-customized-phone");
+  await composer.getByRole("button", { name: /^Edit the Threads post/ }).click();
   await composer.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(composer.getByRole("region", { name: "Preview on Threads" })).toBeVisible();
   await shot(page, "11-preview-phone");

@@ -75,7 +75,12 @@ async function chooseScheduleMode(page, mode, english = false) {
     custom: english ? "Pick a date" : "Elegir fecha",
   };
   await page.getByRole("button", { name: english ? /, choose when to publish$/ : /, elegir cuándo publicar$/ }).click();
-  await page.getByRole("menuitemradio", { name: labels[mode], exact: true }).click();
+  const option = page.getByRole("menuitemradio", { name: labels[mode], exact: true });
+  // A picked date opens on its calendar; the other ways to send sit one step back.
+  const more = page.getByRole("button", { name: english ? "More posting actions" : "Más opciones de publicación" });
+  await expect(option.or(more)).toBeVisible();
+  if (!(await option.isVisible())) await more.click();
+  await option.click();
 }
 
 /** Moves the month view to the month of `day`, which may be the current one or the next. */
@@ -94,14 +99,17 @@ async function showMonthOf(page, day, english) {
 async function pickSchedule(page, value, english = false) {
   const picker = schedulePicker(page, english);
   if (!(await picker.isVisible())) await chooseScheduleMode(page, "custom", english);
-  await picker.getByRole("button").first().click();
+  const calendar = page.locator('[data-slot="calendar-cell-trigger"]').first();
+  await page.waitForTimeout(200); // let a panel that is opening settle before deciding
+  if (!(await calendar.isVisible())) await picker.getByRole("button").first().click();
   const cells = page.locator('[data-slot="calendar-cell-trigger"]:not([data-outside-view])');
   await expect(cells.first()).toBeVisible();
   const day = cells.and(page.locator(`[data-value="${value.slice(0, 10)}"]`));
   if (!(await day.count())) await page.locator('[data-slot="calendar-next-button"]').click();
   await day.click();
-  await picker.getByLabel(english ? "Time" : "Hora", { exact: true }).fill(value.slice(11, 16));
+  await page.getByLabel(english ? "Time" : "Hora", { exact: true }).fill(value.slice(11, 16));
   await expect(picker).toHaveAttribute("data-value", value);
+  await page.getByRole("button", { name: english ? "Done" : "Listo", exact: true }).click();
 }
 
 function schedulePicker(page, english = false) {
@@ -171,7 +179,7 @@ test("two accounts share an invited workspace without leaking the owner’s priv
 
     await member.setViewportSize({ width: 1280, height: 900 });
     await member.getByRole("link", { name: "Social", exact: true }).click();
-    await expect(member.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
     await expect(member.getByRole("heading", { name: "No posts yet" })).toBeVisible();
     await expect(member.getByText("Posts you create appear here.")).toBeVisible();
     const lightA11y = await new AxeBuilder({ page: member }).analyze();
@@ -188,6 +196,9 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     const darkA11y = await new AxeBuilder({ page: member }).analyze();
     expect(darkA11y.violations).toEqual([]);
 
+    // Social opens on every channel; this journey works on LinkedIn.
+    await member.goto(`${new URL(member.url()).pathname}?network=linkedin`);
+    await expect(member).toHaveURL(/\/w\/[0-9a-f-]{36}\/publishing\?network=linkedin$/);
     await member.getByRole("button", { name: "Conectar simulador" }).click();
     await expect(member.getByRole("button", { name: "Desconectar" })).toBeVisible();
     await member.getByRole("button", { name: "Nueva publicación" }).click();
@@ -310,7 +321,8 @@ test("two accounts share an invited workspace without leaking the owner’s priv
     await member.getByRole("button", { name: "Nueva publicación" }).click();
     await member.getByLabel("Texto", { exact: true }).fill("Borrador compartido");
     await member.getByRole("button", { name: "Guardar borrador" }).click();
-    await expect(member.getByRole("button", { name: /Borrador compartido/ })).toBeVisible();
+    // A new post starts on every channel it can go to: here LinkedIn and drafts-only Threads.
+    await expect(member.getByRole("button", { name: /Borrador compartido/ })).toHaveCount(2);
     await owner.goto(`/w/${sharedWorkspace}/publishing?view=drafts&network=linkedin`);
     await expect(owner.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
     const sharedDraft = owner.getByRole("button", { name: /Borrador compartido/ });
@@ -846,7 +858,7 @@ test("workspace overview shows empty states, real drafts, quick actions, and the
   await verifyWorkspaceTour(page);
 });
 
-test("Social sections keep the selected channel on desktop and mobile in both themes and languages", async ({
+test("Social sections show every channel, whichever one was being looked at, on desktop and mobile", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -890,7 +902,7 @@ test("Social sections keep the selected channel on desktop and mobile in both th
       navigation.getByRole("button", { name: english ? "Connect Threads" : "Conectar Threads", exact: true }),
     ).toHaveCount(0);
     await navigation.getByRole("link", { name: queue, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/w/${workspace}/publishing\\?view=queue&network=threads$`));
+    await expect(page).toHaveURL(new RegExp(`/w/${workspace}/publishing\\?view=queue$`));
     await expect(page.getByRole("heading", { name: queue, exact: true })).toBeVisible();
     if (variant.width < 768) {
       await page.getByRole("button", { name: english ? "Toggle navigation" : "Alternar navegación" }).click();
@@ -1084,6 +1096,9 @@ test("Social composer writes once, then customizes each network against its own 
   const threadsText = composer.getByLabel("Threads post text", { exact: true });
   await expect(linkedinText).toHaveValue(shared);
   await expect(composer.locator("#post-text-count-linkedin")).toHaveText(/^600 \/ 3000\s*$/);
+  // One network is open at a time; the others fold to a line until opened.
+  await expect(threadsText).toHaveCount(0);
+  await composer.getByRole("button", { name: /^Edit the Threads post/ }).click();
   await expect(composer.locator("#post-text-count-threads")).toContainText("100 characters over the Threads limit");
   await threadsText.fill("A short take for Threads");
   await expect(composer.locator("#post-text-count-threads")).toHaveText(/^24 \/ 500\s*$/);
@@ -1232,8 +1247,11 @@ test("Social channel settings list connected accounts, and the sidebar connects 
   expect((await new AxeBuilder({ page }).include('[aria-labelledby="channel-settings-title"]').analyze()).violations).toEqual([]);
 
   await settings.getByRole("button", { name: /^More actions for / }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
+  const disconnectConfirm = page.getByRole("alertdialog");
+  await expect(disconnectConfirm).toContainText("Disconnect LinkedIn?");
+  await disconnectConfirm.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(disconnectConfirm).toHaveCount(0);
   await expect(settings).toContainText("No channels connected");
 });
 
@@ -1492,7 +1510,10 @@ test.describe("Social long channels", () => {
       await expect(owner).toHaveURL(/view=month/);
       await showMonthOf(owner, day, true);
       await expect(owner.getByRole("button", { name: /Long dense-/ })).toHaveCount(3);
+      // The month asks for its window after moving; open the week once that answer is in.
+      await owner.waitForLoadState("networkidle");
       await owner.getByRole("button", { name: /^\+57 more posts on/ }).click();
+      await expect(owner).toHaveURL(/view=week/);
       await owner.getByRole("button", { name: "Open All posts to see every post, page by page" }).click();
       await expect(owner).toHaveURL(/view=list/);
       await expect(tab(owner, true, "All posts", "Todas")).toHaveText(/170$/);
@@ -1584,7 +1605,8 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
     buffer: await page.screenshot(),
   });
   await expect(page.getByRole("button", { name: "media-library.png", exact: true })).toBeVisible();
-  // A post, even an idea, goes to a connected channel.
+  // A post, even an idea, goes to a connected channel; this journey works on LinkedIn.
+  await page.goto(`${new URL(page.url()).pathname}?view=media&network=linkedin`);
   await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
   await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New post", exact: true }).click();
@@ -1629,9 +1651,9 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
 
   const publishingUrl = new URL(page.url());
   await page.goto(`${publishingUrl.pathname}?view=community`);
-  await expect(page.getByRole("heading", { name: /^Posts on / })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
   await page.goto(`${publishingUrl.pathname}?view=inbox`);
-  await expect(page.getByRole("heading", { name: /^Posts on / })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
 
   await productNavigation.getByRole("link", { name: "Insights", exact: true }).click();
   await expect(page).toHaveURL(/view=insights/);
@@ -2614,7 +2636,7 @@ test("product rail and contextual navigation switch products without changing wo
     "page",
   );
   await expect(
-    page.getByRole("heading", { name: "Posts on LinkedIn", exact: true }),
+    page.getByRole("heading", { name: "Posts across all channels", exact: true }),
   ).toBeVisible();
   const contextualNavigation = page.getByRole("navigation", { name: "Product navigation" });
   await expect(
@@ -2630,7 +2652,7 @@ test("product rail and contextual navigation switch products without changing wo
   await page.getByRole("button", { name: "New post", exact: true }).click();
   await page.getByLabel("Post text").fill("Calendar navigation draft");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page).toHaveURL(/\/publishing\?view=drafts&network=linkedin$/);
+  await expect(page).toHaveURL(/\/publishing\?view=drafts&network=all$/);
   await expect(
     contextualNavigation.getByRole("link", { name: "Drafts", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -2658,9 +2680,9 @@ test("product rail and contextual navigation switch products without changing wo
       animations: "disabled",
     });
   await contextualNavigation.getByRole("link", { name: "Posts", exact: true }).click();
-  // Section links keep the channel that is open, so Posts stays on Threads.
-  await expect(page).toHaveURL(/\/publishing\?view=list&network=threads$/);
-  await expect(page.getByRole("heading", { name: "Posts on Threads" })).toBeVisible();
+  // Section links show every channel, whichever one was open.
+  await expect(page).toHaveURL(/\/publishing\?view=list$/);
+  await expect(page.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await page.getByRole("button", { name: "Switch workspace" }).click();
@@ -2982,7 +3004,7 @@ test("product rail and contextual navigation switch products without changing wo
   await personalSocialLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new URL(personalPublishingPath, base).href);
-  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Social", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -2991,11 +3013,11 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base.origin + "/");
   await page.goto(personalPublishingPath);
-  await expect(page.getByRole("heading", { name: "Posts on LinkedIn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Posts across all channels" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base.origin + "/");
 
