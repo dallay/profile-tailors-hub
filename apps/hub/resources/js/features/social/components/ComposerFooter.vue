@@ -36,6 +36,7 @@ const {
     customize,
     backToCompose,
     zone,
+    uploads,
 } = usePostComposerContext();
 
 /** Several channels are each given their own look before the post goes out. */
@@ -87,7 +88,12 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
                 >{{ t('social.composer.cancelDelivery') }}
             </Button>
             <template v-if="editable && !nothingToPostTo">
-                <Button v-if="step === 'customize'" :disabled="busy" variant="ghost" @click="backToCompose">
+                <Button
+                    v-if="step === 'customize'"
+                    :disabled="busy || uploads > 0"
+                    variant="ghost"
+                    @click="backToCompose"
+                >
                     <ArrowLeft data-icon="inline-start" />
                     {{ t('social.composer.back') }}
                 </Button>
@@ -106,7 +112,12 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
                     @click="submit('save')"
                     >{{ t('social.composer.saveDraft') }}
                 </Button>
-                <Button v-if="customizeNext" :disabled="busy" class="max-sm:w-full sm:ml-auto" @click="customize">
+                <Button
+                    v-if="customizeNext"
+                    :disabled="busy || uploads > 0"
+                    class="max-sm:w-full sm:ml-auto"
+                    @click="customize"
+                >
                     {{ t('social.composer.customize') }}
                     <ArrowRight data-icon="inline-end" />
                 </Button>

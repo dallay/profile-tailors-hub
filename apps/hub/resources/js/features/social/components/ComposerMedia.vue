@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useComposerUploads } from '@/features/social/composables/usePostComposer';
 import { imageFiles, uploadImage } from '@/features/social/domain/media';
 import { cn } from '@/lib/utils';
 import MediaPickerDialog from './MediaPickerDialog.vue';
@@ -25,6 +26,7 @@ const { t } = useI18n();
 const pickerOpen = ref(false);
 const pickerSource = ref<'library' | 'unsplash'>('library');
 const uploading = ref(0);
+const composerUploads = useComposerUploads();
 const error = ref('');
 const room = computed(() => props.max - images.value.length);
 const dragging = ref<number | null>(null);
@@ -58,12 +60,14 @@ async function upload(list: File[]) {
     await Promise.all(
         fitting.map(async (file) => {
             uploading.value++;
+            if (composerUploads) composerUploads.value++;
             try {
                 add([await uploadImage(props.path, props.csrf, file)]);
             } catch {
                 error.value = t('social.media.upload.failed', { name: file.name });
             } finally {
                 uploading.value--;
+                if (composerUploads) composerUploads.value--;
             }
         }),
     );

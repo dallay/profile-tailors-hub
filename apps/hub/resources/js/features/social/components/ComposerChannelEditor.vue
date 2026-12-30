@@ -17,6 +17,8 @@ const props = defineProps<{
     mediaBase: string;
     unsplash?: string;
     invalidate: (path: string) => void;
+    /** Images are still uploading into this post, so it cannot drop its own copy yet. */
+    uploading?: boolean;
 }>();
 const emit = defineEmits<{ body: [value: string]; media: [ids: string[]]; reset: [] }>();
 const { t } = useI18n();
@@ -36,6 +38,7 @@ const mediaIds = computed({ get: () => props.evaluation.mediaIds, set: (ids: str
             <Badge v-if="evaluation.customized" variant="secondary">{{ t('social.composer.customized') }}</Badge>
             <Button
                 v-if="evaluation.customized && editable"
+                :disabled="uploading"
                 class="ml-auto text-muted-foreground"
                 size="xs"
                 variant="ghost"

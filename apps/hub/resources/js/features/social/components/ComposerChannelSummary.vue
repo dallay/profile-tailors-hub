@@ -6,7 +6,7 @@ import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
 
 /** A channel's post folded to one line while another channel is being edited. */
-const props = defineProps<{ evaluation: ChannelEvaluation; mediaBase: string }>();
+const props = defineProps<{ evaluation: ChannelEvaluation; mediaBase: string; disabled?: boolean }>();
 const emit = defineEmits<{ open: [] }>();
 const { t } = useI18n();
 
@@ -16,7 +16,8 @@ const firstImage = computed(() => props.evaluation.mediaIds[0]);
 
 <template>
     <button
-        class="flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        class="flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left shadow-xs transition-colors hover:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+        :disabled="disabled"
         type="button"
         @click="emit('open')"
     >

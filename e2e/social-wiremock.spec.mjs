@@ -4,7 +4,8 @@ import { enroll } from "./fixtures/pt-hub.mjs";
 
 const base = new URL(process.env.PT_HUB_SMOKE_URL);
 
-// Runs only with `SAAS_SMOKE_SOCIAL=wiremock pnpm test:e2e`: the Hub then talks to the local WireMock
+// Runs only with `SAAS_SMOKE_SOCIAL=wiremock SAAS_SMOKE_GREP=WireMock pnpm test:e2e` (the other suites expect
+// the simulated drivers): the Hub then talks to the local WireMock
 // container for LinkedIn and Threads, so connecting, publishing and the requests each network received
 // can be checked end to end without a real account.
 const wiremock = process.env.SAAS_SMOKE_WIREMOCK_URL ?? "http://localhost:8089";

@@ -56,6 +56,7 @@ const {
     setChannelMedia,
     resetChannel,
     connect,
+    uploads,
 } = usePostComposerContext();
 
 /** The profile a channel's post goes out as: the reader's own account there, or the post's author. */
@@ -146,6 +147,7 @@ const panels = computed(() => [
                             <template v-for="evaluation in channelEvaluations" :key="evaluation.network">
                                 <ComposerChannelSummary
                                     v-if="evaluation.network !== openChannel"
+                                    :disabled="uploads > 0"
                                     :evaluation="evaluation"
                                     :media-base="mediaBase"
                                     @open="openChannel = evaluation.network"
@@ -155,6 +157,7 @@ const panels = computed(() => [
                                     :author="authorFor(evaluation)"
                                     :csrf="csrf"
                                     :editable="editable"
+                                    :uploading="uploads > 0"
                                     :evaluation="evaluation"
                                     :invalidate="invalidateMedia"
                                     :media-base="mediaBase"

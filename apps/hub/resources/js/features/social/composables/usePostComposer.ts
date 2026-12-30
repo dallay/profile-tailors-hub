@@ -83,6 +83,8 @@ export function usePostComposer(
     const confirmPublish = ref(false);
     /** A destructive action waiting for the reader to confirm it in a dialog. */
     const pendingConfirm = ref<'disconnect' | 'delete' | null>(null);
+    /** Images still uploading. Their editor must stay open, or a finished upload has nowhere to go. */
+    const uploads = ref(0);
     let requestKey = '';
     let connectTarget: PublishingChannelKey | undefined;
 
@@ -277,16 +279,17 @@ export function usePostComposer(
 
     /** Drops a channel's own copy, so it follows the shared post again. */
     function resetChannel(network: PublishingChannelKey) {
+        if (uploads.value) return;
         const { [network]: _dropped, ...rest } = channelDrafts.value;
         channelDrafts.value = rest;
     }
 
     function customize() {
-        if (multiChannel.value) step.value = 'customize';
+        if (multiChannel.value && !uploads.value) step.value = 'customize';
     }
 
     function backToCompose() {
-        step.value = 'compose';
+        if (!uploads.value) step.value = 'compose';
     }
 
     function editor(entry?: PublishingPost, day?: string, hour?: number, minute = 0) {
@@ -493,6 +496,7 @@ export function usePostComposer(
         confirmPublish,
         pendingConfirm,
         confirmPending,
+        uploads,
         zone,
         toggleChannel,
         setChannelBody,
@@ -508,6 +512,11 @@ export function usePostComposer(
     };
     provide(postComposerKey, composer);
     return composer;
+}
+
+/** The composer's count of images still uploading, when there is a composer to tell. */
+export function useComposerUploads(): Ref<number> | undefined {
+    return inject(postComposerKey, undefined)?.uploads;
 }
 
 /** The composer the publishing page owns, for the dialog parts it renders. */
