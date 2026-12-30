@@ -135,6 +135,23 @@
             "state": "Published",
             "details": "Open the full post",
             "live": "Go to live post"
+        },
+        "details": {
+            "label": "Post by {author}, {when}",
+            "noTime": "No time set",
+            "scheduledFor": "Scheduled for {when}",
+            "publishedOn": "Published {when}",
+            "reschedule": "Reschedule",
+            "rescheduleTitle": "Pick a new time",
+            "back": "Back",
+            "saveTime": "Reschedule",
+            "publishNow": "Publish now",
+            "edit": "Edit post",
+            "more": "More actions",
+            "moveToDrafts": "Move to drafts",
+            "duplicate": "Duplicate post",
+            "cancel": "Cancel sending",
+            "delete": "Delete post"
         }
     },
     "queue": {

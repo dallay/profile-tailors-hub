@@ -91,6 +91,10 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   const settings = page.locator('[aria-labelledby="channel-settings-title"]');
   await expect(settings).toContainText("2 channels connected");
   await expect(sidebar.getByRole("button", { name: /^Connect / })).toHaveCount(0);
+  // Each WireMock profile carries an inline picture, so every connected channel shows a loaded avatar.
+  const avatars = sidebar.locator('img[src^="data:image/svg+xml"]');
+  await expect(avatars).toHaveCount(2);
+  await expect.poll(() => avatars.evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
   await shot(page, "02-channels-connected");
 
   // A new post starts on every connected channel unless it was started from one channel.
@@ -165,7 +169,8 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await shot(page, "06-sent-list");
 
   // A post that went out live opens read-only beside its calendar entry, with a link to it; a test
-  // result still opens in the composer. WireMock runs end in test mode, so the live result is set here.
+  // result opens there too, with what can still be done to it. WireMock runs end in test mode, so the
+  // live result is set here.
   const urn = "urn:li:share:7280000000000000001";
   sql(
     `UPDATE publications SET state='published', external_id='${urn}' FROM posts
@@ -184,12 +189,35 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await expect(page.getByRole("button", { name: "Run test post", exact: true })).toHaveCount(0);
   await shot(page, "06a-published-popover");
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+  await expect(published.getByRole("button", { name: "Publish now" })).toHaveCount(0);
+  await expect(published.getByRole("button", { name: "Edit post" })).toHaveCount(0);
   await published.getByRole("button", { name: "Open the full post" }).click();
   await expect(published).toHaveCount(0);
-  await expect(page.getByRole("dialog").getByLabel("Post text", { exact: true })).not.toBeEditable();
+  const full = page.getByRole("dialog", { name: /^Published / });
+  await expect(full).toContainText(single);
+  await expect(full.getByRole("link", { name: "Go to live post" })).toBeVisible();
+  await expect(full.getByLabel("Post text", { exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  // A test result went out too, to WireMock: it opens read-only, like a published post. The Threads
+  // result may still be on its way out; the open post follows it until it lands.
   await page.getByRole("button", { name: new RegExp(threadsCopy) }).click();
-  await expect(page.getByRole("dialog").getByLabel("Post text", { exact: true })).toHaveValue(threadsCopy);
+  const result = page.getByRole("dialog", { name: /^Published post by / });
+  await expect(result).toContainText("Test mode", { timeout: 60_000 });
+  await expect(result).toContainText(threadsCopy);
+  for (const name of ["Publish now", "Edit post", "Reschedule"]) {
+    await expect(result.getByRole("button", { name })).toHaveCount(0);
+  }
+  await shot(page, "06b-test-result-popover");
+  await result.getByRole("button", { name: "Open the full post" }).click();
+  const wholeResult = page.getByRole("dialog", { name: /^Published / });
+  await expect(wholeResult.getByRole("button", { name: "Publish now" })).toHaveCount(0);
+  await expect(wholeResult.getByRole("button", { name: "Edit post" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Opened from the list, a test result is read-only in the composer as well.
+  await page.goto(`/w/${workspace}/publishing?view=list&network=all`);
+  await page.getByRole("button", { name: new RegExp(threadsCopy) }).first().click();
+  await expect(page.getByRole("dialog").getByLabel("Post text", { exact: true })).not.toBeEditable();
   await page.keyboard.press("Escape");
 
   // Two networks, scheduled from a calendar slot: both appear on the calendar, nothing is sent yet.
@@ -218,6 +246,61 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await expect(composer).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Scheduled for both networks/ })).toHaveCount(2);
   await shot(page, "07-scheduled-calendar");
+  expect(await deliveredText(since, "linkedin", "Scheduled for both networks.")).toBe(false);
+
+  // A scheduled post opens beside its entry with what can still be done to it, and whole in a dialog.
+  // An hour's entries sit beside the button that creates a post in it, in the same cell.
+  const entryAt = (hour) =>
+    page
+      .getByRole("cell")
+      .filter({ has: page.locator(`[data-calendar-slot="${tomorrow}-${hour}"]`) })
+      .getByRole("button", { name: /Scheduled for both networks/ });
+  await entryAt(10).first().click();
+  let scheduled = page.getByRole("dialog", { name: /^Post by / });
+  await expect(scheduled).toContainText("Scheduled for both networks.");
+  await expect(scheduled.getByRole("button", { name: "Publish now" })).toBeVisible();
+  await expect(scheduled.getByRole("button", { name: "Edit post" })).toBeVisible();
+  await scheduled.getByRole("button", { name: "More actions" }).click();
+  for (const item of ["Move to drafts", "Duplicate post", "Cancel sending"]) {
+    await expect(page.getByRole("menuitem", { name: item })).toBeVisible();
+  }
+  await expect(page.getByRole("menuitem", { name: "Delete post" })).toHaveCount(0);
+  await page.waitForTimeout(200);
+  await shot(page, "07b-scheduled-popover-menu");
+  await page.keyboard.press("Escape");
+  await expect(scheduled).toBeVisible();
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+  await scheduled.getByRole("button", { name: "Open the full post" }).click();
+  const whole = page.getByRole("dialog", { name: /^Scheduled for / });
+  await expect(whole).toContainText("Scheduled for both networks.");
+  await expect(whole).toContainText("You created this");
+  await expect(whole.getByRole("button", { name: "Publish now" })).toBeVisible();
+  await page.waitForTimeout(200);
+  await shot(page, "07c-scheduled-full");
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+
+  // Rescheduling moves the entry to its new hour, without sending anything.
+  await entryAt(10).first().click();
+  scheduled = page.getByRole("dialog", { name: /^Post by / });
+  await scheduled.getByRole("button", { name: "Reschedule" }).click();
+  await scheduled.getByLabel("Time", { exact: true }).fill("11:15");
+  await shot(page, "07d-reschedule");
+  await scheduled.getByRole("button", { name: "Reschedule", exact: true }).last().click();
+  await expect(entryAt(11)).toHaveCount(1);
+  await expect(entryAt(10)).toHaveCount(1);
+
+  // Editing opens the composer on the post; cancelling takes it off the calendar.
+  await entryAt(11).click();
+  await page.getByRole("dialog", { name: /^Post by / }).getByRole("button", { name: "Edit post" }).click();
+  composer = page.getByRole("dialog");
+  await expect(composer.getByLabel("Post text", { exact: true })).toHaveValue("Scheduled for both networks.");
+  await page.keyboard.press("Escape");
+  await entryAt(11).click();
+  await page.getByRole("dialog", { name: /^Post by / }).getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel sending" }).click();
+  await expect(entryAt(11)).toHaveCount(0);
+  await expect(entryAt(10)).toHaveCount(1);
   expect(await deliveredText(since, "linkedin", "Scheduled for both networks.")).toBe(false);
 
   // One network, queued: it takes the next free posting slot.

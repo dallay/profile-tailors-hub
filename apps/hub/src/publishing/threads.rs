@@ -76,7 +76,7 @@ pub(super) async fn profile_details(
             .map(str::to_owned)
     };
     let name = text("name").or_else(|| text("username"));
-    let avatar = text("threads_profile_picture_url").filter(|picture| picture.starts_with("https://"));
+    let avatar = infrastructure::profile_picture(text("threads_profile_picture_url"), base);
     Some((name, avatar))
 }
 

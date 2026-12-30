@@ -46,6 +46,14 @@ pub(super) fn is_local_wiremock_base(base: &str) -> bool {
     configured_base(base, &[]).is_some_and(|url| is_local_host(url.host_str().unwrap_or_default()))
 }
 
+/// A member's picture as the browser may load it: a provider's `https://` URL, or an inline image
+/// from local WireMock, whose own `http://` address the browser could not reach from a container.
+pub(super) fn profile_picture(picture: Option<String>, base: &str) -> Option<String> {
+    picture.filter(|picture| {
+        picture.starts_with("https://") || (picture.starts_with("data:image/") && is_local_wiremock_base(base))
+    })
+}
+
 fn provider_base(value: Option<&str>, default: &str, allowed_hosts: &[&str]) -> Option<String> {
     let value = value.filter(|value| !value.trim().is_empty()).unwrap_or(default);
     let url = configured_base(value, allowed_hosts)?;
@@ -283,7 +291,7 @@ pub(super) async fn linkedin_exchange(
         expires_at: at.checked_add(token.expires_in)?,
         token: token.access_token,
         display_name: profile.name.filter(|name| !name.is_empty()),
-        avatar_url: profile.picture.filter(|picture| picture.starts_with("https://")),
+        avatar_url: profile_picture(profile.picture, api_base),
         scopes: token.scope.filter(|scope| !scope.is_empty()),
     })
 }

@@ -135,6 +135,23 @@
             "state": "Publicada",
             "details": "Abrir la publicación completa",
             "live": "Ver publicación en vivo"
+        },
+        "details": {
+            "label": "Publicación de {author}, {when}",
+            "noTime": "Sin hora",
+            "scheduledFor": "Programada para el {when}",
+            "publishedOn": "Publicada el {when}",
+            "reschedule": "Reprogramar",
+            "rescheduleTitle": "Elige una nueva hora",
+            "back": "Volver",
+            "saveTime": "Reprogramar",
+            "publishNow": "Publicar ahora",
+            "edit": "Editar publicación",
+            "more": "Más acciones",
+            "moveToDrafts": "Mover a borradores",
+            "duplicate": "Duplicar publicación",
+            "cancel": "Cancelar envío",
+            "delete": "Eliminar publicación"
         }
     },
     "queue": {

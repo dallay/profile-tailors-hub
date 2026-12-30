@@ -272,6 +272,25 @@ async fn threads_profile_details_name_the_member_and_keep_only_a_secure_picture(
 }
 
 #[test]
+fn profile_pictures_are_secure_urls_or_inline_images_from_local_wiremock() {
+    let picture = |value: &str, base: &str| infrastructure::profile_picture(Some(value.to_owned()), base);
+    let inline = "data:image/svg+xml;base64,PHN2Zy8+";
+
+    assert_eq!(
+        picture("https://media.licdn.com/me.jpg", "https://api.linkedin.com").as_deref(),
+        Some("https://media.licdn.com/me.jpg")
+    );
+    assert_eq!(picture(inline, "http://localhost:8089").as_deref(), Some(inline));
+    assert_eq!(
+        picture(inline, "http://social-api-wiremock:8080").as_deref(),
+        Some(inline)
+    );
+    assert_eq!(picture(inline, "https://graph.threads.net"), None);
+    assert_eq!(picture("http://localhost:8089/me.svg", "http://localhost:8089"), None);
+    assert_eq!(picture("data:text/html;base64,PHA+", "http://localhost:8089"), None);
+}
+
+#[test]
 fn linkedin_authorization_uses_the_configured_mock_base_url() {
     let url = infrastructure::linkedin_authorization_url(
         "http://localhost:8089",

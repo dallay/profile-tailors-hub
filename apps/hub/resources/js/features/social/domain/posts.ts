@@ -22,9 +22,12 @@ export type PublishingPost = {
     can_cancel: boolean;
 };
 
-/** A post that went out is history: it opens read-only, and only a later one can be edited. */
+/**
+ * A post that went out is history: it opens read-only, and only a later one can be edited. A test
+ * result went out too, to the test target (WireMock) instead of the network.
+ */
 export function isPublished(post: Pick<PublishingPost, 'state'>): boolean {
-    return post.state === 'published';
+    return post.state === 'published' || post.state === 'mocked';
 }
 
 /**
@@ -33,6 +36,38 @@ export function isPublished(post: Pick<PublishingPost, 'state'>): boolean {
  */
 export function livePostUrl(post: Pick<PublishingPost, 'state' | 'external_id'>): string | null {
     const id = post.external_id;
-    if (!isPublished(post) || !id?.startsWith('urn:li:')) return null;
+    if (post.state !== 'published' || !id?.startsWith('urn:li:')) return null;
     return `https://www.linkedin.com/feed/update/${id}/`;
+}
+
+/** What the reader may do to a post that has not gone out, beside its calendar entry. */
+export type PostActions = {
+    publish: boolean;
+    reschedule: boolean;
+    edit: boolean;
+    moveToDrafts: boolean;
+    duplicate: boolean;
+    cancel: boolean;
+    delete: boolean;
+};
+
+const SENDABLE = new Set(['draft', 'cancelled', 'failed', 'scheduled']);
+
+/**
+ * The actions a post's state allows, as the server's transition table has them, narrowed by what the
+ * reader may do. A published post, or one on its way out, allows none but duplicating it.
+ */
+export function postActions(
+    post: Pick<PublishingPost, 'state' | 'idea' | 'can_publish' | 'can_cancel' | 'can_delete'>,
+): PostActions {
+    const sendable = !post.idea && SENDABLE.has(post.state);
+    return {
+        publish: sendable && post.can_publish,
+        reschedule: sendable && post.can_publish,
+        edit: sendable || post.state === 'queued' || post.idea,
+        moveToDrafts: ['cancelled', 'failed', 'scheduled', 'queued'].includes(post.state),
+        duplicate: true,
+        cancel: post.can_cancel && ['scheduled', 'queued'].includes(post.state),
+        delete: post.can_delete && ['draft', 'cancelled'].includes(post.state),
+    };
 }
