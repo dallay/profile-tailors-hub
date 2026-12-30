@@ -135,66 +135,20 @@ pub(crate) fn list_url(
     )
 }
 
-enum WorkspaceLock {
-    Read,
-    Write,
-}
-
-async fn authorize_locked(
-    tx: &mut Transaction<'_>,
-    workspace: uuid::Uuid,
-    user: uuid::Uuid,
-    lock: WorkspaceLock,
-) -> laravel::Result<Role> {
-    // Workspace mutations take exclusive locks first. A shared lock lets concurrent readers
-    // coexist while membership removal, archive, and sender changes still wait for active reads.
-    let row = tx
-        .query(match lock {
-            WorkspaceLock::Read => {
-                "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR SHARE OF w,m"
-            }
-            WorkspaceLock::Write => {
-                "SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m"
-            }
-        })
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    match row.try_get::<String>("role")?.as_str() {
-        "owner" => Ok(Role::Owner),
-        "member" => Ok(Role::Member),
-        _ => Err(laravel::abort(500)),
-    }
-}
-
+// Workspace mutations take exclusive locks first. A shared lock lets concurrent readers
+// coexist while membership removal, archive, and sender changes still wait for active reads.
 async fn authorize_read(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
-    authorize_locked(tx, workspace, user, WorkspaceLock::Read).await
+    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Shared).await
 }
 
 async fn authorize(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<Role> {
-    authorize_locked(tx, workspace, user, WorkspaceLock::Write).await
+    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Exclusive).await
 }
 
 /// Sending to the subscriber list and suppressing a subscriber are owner actions, because both
 /// act on every contact of the workspace from its own sending identity.
 async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
-    let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?;
-    let Some(row) = row else {
-        return Err(laravel::abort(404));
-    };
-    let role = match row.try_get::<String>("role")?.as_str() {
-        "owner" => Role::Owner,
-        "member" => Role::Member,
-        _ => return Err(laravel::abort(500)),
-    };
-    if role != Role::Owner {
+    if authorize(tx, workspace, user).await? != Role::Owner {
         return Err(laravel::abort(403));
     }
     Ok(())
@@ -352,16 +306,31 @@ async fn detail(
     CampaignDetail,
 )> {
     let row = tx
-            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
-            c.confirmed_at,u.name AS confirmed_by,c.confirmed_revision,c.recipient_count,c.sender_from_name,c.sender_from_email,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c JOIN newsletter_publications p ON p.id=c.publication_id AND p.workspace_id=c.workspace_id
-            LEFT JOIN users u ON u.id=c.confirmed_by
-            WHERE c.id=$1 AND c.workspace_id=$2 AND c.is_automation=false")
+            .query(
+                "WITH delivery_counts AS (
+                     SELECT d.campaign_id,
+                            COUNT(*) FILTER (WHERE d.state='sent') AS sent,
+                            COUNT(*) FILTER (WHERE d.state IN ('pending','sending')) AS pending,
+                            COUNT(*) FILTER (WHERE d.state='uncertain') AS uncertain,
+                            COUNT(*) FILTER (WHERE d.state='suppressed') AS suppressed,
+                            COUNT(*) FILTER (WHERE d.state='failed') AS failed
+                     FROM newsletter_deliveries d
+                     WHERE d.campaign_id=$1
+                     GROUP BY d.campaign_id
+                 )
+                 SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.state,c.revision,c.created_at,c.updated_at,p.id AS publication_id,
+                        c.confirmed_at,u.name AS confirmed_by,c.confirmed_revision,c.recipient_count,c.sender_from_name,c.sender_from_email,
+                        COALESCE(d.sent,0) AS sent,
+                        COALESCE(d.pending,0) AS pending,
+                        COALESCE(d.uncertain,0) AS uncertain,
+                        COALESCE(d.suppressed,0) AS suppressed,
+                        COALESCE(d.failed,0) AS failed
+                 FROM newsletter_campaigns c
+                 JOIN newsletter_publications p ON p.id=c.publication_id AND p.workspace_id=c.workspace_id
+                 LEFT JOIN users u ON u.id=c.confirmed_by
+                 LEFT JOIN delivery_counts d ON d.campaign_id=c.id
+                 WHERE c.id=$1 AND c.workspace_id=$2 AND c.is_automation=false",
+            )
             .bind(id)
             .bind(workspace)
             .select_one()
@@ -519,15 +488,37 @@ pub(crate) async fn list(
             None
         };
         let campaign_rows = tx
-            .query("SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state,c.updated_at,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='sent') AS sent,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('pending','sending')) AS pending,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') AS uncertain,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='suppressed') AS suppressed,
-            (SELECT COUNT(*) FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.state='failed') AS failed
-            FROM newsletter_campaigns c WHERE c.workspace_id=$1 AND c.publication_id=$2 AND c.is_automation=false
-            AND ($3='all' OR ($3='issues' AND c.state<>'draft') OR ($3='drafts' AND c.state='draft'))
-            ORDER BY c.id DESC LIMIT $4 OFFSET $5")
+            .query(
+                "WITH page_campaigns AS (
+                     SELECT c.id,c.subject,c.body,c.body_format,c.body_document::text AS body_document,c.revision,c.state,c.updated_at
+                     FROM newsletter_campaigns c
+                     WHERE c.workspace_id=$1 AND c.publication_id=$2 AND c.is_automation=false
+                       AND ($3='all' OR ($3='issues' AND c.state<>'draft') OR ($3='drafts' AND c.state='draft'))
+                     ORDER BY c.id DESC
+                     LIMIT $4 OFFSET $5
+                 ),
+                 delivery_counts AS (
+                     SELECT d.campaign_id,
+                            COUNT(*) FILTER (WHERE d.state='sent') AS sent,
+                            COUNT(*) FILTER (WHERE d.state IN ('pending','sending')) AS pending,
+                            COUNT(*) FILTER (WHERE d.state='uncertain') AS uncertain,
+                            COUNT(*) FILTER (WHERE d.state='suppressed') AS suppressed,
+                            COUNT(*) FILTER (WHERE d.state='failed') AS failed
+                     FROM newsletter_deliveries d
+                     JOIN page_campaigns pc ON pc.id=d.campaign_id
+                     WHERE d.publication_id=$2
+                     GROUP BY d.campaign_id
+                 )
+                 SELECT c.id,c.subject,c.body,c.body_format,c.body_document,c.revision,c.state,c.updated_at,
+                        COALESCE(d.sent,0) AS sent,
+                        COALESCE(d.pending,0) AS pending,
+                        COALESCE(d.uncertain,0) AS uncertain,
+                        COALESCE(d.suppressed,0) AS suppressed,
+                        COALESCE(d.failed,0) AS failed
+                 FROM page_campaigns c
+                 LEFT JOIN delivery_counts d ON d.campaign_id=c.id
+                 ORDER BY c.id DESC",
+            )
             .bind(workspace)
             .bind(active_publication.id)
             .bind(campaign_filter)

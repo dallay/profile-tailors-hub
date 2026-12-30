@@ -12,15 +12,7 @@ pub(crate) async fn overview(
     workspace: uuid::Uuid,
     user: uuid::Uuid,
 ) -> laravel::Result<Overview> {
-    tx.query(
-        "SELECT w.id FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id
-         WHERE w.id=$1 AND m.user_id=$2 AND w.archived_at IS NULL FOR SHARE OF w,m",
-    )
-    .bind(workspace)
-    .bind(user)
-    .select_one()
-    .await?
-    .ok_or_else(|| laravel::abort(404))?;
+    crate::workspaces::access::role(tx, workspace, user, crate::workspaces::access::Lock::Shared).await?;
 
     let row = tx
         .query(

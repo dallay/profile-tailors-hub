@@ -1,1 +1,59 @@
-{ "language": "Language" }
+{
+    "language": "Language",
+    "confirm": {
+        "cancel": "Cancel",
+        "confirm": "Confirm",
+        "delete": "Delete",
+        "publishing": {
+            "disconnectTitle": "Disconnect {channel}?",
+            "disconnectDescription": "Pending posts for this channel will be cancelled and will not be sent.",
+            "disconnectConfirm": "Disconnect",
+            "deleteDraftTitle": "Delete this draft?",
+            "deleteDraftDescription": "This permanently removes the draft and cannot be undone.",
+            "deleteIdeaTitle": "Delete this idea?",
+            "deleteIdeaDescription": "This permanently removes the idea and cannot be undone.",
+            "deleteConfirm": "Delete"
+        },
+        "media": {
+            "removeTitle": "Remove {name}?",
+            "removeDescription": "This permanently removes the image from your library.",
+            "removeConfirm": "Remove image"
+        },
+        "platformAdmin": {
+            "deleteWaitlistTitle": "Delete waitlist entry for {email}?",
+            "deleteWaitlistDescription": "This deletes the waitlist entry and its request record. This cannot be undone.",
+            "deleteWaitlistConfirm": "Delete entry"
+        },
+        "links": {
+            "deleteDomainTitle": "Delete domain {name}?",
+            "deleteDomainDescription": "Short links will stop resolving on this custom domain. This cannot be undone.",
+            "deleteDomainConfirm": "Delete domain",
+            "deleteCollectionTitle": "Delete collection {name}?",
+            "deleteCollectionDescription": "The collection will be removed. Links inside it will stay active.",
+            "deleteCollectionConfirm": "Delete collection"
+        },
+        "newsletters": {
+            "useTemplateTitle": "Discard unsaved draft changes?",
+            "useTemplateDescription": "Starting a new draft from {name} will discard your unsaved draft changes.",
+            "useTemplateConfirm": "Discard and use template",
+            "deleteTemplateTitle": "Delete template {name}?",
+            "deleteTemplateDescription": "This permanently deletes the saved template. Existing drafts are not affected.",
+            "deleteTemplateConfirm": "Delete template",
+            "deleteDomainTitle": "Delete sending domain {name}?",
+            "deleteDomainDescription": "This removes the domain and its DNS configuration from this workspace.",
+            "deleteDomainConfirm": "Delete domain",
+            "deleteResendKeyTitle": "Remove workspace Resend key?",
+            "deleteResendKeyDescription": "Emails will fall back to the platform default email provider until you save a new key.",
+            "deleteResendKeyConfirm": "Remove key",
+            "deleteSegmentTitle": "Delete segment {name}?",
+            "deleteSegmentDescription": "This deletes the saved filter. Subscribers themselves are not removed.",
+            "deleteSegmentConfirm": "Delete segment",
+            "deleteRecommendationTitle": "Remove recommendation {name}?",
+            "deleteRecommendationDescription": "This link will no longer appear on this publication's archive.",
+            "deleteRecommendationConfirm": "Remove recommendation",
+            "unsubscribeTitle": "Record unsubscribe for {email}?",
+            "unsubscribeDescription": "This subscriber will stop receiving future newsletter issues from this publication.",
+            "unsubscribeConfirm": "Record unsubscribe"
+        }
+    }
+}

@@ -15,16 +15,8 @@ pub(crate) async fn default_domain_id(workspace: uuid::Uuid) -> laravel::Result<
 
 pub(crate) async fn save(workspace: uuid::Uuid, user: uuid::Uuid, input: Input) -> laravel::Result<()> {
     laravel::db::transaction(async move |tx| {
-        let row = tx
-            .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-            .bind(workspace)
-            .bind(user)
-            .select_one()
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        if row.try_get::<String>("role")? != "owner" {
-            return Err(laravel::abort(403));
-        }
+        crate::workspaces::access::require_owner(tx, workspace, user, crate::workspaces::access::Lock::Exclusive)
+            .await?;
         if let Some(domain) = input.default_domain_id {
             tx.query("SELECT id FROM link_domains WHERE id=$1 AND workspace_id=$2 AND status='verified'")
                 .bind(domain)

@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Copy, ImagePlus, Trash2 } from '@lucide/vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -34,9 +36,11 @@ const props = defineProps<{
     selected?: string;
 }>();
 const emit = defineEmits<{ choose: [id: string | undefined] }>();
+const { t: tr } = useI18n();
 const busy = ref(false),
     message = ref(''),
     notice = ref('');
+const pendingDelete = ref<MediaFile | null>(null);
 const input = ref<HTMLInputElement>();
 const uploadInputId = useId();
 const emptyPage = (): MediaPage => ({ files: [], next_cursor: null, selected: null });
@@ -196,8 +200,14 @@ async function upload() {
     }
 }
 
-async function remove(file: MediaFile) {
-    if (busy.value || !window.confirm(t('Remove this image?', '¿Eliminar esta imagen?'))) return;
+function requestRemove(file: MediaFile) {
+    if (busy.value) return;
+    pendingDelete.value = file;
+}
+
+async function confirmRemove() {
+    const file = pendingDelete.value;
+    if (!file || busy.value) return;
     busy.value = true;
     message.value = '';
     const path = props.path;
@@ -213,6 +223,7 @@ async function remove(file: MediaFile) {
         );
     } finally {
         busy.value = false;
+        pendingDelete.value = null;
     }
 }
 </script>
@@ -400,7 +411,7 @@ async function remove(file: MediaFile) {
                         :disabled="busy"
                         size="icon"
                         variant="ghost"
-                        @click="remove(file)"
+                        @click="requestRemove(file)"
                     >
                         <Trash2 />
                     </Button>
@@ -414,6 +425,18 @@ async function remove(file: MediaFile) {
             :file="merging"
             :path="path"
             @merged="merged"
+        />
+        <ConfirmActionDialog
+            v-if="!picker"
+            :busy="busy"
+            :confirm-label="tr('common.confirm.media.removeConfirm')"
+            :description="tr('common.confirm.media.removeDescription')"
+            :open="Boolean(pendingDelete)"
+            :title="pendingDelete ? tr('common.confirm.media.removeTitle', { name: pendingDelete.name }) : ''"
+            confirm-variant="destructive"
+            @cancel="pendingDelete = null"
+            @confirm="confirmRemove"
+            @update:open="(value) => !value && (pendingDelete = null)"
         />
     </section>
 </template>

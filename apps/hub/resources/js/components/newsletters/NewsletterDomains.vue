@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { ref, toRefs } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Form } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,15 +13,27 @@ import { Input } from '@/components/ui/input';
 import { t } from '@/lib/locale';
 import { type NewsletterDomain, useNewsletterWorkspace } from './workspace';
 
+const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
 const { resendAccount, domains } = toRefs(workspace.props);
 const domainDialog = ref(false);
 const domainName = ref('');
 const domainRegion = ref('us-east-1');
+const pendingDelete = ref<NewsletterDomain | null>(null);
 
-function domainAction(domain: NewsletterDomain, action: 'verify' | 'refresh' | 'delete') {
+function domainAction(domain: NewsletterDomain, action: 'verify' | 'refresh') {
     postAction(path + `/domains/${domain.id}/${action}`, 'domains');
+}
+
+function confirmDeleteDomain() {
+    const domain = pendingDelete.value;
+    if (!domain || busy.value) return;
+    postAction(path + `/domains/${domain.id}/delete`, 'domains', {
+        onFinish: () => {
+            pendingDelete.value = null;
+        },
+    });
 }
 
 function domainStatusLabel(status: string) {
@@ -124,7 +138,7 @@ function domainStatusLabel(status: string) {
                         size="sm"
                         type="button"
                         variant="ghost"
-                        @click="domainAction(domain, 'delete')"
+                        @click="pendingDelete = domain"
                         >{{ t('Delete domain', 'Eliminar dominio') }}
                     </Button>
                 </CardFooter>
@@ -204,4 +218,15 @@ function domainStatusLabel(status: string) {
             </Form>
         </DialogContent>
     </Dialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="tr('common.confirm.newsletters.deleteDomainConfirm')"
+        :description="tr('common.confirm.newsletters.deleteDomainDescription')"
+        :open="Boolean(pendingDelete)"
+        :title="pendingDelete ? tr('common.confirm.newsletters.deleteDomainTitle', { name: pendingDelete.name }) : ''"
+        confirm-variant="destructive"
+        @cancel="pendingDelete = null"
+        @confirm="confirmDeleteDomain"
+        @update:open="(value) => !value && (pendingDelete = null)"
+    />
 </template>

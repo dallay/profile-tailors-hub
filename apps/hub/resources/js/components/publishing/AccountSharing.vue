@@ -1,16 +1,7 @@
 <script lang="ts" setup>
 import { router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,8 +34,6 @@ const error = ref('');
 const notice = ref('');
 /** What the open confirmation would share: the reader's own account, or a member's request. */
 const confirming = ref<{ name: string; run: () => Promise<void> }>();
-/** The same action, kept apart because the dialog clears `confirming` before the click runs. */
-const chosen = ref<() => Promise<void>>();
 
 const own = computed(() => props.accounts.filter((account) => account.mine));
 const shared = computed(() => props.accounts.filter((account) => account.visibility === 'workspace'));
@@ -95,7 +84,6 @@ function share(account: ChannelAccount) {
 
 function ask(name: string, action: () => Promise<void>) {
     confirming.value = { name, run: action };
-    chosen.value = action;
 }
 
 function approve(request: ShareRequest) {
@@ -131,11 +119,14 @@ const allowMembers = (account: ChannelAccount, membersCanPublish: boolean) =>
         switchNotice(membersCanPublish, accountName(account)),
     );
 
-function confirm() {
-    const action = chosen.value;
-    confirming.value = undefined;
-    chosen.value = undefined;
-    void action?.();
+async function confirm() {
+    const action = confirming.value?.run;
+    if (!action || busy.value) return;
+    try {
+        await action();
+    } finally {
+        confirming.value = undefined;
+    }
 }
 </script>
 
@@ -315,30 +306,25 @@ function confirm() {
         </CardContent>
     </Card>
 
-    <AlertDialog :open="!!confirming" @update:open="(open) => !open && (confirming = undefined)">
-        <AlertDialogContent v-if="confirming">
-            <AlertDialogHeader>
-                <AlertDialogTitle
-                    >{{
-                        t(
-                            `Share ${confirming.name} with the workspace?`,
-                            `¿Compartir ${confirming.name} con el espacio?`,
-                        )
-                    }}
-                </AlertDialogTitle>
-                <AlertDialogDescription
-                    >{{
-                        t(
-                            'Owners can publish through it right away. Members can publish through it only once you allow them. Its posting schedule moves with it, and the person who connected it can still disconnect it.',
-                            'Los propietarios pueden publicar a través de ella de inmediato. Los miembros solo cuando tú lo permitas. Su horario de publicación se mueve con ella y quien la conectó aún puede desconectarla.',
-                        )
-                    }}
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>{{ t('Keep private', 'Mantener privada') }}</AlertDialogCancel>
-                <AlertDialogAction @click="confirm">{{ t('Share', 'Compartir') }}</AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :cancel-label="t('Keep private', 'Mantener privada')"
+        :confirm-label="t('Share', 'Compartir')"
+        :description="
+            t(
+                'Owners can publish through it right away. Members can publish through it only once you allow them. Its posting schedule moves with it, and the person who connected it can still disconnect it.',
+                'Los propietarios pueden publicar a través de ella de inmediato. Los miembros solo cuando tú lo permitas. Su horario de publicación se mueve con ella y quien la conectó aún puede desconectarla.',
+            )
+        "
+        :open="Boolean(confirming)"
+        :title="
+            confirming
+                ? t(`Share ${confirming.name} with the workspace?`, `¿Compartir ${confirming.name} con el espacio?`)
+                : ''
+        "
+        confirm-variant="default"
+        @cancel="confirming = undefined"
+        @confirm="confirm"
+        @update:open="(value) => !value && (confirming = undefined)"
+    />
 </template>

@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import ActionAlert from '@/components/ActionAlert.vue';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import ComposerMedia from '@/components/publishing/ComposerMedia.vue';
 import MediaLibrary from '@/components/publishing/MediaLibrary.vue';
 import AccountSharing from '@/components/publishing/AccountSharing.vue';
@@ -26,6 +27,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
@@ -36,16 +38,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Pagination, PaginationContent, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -328,7 +320,51 @@ const canSend = computed(() => !selected.value || selected.value.can_publish);
 const composerPanel = ref<'edit' | 'preview'>('edit');
 type ScheduleMode = 'now' | 'next' | 'custom';
 const scheduleMode = ref<ScheduleMode>('custom');
-const confirmPublish = ref(false);
+const { t: tr } = useI18n();
+const confirmAction = ref<'publish' | 'disconnect' | 'delete' | null>(null);
+const confirmDialog = computed(() => {
+    if (confirmAction.value === 'publish') {
+        return {
+            title: t(
+                `Publish on ${composerChannelNames.value} now?`,
+                `¿Publicar ahora en ${composerChannelNames.value}?`,
+            ),
+            description: t(
+                'This creates a public post on your profile. It cannot be recalled from here once it is sent.',
+                'Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.',
+            ),
+            cancelLabel: t('Keep editing', 'Seguir editando'),
+            confirmLabel: t('Publish now', 'Publicar ahora'),
+            confirmVariant: 'default' as const,
+        };
+    }
+    if (confirmAction.value === 'disconnect') {
+        return {
+            title: tr('common.confirm.publishing.disconnectTitle', { channel: networkName.value }),
+            description: tr('common.confirm.publishing.disconnectDescription'),
+            cancelLabel: undefined,
+            confirmLabel: tr('common.confirm.publishing.disconnectConfirm'),
+            confirmVariant: 'destructive' as const,
+        };
+    }
+    if (confirmAction.value === 'delete') {
+        const isIdea = Boolean(selected.value?.idea);
+        return {
+            title: tr(
+                isIdea ? 'common.confirm.publishing.deleteIdeaTitle' : 'common.confirm.publishing.deleteDraftTitle',
+            ),
+            description: tr(
+                isIdea
+                    ? 'common.confirm.publishing.deleteIdeaDescription'
+                    : 'common.confirm.publishing.deleteDraftDescription',
+            ),
+            cancelLabel: undefined,
+            confirmLabel: tr('common.confirm.publishing.deleteConfirm'),
+            confirmVariant: 'destructive' as const,
+        };
+    }
+    return null;
+});
 const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
 let requestKey = '';
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -831,8 +867,18 @@ function editor(entry?: Entry, day?: string, hour?: number) {
 }
 
 function publishNow() {
-    if (anyChannelConfirmsPublish(composerChannels.value, props.channels)) confirmPublish.value = true;
+    if (anyChannelConfirmsPublish(composerChannels.value, props.channels)) confirmAction.value = 'publish';
     else void submit('publish');
+}
+
+async function runConfirmedAction() {
+    const action = confirmAction.value;
+    if (!action || busy.value) return;
+    try {
+        await submit(action);
+    } finally {
+        confirmAction.value = null;
+    }
 }
 
 function createFromSlot(day: string, hour: number) {
@@ -867,14 +913,6 @@ async function submit(action: string) {
         };
         return;
     }
-    if (
-        action === 'disconnect' &&
-        !window.confirm(
-            t('Disconnect and cancel pending posts?', '¿Desconectar y cancelar las publicaciones pendientes?'),
-        )
-    )
-        return;
-    if (action === 'delete' && !window.confirm(t('Delete this draft?', '¿Eliminar el borrador?'))) return;
     busy.value = true;
     try {
         const isConnectionAction = ['connect', 'disconnect'].includes(action);
@@ -1006,7 +1044,7 @@ async function submit(action: string) {
                 v-else-if="driver !== 'disabled'"
                 :disabled="busy"
                 variant="outline"
-                @click="submit(connected ? 'disconnect' : 'connect')"
+                @click="connected ? (confirmAction = 'disconnect') : submit('connect')"
                 >{{
                     connected
                         ? t('Disconnect', 'Desconectar')
@@ -1758,7 +1796,7 @@ async function submit(action: string) {
                             :disabled="busy"
                             size="icon"
                             variant="destructive"
-                            @click="submit('delete')"
+                            @click="confirmAction = 'delete'"
                         >
                             <Trash2 />
                         </Button>
@@ -1798,30 +1836,17 @@ async function submit(action: string) {
                 </footer>
             </DialogContent>
         </Dialog>
-        <AlertDialog v-model:open="confirmPublish">
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle
-                        >{{
-                            t(`Publish on ${composerChannelNames} now?`, `¿Publicar ahora en ${composerChannelNames}?`)
-                        }}
-                    </AlertDialogTitle>
-                    <AlertDialogDescription
-                        >{{
-                            t(
-                                'This creates a public post on your profile. It cannot be recalled from here once it is sent.',
-                                'Esto crea una publicación pública en tu perfil. Una vez enviada no se puede retirar desde aquí.',
-                            )
-                        }}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>{{ t('Keep editing', 'Seguir editando') }}</AlertDialogCancel>
-                    <AlertDialogAction @click="submit('publish')"
-                        >{{ t('Publish now', 'Publicar ahora') }}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmActionDialog
+            :busy="busy"
+            :cancel-label="confirmDialog?.cancelLabel"
+            :confirm-label="confirmDialog?.confirmLabel"
+            :confirm-variant="confirmDialog?.confirmVariant"
+            :description="confirmDialog?.description"
+            :open="Boolean(confirmAction)"
+            :title="confirmDialog?.title ?? ''"
+            @cancel="confirmAction = null"
+            @confirm="runConfirmedAction"
+            @update:open="(value) => !value && (confirmAction = null)"
+        />
     </WorkspaceShell>
 </template>
