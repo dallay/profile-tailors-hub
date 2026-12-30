@@ -13,12 +13,26 @@ export type ChannelAccount = {
     membersCanPublish: boolean;
     /** Whether the reader may change the switch: owners, on a shared account. */
     canManage: boolean;
+    /** Whether the reader may make it private again: its connector or an owner, while it is shared. */
+    canUnshare?: boolean;
+    /** Whether the reader's posts on its network go out through it: their own account, or else a
+     * shared one they may publish through. The server decides which. */
+    posting?: boolean;
 };
 
-/** The reader's own private account for a network: the connection their posts are sent through.
- * An account they shared belongs to the workspace now, so it is not their connection. */
-export function ownAccount(accounts: ChannelAccount[], network: string): ChannelAccount | undefined {
-    return accounts.find((item) => item.provider === network && item.mine && item.visibility === 'private');
+/** The account the reader's posts on a network go out through, as the server resolved it. */
+export function channelAccount(accounts: ChannelAccount[], network: string): ChannelAccount | undefined {
+    return accounts.find((item) => item.provider === network && item.posting);
+}
+
+/** The profile a post goes out as: the account it was scheduled through, or, for the reader's own
+ * post that has none yet, the account their channel posts through. A teammate's draft has none. */
+export function postAccount(
+    accounts: ChannelAccount[],
+    post: { network: string; mine: boolean; account_id?: string | null },
+): ChannelAccount | undefined {
+    if (post.account_id) return accounts.find((item) => item.id === post.account_id);
+    return post.mine ? channelAccount(accounts, post.network) : undefined;
 }
 
 export type ShareStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';

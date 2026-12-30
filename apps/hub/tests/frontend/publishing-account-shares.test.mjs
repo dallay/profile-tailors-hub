@@ -2,8 +2,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const { accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor } =
-    await import('../../resources/js/features/social/domain/account-shares.ts');
+const {
+    accountName,
+    channelAccount,
+    membersRule,
+    postAccount,
+    shareFailure,
+    shareStatusText,
+    switchNotice,
+    waitingFor,
+} = await import('../../resources/js/features/social/domain/account-shares.ts');
 
 const catalogs = Object.fromEntries(
     ['en', 'es'].map((locale) => [
@@ -94,4 +102,31 @@ test('the switch reads as a rule for members and as a notice for the owner, in b
     const [english, spanish] = both(switchNotice(false, 'Cuenta de LinkedIn'));
     assert.match(english, /^Only owners can publish through Cuenta de LinkedIn now\. .*will not be sent\.$/);
     assert.match(spanish, /Cuenta de LinkedIn.*no se enviarán\.$/);
+});
+
+test('a channel posts through the account the server marked, and a scheduled post keeps its own', () => {
+    const own = { id: 'own', provider: 'linkedin', mine: true, visibility: 'private', posting: false };
+    const shared = { id: 'shared', provider: 'linkedin', mine: false, visibility: 'workspace', posting: true };
+    const threads = { id: 'threads', provider: 'threads', mine: true, visibility: 'private', posting: true };
+    const accounts = [own, shared, threads];
+
+    assert.equal(channelAccount(accounts, 'linkedin'), shared);
+    assert.equal(channelAccount(accounts, 'threads'), threads);
+    assert.equal(channelAccount([own], 'linkedin'), undefined, 'nothing marked: not connected');
+
+    assert.equal(postAccount(accounts, { network: 'linkedin', mine: false, account_id: 'own' }), own);
+    assert.equal(postAccount(accounts, { network: 'linkedin', mine: true, account_id: null }), shared);
+    assert.equal(postAccount(accounts, { network: 'linkedin', mine: false }), undefined, "a teammate's draft");
+    assert.equal(postAccount(accounts, { network: 'linkedin', mine: false, account_id: 'gone' }), undefined);
+});
+
+test('stopping sharing has its words in every locale', () => {
+    for (const locale of ['en', 'es']) {
+        for (const key of ['action', 'title', 'description', 'confirm', 'keep']) {
+            read(locale, { key: `social.accountSharing.stop.${key}`, params: { name: 'Ada' } });
+        }
+        read(locale, { key: 'social.accountSharing.notice.unshared' });
+        read(locale, { key: 'social.accountSharing.failure.unshareConflict' });
+        read(locale, { key: 'social.preferences.ownerOnly' });
+    }
 });

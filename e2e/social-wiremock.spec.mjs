@@ -111,6 +111,39 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await shot(page, "02c-preferences-dark", { fullPage: true });
   await page.emulateMedia({ colorScheme: "light" });
 
+  // Sharing LinkedIn keeps the channel connected: its posts now go out through the shared account.
+  const ownAccounts = page.getByRole("list", { name: "Your accounts", exact: true });
+  await ownAccounts
+    .getByRole("listitem")
+    .filter({ hasText: "WireMock Dev User" })
+    .getByRole("button", { name: "Share with workspace", exact: true })
+    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Share", exact: true }).click();
+  const sharedAccounts = page.getByRole("list", { name: "Shared accounts", exact: true });
+  await expect(sharedAccounts.getByRole("listitem").filter({ hasText: "WireMock Dev User" })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /\(LinkedIn\)$/ })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Connect LinkedIn", exact: true })).toHaveCount(0);
+  await shot(page, "02d-shared-account", { fullPage: true });
+
+  // Stopping sharing asks first, then gives the account back to whoever connected it.
+  await sharedAccounts
+    .getByRole("listitem")
+    .filter({ hasText: "WireMock Dev User" })
+    .getByRole("button", { name: "Stop sharing", exact: true })
+    .click();
+  const stopDialog = page.getByRole("alertdialog");
+  await expect(stopDialog).toContainText("Posts that someone else wrote or scheduled through it are cancelled");
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  expect((await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze()).violations).toEqual([]);
+  await shot(page, "02e-stop-sharing");
+  await stopDialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await expect(page.getByText("The account is private to the person who connected it again.")).toBeVisible();
+  await expect(sharedAccounts).toHaveCount(0);
+  await expect(ownAccounts.getByRole("listitem").filter({ hasText: "WireMock Dev User" })).toContainText(
+    "Private to you",
+  );
+  await expect(sidebar.getByRole("link", { name: /\(LinkedIn\)$/ })).toBeVisible();
+
   // A new post starts on every connected channel unless it was started from one channel.
   for (const path of [`/w/${workspace}/publishing?view=week`, `/w/${workspace}/publishing?view=queue`]) {
     await page.goto(path);

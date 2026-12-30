@@ -196,7 +196,8 @@
             "5": "Viernes",
             "6": "Sábado",
             "7": "Domingo"
-        }
+        },
+        "ownerOnly": "Solo los propietarios del workspace cambian el calendario de publicación de una cuenta compartida."
     },
     "delivery": {
         "access_check": "El Hub no pudo confirmar el acceso antes del envío. No se publicó nada; vuelve a ponerla en cola.",
@@ -246,7 +247,8 @@
             "requestSent": "Solicitud enviada. Un propietario de este espacio decide.",
             "shared": "La cuenta ya está compartida.",
             "rejected": "Solicitud rechazada. La cuenta sigue privada.",
-            "withdrawn": "Solicitud retirada. La cuenta sigue privada."
+            "withdrawn": "Solicitud retirada. La cuenta sigue privada.",
+            "unshared": "La cuenta vuelve a ser privada de quien la conectó."
         },
         "name": {
             "profile": "{name}",
@@ -264,7 +266,8 @@
             "conflict": "Esto cambió mientras tanto, o el espacio ya comparte este perfil. La lista ya muestra su estado actual.",
             "forbidden": "Solo un propietario del espacio puede hacer esto.",
             "missing": "Esta cuenta o solicitud ya no está disponible.",
-            "other": "No se pudo completar la solicitud. Inténtalo de nuevo."
+            "other": "No se pudo completar la solicitud. Inténtalo de nuevo.",
+            "unshareConflict": "Quien la conectó tiene otra cuenta en esta red. Primero debe desconectar una de las dos."
         },
         "rule": {
             "members": "Los miembros pueden publicar a través de ella",
@@ -273,6 +276,13 @@
         "switched": {
             "members": "Los miembros ya pueden publicar a través de {name}.",
             "owners": "Ahora solo los propietarios pueden publicar a través de {name}. Las publicaciones que los miembros programaron a través de ella no se enviarán."
+        },
+        "stop": {
+            "action": "Dejar de compartir",
+            "title": "¿Dejar de compartir {name}?",
+            "description": "Vuelve a ser privada de quien la conectó, con su calendario de publicación. Las publicaciones que otra persona escribió o programó por ella se cancelan; las de quien la conectó mantienen su hora. Una publicación que ya se está enviando no se puede detener.",
+            "confirm": "Dejar de compartir",
+            "keep": "Mantener compartida"
         }
     },
     "workspaceSharing": {

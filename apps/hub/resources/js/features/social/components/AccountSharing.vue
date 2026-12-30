@@ -10,6 +10,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Switch } from '@/components/ui/switch';
 import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
 import SettingsSection from '@/features/social/components/SettingsSection.vue';
+import { useProfileRefresh } from '@/features/social/composables/useProfileRefresh';
 import {
     accountName,
     type ChannelAccount,
@@ -37,7 +38,19 @@ const busy = ref(false);
 const error = ref('');
 const notice = ref('');
 /** What the open confirmation would share: the reader's own account, or a member's request. */
-const confirming = ref<{ name: string; run: () => Promise<void> }>();
+const confirming = ref<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    cancelLabel: string;
+    destructive?: boolean;
+    run: () => Promise<void>;
+}>();
+
+const reportPicture = useProfileRefresh(
+    () => props.workspaceId,
+    () => props.csrf,
+);
 
 const own = computed(() => props.accounts.filter((account) => account.mine));
 const shared = computed(() => props.accounts.filter((account) => account.visibility === 'workspace'));
@@ -64,7 +77,7 @@ function reload() {
 }
 
 /** Runs one action at a time; a failure says why, and a conflict reloads what changed. */
-async function run(action: () => Promise<void>, done: Message) {
+async function run(action: () => Promise<void>, done: Message, conflict?: Message) {
     if (busy.value) return;
     busy.value = true;
     error.value = '';
@@ -75,7 +88,7 @@ async function run(action: () => Promise<void>, done: Message) {
         reload();
     } catch (error_) {
         const status = error_ instanceof RequestError ? error_.status : 0;
-        error.value = say(shareFailure(status));
+        error.value = say(status === 409 && conflict ? conflict : shareFailure(status));
         if (status === 409 || status === 404) reload();
     } finally {
         busy.value = false;
@@ -89,7 +102,32 @@ function share(account: ChannelAccount) {
 }
 
 function ask(name: string, action: () => Promise<void>) {
-    confirming.value = { name, run: action };
+    confirming.value = {
+        title: t('social.accountSharing.confirm.title', { name }),
+        description: t('social.accountSharing.confirm.description'),
+        confirmLabel: t('social.accountSharing.confirm.share'),
+        cancelLabel: t('social.accountSharing.confirm.keepPrivate'),
+        run: action,
+    };
+}
+
+/** Makes a shared account private to its connector again, once the reader confirms what that
+ * cancels. The connector or an owner may; the server decides. */
+function stopSharing(account: ChannelAccount) {
+    const send = () => post(`${base.value}/accounts/${account.id}/shares/delete`, {}, props.csrf).then(() => undefined);
+    confirming.value = {
+        title: t('social.accountSharing.stop.title', { name: say(accountName(account)) }),
+        description: t('social.accountSharing.stop.description'),
+        confirmLabel: t('social.accountSharing.stop.confirm'),
+        cancelLabel: t('social.accountSharing.stop.keep'),
+        destructive: true,
+        run: () =>
+            run(
+                send,
+                { key: 'social.accountSharing.notice.unshared' },
+                { key: 'social.accountSharing.failure.unshareConflict' },
+            ),
+    };
 }
 
 function approve(request: ShareRequest) {
@@ -156,6 +194,7 @@ async function confirm() {
                         <ItemMedia>
                             <ChannelAvatar
                                 :avatar-url="account.avatarUrl"
+                                @failed="reportPicture(account.id)"
                                 :name="say(accountName(account))"
                                 :network="channelKey(account.provider)"
                                 size="sm"
@@ -214,6 +253,7 @@ async function confirm() {
                         <ItemMedia>
                             <ChannelAvatar
                                 :avatar-url="account.avatarUrl"
+                                @failed="reportPicture(account.id)"
                                 :name="say(accountName(account))"
                                 :network="channelKey(account.provider)"
                                 size="sm"
@@ -249,6 +289,11 @@ async function confirm() {
                                 </Badge>
                             </ItemDescription>
                         </ItemContent>
+                        <ItemActions v-if="account.canUnshare">
+                            <Button :disabled="busy" size="sm" variant="outline" @click="stopSharing(account)">
+                                {{ t('social.accountSharing.stop.action') }}
+                            </Button>
+                        </ItemActions>
                     </Item>
                 </ItemGroup>
             </section>
@@ -313,12 +358,12 @@ async function confirm() {
 
     <ConfirmActionDialog
         :busy="busy"
-        :cancel-label="t('social.accountSharing.confirm.keepPrivate')"
-        :confirm-label="t('social.accountSharing.confirm.share')"
-        :description="t('social.accountSharing.confirm.description')"
+        :cancel-label="confirming?.cancelLabel ?? ''"
+        :confirm-label="confirming?.confirmLabel ?? ''"
+        :description="confirming?.description ?? ''"
         :open="Boolean(confirming)"
-        :title="confirming ? t('social.accountSharing.confirm.title', { name: confirming.name }) : ''"
-        confirm-variant="default"
+        :title="confirming?.title ?? ''"
+        :confirm-variant="confirming?.destructive ? 'destructive' : 'default'"
         @cancel="confirming = undefined"
         @confirm="confirm"
         @update:open="(value) => !value && (confirming = undefined)"

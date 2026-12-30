@@ -15,6 +15,12 @@ const props = withDefaults(
     }>(),
     { avatarUrl: null, size: 'md', health: undefined },
 );
+/** The picture did not load, as when the provider's link expired or the member changed it. */
+const emit = defineEmits<{ failed: [] }>();
+
+function loaded(status: string) {
+    if (status === 'error') emit('failed');
+}
 
 const sizes = {
     sm: { avatar: 'size-8', badge: 'size-4 -right-1 -bottom-1', icon: 'size-2' },
@@ -36,7 +42,7 @@ function initials(name: string) {
     <!-- The account is always named next to its avatar, so the initials stay out of its label. -->
     <span aria-hidden="true" class="relative inline-flex shrink-0">
         <Avatar :class="sizes[props.size].avatar">
-            <AvatarImage v-if="avatarUrl" :src="avatarUrl" alt="" />
+            <AvatarImage v-if="avatarUrl" :src="avatarUrl" alt="" @loading-status-change="loaded" />
             <AvatarFallback class="text-xs font-medium">{{ initials(name) }}</AvatarFallback>
         </Avatar>
         <span

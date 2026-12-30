@@ -292,6 +292,8 @@ onUnmounted(() => clearInterval(timer));
         />
         <div v-else-if="view === 'preferences'" class="max-w-5xl">
             <PublishingPreferences
+                :account="channels[preferencesNetwork].account"
+                :editable="channels[preferencesNetwork].scheduleEditable"
                 :schedule="schedule"
                 :workspace-id="activeWorkspace.id"
                 :network="preferencesNetwork"

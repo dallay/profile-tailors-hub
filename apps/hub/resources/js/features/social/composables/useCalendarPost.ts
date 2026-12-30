@@ -1,6 +1,6 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import { postAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
 import { isPublished, livePostUrl, postActions, type PublishingPost } from '@/features/social/domain/posts';
 
 /** What a post opened from the calendar shows: who posts it, when, and what the reader may do to it. */
@@ -14,7 +14,7 @@ export function useCalendarPost(
     const author = computed(() => {
         const entry = toValue(post);
         if (!entry) return { name: '', avatarUrl: null };
-        const account = entry.mine ? ownAccount(toValue(accounts), entry.network) : undefined;
+        const account = postAccount(toValue(accounts), entry);
         return { name: account?.displayName || entry.author, avatarUrl: account?.avatarUrl ?? null };
     });
     const when = computed(() => {

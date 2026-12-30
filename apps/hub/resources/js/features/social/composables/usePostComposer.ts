@@ -418,6 +418,8 @@ export function usePostComposer(
             id: entry.id,
             revision: entry.revision,
             media_ids: mediaIds.value,
+            // A scheduled post keeps its account; a draft goes out through the channel's.
+            account: entry.account_id ?? channelMeta.account ?? null,
         };
         if (due) data.due = due;
         return submitPublishingRequest(
@@ -443,6 +445,7 @@ export function usePostComposer(
                     media_ids: channelDrafts.value[network]?.mediaIds ?? null,
                     driver: props.channels[network].driver,
                     expected_delivery_target: props.channels[network].deliveryTarget,
+                    account: props.channels[network].account ?? null,
                 })),
             },
             props.csrfToken,

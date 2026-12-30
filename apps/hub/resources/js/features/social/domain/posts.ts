@@ -20,6 +20,8 @@ export type PublishingPost = {
     can_delete: boolean;
     can_publish: boolean;
     can_cancel: boolean;
+    /** The account it goes out through, once scheduled. */
+    account_id?: string | null;
 };
 
 /**
