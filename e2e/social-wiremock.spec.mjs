@@ -88,6 +88,23 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await expect(sidebar.getByRole("button", { name: /^Connect / })).toHaveCount(0);
   await shot(page, "02-channels-connected");
 
+  // A new post starts on every connected channel unless it was started from one channel.
+  for (const path of [`/w/${workspace}/publishing?view=week`, `/w/${workspace}/publishing?view=queue`]) {
+    await page.goto(path);
+    await page.getByRole("button", { name: "New post", exact: true }).first().click();
+    const picker = page.getByRole("dialog");
+    await expect(picker.getByRole("button", { name: /\(LinkedIn\)$/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(picker.getByRole("button", { name: /\(Threads\)$/ })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveCount(0);
+  }
+  await sidebar.getByRole("link", { name: /\(Threads\)$/ }).click();
+  await expect(page.getByRole("heading", { name: "Posts on Threads", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "New post", exact: true }).first().click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /\(Threads\)$/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("dialog").getByRole("button", { name: /\(LinkedIn\)$/ })).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+
   // One network, right away, with an image: LinkedIn receives the text.
   let since = Date.now();
   let composer = await openComposer(page, workspace, "linkedin");
@@ -126,6 +143,8 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   const threadsCopy = "The short Threads version of the story.";
   await composer.getByLabel("Threads post text", { exact: true }).fill(threadsCopy);
   await chooseScheduleMode(composer, "Publish now");
+  // The send button turns enabled once Threads fits; let its fade finish before checking contrast.
+  await expect(composer.getByRole("button", { name: "Run test post", exact: true })).toHaveCSS("opacity", "1");
   await shot(page, "05-two-networks-customized");
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
   await composer.getByRole("button", { name: "Run test post", exact: true }).click();
@@ -190,6 +209,8 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await composer.getByLabel("Post text", { exact: true }).fill(linkedinCopy);
   await composer.getByRole("button", { name: "Customize for each network" }).click();
   await composer.getByLabel("Threads post text", { exact: true }).fill(threadsCopy);
+  await expect(composer.getByRole("button", { name: "Schedule", exact: true })).toBeVisible();
+  await page.waitForTimeout(300); // the footer's buttons fade when their state settles
   await shot(page, "09-customized-dark");
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");

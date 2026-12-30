@@ -78,6 +78,18 @@ async function chooseScheduleMode(page, mode, english = false) {
   await page.getByRole("menuitemradio", { name: labels[mode], exact: true }).click();
 }
 
+/** Moves the month view to the month of `day`, which may be the current one or the next. */
+async function showMonthOf(page, day, english) {
+  const label = new Intl.DateTimeFormat(english ? "en-US" : "es-ES", { month: "long", year: "numeric", timeZone: "UTC" }).format(day);
+  const period = page.getByTestId("calendar-period");
+  // A month label names no days, so wait until the week label has gone.
+  await expect(period).not.toHaveText(/\d+ –/);
+  if ((await period.textContent())?.trim() !== label) {
+    await page.getByRole("button", { name: english ? "Next" : "Siguiente" }).click();
+  }
+  await expect(period).toHaveText(label);
+}
+
 /** Picks a wall time in the composer's date picker, switching it to an exact date first. */
 async function pickSchedule(page, value, english = false) {
   const picker = schedulePicker(page, english);
@@ -1438,9 +1450,7 @@ test.describe("Social long channels", () => {
 
         // The month shows three posts of the dense day and counts the other 57 exactly.
         english = await showVariant(owner, variant, `/w/${workspace}/publishing?view=month&network=linkedin`);
-        if (day.getUTCMonth() !== new Date().getUTCMonth()) {
-          await owner.getByRole("button", { name: english ? "Next" : "Siguiente" }).click();
-        }
+        await showMonthOf(owner, day, english);
         await expect(owner.getByRole("button", { name: /Long dense-/ })).toHaveCount(3);
         const more = owner.getByRole("button", {
           name: english ? /^\+57 more posts on .*; open the week$/ : /^\+57 más publicaciones el .*; abrir la semana$/,
@@ -1472,14 +1482,15 @@ test.describe("Social long channels", () => {
       // Switching between week and month, or following the sidebar link that names no window,
       // never leaves the calendar empty.
       await showVariant(owner, socialVariants[0], `/w/${workspace}/publishing?view=month&network=linkedin`);
-      if (day.getUTCMonth() !== new Date().getUTCMonth()) await owner.getByRole("button", { name: "Next" }).click();
+      await showMonthOf(owner, day, true);
       await owner.getByRole("button", { name: /^\+57 more posts on/ }).click();
       await expect(owner.getByRole("button", { name: /Long dense-/ }).first()).toBeVisible();
       await owner.getByRole("navigation", { name: "Product navigation" }).getByRole("link", { name: "Calendar", exact: true }).click();
       await expect(owner).toHaveURL(/from=\d+&to=\d+/);
       await expect(owner.getByRole("button", { name: /Long dense-/ }).first()).toBeVisible();
       await owner.getByRole("button", { name: "Month", exact: true }).click();
-      if (day.getUTCMonth() !== new Date().getUTCMonth()) await owner.getByRole("button", { name: "Next" }).click();
+      await expect(owner).toHaveURL(/view=month/);
+      await showMonthOf(owner, day, true);
       await expect(owner.getByRole("button", { name: /Long dense-/ })).toHaveCount(3);
       await owner.getByRole("button", { name: /^\+57 more posts on/ }).click();
       await owner.getByRole("button", { name: "Open All posts to see every post, page by page" }).click();
@@ -1490,9 +1501,14 @@ test.describe("Social long channels", () => {
       // not on the Saturday it is in UTC.
       await showVariant(owner, socialVariants[0], `/w/${workspace}/publishing?view=month&network=linkedin`);
       await owner.getByRole("combobox", { name: "Time zone" }).selectOption("Europe/Madrid");
-      while (!(await owner.getByTestId("calendar-period").innerText()).includes("March 2027")) {
+      // One month at a time: each click waits for the label to move, so none is skipped.
+      for (let step = 0; step < 24; step++) {
+        const shown = await owner.getByTestId("calendar-period").innerText();
+        if (shown.includes("March 2027")) break;
         await owner.getByRole("button", { name: "Next" }).click();
+        await expect(owner.getByTestId("calendar-period")).not.toHaveText(shown);
       }
+      await expect(owner.getByTestId("calendar-period")).toHaveText("March 2027");
       await expect(owner.getByRole("button", { name: /^Sunday, March 28, 2027, 00:30 .*Long dst- 001/ })).toBeVisible();
       await owner.getByRole("combobox", { name: "Time zone" }).selectOption("UTC");
       await expect(owner.getByRole("button", { name: /^Saturday, March 27, 2027, 23:30 .*Long dst- 001/ })).toBeVisible();

@@ -4,6 +4,7 @@ import { computed, inject, type InjectionKey, provide, ref, type Ref } from 'vue
 import { useI18n } from 'vue-i18n';
 import { calendarDate } from '@/features/social/domain/calendar';
 import {
+    defaultChannels,
     channelNetworks,
     anyChannelConfirmsPublish,
     channelDisplayName,
@@ -294,8 +295,9 @@ export function usePostComposer(
         composerPanel.value = 'edit';
         step.value = 'compose';
         channelDrafts.value = {};
-        const forNetwork = selectableChannels.value.filter((network) => network === props.network);
-        selectedChannels.value = entry ? [entry.network] : forNetwork.length ? forNetwork : selectableChannels.value;
+        // Only a channel named in the address counts: without one the page shows LinkedIn by default.
+        const chosen = new URL(page.url, 'http://localhost').searchParams.get('network');
+        selectedChannels.value = entry ? [entry.network] : defaultChannels(selectableChannels.value, chosen);
         body.value = entry?.body ?? '';
         local.value = entry?.due_at
             ? wallTime(entry.due_at, zone.value)

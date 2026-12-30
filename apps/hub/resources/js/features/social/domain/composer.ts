@@ -55,6 +55,12 @@ export type ChannelEvaluation = {
 
 const networkNames: Record<string, string> = { linkedin: 'LinkedIn', threads: 'Threads' };
 
+/** A new post goes to every channel it can, unless it was started from one chosen channel. */
+export function defaultChannels<T extends string>(selectable: readonly T[], chosen: string | null): T[] {
+    const only = selectable.filter((network) => network === chosen);
+    return only.length ? only : [...selectable];
+}
+
 export function channelDisplayName(network: string): string {
     return networkNames[network] ?? network.charAt(0).toUpperCase() + network.slice(1);
 }

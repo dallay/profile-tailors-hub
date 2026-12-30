@@ -136,3 +136,12 @@ test('networks come from the server map, and only set-up, unconnected ones are o
     assert.equal(channelDisplayName('bluesky'), 'Bluesky');
     assert.equal(channelDisplayName('linkedin'), 'LinkedIn');
 });
+
+test('a new post starts on every channel it can, unless it was started from one chosen channel', async () => {
+    const { defaultChannels } = await import('../../resources/js/features/social/domain/composer.ts');
+    assert.deepEqual(defaultChannels(['linkedin', 'threads'], null), ['linkedin', 'threads']);
+    assert.deepEqual(defaultChannels(['linkedin', 'threads'], 'all'), ['linkedin', 'threads']);
+    assert.deepEqual(defaultChannels(['linkedin', 'threads'], 'threads'), ['threads']);
+    // A channel that cannot take the post yet does not narrow the choice to nothing.
+    assert.deepEqual(defaultChannels(['linkedin'], 'threads'), ['linkedin']);
+});
