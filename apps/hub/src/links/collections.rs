@@ -1,8 +1,10 @@
 use laravel::{
-    db::{self, FromRow, Transaction},
+    db::{self, FromRow},
     validation::invalid,
 };
 use serde::Serialize;
+
+use crate::workspaces::access::{self, Lock};
 
 #[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,20 +19,6 @@ pub(crate) struct Collection {
 pub(crate) struct NewCollection {
     #[validate(required, max_length(120))]
     name: String,
-}
-
-async fn authorize_owner(tx: &mut Transaction<'_>, workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Result<()> {
-    let row = tx
-        .query("SELECT m.role FROM workspaces w JOIN workspace_memberships m ON m.workspace_id=w.id WHERE w.id=$1 AND w.archived_at IS NULL AND m.user_id=$2 FOR UPDATE OF w,m")
-        .bind(workspace)
-        .bind(user)
-        .select_one()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if row.try_get::<String>("role")? != "owner" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
 }
 
 pub(crate) async fn list(workspace: uuid::Uuid) -> laravel::Result<Vec<Collection>> {
@@ -57,7 +45,7 @@ pub(crate) async fn create(
         invalid!(name => "Enter a valid collection name.");
     }
     db::transaction(async move |tx| {
-        authorize_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         let now = laravel::now().timestamp().as_second();
         let row = tx
             .query("INSERT INTO link_collections(workspace_id,name,created_at,updated_at) VALUES($1,$2,$3,$3) ON CONFLICT DO NOTHING RETURNING id")
@@ -74,7 +62,7 @@ pub(crate) async fn create(
 
 pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uuid) -> laravel::Result<()> {
     db::transaction(async move |tx| {
-        authorize_owner(tx, workspace, user).await?;
+        access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         tx.query("UPDATE short_links SET collection_id=NULL WHERE workspace_id=$1 AND collection_id=$2")
             .bind(workspace)
             .bind(id)

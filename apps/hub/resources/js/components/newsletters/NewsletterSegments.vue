@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { ref, toRefs } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Form, Link } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,12 +13,14 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { t } from '@/lib/locale';
 import { type Segment, useNewsletterWorkspace } from './workspace';
 
+const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { busy, isOwner, path, mutationUrl, postAction } = workspace;
 const { segments, activePublication } = toRefs(workspace.props);
 const segmentDialog = ref(false);
 const segmentStatus = ref('subscribed');
 const segmentConsentSource = ref('');
+const pendingDelete = ref<Segment | null>(null);
 
 function segmentHref(segment: Segment) {
     return `${path}?publicationId=${activePublication.value.id}&segmentId=${segment.id}&tab=subscribers`;
@@ -34,8 +38,14 @@ function segmentDescription(segment: Segment) {
     return `${status} · ${source}`;
 }
 
-function deleteSegment(id: string) {
-    postAction(path + '/segments/' + id + '/delete', 'segments');
+function confirmDeleteSegment() {
+    const segment = pendingDelete.value;
+    if (!segment || busy.value) return;
+    postAction(path + '/segments/' + segment.id + '/delete', 'segments', {
+        onFinish: () => {
+            pendingDelete.value = null;
+        },
+    });
 }
 </script>
 
@@ -94,7 +104,7 @@ function deleteSegment(id: string) {
                     <Button as-child size="sm" variant="outline">
                         <Link :href="segmentHref(segment)">{{ t('View subscribers', 'Ver suscriptores') }}</Link>
                     </Button>
-                    <Button :disabled="busy" size="sm" type="button" variant="ghost" @click="deleteSegment(segment.id)">
+                    <Button :disabled="busy" size="sm" type="button" variant="ghost" @click="pendingDelete = segment">
                         {{ t('Delete', 'Eliminar') }}
                     </Button>
                 </CardFooter>
@@ -182,4 +192,15 @@ function deleteSegment(id: string) {
             </Form>
         </DialogContent>
     </Dialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="tr('common.confirm.newsletters.deleteSegmentConfirm')"
+        :description="tr('common.confirm.newsletters.deleteSegmentDescription')"
+        :open="Boolean(pendingDelete)"
+        :title="pendingDelete ? tr('common.confirm.newsletters.deleteSegmentTitle', { name: pendingDelete.name }) : ''"
+        confirm-variant="destructive"
+        @cancel="pendingDelete = null"
+        @confirm="confirmDeleteSegment"
+        @update:open="(value) => !value && (pendingDelete = null)"
+    />
 </template>

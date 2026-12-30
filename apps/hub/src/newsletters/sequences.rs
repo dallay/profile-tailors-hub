@@ -86,10 +86,32 @@ pub(crate) struct Snapshot {
 
 pub(crate) async fn list(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Sequence>> {
     tx.query(
-        "SELECT s.id,s.name,s.trigger,s.status,
-         (SELECT COUNT(*) FROM newsletter_sequence_steps t WHERE t.sequence_id=s.id) AS step_count,
-         (SELECT COUNT(*) FROM newsletter_sequence_runs r WHERE r.sequence_id=s.id) AS run_count
-         FROM newsletter_sequences s WHERE s.publication_id=$1 ORDER BY s.created_at DESC,s.id DESC LIMIT 100",
+        "WITH page_sequences AS (
+             SELECT id, name, trigger, status, created_at
+             FROM newsletter_sequences
+             WHERE publication_id=$1
+             ORDER BY created_at DESC, id DESC
+             LIMIT 100
+         ),
+         step_counts AS (
+             SELECT sequence_id, COUNT(*) AS step_count
+             FROM newsletter_sequence_steps
+             WHERE publication_id=$1
+             GROUP BY sequence_id
+         ),
+         run_counts AS (
+             SELECT sequence_id, COUNT(*) AS run_count
+             FROM newsletter_sequence_runs
+             WHERE publication_id=$1
+             GROUP BY sequence_id
+         )
+         SELECT s.id, s.name, s.trigger, s.status,
+                COALESCE(st.step_count, 0) AS step_count,
+                COALESCE(rn.run_count, 0) AS run_count
+         FROM page_sequences s
+         LEFT JOIN step_counts st ON st.sequence_id=s.id
+         LEFT JOIN run_counts rn ON rn.sequence_id=s.id
+         ORDER BY s.created_at DESC, s.id DESC",
     )
     .bind(publication)
     .select_as::<Sequence>()

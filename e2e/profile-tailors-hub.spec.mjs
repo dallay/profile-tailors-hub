@@ -1949,18 +1949,37 @@ test("Newsletters keep an open draft edit across tabs and save it to the same dr
   await page.getByLabel("Content", { exact: true }).fill("An unsaved change to the edited draft.");
   await navigation.getByRole("link", { name: "Templates", exact: true }).click();
 
-  // Unsaved changes are only replaced after the person confirms it.
-  page.once("dialog", (dialog) => dialog.dismiss());
+  // Unsaved changes are only replaced after the person confirms it in ConfirmActionDialog.
   await page.getByRole("button", { name: "Use template", exact: true }).click();
+  const useTemplateConfirm = page.getByRole("alertdialog");
+  await expect(useTemplateConfirm).toBeVisible();
+  await useTemplateConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(useTemplateConfirm).toHaveCount(0);
   await expect(page).toHaveURL(/tab=templates/);
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Use template", exact: true }).click();
+  await expect(useTemplateConfirm).toBeVisible();
+  await useTemplateConfirm.getByRole("button", { name: "Discard and use template", exact: true }).click();
   await expect(page).toHaveURL(/tab=drafts/);
   await expect(page.getByRole("heading", { name: "New draft", exact: true })).toBeVisible();
   await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("From the synthetic template");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByRole("button", { name: /From the synthetic template/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Edited synthetic draft/ })).toBeVisible();
+
+  // Deleting a saved template requires confirmation via ConfirmActionDialog.
+  await navigation.getByRole("link", { name: "Templates", exact: true }).click();
+  await expect(page).toHaveURL(/tab=templates/);
+  const syntheticTemplateCard = page.locator("article").filter({ hasText: "Synthetic template" });
+  await syntheticTemplateCard.getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteTemplateConfirm = page.getByRole("alertdialog");
+  await expect(deleteTemplateConfirm).toContainText("Synthetic template");
+  await deleteTemplateConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(deleteTemplateConfirm).toHaveCount(0);
+  await expect(syntheticTemplateCard).toBeVisible();
+  await syntheticTemplateCard.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(deleteTemplateConfirm).toBeVisible();
+  await deleteTemplateConfirm.getByRole("button", { name: "Delete template", exact: true }).click();
+  await expect(syntheticTemplateCard).toHaveCount(0);
 });
 
 test("Newsletters never carry unsaved edits, consent or errors into another publication", async ({ page }) => {
@@ -2803,6 +2822,14 @@ test("product rail and contextual navigation switch products without changing wo
   await expect(page.getByLabel("Consent evidence")).toHaveValue("Duplicate submission");
   await expect(page.getByLabel("I have permission to send this person newsletters.")).toBeChecked();
   await page.getByRole("button", { name: "Record unsubscribe" }).click();
+  const unsubscribeConfirm = page.getByRole("alertdialog");
+  await expect(unsubscribeConfirm).toContainText("newsletter@example.test");
+  await unsubscribeConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(unsubscribeConfirm).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Record unsubscribe" })).toBeVisible();
+  await page.getByRole("button", { name: "Record unsubscribe" }).click();
+  await expect(unsubscribeConfirm).toBeVisible();
+  await unsubscribeConfirm.getByRole("button", { name: "Record unsubscribe", exact: true }).click();
   await expect(page.getByText(/Unsubscribed/)).toBeVisible();
   const newsletterUrl = new URL(page.url());
   const newsletterPath = newsletterUrl.pathname;
@@ -2890,6 +2917,14 @@ test("product rail and contextual navigation switch products without changing wo
   const campaignCollection = page.locator("article").filter({ hasText: "Campaigns" });
   await expect(campaignCollection).toContainText("1 link");
   await campaignCollection.getByRole("button", { name: "Delete collection", exact: true }).click();
+  const deleteCollectionConfirm = page.getByRole("alertdialog");
+  await expect(deleteCollectionConfirm).toContainText("Campaigns");
+  await deleteCollectionConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(deleteCollectionConfirm).toHaveCount(0);
+  await expect(page.getByText("Campaigns", { exact: true })).toBeVisible();
+  await campaignCollection.getByRole("button", { name: "Delete collection", exact: true }).click();
+  await expect(deleteCollectionConfirm).toBeVisible();
+  await deleteCollectionConfirm.getByRole("button", { name: "Delete collection", exact: true }).click();
   await expect(page.getByText("Campaigns", { exact: true })).toHaveCount(0);
 
   await linksNavigation.getByRole("link", { name: "Custom domains", exact: true }).click();
@@ -2913,6 +2948,17 @@ test("product rail and contextual navigation switch products without changing wo
     maxRedirects: 0,
   });
   expect(unverifiedHostResponse.status()).toBe(404);
+  const linkDomainCard = page.locator("article").filter({ hasText: "go.example.test" });
+  await linkDomainCard.getByRole("button", { name: "Delete domain", exact: true }).click();
+  const deleteDomainConfirm = page.getByRole("alertdialog");
+  await expect(deleteDomainConfirm).toContainText("go.example.test");
+  await deleteDomainConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(deleteDomainConfirm).toHaveCount(0);
+  await expect(linkDomainCard).toBeVisible();
+  await linkDomainCard.getByRole("button", { name: "Delete domain", exact: true }).click();
+  await expect(deleteDomainConfirm).toBeVisible();
+  await deleteDomainConfirm.getByRole("button", { name: "Delete domain", exact: true }).click();
+  await expect(linkDomainCard).toHaveCount(0);
   await linksNavigation.getByRole("link", { name: "Short links", exact: true }).click();
   await expect(page).toHaveURL(/view=short-links/);
 
