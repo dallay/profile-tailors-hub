@@ -66,11 +66,11 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(len([c for c in calls if c.startswith("run ")]), 1)
         self.assertIn("--pull=never", calls[0])
         self.assertIn("--publish 127.0.0.1:5432:5432", calls[0])
-        self.assertIn("--env POSTGRES_PASSWORD=password --env POSTGRES_DB=laravel", calls[0])
+        self.assertIn("--env POSTGRES_PASSWORD=password --env POSTGRES_DB=profiletailors", calls[0])
         self.assertIn("--health-cmd pg_isready -U postgres --health-interval 5s "
                       "--health-timeout 5s --health-retries 10", calls[0])
         self.assertTrue(calls[0].endswith(IMAGE))
-        self.assertEqual(calls[-2:], [f"exec {CID} pg_isready -h 127.0.0.1 -U postgres -d laravel",
+        self.assertEqual(calls[-2:], [f"exec {CID} pg_isready -h 127.0.0.1 -U postgres -d profiletailors",
                                      f"rm --force --volumes {CID}"])
 
     def test_service_starts_the_selected_hub_digest_without_pull(self):
