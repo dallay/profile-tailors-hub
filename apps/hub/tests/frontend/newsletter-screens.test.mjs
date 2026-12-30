@@ -171,14 +171,15 @@ test('editing a campaign and using a template fetch full bodies on demand with b
     // NewsletterPosts.vue loads campaign content on demand while guarding busy and unsaved edits.
     assert.match(postsSrc, /async function edit\(/);
     assert.match(postsSrc, /if \(busy\.value\) return;/);
-    assert.match(postsSrc, /window\.confirm\(/);
+    assert.match(postsSrc, /<ConfirmActionDialog/);
     assert.match(postsSrc, /const loaded = await fetchCampaignContent\(campaign\.id\);/);
     assert.match(postsSrc, /editCampaign\(loaded\);/);
 
     // NewsletterTemplates.vue loads full template body on demand while guarding busy and unsaved edits.
-    assert.match(templatesSrc, /async function useTemplate\(/);
-    assert.match(templatesSrc, /busy\.value \|\|/);
-    assert.match(templatesSrc, /window\.confirm\(/);
+    assert.match(templatesSrc, /async function applyTemplate\(/);
+    assert.match(templatesSrc, /function useTemplate\(/);
+    assert.match(templatesSrc, /if \(busy\.value\) return;/);
+    assert.match(templatesSrc, /<ConfirmActionDialog/);
     assert.match(templatesSrc, /const loaded = await fetchTemplate\(template\.id\);/);
     assert.match(templatesSrc, /campaignForm\.body = loaded\.body;/);
     assert.match(templatesSrc, /:disabled="busy"[^>]*@click="useTemplate\(template\)"/);

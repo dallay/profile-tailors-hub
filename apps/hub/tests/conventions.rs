@@ -244,6 +244,28 @@ fn social_access_is_decided_in_one_module() {
     );
 }
 
+/// Convention: Newsletters and Links read workspace memberships through workspaces::access
+#[test]
+fn newsletters_and_links_access_uses_workspaces_access() {
+    let mut files = collect_rust_files(Path::new("src/newsletters")).expect("src/newsletters/ must be readable");
+    files.extend(collect_rust_files(Path::new("src/links")).expect("src/links/ must be readable"));
+    let access = Path::new("src/workspaces/access.rs");
+    assert!(
+        access.exists(),
+        "src/workspaces/access.rs must hold shared workspace membership authorization queries"
+    );
+
+    let violations: Vec<_> = files
+        .into_iter()
+        .filter(|file| strip_rust_comments(&read_file(file)).contains("workspace_memberships"))
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "Newsletters or Links code reads memberships outside workspaces::access: {violations:?}. \
+         Call crate::workspaces::access instead."
+    );
+}
+
 /// Convention: Keep a model's factory and policy in the same file as the model (AGENTS.md)
 #[test]
 fn policies_and_factories_live_in_model_files() {

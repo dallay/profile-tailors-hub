@@ -30,13 +30,17 @@ jobs:
               with:
                   rust-version: "1.99.0"
                   components: ""
-            - uses: dallay/common-actions/actions/setup-node@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+            - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               with:
                   node-version-file: .node-version
                   pnpm-version: "12.30.1"
+                  cache: "true"
                   install-deps: "false"
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium
+            - name: Install Chromium
+              uses: ./.github/actions/setup-playwright
+              with:
+                  browser: chromium
             - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
               with:
                   k6-version: 2.4.0

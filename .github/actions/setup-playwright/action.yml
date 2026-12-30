@@ -1,0 +1,85 @@
+name: Setup Playwright
+description: Cache and install Playwright browsers and Linux system dependencies
+
+inputs:
+    browser:
+        description: Browser to install (chromium, firefox, webkit, or all)
+        required: false
+        default: chromium
+    working-directory:
+        description: Working directory containing the Playwright project
+        required: false
+        default: "."
+
+runs:
+    using: composite
+    steps:
+        - name: Resolve installed Playwright and browser cache path
+          id: config
+          shell: bash
+          working-directory: ${{ inputs.working-directory }}
+          env:
+              PW_BROWSER: ${{ inputs.browser }}
+              RUNNER_OS: ${{ runner.os }}
+          run: |
+            case "$PW_BROWSER" in
+              chromium|firefox|webkit|all) ;;
+              *)
+                echo "::error::Invalid Playwright browser selection: $PW_BROWSER"
+                exit 1
+                ;;
+            esac
+
+            if ! VERSION=$(node -p "require('@playwright/test/package.json').version"); then
+              echo "::error::Install @playwright/test before using this action"
+              exit 1
+            fi
+            printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+
+            # Custom and hermetic Playwright installs already manage their own path.
+            if [ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ]; then
+              exit 0
+            fi
+            case "$RUNNER_OS" in
+              Linux) path="${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright" ;;
+              macOS) path="$HOME/Library/Caches/ms-playwright" ;;
+              Windows) path="$LOCALAPPDATA/ms-playwright" ;;
+              *) exit 0 ;;
+            esac
+            printf 'path=%s\n' "$path" >> "$GITHUB_OUTPUT"
+
+        - name: Cache Playwright browsers
+          id: cache
+          if: steps.config.outputs.path != ''
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ${{ steps.config.outputs.path }}
+              key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.config.outputs.version }}-${{ inputs.browser }}
+
+        - name: Install Playwright browser and system dependencies
+          shell: bash
+          working-directory: ${{ inputs.working-directory }}
+          env:
+              CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+              PW_BROWSER: ${{ inputs.browser }}
+              RUNNER_OS: ${{ runner.os }}
+          run: |
+            if [ "$CACHE_HIT" = "true" ]; then
+              if [ "$RUNNER_OS" = "Linux" ]; then
+                args=(install-deps)
+                if [ "$PW_BROWSER" != "all" ]; then
+                  args+=("$PW_BROWSER")
+                fi
+                pnpm exec playwright "${args[@]}"
+              fi
+              exit 0
+            fi
+
+            args=(install)
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              args+=(--with-deps)
+            fi
+            if [ "$PW_BROWSER" != "all" ]; then
+              args+=("$PW_BROWSER")
+            fi
+            pnpm exec playwright "${args[@]}"

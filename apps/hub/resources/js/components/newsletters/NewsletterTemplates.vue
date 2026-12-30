@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { computed, ref, toRefs } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Form } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,6 +14,7 @@ import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { type Template, useNewsletterWorkspace } from './workspace';
 
+const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
 const {
     campaignForm,
@@ -28,25 +31,32 @@ const {
 const { templates } = toRefs(workspace.props);
 const templateDialog = ref(false);
 const templateBody = ref('');
+const pendingAction = ref<{ kind: 'use' | 'delete'; template: Template } | null>(null);
+const confirmDialog = computed(() => {
+    if (!pendingAction.value) return null;
+    if (pendingAction.value.kind === 'use') {
+        return {
+            title: tr('common.confirm.newsletters.useTemplateTitle'),
+            description: tr('common.confirm.newsletters.useTemplateDescription', {
+                name: pendingAction.value.template.name,
+            }),
+            confirmLabel: tr('common.confirm.newsletters.useTemplateConfirm'),
+        };
+    }
+    return {
+        title: tr('common.confirm.newsletters.deleteTemplateTitle', { name: pendingAction.value.template.name }),
+        description: tr('common.confirm.newsletters.deleteTemplateDescription'),
+        confirmLabel: tr('common.confirm.newsletters.deleteTemplateConfirm'),
+    };
+});
 const templateBodyError = computed(() =>
     templateBody.value && !isCampaignBodyWithinByteLimit(templateBody.value)
         ? t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.')
         : undefined,
 );
 
-// A template always starts a new draft, so it never saves over the draft being edited.
-async function useTemplate(template: Template) {
-    if (
-        busy.value ||
-        (campaignHasUnsavedChanges.value &&
-            !window.confirm(
-                t(
-                    'Discard your unsaved draft changes and start a new draft from this template?',
-                    '¿Descartar los cambios sin guardar del borrador y empezar uno nuevo con esta plantilla?',
-                ),
-            ))
-    )
-        return;
+async function applyTemplate(template: Template) {
+    if (busy.value) return;
     const loaded = await fetchTemplate(template.id);
     if (!loaded) return;
     editCampaign();
@@ -55,8 +65,34 @@ async function useTemplate(template: Template) {
     setTab('drafts');
 }
 
-function deleteTemplate(id: string) {
-    postAction(path + '/templates/' + id + '/delete', 'templates');
+// A template always starts a new draft, so it never saves over the draft being edited.
+function useTemplate(template: Template) {
+    if (busy.value) return;
+    if (campaignHasUnsavedChanges.value) {
+        pendingAction.value = { kind: 'use', template };
+        return;
+    }
+    void applyTemplate(template);
+}
+
+function requestDeleteTemplate(template: Template) {
+    if (busy.value) return;
+    pendingAction.value = { kind: 'delete', template };
+}
+
+function confirmPendingAction() {
+    const action = pendingAction.value;
+    if (!action || busy.value) return;
+    if (action.kind === 'use') {
+        pendingAction.value = null;
+        void applyTemplate(action.template);
+        return;
+    }
+    postAction(path + '/templates/' + action.template.id + '/delete', 'templates', {
+        onFinish: () => {
+            pendingAction.value = null;
+        },
+    });
 }
 </script>
 
@@ -100,7 +136,7 @@ function deleteTemplate(id: string) {
                         size="sm"
                         type="button"
                         variant="outline"
-                        @click="deleteTemplate(template.id)"
+                        @click="requestDeleteTemplate(template)"
                     >
                         {{ t('Delete', 'Eliminar') }}
                     </Button>
@@ -181,4 +217,15 @@ function deleteTemplate(id: string) {
             </Form>
         </DialogContent>
     </Dialog>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="confirmDialog?.confirmLabel"
+        :description="confirmDialog?.description"
+        :open="Boolean(pendingAction)"
+        :title="confirmDialog?.title ?? ''"
+        confirm-variant="destructive"
+        @cancel="pendingAction = null"
+        @confirm="confirmPendingAction"
+        @update:open="(value) => !value && (pendingAction = null)"
+    />
 </template>

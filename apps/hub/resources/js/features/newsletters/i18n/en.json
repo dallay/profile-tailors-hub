@@ -6,6 +6,8 @@
         "loadTemplateNetwork": "Could not load this template. Check your connection and try again."
     },
     "posts": {
-        "confirmDiscardChanges": "Discard your unsaved draft changes and open this issue?"
+        "confirmDiscardTitle": "Discard unsaved draft changes?",
+        "confirmDiscardChanges": "Discard your unsaved draft changes and open this issue?",
+        "confirmDiscardAction": "Discard and open issue"
     }
 }

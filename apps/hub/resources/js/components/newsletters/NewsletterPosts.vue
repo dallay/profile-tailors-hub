@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Link, router } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
@@ -57,6 +58,15 @@ const campaignBodyError = computed(() =>
         : t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.'),
 );
 
+const pendingCampaign = ref<EditedCampaign | null>(null);
+
+async function loadCampaignForEdit(campaign: EditedCampaign) {
+    if (busy.value) return;
+    const loaded = await fetchCampaignContent(campaign.id);
+    if (!loaded) return;
+    editCampaign(loaded);
+}
+
 async function edit(campaign?: EditedCampaign) {
     if (busy.value) return;
     showBlockProblems.value = false;
@@ -65,16 +75,18 @@ async function edit(campaign?: EditedCampaign) {
         editCampaign();
         return;
     }
-    if (
-        campaignHasUnsavedChanges.value &&
-        editing.value?.id !== campaign.id &&
-        !window.confirm(ti('newsletters.posts.confirmDiscardChanges'))
-    ) {
+    if (campaignHasUnsavedChanges.value && editing.value?.id !== campaign.id) {
+        pendingCampaign.value = campaign;
         return;
     }
-    const loaded = await fetchCampaignContent(campaign.id);
-    if (!loaded) return;
-    editCampaign(loaded);
+    await loadCampaignForEdit(campaign);
+}
+
+function confirmDiscardAndEdit() {
+    const campaign = pendingCampaign.value;
+    if (!campaign || busy.value) return;
+    pendingCampaign.value = null;
+    void loadCampaignForEdit(campaign);
 }
 
 async function chooseBlocks() {
@@ -275,4 +287,15 @@ function review(campaign: EditedCampaign) {
             {{ tab === 'drafts' ? t('More drafts', 'Más borradores') : t('More issues', 'Más ediciones') }}
         </Link>
     </nav>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="ti('newsletters.posts.confirmDiscardAction')"
+        :description="ti('newsletters.posts.confirmDiscardChanges')"
+        :open="Boolean(pendingCampaign)"
+        :title="ti('newsletters.posts.confirmDiscardTitle')"
+        confirm-variant="destructive"
+        @cancel="pendingCampaign = null"
+        @confirm="confirmDiscardAndEdit"
+        @update:open="(value) => !value && (pendingCampaign = null)"
+    />
 </template>

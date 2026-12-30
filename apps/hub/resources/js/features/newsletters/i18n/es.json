@@ -6,6 +6,8 @@
         "loadTemplateNetwork": "No se pudo cargar esta plantilla. Comprueba tu conexión e inténtalo de nuevo."
     },
     "posts": {
-        "confirmDiscardChanges": "¿Descartar los cambios sin guardar del borrador y abrir esta edición?"
+        "confirmDiscardTitle": "¿Descartar los cambios sin guardar del borrador?",
+        "confirmDiscardChanges": "¿Descartar los cambios sin guardar del borrador y abrir esta edición?",
+        "confirmDiscardAction": "Descartar y abrir edición"
     }
 }

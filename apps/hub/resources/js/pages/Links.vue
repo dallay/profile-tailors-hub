@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { router } from '@inertiajs/vue3';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import DateTimePicker from '@/components/DateTimePicker.vue';
@@ -59,6 +61,7 @@ const props = defineProps<{
     csrfToken: string;
     publicUrl: string | null;
 }>();
+const { t: tr } = useI18n();
 const open = ref(false),
     busy = ref(false),
     error = ref(''),
@@ -77,6 +80,24 @@ const collectionDialog = ref(false);
 const collectionName = ref('');
 const collectionError = ref('');
 const collectionBusy = ref(false);
+const pendingDelete = ref<
+    { kind: 'domain'; domain: LinkDomain } | { kind: 'collection'; collection: LinkCollection } | null
+>(null);
+const confirmDialog = computed(() => {
+    if (!pendingDelete.value) return null;
+    if (pendingDelete.value.kind === 'domain') {
+        return {
+            title: tr('common.confirm.links.deleteDomainTitle', { name: pendingDelete.value.domain.name }),
+            description: tr('common.confirm.links.deleteDomainDescription'),
+            confirmLabel: tr('common.confirm.links.deleteDomainConfirm'),
+        };
+    }
+    return {
+        title: tr('common.confirm.links.deleteCollectionTitle', { name: pendingDelete.value.collection.name }),
+        description: tr('common.confirm.links.deleteCollectionDescription'),
+        confirmLabel: tr('common.confirm.links.deleteCollectionConfirm'),
+    };
+});
 const defaultDomainChoice = ref(String(props.defaultDomainId ?? ''));
 const preferenceMessage = ref('');
 const preferenceBusy = ref(false);
@@ -269,6 +290,20 @@ async function deleteCollection(collection: LinkCollection) {
     }
 }
 
+async function confirmDelete() {
+    const target = pendingDelete.value;
+    if (!target || domainBusy.value || collectionBusy.value) return;
+    try {
+        if (target.kind === 'domain') {
+            await deleteDomain(target.domain);
+        } else {
+            await deleteCollection(target.collection);
+        }
+    } finally {
+        pendingDelete.value = null;
+    }
+}
+
 async function savePreferences() {
     if (preferenceBusy.value || !isOwner.value) return;
     preferenceBusy.value = true;
@@ -389,7 +424,7 @@ async function savePreferences() {
                                 size="sm"
                                 type="button"
                                 variant="outline"
-                                @click="deleteDomain(domain)"
+                                @click="pendingDelete = { kind: 'domain', domain }"
                             >
                                 {{ t('Delete domain', 'Eliminar dominio') }}
                             </Button>
@@ -479,7 +514,7 @@ async function savePreferences() {
                                 size="sm"
                                 type="button"
                                 variant="outline"
-                                @click="deleteCollection(collection)"
+                                @click="pendingDelete = { kind: 'collection', collection }"
                             >
                                 {{ t('Delete collection', 'Eliminar colección') }}
                             </Button>
@@ -822,5 +857,16 @@ async function savePreferences() {
                 </DialogContent>
             </Dialog>
         </template>
+        <ConfirmActionDialog
+            :busy="domainBusy || collectionBusy"
+            :confirm-label="confirmDialog?.confirmLabel"
+            :description="confirmDialog?.description"
+            :open="Boolean(pendingDelete)"
+            :title="confirmDialog?.title ?? ''"
+            confirm-variant="destructive"
+            @cancel="pendingDelete = null"
+            @confirm="confirmDelete"
+            @update:open="(value) => !value && (pendingDelete = null)"
+        />
     </WorkspaceShell>
 </template>

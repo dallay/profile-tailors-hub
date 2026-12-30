@@ -347,10 +347,11 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         );
     }
 
-    function postAction(url: string, nextTab: NewsletterTab) {
+    function postAction(url: string, nextTab: NewsletterTab, options?: { onFinish?: () => void }) {
         actionForm.post(mutationUrl(url, nextTab), {
             ...requestOptions(),
             onSuccess: () => actionForm.reset(),
+            onFinish: options?.onFinish,
         });
     }
 

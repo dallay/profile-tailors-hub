@@ -1,17 +1,9 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Ellipsis } from '@lucide/vue';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import {
-    AlertDialog,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -54,6 +46,12 @@ const busy = ref(false);
 const tab = ref('general');
 const confirmOpen = ref(false);
 const confirmation = ref<{ title: string; detail: string; data: FormData }>();
+const confirmVariant = computed(() => (confirmation.value?.data.action === 'transfer' ? 'default' : 'destructive'));
+
+function resetConfirmation() {
+    password.value = '';
+    error.value = '';
+}
 
 watch(
     () => props.workspace.id,
@@ -363,8 +361,8 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                                 invitationLabel(invitation)
                                             }}</Badge></TableCell
                                         >
-                                        <TableCell class="text-right"
-                                            ><Button
+                                        <TableCell class="text-right">
+                                            <Button
                                                 v-if="invitation.state === 'pending'"
                                                 size="sm"
                                                 variant="ghost"
@@ -379,9 +377,10 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                                         { action: 'revoke', invitation_id: invitation.id },
                                                     )
                                                 "
-                                                >{{ t('Revoke', 'Revocar') }}</Button
-                                            ></TableCell
-                                        >
+                                            >
+                                                {{ t('Revoke', 'Revocar') }}
+                                            </Button>
+                                        </TableCell>
                                     </TableRow>
                                 </TableBody>
                             </Table>
@@ -436,39 +435,31 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                 </Card>
             </TabsContent>
         </Tabs>
-        <AlertDialog v-model:open="confirmOpen">
-            <AlertDialogContent v-if="confirmation">
-                <AlertDialogHeader
-                    ><AlertDialogTitle>{{ confirmation.title }}</AlertDialogTitle
-                    ><AlertDialogDescription>{{ confirmation.detail }}</AlertDialogDescription></AlertDialogHeader
-                >
-                <Field v-if="confirmation.data.action === 'delete'">
-                    <FieldLabel
-                        for="delete-confirmation"
-                        :text="t('Password confirmation', 'Confirmación de contraseña')"
-                    />
-                    <TextInput
-                        id="delete-confirmation"
-                        v-model="password"
-                        type="password"
-                        autocomplete="current-password"
-                        @keydown.enter.prevent="applyConfirmation"
-                    />
-                </Field>
-                <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
-                <AlertDialogFooter
-                    ><AlertDialogCancel
-                        :disabled="busy"
-                        @click="
-                            password = '';
-                            error = '';
-                        "
-                        >{{ t('Cancel', 'Cancelar') }}</AlertDialogCancel
-                    ><Button :disabled="busy" @click="applyConfirmation">{{
-                        t('Confirm', 'Confirmar')
-                    }}</Button></AlertDialogFooter
-                >
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmActionDialog
+            v-model:open="confirmOpen"
+            :busy="busy"
+            :cancel-label="t('Cancel', 'Cancelar')"
+            :confirm-label="t('Confirm', 'Confirmar')"
+            :confirm-variant="confirmVariant"
+            :description="confirmation?.detail"
+            :error="error"
+            :title="confirmation?.title ?? ''"
+            @cancel="resetConfirmation"
+            @confirm="applyConfirmation"
+        >
+            <Field v-if="confirmation?.data.action === 'delete'">
+                <FieldLabel
+                    for="delete-confirmation"
+                    :text="t('Password confirmation', 'Confirmación de contraseña')"
+                />
+                <TextInput
+                    id="delete-confirmation"
+                    v-model="password"
+                    type="password"
+                    autocomplete="current-password"
+                    @keydown.enter.prevent="applyConfirmation"
+                />
+            </Field>
+        </ConfirmActionDialog>
     </WorkspaceShell>
 </template>
