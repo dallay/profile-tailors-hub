@@ -1,16 +1,78 @@
-use laravel::db::{self, FromRow, Transaction};
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::Poll;
 
-use super::ports::{DeliveryMode, MailError, Mailer, OutboundMessage};
+use laravel::db::{self, FromRow, Transaction};
+use serde::Serialize;
+
+use super::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 
 const MAX_DELIVERY_ATTEMPTS: i32 = 5;
 const BASE_RETRY_SECONDS: i64 = 30;
 const MAX_BACKOFF_SECONDS: i64 = 3600;
 const STALE_CLAIM_SECONDS: i64 = 300;
 const STALE_SWEEP_BATCH: i64 = 100;
+pub const DISPATCH_CHUNK_SIZE: usize = 50;
+pub const DEFAULT_TICK_BUDGET: usize = 1_000;
+pub const MAX_CONCURRENCY_PER_WORKSPACE: usize = 10;
 // About five seconds of row/address-contention waiting (excluding DB round-trip time).
 // Do not consume the existing five-attempt provider retry budget on local contention.
 const FINAL_GATE_ATTEMPTS: usize = 50;
 const FINAL_GATE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+async fn join_all<F>(futures: Vec<F>) -> Vec<F::Output>
+where
+    F: Future,
+{
+    let mut pending: Vec<Option<Pin<Box<F>>>> = futures.into_iter().map(|future| Some(Box::pin(future))).collect();
+    let mut results: Vec<Option<F::Output>> = (0..pending.len()).map(|_| None).collect();
+    let mut remaining = pending.len();
+    std::future::poll_fn(|cx| {
+        for (slot, result) in pending.iter_mut().zip(results.iter_mut()) {
+            if let Some(future) = slot.as_mut()
+                && let Poll::Ready(output) = future.as_mut().poll(cx)
+            {
+                *result = Some(output);
+                *slot = None;
+                remaining -= 1;
+            }
+        }
+        if remaining == 0 { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
+    results.into_iter().map(Option::unwrap).collect()
+}
+
+pub(super) async fn run_bounded_per_workspace<T, O, F, Fut>(
+    items: Vec<(uuid::Uuid, T)>,
+    max_per_workspace: usize,
+    f: F,
+) -> Vec<O>
+where
+    F: Fn(T) -> Fut,
+    Fut: Future<Output = O>,
+{
+    let limit = max_per_workspace.max(1);
+    let mut semaphores: HashMap<uuid::Uuid, Arc<tokio::sync::Semaphore>> = HashMap::new();
+    let futures = items
+        .into_iter()
+        .map(|(workspace_id, item)| {
+            let semaphore = Arc::clone(
+                semaphores
+                    .entry(workspace_id)
+                    .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(limit))),
+            );
+            let future = f(item);
+            async move {
+                let _permit = semaphore.acquire().await.expect("semaphore not closed");
+                future.await
+            }
+        })
+        .collect();
+    join_all(futures).await
+}
 
 struct Claim {
     campaign: uuid::Uuid,
@@ -243,25 +305,868 @@ async fn sweep_expired_claims(now: i64) -> laravel::Result<()> {
     }).await
 }
 
-pub async fn dispatch_with(mailer: &impl Mailer) -> laravel::Result<()> {
-    sweep_expired_claims(laravel::now().timestamp().as_second()).await?;
-    for _ in 0..100 {
-        if !deliver_one_with(mailer).await? {
+#[derive(Serialize)]
+struct ClaimKeyRef<'a> {
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+    reference: &'a str,
+    attempt: i32,
+}
+
+#[derive(Serialize)]
+struct ClaimPair {
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+}
+
+#[derive(Serialize)]
+struct ClaimUpdate {
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+    state: &'static str,
+    reference: String,
+    attempt: i32,
+}
+
+#[derive(Serialize)]
+struct StopUpdate<'a> {
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+    reference: &'a str,
+    attempt: i32,
+    state: &'static str,
+}
+
+#[derive(Serialize)]
+struct CorrelationInsert<'a> {
+    reference: &'a str,
+    recipient_encrypted: &'a str,
+}
+
+#[derive(Serialize)]
+struct AutomationLookup {
+    campaign_id: uuid::Uuid,
+    workspace_id: uuid::Uuid,
+    publication_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+}
+
+#[derive(Serialize)]
+struct FinalizeUpdate {
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+    reference: String,
+    state: &'static str,
+    provider_message_id: Option<String>,
+    retry_at: Option<i64>,
+}
+
+async fn still_owned_batch(
+    tx: &mut Transaction<'_>,
+    claims: &[Claim],
+) -> laravel::Result<HashSet<(uuid::Uuid, uuid::Uuid)>> {
+    if claims.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let payload: Vec<ClaimKeyRef<'_>> = claims
+        .iter()
+        .map(|claim| ClaimKeyRef {
+            campaign_id: claim.campaign,
+            subscriber_id: claim.subscriber,
+            reference: &claim.reference,
+            attempt: claim.attempt,
+        })
+        .collect();
+    let json = serde_json::to_string(&payload).map_err(laravel::Error::from)?;
+    let rows = tx
+        .query(
+            "SELECT d.campaign_id,d.subscriber_id
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+             JOIN newsletter_deliveries d ON d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+             WHERE d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+               AND d.attempts=x.attempt AND d.state='sending'
+               AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL",
+        )
+        .bind(json)
+        .select()
+        .await?;
+    let mut owned = HashSet::with_capacity(rows.len());
+    for row in rows {
+        owned.insert((row.try_get("campaign_id")?, row.try_get("subscriber_id")?));
+    }
+    Ok(owned)
+}
+
+async fn defer_unsent_batch(tx: &mut Transaction<'_>, claims: &[Claim], retry_at: Option<i64>) -> laravel::Result<()> {
+    if claims.is_empty() {
+        return Ok(());
+    }
+    tx.query("SET LOCAL lock_timeout='250ms'").statement().await?;
+    let payload: Vec<ClaimKeyRef<'_>> = claims
+        .iter()
+        .map(|claim| ClaimKeyRef {
+            campaign_id: claim.campaign,
+            subscriber_id: claim.subscriber,
+            reference: &claim.reference,
+            attempt: claim.attempt,
+        })
+        .collect();
+    let json = serde_json::to_string(&payload).map_err(laravel::Error::from)?;
+    let locked_rows = tx
+        .query(
+            "SELECT d.campaign_id,d.subscriber_id
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+             JOIN newsletter_deliveries d ON d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+             WHERE d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+               AND d.attempts=x.attempt AND d.state='sending'
+               AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL
+             ORDER BY d.campaign_id,d.subscriber_id
+             FOR UPDATE OF d SKIP LOCKED",
+        )
+        .bind(&json)
+        .select()
+        .await?;
+    let mut locked = HashSet::with_capacity(locked_rows.len());
+    for row in locked_rows {
+        locked.insert((
+            row.try_get::<uuid::Uuid>("campaign_id")?,
+            row.try_get::<uuid::Uuid>("subscriber_id")?,
+        ));
+    }
+    let mut missed = Vec::new();
+    let mut releasable = Vec::new();
+    for claim in claims {
+        if locked.contains(&(claim.campaign, claim.subscriber)) {
+            releasable.push(ClaimKeyRef {
+                campaign_id: claim.campaign,
+                subscriber_id: claim.subscriber,
+                reference: &claim.reference,
+                attempt: claim.attempt,
+            });
+        } else {
+            missed.push(claim);
+        }
+    }
+    if !missed.is_empty() {
+        let missed_payload: Vec<ClaimKeyRef<'_>> = missed
+            .iter()
+            .map(|claim| ClaimKeyRef {
+                campaign_id: claim.campaign,
+                subscriber_id: claim.subscriber,
+                reference: &claim.reference,
+                attempt: claim.attempt,
+            })
+            .collect();
+        let missed_json = serde_json::to_string(&missed_payload).map_err(laravel::Error::from)?;
+        let still_held = tx
+            .query(
+                "SELECT 1
+                 FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+                 JOIN newsletter_deliveries d ON d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+                 WHERE d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+                   AND d.attempts=x.attempt AND d.state='sending'
+                   AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL
+                 LIMIT 1",
+            )
+            .bind(missed_json)
+            .select_one()
+            .await?
+            .is_some();
+        if still_held {
+            return Err(laravel::Error::msg(
+                "final delivery authorization contention prevented releasing an unsent claim",
+            ));
+        }
+    }
+    if !releasable.is_empty() {
+        let release_json = serde_json::to_string(&releasable).map_err(laravel::Error::from)?;
+        tx.query(
+            "UPDATE newsletter_deliveries d
+             SET state='pending',attempts=d.attempts-1,claimed_at=NULL,provider_ref=NULL,pre_io_claim_ref=NULL,retry_at=$1
+             FROM jsonb_to_recordset($2::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+             WHERE d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+               AND d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+               AND d.attempts=x.attempt AND d.state='sending'
+               AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL",
+        )
+        .bind(retry_at)
+        .bind(release_json)
+        .statement()
+        .await?;
+    }
+    Ok(())
+}
+
+async fn final_gate_batch(tx: &mut Transaction<'_>, claims: Vec<Claim>) -> laravel::Result<(Vec<Claim>, Vec<Claim>)> {
+    if claims.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    tx.query("SET LOCAL lock_timeout='250ms'").statement().await?;
+
+    // Acquire per-address advisory locks in deterministic sorted email order.
+    let mut emails: Vec<&str> = claims.iter().map(|claim| claim.message.recipient.as_str()).collect();
+    emails.sort_unstable();
+    emails.dedup();
+    let emails_json = serde_json::to_string(&emails).map_err(laravel::Error::from)?;
+    let addr_rows = tx
+        .query(
+            "SELECT e AS email, pg_try_advisory_xact_lock(hashtextextended('newsletter-address:' || e, 0)) AS locked
+             FROM (SELECT DISTINCT e FROM jsonb_array_elements_text($1::text::jsonb) AS t(e) ORDER BY e) AS sorted",
+        )
+        .bind(emails_json)
+        .select()
+        .await?;
+    let mut locked_emails = HashSet::with_capacity(addr_rows.len());
+    for row in addr_rows {
+        if row.try_get::<bool>("locked")? {
+            locked_emails.insert(row.try_get::<String>("email")?);
+        }
+    }
+
+    let mut address_candidates = Vec::new();
+    let mut contended = Vec::new();
+    for claim in claims {
+        if locked_emails.contains(&claim.message.recipient) {
+            address_candidates.push(claim);
+        } else {
+            contended.push(claim);
+        }
+    }
+    if address_candidates.is_empty() {
+        return Ok((Vec::new(), contended));
+    }
+
+    // Lock delivery, campaign, subscriber, and workspace rows in one batched query.
+    let key_payload: Vec<ClaimKeyRef<'_>> = address_candidates
+        .iter()
+        .map(|claim| ClaimKeyRef {
+            campaign_id: claim.campaign,
+            subscriber_id: claim.subscriber,
+            reference: &claim.reference,
+            attempt: claim.attempt,
+        })
+        .collect();
+    let key_json = serde_json::to_string(&key_payload).map_err(laravel::Error::from)?;
+    let locked_rows = tx
+        .query(
+            "WITH wanted AS (
+                 SELECT * FROM jsonb_to_recordset($1::text::jsonb)
+                     AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+             )
+             SELECT d.campaign_id,d.subscriber_id
+             FROM newsletter_deliveries d
+             JOIN wanted x ON x.campaign_id=d.campaign_id AND x.subscriber_id=d.subscriber_id
+             JOIN newsletter_campaigns c ON c.id=d.campaign_id
+             JOIN newsletter_subscribers s ON s.id=d.subscriber_id
+             JOIN workspaces w ON w.id=c.workspace_id
+             WHERE d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+               AND d.attempts=x.attempt AND d.state='sending'
+               AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL
+             ORDER BY d.campaign_id,d.subscriber_id
+             FOR UPDATE OF d,c,s SKIP LOCKED FOR SHARE OF w SKIP LOCKED",
+        )
+        .bind(key_json)
+        .select()
+        .await?;
+    let mut locked_keys = HashSet::with_capacity(locked_rows.len());
+    for row in locked_rows {
+        locked_keys.insert((
+            row.try_get::<uuid::Uuid>("campaign_id")?,
+            row.try_get::<uuid::Uuid>("subscriber_id")?,
+        ));
+    }
+
+    let mut row_locked = Vec::new();
+    let mut row_missed = Vec::new();
+    for claim in address_candidates {
+        if locked_keys.contains(&(claim.campaign, claim.subscriber)) {
+            row_locked.push(claim);
+        } else {
+            row_missed.push(claim);
+        }
+    }
+    if !row_missed.is_empty() {
+        let owned = still_owned_batch(tx, &row_missed).await?;
+        for claim in row_missed {
+            if owned.contains(&(claim.campaign, claim.subscriber)) {
+                contended.push(claim);
+            }
+        }
+    }
+    if row_locked.is_empty() {
+        return Ok((Vec::new(), contended));
+    }
+
+    // Read fresh post-lock snapshot for all locked claims in one query.
+    let pairs: Vec<ClaimPair> = row_locked
+        .iter()
+        .map(|claim| ClaimPair {
+            campaign_id: claim.campaign,
+            subscriber_id: claim.subscriber,
+        })
+        .collect();
+    let pairs_json = serde_json::to_string(&pairs).map_err(laravel::Error::from)?;
+    let snapshot_rows = tx
+        .query(
+            "SELECT d.campaign_id,d.subscriber_id,c.workspace_id,c.publication_id,c.state AS campaign_state,c.is_automation,
+                    d.publication_id AS delivery_publication_id,s.workspace_id AS subscriber_workspace_id,
+                    s.publication_id AS subscriber_publication_id,s.email,s.status,s.consent_generation,w.archived_at,
+                    CASE WHEN c.confirmed_at IS NULL THEN ps.from_name ELSE c.sender_from_name END AS from_name,
+                    CASE WHEN c.confirmed_at IS NULL THEN ps.from_email ELSE c.sender_from_email END AS from_email,
+                    COALESCE(ps.domain_id,c.sender_domain_id) AS sender_domain_id,dom.status AS sender_domain_status,
+                    EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) AS globally_suppressed,
+                    EXISTS(SELECT 1 FROM newsletter_provider_suppressions p WHERE p.workspace_id=s.workspace_id AND p.subscriber_id=s.id) AS locally_suppressed
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid)
+             JOIN newsletter_deliveries d ON d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+             JOIN newsletter_campaigns c ON c.id=d.campaign_id
+             JOIN newsletter_subscribers s ON s.id=d.subscriber_id
+             JOIN workspaces w ON w.id=c.workspace_id
+             LEFT JOIN newsletter_publication_senders ps ON ps.publication_id=c.publication_id AND ps.workspace_id=c.workspace_id AND c.confirmed_at IS NULL
+             LEFT JOIN newsletter_domains dom ON dom.id=COALESCE(ps.domain_id,c.sender_domain_id) AND dom.workspace_id=c.workspace_id",
+        )
+        .bind(pairs_json)
+        .select()
+        .await?;
+    let mut snapshots = HashMap::with_capacity(snapshot_rows.len());
+    for row in snapshot_rows {
+        let key = (
+            row.try_get::<uuid::Uuid>("campaign_id")?,
+            row.try_get::<uuid::Uuid>("subscriber_id")?,
+        );
+        snapshots.insert(key, row);
+    }
+
+    let mut stops: Vec<(Claim, &'static str)> = Vec::new();
+    let mut paused_defers: Vec<Claim> = Vec::new();
+    let mut automation_candidates: Vec<Claim> = Vec::new();
+    let mut send_ready: Vec<Claim> = Vec::new();
+
+    for claim in row_locked {
+        let row = snapshots
+            .get(&(claim.campaign, claim.subscriber))
+            .ok_or_else(|| laravel::abort(409))?;
+        let message = &claim.message;
+        let allowed = row.try_get::<uuid::Uuid>("workspace_id")? == message.workspace_id
+            && row.try_get::<uuid::Uuid>("subscriber_workspace_id")? == message.workspace_id
+            && row.try_get::<uuid::Uuid>("publication_id")? == message.publication_id
+            && row.try_get::<uuid::Uuid>("delivery_publication_id")? == message.publication_id
+            && row.try_get::<uuid::Uuid>("subscriber_publication_id")? == message.publication_id
+            && row.try_get::<String>("email")? == message.recipient
+            && row.try_get::<String>("status")? == "subscribed"
+            && row.try_get::<i64>("consent_generation")? == claim.consent_generation
+            && row.try_get::<Option<i64>>("archived_at")?.is_none()
+            && !row.try_get::<bool>("globally_suppressed")?
+            && !row.try_get::<bool>("locally_suppressed")?;
+        if !allowed || row.try_get::<String>("campaign_state")? != "queued" {
+            stops.push((claim, "suppressed"));
+            continue;
+        }
+        if row.try_get::<Option<String>>("from_name")? != message.from_name
+            || row.try_get::<Option<String>>("from_email")? != message.from_email
+            || row.try_get::<Option<uuid::Uuid>>("sender_domain_id")? != claim.sender_domain
+            || (message.from_email.is_some()
+                && row.try_get::<Option<String>>("sender_domain_status")?.as_deref() != Some("verified"))
+        {
+            stops.push((claim, "failed"));
+            continue;
+        }
+        if row.try_get::<bool>("is_automation")? {
+            automation_candidates.push(claim);
+        } else {
+            send_ready.push(claim);
+        }
+    }
+
+    if !automation_candidates.is_empty() {
+        let auto_payload: Vec<AutomationLookup> = automation_candidates
+            .iter()
+            .map(|claim| AutomationLookup {
+                campaign_id: claim.campaign,
+                workspace_id: claim.message.workspace_id,
+                publication_id: claim.message.publication_id,
+                subscriber_id: claim.subscriber,
+            })
+            .collect();
+        let auto_json = serde_json::to_string(&auto_payload).map_err(laravel::Error::from)?;
+        let auto_rows = tx
+            .query(
+                "SELECT sr.campaign_id,r.subscriber_id,q.status AS sequence_status,r.status AS run_status
+                 FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,workspace_id uuid,publication_id uuid,subscriber_id uuid)
+                 JOIN newsletter_sequence_step_runs sr ON sr.campaign_id=x.campaign_id
+                 JOIN newsletter_sequence_runs r ON r.id=sr.run_id
+                     AND r.workspace_id=x.workspace_id
+                     AND r.publication_id=x.publication_id
+                     AND r.subscriber_id=x.subscriber_id
+                 JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id
+                 ORDER BY sr.campaign_id,r.subscriber_id
+                 FOR UPDATE OF r,q SKIP LOCKED",
+            )
+            .bind(auto_json)
+            .select()
+            .await?;
+        let mut auto_map: HashMap<(uuid::Uuid, uuid::Uuid), (String, String)> = HashMap::with_capacity(auto_rows.len());
+        for row in auto_rows {
+            auto_map.insert(
+                (row.try_get("campaign_id")?, row.try_get("subscriber_id")?),
+                (row.try_get("sequence_status")?, row.try_get("run_status")?),
+            );
+        }
+
+        let mut auto_missed = Vec::new();
+        for claim in automation_candidates {
+            if let Some((sequence_status, run_status)) = auto_map.get(&(claim.campaign, claim.subscriber)) {
+                match run_status.as_str() {
+                    "cancelled" => stops.push((claim, "suppressed")),
+                    "failed" => stops.push((claim, "failed")),
+                    _ if sequence_status == "active"
+                        && matches!(run_status.as_str(), "running" | "waiting" | "completed") =>
+                    {
+                        send_ready.push(claim);
+                    }
+                    _ => paused_defers.push(claim),
+                }
+            } else {
+                auto_missed.push(claim);
+            }
+        }
+        if !auto_missed.is_empty() {
+            let missed_payload: Vec<AutomationLookup> = auto_missed
+                .iter()
+                .map(|claim| AutomationLookup {
+                    campaign_id: claim.campaign,
+                    workspace_id: claim.message.workspace_id,
+                    publication_id: claim.message.publication_id,
+                    subscriber_id: claim.subscriber,
+                })
+                .collect();
+            let missed_json = serde_json::to_string(&missed_payload).map_err(laravel::Error::from)?;
+            let existing_rows = tx
+                .query(
+                    "SELECT sr.campaign_id,r.subscriber_id
+                     FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,workspace_id uuid,publication_id uuid,subscriber_id uuid)
+                     JOIN newsletter_sequence_step_runs sr ON sr.campaign_id=x.campaign_id
+                     JOIN newsletter_sequence_runs r ON r.id=sr.run_id
+                         AND r.workspace_id=x.workspace_id
+                         AND r.publication_id=x.publication_id
+                         AND r.subscriber_id=x.subscriber_id
+                     JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id",
+                )
+                .bind(missed_json)
+                .select()
+                .await?;
+            let mut existing = HashSet::with_capacity(existing_rows.len());
+            for row in existing_rows {
+                existing.insert((
+                    row.try_get::<uuid::Uuid>("campaign_id")?,
+                    row.try_get::<uuid::Uuid>("subscriber_id")?,
+                ));
+            }
+            for claim in auto_missed {
+                if existing.contains(&(claim.campaign, claim.subscriber)) {
+                    contended.push(claim);
+                } else {
+                    stops.push((claim, "suppressed"));
+                }
+            }
+        }
+    }
+
+    if !stops.is_empty() {
+        let stop_payload: Vec<StopUpdate<'_>> = stops
+            .iter()
+            .map(|(claim, state)| StopUpdate {
+                campaign_id: claim.campaign,
+                subscriber_id: claim.subscriber,
+                reference: &claim.reference,
+                attempt: claim.attempt,
+                state,
+            })
+            .collect();
+        let stop_json = serde_json::to_string(&stop_payload).map_err(laravel::Error::from)?;
+        tx.query(
+            "UPDATE newsletter_deliveries d
+             SET state=x.state,pre_io_claim_ref=NULL
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer,state text)
+             WHERE d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+               AND d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+               AND d.attempts=x.attempt AND d.state='sending'
+               AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL",
+        )
+        .bind(stop_json)
+        .statement()
+        .await?;
+    }
+
+    if !paused_defers.is_empty() {
+        let defer_payload: Vec<ClaimKeyRef<'_>> = paused_defers
+            .iter()
+            .map(|claim| ClaimKeyRef {
+                campaign_id: claim.campaign,
+                subscriber_id: claim.subscriber,
+                reference: &claim.reference,
+                attempt: claim.attempt,
+            })
+            .collect();
+        let defer_json = serde_json::to_string(&defer_payload).map_err(laravel::Error::from)?;
+        tx.query(
+            "UPDATE newsletter_deliveries d
+             SET state='pending',attempts=d.attempts-1,claimed_at=NULL,provider_ref=NULL,pre_io_claim_ref=NULL,retry_at=NULL
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+             WHERE d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+               AND d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+               AND d.attempts=x.attempt AND d.state='sending'
+               AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL",
+        )
+        .bind(defer_json)
+        .statement()
+        .await?;
+    }
+
+    if !send_ready.is_empty() {
+        let correlations: Vec<CorrelationInsert<'_>> = send_ready
+            .iter()
+            .map(|claim| CorrelationInsert {
+                reference: &claim.reference,
+                recipient_encrypted: &claim.recipient_encrypted,
+            })
+            .collect();
+        let correlations_json = serde_json::to_string(&correlations).map_err(laravel::Error::from)?;
+        tx.query(
+            "INSERT INTO newsletter_delivery_correlations(provider_ref,recipient_encrypted)
+             SELECT x.reference,x.recipient_encrypted
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(reference text,recipient_encrypted text)",
+        )
+        .bind(correlations_json)
+        .statement()
+        .await?;
+
+        let lease_payload: Vec<ClaimKeyRef<'_>> = send_ready
+            .iter()
+            .map(|claim| ClaimKeyRef {
+                campaign_id: claim.campaign,
+                subscriber_id: claim.subscriber,
+                reference: &claim.reference,
+                attempt: claim.attempt,
+            })
+            .collect();
+        let lease_json = serde_json::to_string(&lease_payload).map_err(laravel::Error::from)?;
+        let leased = tx
+            .query(
+                "UPDATE newsletter_deliveries d
+                 SET claimed_at=$1,pre_io_claim_ref=NULL
+                 FROM jsonb_to_recordset($2::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,reference text,attempt integer)
+                 WHERE d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+                   AND d.provider_ref=x.reference AND d.pre_io_claim_ref=x.reference
+                   AND d.attempts=x.attempt AND d.state='sending'
+                   AND d.provider_outcome IS NULL AND d.provider_message_id IS NULL",
+            )
+            .bind(laravel::now().timestamp().as_second())
+            .bind(lease_json)
+            .statement()
+            .await?
+            .rows_affected();
+        if leased != send_ready.len() as u64 {
+            return Err(laravel::Error::msg(
+                "final delivery authorization lost its locked claim",
+            ));
+        }
+    }
+
+    Ok((send_ready, contended))
+}
+
+async fn authorize_chunk_before_io(claims: Vec<Claim>) -> laravel::Result<Vec<Claim>> {
+    let mut pending = claims;
+    let mut authorized = Vec::new();
+    for _ in 0..FINAL_GATE_ATTEMPTS {
+        if pending.is_empty() {
             break;
         }
+        let batch = std::mem::take(&mut pending);
+        let (ready, contended) = db::transaction(async move |tx| final_gate_batch(tx, batch).await).await?;
+        authorized.extend(ready);
+        if contended.is_empty() {
+            break;
+        }
+        pending = contended;
+        tokio::time::sleep(FINAL_GATE_WAIT).await;
+    }
+    if !pending.is_empty() {
+        let retry_at = laravel::now()
+            .timestamp()
+            .as_second()
+            .saturating_add(BASE_RETRY_SECONDS);
+        db::transaction(async move |tx| defer_unsent_batch(tx, &pending, Some(retry_at)).await).await?;
+    }
+    Ok(authorized)
+}
+
+fn prepare_claim_from_row(row: &laravel::db::Row, base_url: &str) -> laravel::Result<(ClaimUpdate, Option<Claim>)> {
+    let campaign: uuid::Uuid = row.try_get("campaign_id")?;
+    let subscriber: uuid::Uuid = row.try_get("subscriber_id")?;
+    let attempt: i32 = row.try_get::<i32>("attempts")? + 1;
+    let workspace: uuid::Uuid = row.try_get("workspace_id")?;
+    let publication: uuid::Uuid = row.try_get("publication_id")?;
+    let email: String = row.try_get("email")?;
+    let subscriber_allowed = row.try_get::<String>("status")? == "subscribed"
+        && row.try_get::<Option<i64>>("archived_at")?.is_none()
+        && !row.try_get::<bool>("locally_suppressed")?
+        && !row.try_get::<bool>("globally_suppressed")?;
+    let from_name: Option<String> = row.try_get("from_name")?;
+    let from_email: Option<String> = row.try_get("from_email")?;
+    let sender_domain_status: Option<String> = row.try_get("sender_domain_status")?;
+    let sender_domain_verified = from_email.is_none() || sender_domain_status.as_deref() == Some("verified");
+    let allowed = subscriber_allowed && sender_domain_verified;
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
+    let reference = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let message = if allowed {
+        let token = super::unsubscribe::link_token(workspace, subscriber, row.try_get("consent_generation")?)?;
+        let link = format!("{base_url}/newsletters/unsubscribe/{token}");
+        let content: String = row.try_get("body")?;
+        Some(OutboundMessage {
+            workspace_id: workspace,
+            publication_id: publication,
+            idempotency_key: format!("newsletter-delivery-{campaign}-{subscriber}"),
+            from_name,
+            from_email,
+            sender_domain_verified,
+            recipient: email.clone(),
+            subject: row.try_get("subject")?,
+            text: format!("{content}\n\nUnsubscribe: {link}"),
+            headers: super::unsubscribe::headers(&link),
+            tags: vec![("newsletter_delivery".to_owned(), reference.clone())],
+        })
+    } else {
+        None
+    };
+    let prepared = message
+        .map(|message| -> laravel::Result<Claim> {
+            Ok(Claim {
+                campaign,
+                subscriber,
+                reference: reference.clone(),
+                attempt,
+                consent_generation: row.try_get("consent_generation")?,
+                sender_domain: row.try_get("sender_domain_id")?,
+                recipient_encrypted: laravel::crypt::encrypt(email)?,
+                message,
+            })
+        })
+        .transpose()?;
+    let state = if allowed {
+        "sending"
+    } else if subscriber_allowed {
+        "failed"
+    } else {
+        "suppressed"
+    };
+    Ok((
+        ClaimUpdate {
+            campaign_id: campaign,
+            subscriber_id: subscriber,
+            state,
+            reference,
+            attempt,
+        },
+        prepared,
+    ))
+}
+
+async fn claim_chunk(limit: usize) -> laravel::Result<(usize, Vec<Claim>)> {
+    let now = laravel::now().timestamp().as_second();
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let base_url = laravel::config().app.url.trim_end_matches('/').to_owned();
+    db::transaction(async move |tx| {
+        let rows = tx
+            .query(
+                "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.publication_id,c.subject,c.body,
+                        CASE WHEN c.confirmed_at IS NULL THEN ps.from_name ELSE c.sender_from_name END AS from_name,
+                        CASE WHEN c.confirmed_at IS NULL THEN ps.from_email ELSE c.sender_from_email END AS from_email,
+                        COALESCE(ps.domain_id,c.sender_domain_id) AS sender_domain_id,dom.status AS sender_domain_status,
+                        s.email,s.status,s.consent_generation,w.archived_at,
+                        EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) AS globally_suppressed,
+                        EXISTS(SELECT 1 FROM newsletter_provider_suppressions p WHERE p.workspace_id=s.workspace_id AND p.subscriber_id=s.id) AS locally_suppressed
+                 FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id
+                 JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id
+                 -- A confirmed issue goes out from the sender recorded at confirmation; others read the live one.
+                 LEFT JOIN newsletter_publication_senders ps ON ps.publication_id=c.publication_id AND ps.workspace_id=c.workspace_id AND c.confirmed_at IS NULL
+                 LEFT JOIN newsletter_domains dom ON dom.id=COALESCE(ps.domain_id,c.sender_domain_id) AND dom.workspace_id=c.workspace_id
+                 WHERE d.state='pending' AND (d.retry_at IS NULL OR d.retry_at<=$1)
+                   AND (c.is_automation=false OR EXISTS (
+                     SELECT 1 FROM newsletter_sequence_step_runs sr
+                     JOIN newsletter_sequence_runs r ON r.id=sr.run_id
+                     JOIN newsletter_sequences q ON q.id=r.sequence_id AND q.publication_id=r.publication_id
+                     WHERE sr.campaign_id=c.id AND q.status='active' AND r.status IN ('running','waiting','completed')
+                   ))
+                 ORDER BY d.campaign_id,d.subscriber_id LIMIT $2 FOR UPDATE OF d,s SKIP LOCKED FOR SHARE OF w SKIP LOCKED",
+            )
+            .bind(now)
+            .bind(limit)
+            .select()
+            .await?;
+        if rows.is_empty() {
+            return Ok((0, Vec::new()));
+        }
+        let count = rows.len();
+        let mut updates = Vec::with_capacity(count);
+        let mut claims = Vec::with_capacity(count);
+        for row in &rows {
+            let (update, claim) = prepare_claim_from_row(row, &base_url)?;
+            updates.push(update);
+            if let Some(claim) = claim {
+                claims.push(claim);
+            }
+        }
+        let updates_json = serde_json::to_string(&updates).map_err(laravel::Error::from)?;
+        tx.query(
+            "UPDATE newsletter_deliveries d
+             SET state=x.state,claimed_at=$1,provider_ref=x.reference,attempts=x.attempt,retry_at=NULL,
+                 pre_io_claim_ref=CASE WHEN x.state='sending' THEN x.reference ELSE NULL END
+             FROM jsonb_to_recordset($2::text::jsonb) AS x(campaign_id uuid,subscriber_id uuid,state text,reference text,attempt integer)
+             WHERE d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id",
+        )
+        .bind(now)
+        .bind(updates_json)
+        .statement()
+        .await?;
+        Ok((count, claims))
+    })
+    .await
+}
+
+fn outcome_update(
+    campaign_id: uuid::Uuid,
+    subscriber_id: uuid::Uuid,
+    reference: String,
+    attempt: i32,
+    result: Result<MailReceipt, MailError>,
+) -> FinalizeUpdate {
+    match result {
+        Ok(receipt) => FinalizeUpdate {
+            campaign_id,
+            subscriber_id,
+            reference,
+            state: "sent",
+            provider_message_id: receipt.provider_message_id,
+            retry_at: None,
+        },
+        Err(error) => {
+            let (state, retry_at) = match error {
+                MailError::Rejected => ("failed", None),
+                MailError::Ambiguous => ("uncertain", None),
+                MailError::RateLimited { retry_after_seconds } if attempt < MAX_DELIVERY_ATTEMPTS => (
+                    "pending",
+                    Some(
+                        laravel::now()
+                            .timestamp()
+                            .as_second()
+                            .saturating_add(retry_delay_seconds(attempt, retry_after_seconds)),
+                    ),
+                ),
+                MailError::RateLimited { .. } => ("failed", None),
+            };
+            FinalizeUpdate {
+                campaign_id,
+                subscriber_id,
+                reference,
+                state,
+                provider_message_id: None,
+                retry_at,
+            }
+        }
+    }
+}
+
+async fn finalize_chunk(updates: Vec<FinalizeUpdate>) -> laravel::Result<()> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let json = serde_json::to_string(&updates).map_err(laravel::Error::from)?;
+    db::transaction(async move |tx| {
+        tx.query(
+            "UPDATE newsletter_deliveries d
+             SET state=x.state,
+                 provider_message_id=COALESCE(d.provider_message_id,x.provider_message_id),
+                 retry_at=x.retry_at,
+                 pre_io_claim_ref=NULL
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(
+                 campaign_id uuid,
+                 subscriber_id uuid,
+                 reference text,
+                 state text,
+                 provider_message_id text,
+                 retry_at bigint
+             )
+             WHERE d.campaign_id=x.campaign_id AND d.subscriber_id=x.subscriber_id
+               AND d.provider_ref=x.reference AND d.state IN ('sending','uncertain')
+               AND d.provider_outcome IS NULL",
+        )
+        .bind(json)
+        .statement()
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
+pub async fn dispatch_with(mailer: &impl Mailer) -> laravel::Result<()> {
+    dispatch_with_budget(mailer, DEFAULT_TICK_BUDGET).await
+}
+
+pub async fn dispatch_with_budget(mailer: &impl Mailer, budget: usize) -> laravel::Result<()> {
+    sweep_expired_claims(laravel::now().timestamp().as_second()).await?;
+    let mut processed = 0;
+    while processed < budget {
+        let limit = DISPATCH_CHUNK_SIZE.min(budget - processed);
+        let (claimed_count, claims) = claim_chunk(limit).await?;
+        if claimed_count == 0 {
+            break;
+        }
+        processed += claimed_count;
+        if claims.is_empty() {
+            continue;
+        }
+        let authorized = authorize_chunk_before_io(claims).await?;
+        if authorized.is_empty() {
+            continue;
+        }
+        // Final authorization has committed. Send concurrently per workspace without holding DB locks.
+        let items: Vec<(uuid::Uuid, Claim)> = authorized
+            .into_iter()
+            .map(|claim| (claim.message.workspace_id, claim))
+            .collect();
+        let outcomes = run_bounded_per_workspace(items, MAX_CONCURRENCY_PER_WORKSPACE, |claim| async move {
+            let Claim {
+                campaign,
+                subscriber,
+                reference,
+                attempt,
+                message,
+                ..
+            } = claim;
+            let result = mailer.deliver(message, DeliveryMode::Immediate).await;
+            outcome_update(campaign, subscriber, reference, attempt, result)
+        })
+        .await;
+        finalize_chunk(outcomes).await?;
     }
     Ok(())
 }
 
 pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
     let now = laravel::now().timestamp().as_second();
+    let base_url = laravel::config().app.url.trim_end_matches('/').to_owned();
     let claim = db::transaction(async move |tx| {
         let row = tx
             .query(
                 "SELECT d.campaign_id,d.subscriber_id,d.attempts,c.workspace_id,c.publication_id,c.subject,c.body,
                         CASE WHEN c.confirmed_at IS NULL THEN ps.from_name ELSE c.sender_from_name END AS from_name,
                         CASE WHEN c.confirmed_at IS NULL THEN ps.from_email ELSE c.sender_from_email END AS from_email,
-                        COALESCE(ps.domain_id,c.sender_domain_id) AS sender_domain_id,dom.status AS sender_domain_status,s.email,s.status,s.consent_generation,w.archived_at
+                        COALESCE(ps.domain_id,c.sender_domain_id) AS sender_domain_id,dom.status AS sender_domain_status,
+                        s.email,s.status,s.consent_generation,w.archived_at,
+                        EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email) AS globally_suppressed,
+                        EXISTS(SELECT 1 FROM newsletter_provider_suppressions p WHERE p.workspace_id=s.workspace_id AND p.subscriber_id=s.id) AS locally_suppressed
             FROM newsletter_deliveries d JOIN newsletter_campaigns c ON c.id=d.campaign_id
             JOIN newsletter_subscribers s ON s.id=d.subscriber_id JOIN workspaces w ON w.id=c.workspace_id
             -- A confirmed issue goes out from the sender recorded at confirmation; others read the live one.
@@ -280,58 +1185,14 @@ pub async fn deliver_one_with(mailer: &impl Mailer) -> laravel::Result<bool> {
             .select_one()
             .await?;
         let Some(row) = row else { return Ok(None) };
-        let campaign: uuid::Uuid = row.try_get("campaign_id")?;
-        let subscriber: uuid::Uuid = row.try_get("subscriber_id")?;
-        let attempt: i32 = row.try_get::<i32>("attempts")? + 1;
-        let workspace: uuid::Uuid = row.try_get("workspace_id")?;
-        let publication: uuid::Uuid = row.try_get("publication_id")?;
-        let email: String = row.try_get("email")?;
-        let subscriber_allowed = row.try_get::<String>("status")? == "subscribed" && row.try_get::<Option<i64>>("archived_at")?.is_none()
-            && tx.query("SELECT 1 FROM newsletter_provider_suppressions WHERE workspace_id=$1 AND subscriber_id=$2").bind(row.try_get::<uuid::Uuid>("workspace_id")?).bind(subscriber).select_one().await?.is_none()
-            && tx.query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1").bind(&email).select_one().await?.is_none();
-        let from_name: Option<String> = row.try_get("from_name")?;
-        let from_email: Option<String> = row.try_get("from_email")?;
-        let sender_domain_status: Option<String> = row.try_get("sender_domain_status")?;
-        let sender_domain_verified = from_email.is_none() || sender_domain_status.as_deref() == Some("verified");
-        let allowed = subscriber_allowed && sender_domain_verified;
-        let mut bytes=[0u8;16];
-        getrandom::fill(&mut bytes).map_err(|_|laravel::abort(500))?;
-        let reference=bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
-        let message = if allowed {
-            let token = super::unsubscribe::link_token(workspace, subscriber, row.try_get("consent_generation")?)?;
-            let base = laravel::config().app.url.trim_end_matches('/').to_owned();
-            let link = format!("{base}/newsletters/unsubscribe/{token}");
-            let content: String = row.try_get("body")?;
-            Some(OutboundMessage {
-                workspace_id: workspace,
-                publication_id: publication,
-                idempotency_key: format!("newsletter-delivery-{campaign}-{subscriber}"),
-                from_name,
-                from_email,
-                sender_domain_verified,
-                recipient: email.clone(),
-                subject: row.try_get("subject")?,
-                text: format!("{content}\n\nUnsubscribe: {link}"),
-                headers: super::unsubscribe::headers(&link),
-                tags: vec![("newsletter_delivery".to_owned(), reference.clone())],
-            })
-        } else {
-            None
-        };
-        // Prepare everything that can fail before claiming, but persist the correlation only
-        // at the final authorization boundary, when this attempt can actually reach the mailer.
-        let prepared = message.map(|message| -> laravel::Result<Claim> {
-            Ok(Claim { campaign, subscriber, reference: reference.clone(), attempt,
-                consent_generation: row.try_get("consent_generation")?, sender_domain: row.try_get("sender_domain_id")?,
-                recipient_encrypted: laravel::crypt::encrypt(email)?, message })
-        }).transpose()?;
+        let (update, prepared) = prepare_claim_from_row(&row, &base_url)?;
         tx.query("UPDATE newsletter_deliveries SET state=$1,claimed_at=$2,provider_ref=$5,attempts=$6,retry_at=NULL,pre_io_claim_ref=CASE WHEN $1='sending' THEN $5 ELSE NULL END WHERE campaign_id=$3 AND subscriber_id=$4")
-            .bind(if allowed { "sending" } else if subscriber_allowed { "failed" } else { "suppressed" })
+            .bind(update.state)
             .bind(now)
-            .bind(campaign)
-            .bind(subscriber)
-            .bind(&reference)
-            .bind(attempt)
+            .bind(update.campaign_id)
+            .bind(update.subscriber_id)
+            .bind(&update.reference)
+            .bind(update.attempt)
             .statement()
             .await?;
         Ok(Some(prepared))

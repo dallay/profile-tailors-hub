@@ -59,14 +59,6 @@ pub(crate) async fn resend_key(workspace: uuid::Uuid) -> laravel::Result<Option<
         .transpose()
 }
 
-pub(crate) async fn resend_configured(workspace: uuid::Uuid) -> laravel::Result<bool> {
-    db::table("newsletter_provider_accounts")
-        .filter(laravel::db::col("workspace_id").eq(workspace))
-        .filter(laravel::db::col("provider").eq("resend"))
-        .exists()
-        .await
-}
-
 pub(crate) async fn store_resend_key(
     workspace: uuid::Uuid,
     user: uuid::Uuid,
