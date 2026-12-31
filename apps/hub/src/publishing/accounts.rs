@@ -446,6 +446,9 @@ impl Listed {
 struct Stored {
     id: uuid::Uuid,
     provider: String,
+    provider_account_id: String,
+    driver: String,
+    delivery_target: String,
     display_name: Option<String>,
     avatar_url: Option<String>,
     health: String,
@@ -453,6 +456,7 @@ struct Stored {
     visibility: String,
     members_can_publish: bool,
     connected_by: uuid::Uuid,
+    connected_at: i64,
 }
 
 /// An account on the Publishing page, with what the reader may do through it. It carries no
@@ -479,24 +483,72 @@ pub(crate) struct Listed {
     posting: bool,
 }
 
-/// The accounts the reader may see: their own private ones and the workspace's.
-pub(crate) async fn visible(
+/// All accounts the reader may see, plus the default account resolved for each channel.
+pub(crate) struct VisibleAccounts {
+    pub listed: Vec<Listed>,
+    pub linkedin_default: Option<Account>,
+    pub threads_default: Option<Account>,
+}
+
+fn default_account(stored: &[Stored], access: Access, actor: uuid::Uuid, provider: &str) -> Option<Account> {
+    stored
+        .iter()
+        .filter(|entry| {
+            entry.provider == provider
+                && ((entry.connected_by == actor && entry.visibility == "private") || entry.visibility == "workspace")
+        })
+        .filter(|entry| {
+            let grant = Grant {
+                connector: entry.connected_by,
+                visibility: Visibility::stored(&entry.visibility),
+                members_can_publish: entry.members_can_publish,
+            };
+            access.may_use(grant) && access.decide(Action::View, grant.row()) == super::access::Decision::Allow
+        })
+        .min_by_key(|entry| (entry.visibility != "private", entry.connected_at, entry.id))
+        .map(|entry| Account {
+            id: entry.id,
+            grant: Grant {
+                connector: entry.connected_by,
+                visibility: Visibility::stored(&entry.visibility),
+                members_can_publish: entry.members_can_publish,
+            },
+            provider: entry.provider.clone(),
+            subject: entry.provider_account_id.clone(),
+            driver: entry.driver.clone(),
+            delivery_target: entry.delivery_target.clone(),
+            expires_at: entry.expires_at,
+        })
+}
+
+/// The accounts the reader may see: their own private ones and the workspace's, loaded once
+/// `FOR SHARE` and used to resolve both channel defaults in memory.
+pub(crate) async fn load_visible(
     tx: &mut Transaction<'_>,
     access: Access,
     actor: uuid::Uuid,
     workspace: uuid::Uuid,
-) -> laravel::Result<Vec<Listed>> {
+) -> laravel::Result<VisibleAccounts> {
     let stored = tx
         .query(
-            "SELECT id, provider, display_name, avatar_url, health, expires_at, visibility, members_can_publish, connected_by
+            "SELECT id, provider, provider_account_id, driver, delivery_target, display_name,
+                    avatar_url, health, expires_at, visibility, members_can_publish, connected_by,
+                    connected_at
                FROM social_accounts WHERE workspace_id=$1 AND (visibility='workspace' OR connected_by=$2)
-              ORDER BY visibility DESC, provider, display_name, id",
+              ORDER BY visibility DESC, provider, display_name, id
+              FOR SHARE",
         )
         .bind(workspace)
         .bind(actor)
         .select_as::<Stored>()
         .await?;
-    Ok(stored
+    let linkedin_default = default_account(&stored, access, actor, "linkedin");
+    let threads_default = default_account(&stored, access, actor, "threads");
+    let defaults = [
+        linkedin_default.as_ref().map(|account| account.id),
+        threads_default.as_ref().map(|account| account.id),
+    ];
+    let listed = stored
         .into_iter()
         .map(|entry| {
             let grant = Grant {
@@ -504,7 +556,7 @@ pub(crate) async fn visible(
                 visibility: Visibility::stored(&entry.visibility),
                 members_can_publish: entry.members_can_publish,
             };
-            Listed {
+            let mut item = Listed {
                 mine: entry.connected_by == actor,
                 can_publish: access.may_use(grant),
                 can_manage: grant.visibility == Visibility::Workspace
@@ -521,9 +573,16 @@ pub(crate) async fn visible(
                 expires_at: entry.expires_at,
                 visibility: entry.visibility,
                 members_can_publish: entry.members_can_publish,
-            }
+            };
+            item.mark_posting(defaults);
+            item
         })
-        .collect())
+        .collect();
+    Ok(VisibleAccounts {
+        listed,
+        linkedin_default,
+        threads_default,
+    })
 }
 
 /// Whether the member shared their account for this network and has no private one for it now.
