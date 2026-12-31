@@ -390,7 +390,7 @@ async function savePreferences() {
             <Dialog v-model:open="domainDialog">
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle id="link-domain-title">{{ tr('links.domains.addCustom') }} </DialogTitle>
+                        <DialogTitle id="link-domain-title">{{ tr('links.domains.addCustom') }}</DialogTitle>
                         <DialogDescription>{{ tr('links.domains.addDescription') }} </DialogDescription>
                     </DialogHeader>
                     <label class="grid gap-1 text-sm" for="link-domain-name">
