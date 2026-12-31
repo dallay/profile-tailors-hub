@@ -574,14 +574,14 @@ function toggleErrors(jobId: string) {
                             <Badge :variant="statusVariant(job.status)">{{ statusLabel(job.status) }}</Badge>
                         </div>
 
-                        <div v-if="job.rowErrors.length" class="flex flex-wrap gap-2">
+                        <div v-if="job.rowErrorCount" class="flex flex-wrap gap-2">
                             <Button type="button" size="sm" variant="outline" @click="toggleErrors(job.id)">
                                 {{
                                     expandedJobId === job.id
                                         ? t('Hide row errors', 'Ocultar errores por fila')
                                         : t(
-                                              `View row errors (${job.rowErrors.length})`,
-                                              `Ver errores por fila (${job.rowErrors.length})`,
+                                              `View row errors (${job.rowErrorCount})`,
+                                              `Ver errores por fila (${job.rowErrorCount})`,
                                           )
                                 }}
                             </Button>

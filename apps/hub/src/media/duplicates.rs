@@ -20,6 +20,9 @@ pub(crate) struct Copy {
     credit_name: Option<String>,
 }
 
+/// The most copies a listing shows. A merge still takes the whole group.
+const LISTED: i64 = 100;
+
 /// The removed copies, bound as `$1`.
 macro_rules! ids {
     () => {
@@ -60,15 +63,24 @@ pub(crate) async fn index(author: Author, file: uuid::Uuid) -> laravel::Result<V
         let access = access::authorize_read(tx, author).await?;
         let (found, _) = row(tx, author.workspace, file).await?;
         access.row(Action::ReadMedia, found)?;
-        let ids = group(tx, author.workspace, file).await?;
-        tx.query(
-            "SELECT f.id,f.name,f.provider,f.credit_name,
-                (SELECT count(*) FROM post_media m WHERE m.media_id=f.id) AS posts
-             FROM media_files f WHERE f.id=ANY(string_to_array($1,',')::uuid[]) ORDER BY f.id",
-        )
-        .bind(list(&ids))
-        .select_as::<Copy>()
-        .await
+        // A read: no lock, and at most `LISTED` copies, however many an author left behind. The
+        // requested file always takes one of them, so it can still be the one kept.
+        let mut copies = tx
+            .query(
+                "SELECT d.id,d.name,d.provider,d.credit_name,
+                (SELECT count(*) FROM post_media m WHERE m.media_id=d.id) AS posts
+             FROM media_files f JOIN media_files d
+                ON d.workspace_id=f.workspace_id AND d.digest=f.digest
+                AND d.created_by=f.created_by AND d.visibility=f.visibility
+             WHERE f.workspace_id=$1 AND f.id=$2 ORDER BY d.id=f.id DESC, d.id LIMIT $3",
+            )
+            .bind(author.workspace)
+            .bind(file)
+            .bind(LISTED)
+            .select_as::<Copy>()
+            .await?;
+        copies.sort_by_key(|copy| copy.id);
+        Ok(copies)
     })
     .await
 }
