@@ -148,7 +148,9 @@ pub fn routes(route: &mut Router) {
                 "/w/{workspace}/links/collections/{collection}/delete",
                 link_collections::destroy,
             );
-            route.post("/w/{workspace}/links/domains", link_domains::store);
+            route
+                .post("/w/{workspace}/links/domains", link_domains::store)
+                .middleware(Throttle::per_minute(10).bucket("link-domains"));
             route.post(
                 "/w/{workspace}/links/domains/{domain}/verify",
                 link_domain_verifications::store,
