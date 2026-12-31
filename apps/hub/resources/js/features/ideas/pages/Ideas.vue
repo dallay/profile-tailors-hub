@@ -25,7 +25,7 @@ const props = defineProps<{
 const { t } = useI18n();
 const workspaceId = computed(() => props.activeWorkspace.id);
 const ideaBoard = useIdeaBoard(workspaceId, toRef(props, 'board'), toRef(props, 'csrfToken'));
-const { board, busy, error } = ideaBoard;
+const { board: shown, busy, error } = ideaBoard;
 
 type Layout = 'board' | 'gallery';
 const layout = ref<Layout>('board');
@@ -35,8 +35,8 @@ const layouts = computed(() => [
 ]);
 const chosenTags = ref<string[]>([]);
 
-const tagsById = computed(() => new Map(board.value.tags.map((tag) => [tag.id, tag])));
-const shownColumns = computed(() => columns(board.value, chosenTags.value));
+const tagsById = computed(() => new Map(shown.value.tags.map((tag) => [tag.id, tag])));
+const shownColumns = computed(() => columns(shown.value, chosenTags.value));
 const shownIdeas = computed(() => shownColumns.value.flatMap((column) => column.ideas));
 
 function groupLabel(group: IdeaGroup | null): string {
@@ -44,14 +44,14 @@ function groupLabel(group: IdeaGroup | null): string {
     return group.name ?? (group.preset ? t(`ideas.groups.${group.preset}`) : '');
 }
 const destinations = computed(() =>
-    [null, ...board.value.groups].map((group) => ({ id: group?.id ?? null, label: groupLabel(group) })),
+    [null, ...shown.value.groups].map((group) => ({ id: group?.id ?? null, label: groupLabel(group) })),
 );
 
 // The editor: a new idea in a column, or one that exists.
 const editorOpen = ref(false);
 const editing = ref<string | null>(null);
 const newIn = ref<string | null>(null);
-const editingCard = computed(() => board.value.ideas.find((idea) => idea.id === editing.value));
+const editingCard = computed(() => shown.value.ideas.find((idea) => idea.id === editing.value));
 // Each opening is a session; a request closes the editor only if that session is still open.
 let session = 0;
 
@@ -125,15 +125,15 @@ async function confirmDeleteTag() {
                 <p class="text-sm text-muted-foreground">{{ t('ideas.page.description') }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <TagFilter v-model="chosenTags" :tags="board.tags" @delete="deletingTag = $event" />
+                <TagFilter v-model="chosenTags" :tags="shown.tags" @delete="deletingTag = $event" />
                 <SegmentedControl v-model="layout" :label="t('ideas.page.layout')" :options="layouts" />
             </div>
         </div>
         <ActionAlert v-if="error && !editorOpen && !naming" :message="error" />
-        <p v-if="board.truncated" class="text-sm text-muted-foreground">{{ t('ideas.page.truncated') }}</p>
+        <p v-if="shown.truncated" class="text-sm text-muted-foreground">{{ t('ideas.page.truncated') }}</p>
 
         <ActionEmptyState
-            v-if="!board.ideas.length && layout === 'gallery'"
+            v-if="!shown.ideas.length && layout === 'gallery'"
             :actions="[{ label: t('ideas.empty.action'), onClick: () => write() }]"
             :description="t('ideas.empty.description')"
             :title="t('ideas.empty.title')"
@@ -151,7 +151,7 @@ async function confirmDeleteTag() {
                 :draggable="!chosenTags.length && !busy"
                 :label="groupLabel(column.group)"
                 :tags="tagsById"
-                :truncated="board.truncated"
+                :truncated="shown.truncated"
                 :workspace-id="workspaceId"
                 @create="write(column.group?.id ?? null)"
                 @delete="deletingGroup = column.group"
@@ -186,7 +186,7 @@ async function confirmDeleteTag() {
             :group-id="newIn"
             :idea-id="editing"
             :load="ideaBoard.load"
-            :tags="board.tags"
+            :tags="shown.tags"
             @delete="removeIdea"
             @save="save"
         />

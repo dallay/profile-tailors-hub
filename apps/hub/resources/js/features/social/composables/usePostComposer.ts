@@ -626,6 +626,6 @@ export function usePostComposerContext(): PostComposer {
 /** A short FNV-1a hash in hex: enough to tell two drafts apart in a retry key. */
 function fingerprint(text: string): string {
     let hash = 0x811c9dc5;
-    for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    for (const char of text) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
     return (hash >>> 0).toString(16).padStart(8, '0');
 }

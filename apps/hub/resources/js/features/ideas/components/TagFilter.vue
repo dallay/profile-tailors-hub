@@ -41,7 +41,8 @@ function toggle(id: string, on: boolean | 'indeterminate') {
                         @update:model-value="toggle(tag.id, $event)"
                     />
                     <label :for="`tag-filter-${tag.id}`" class="min-w-0 flex-1 cursor-pointer">
-                        <TagBadge :color="tag.color" :name="tag.name" />
+                        <span class="sr-only">{{ tag.name }}</span>
+                        <TagBadge :color="tag.color" :name="tag.name" aria-hidden="true" />
                     </label>
                     <Button
                         v-if="tag.canDelete"
