@@ -145,12 +145,12 @@
         }
     },
     "images": {
-        "drop": "Drag images here or choose files. Up to 5 MB each.",
+        "drop": "Drag JPEG or PNG images here or choose files. Up to 5 MB each.",
         "choose": "Choose files",
         "uploading": "Uploading…",
         "alt": "Image {number}",
         "remove": "Remove image {number}",
-        "notImage": "{name} is not an image. Choose a PNG, JPEG, GIF or WebP file.",
+        "notImage": "{name} is not a JPEG or PNG image. Choose a JPEG or PNG file.",
         "tooLarge": "{name} is larger than 5 MB. Choose a smaller image.",
         "failed": "{name} could not be uploaded. Try again.",
         "failedGeneric": "The image could not be uploaded. Try again.",
@@ -162,5 +162,57 @@
         "people": "People",
         "learning": "Learning",
         "nature": "Nature"
+    },
+    "feeds": {
+        "title": "Feeds",
+        "description": "News and blogs to read for ideas. Save an article to the board in one click.",
+        "new": "New feed",
+        "refresh": "Refresh",
+        "lastRefreshed": "Last refreshed {time}",
+        "refreshedNow": "Feeds refreshed.",
+        "filter": "Filter by feed",
+        "all": "All feeds",
+        "actions": "Actions for {feed}",
+        "visitSite": "Visit site",
+        "unfollow": "Stop following",
+        "unfollowTitle": "Stop following {feed}?",
+        "unfollowDescription": "Its articles leave this page for everyone in the workspace. Ideas saved from them stay.",
+        "followed": "Feed added.",
+        "noArticles": "No articles yet. They appear after the next refresh.",
+        "failing": "{feed} could not be read: {reason}",
+        "failures": {
+            "blocked": "its address is not on the public internet.",
+            "unreachable": "it did not answer.",
+            "status": "it answered with an error.",
+            "too_large": "it is too large to read.",
+            "not_a_feed": "it is no longer an RSS or Atom feed."
+        },
+        "save": "Save as idea",
+        "saveNamed": "Save {title} as an idea",
+        "saved": "Saved",
+        "savedStatus": "{title} was saved to the board.",
+        "opensInNewTab": "(opens in a new tab)",
+        "empty": {
+            "title": "No feeds yet",
+            "description": "Follow the blogs and news sites you read, such as Hacker News or The Verge, and keep what sparks an idea.",
+            "action": "Add a feed"
+        },
+        "add": {
+            "title": "New feed",
+            "description": "Paste the address of an RSS or Atom feed, or of a website that has one.",
+            "label": "Feed or website address",
+            "placeholder": "https://news.ycombinator.com/rss",
+            "hint": "We read it once now to check it, then every half hour.",
+            "submit": "Add feed",
+            "checking": "Checking…",
+            "cancel": "Cancel"
+        },
+        "errors": {
+            "conflict": "Something changed meanwhile. Try again.",
+            "forbidden": "Only the person who added this feed or an owner can do that.",
+            "notFound": "This feed is no longer followed.",
+            "invalid": "Check the address and try again.",
+            "generic": "That did not work. Try again."
+        }
     }
 }

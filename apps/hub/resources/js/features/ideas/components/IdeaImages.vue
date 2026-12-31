@@ -14,21 +14,23 @@ const props = defineProps<{
     unavailable?: string | null;
 }>();
 const images = defineModel<string[]>({ required: true });
+/** Whether files are still on their way to the library; the editor waits for them. */
+const uploading = defineModel<boolean>('uploading', { default: false });
 
-/** The server's limits: twenty images an idea, five MiB a file. */
+/** The server's limits: twenty images an idea, five MiB a file, JPEG or PNG. */
 const MAX_IMAGES = 20;
 const MAX_BYTES = 5 * 1024 * 1024;
+const TYPES = ['image/jpeg', 'image/png'];
 
 const { t } = useI18n();
 const input = ref<HTMLInputElement | null>(null);
-const uploading = ref(false);
 const dragging = ref(false);
 const failure = ref<string | null>(null);
 const library = computed(() => `/w/${props.workspaceId}/media`);
 const full = computed(() => images.value.length >= MAX_IMAGES);
 
 async function upload(file: File): Promise<string> {
-    if (!file.type.startsWith('image/')) throw new Error(t('ideas.images.notImage', { name: file.name }));
+    if (!TYPES.includes(file.type)) throw new Error(t('ideas.images.notImage', { name: file.name }));
     if (file.size > MAX_BYTES) throw new Error(t('ideas.images.tooLarge', { name: file.name }));
     const data = new FormData();
     data.append('image', file);
@@ -111,7 +113,7 @@ function remove(id: string) {
             <input
                 ref="input"
                 :aria-label="t('ideas.images.choose')"
-                accept="image/*"
+                :accept="TYPES.join(',')"
                 class="sr-only"
                 multiple
                 tabindex="-1"

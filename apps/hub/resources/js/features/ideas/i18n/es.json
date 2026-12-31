@@ -145,12 +145,12 @@
         }
     },
     "images": {
-        "drop": "Arrastra imágenes aquí o elige archivos. Hasta 5 MB cada una.",
+        "drop": "Arrastra imágenes JPEG o PNG aquí o elige archivos. Hasta 5 MB cada una.",
         "choose": "Elegir archivos",
         "uploading": "Subiendo…",
         "alt": "Imagen {number}",
         "remove": "Quitar la imagen {number}",
-        "notImage": "{name} no es una imagen. Elige un archivo PNG, JPEG, GIF o WebP.",
+        "notImage": "{name} no es una imagen JPEG o PNG. Elige un archivo JPEG o PNG.",
         "tooLarge": "{name} pesa más de 5 MB. Elige una imagen más pequeña.",
         "failed": "No se pudo subir {name}. Inténtalo de nuevo.",
         "failedGeneric": "No se pudo subir la imagen. Inténtalo de nuevo.",
@@ -162,5 +162,57 @@
         "people": "Personas",
         "learning": "Aprendizaje",
         "nature": "Naturaleza"
+    },
+    "feeds": {
+        "title": "Feeds",
+        "description": "Noticias y blogs para leer en busca de ideas. Guarda un artículo en el tablero con un clic.",
+        "new": "Nuevo feed",
+        "refresh": "Actualizar",
+        "lastRefreshed": "Actualizado {time}",
+        "refreshedNow": "Feeds actualizados.",
+        "filter": "Filtrar por feed",
+        "all": "Todos los feeds",
+        "actions": "Acciones de {feed}",
+        "visitSite": "Visitar el sitio",
+        "unfollow": "Dejar de seguir",
+        "unfollowTitle": "¿Dejar de seguir {feed}?",
+        "unfollowDescription": "Sus artículos desaparecen de esta página para todo el workspace. Las ideas guardadas desde ellos se quedan.",
+        "followed": "Feed añadido.",
+        "noArticles": "Aún no hay artículos. Aparecerán tras la próxima actualización.",
+        "failing": "No se pudo leer {feed}: {reason}",
+        "failures": {
+            "blocked": "su dirección no está en internet público.",
+            "unreachable": "no respondió.",
+            "status": "respondió con un error.",
+            "too_large": "es demasiado grande para leerlo.",
+            "not_a_feed": "ya no es un feed RSS o Atom."
+        },
+        "save": "Guardar como idea",
+        "saveNamed": "Guardar {title} como idea",
+        "saved": "Guardado",
+        "savedStatus": "{title} se guardó en el tablero.",
+        "opensInNewTab": "(se abre en una pestaña nueva)",
+        "empty": {
+            "title": "Aún no hay feeds",
+            "description": "Sigue los blogs y sitios de noticias que lees, como Hacker News o The Verge, y quédate con lo que te dé una idea.",
+            "action": "Añadir un feed"
+        },
+        "add": {
+            "title": "Nuevo feed",
+            "description": "Pega la dirección de un feed RSS o Atom, o de un sitio web que tenga uno.",
+            "label": "Dirección del feed o del sitio",
+            "placeholder": "https://news.ycombinator.com/rss",
+            "hint": "Lo leemos ahora para comprobarlo y después cada media hora.",
+            "submit": "Añadir feed",
+            "checking": "Comprobando…",
+            "cancel": "Cancelar"
+        },
+        "errors": {
+            "conflict": "Algo cambió mientras tanto. Inténtalo de nuevo.",
+            "forbidden": "Solo quien añadió este feed o un propietario puede hacerlo.",
+            "notFound": "Este feed ya no se sigue.",
+            "invalid": "Revisa la dirección e inténtalo de nuevo.",
+            "generic": "No ha funcionado. Inténtalo de nuevo."
+        }
     }
 }

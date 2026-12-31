@@ -51,7 +51,8 @@
             "feedback": "Feedback",
             "manage": "Manage",
             "branding": "Branding",
-            "garden": "Content garden"
+            "garden": "Content garden",
+            "discover": "Discover"
         },
         "items": {
             "overview": "Overview",
@@ -89,7 +90,8 @@
             "domains": "Domains",
             "shortLinks": "Short links",
             "collections": "Collections",
-            "customDomains": "Custom domains"
+            "customDomains": "Custom domains",
+            "ideaFeeds": "Feeds"
         }
     },
     "feedback": {
