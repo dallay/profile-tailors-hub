@@ -26,7 +26,7 @@ import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
 import type { ChannelAccount } from '@/features/social/domain/account-shares';
 import { channelNetworks, type ChannelMap } from '@/features/social/domain/composer';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import CreateWorkspaceDialog from '@/components/dashboard/CreateWorkspaceDialog.vue';
 import {
     DropdownMenu,
@@ -65,6 +65,7 @@ const page = usePage<{
     activePublication?: Publication | null;
     workspaces?: Workspace[];
     accountName?: string;
+    accountAvatarUrl?: string | null;
     platformAdmin?: boolean;
     /** The Publishing page's social accounts, shown as its channels. */
     accounts?: ChannelAccount[];
@@ -192,6 +193,11 @@ async function selectWorkspace(id: string) {
                             <SidebarMenuButton class="data-[state=open]:bg-sidebar-accent" size="lg">
                                 <span class="sr-only">{{ t('common.navigation.openAccountMenu') }}</span>
                                 <Avatar class="size-8 rounded-lg">
+                                    <AvatarImage
+                                        v-if="page.props.accountAvatarUrl"
+                                        :alt="page.props.accountName ?? ''"
+                                        :src="page.props.accountAvatarUrl"
+                                    />
                                     <AvatarFallback>{{ initials }}</AvatarFallback>
                                 </Avatar>
                                 <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
