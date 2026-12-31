@@ -106,10 +106,12 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
         const data = { title: input.title, body: input.body, tag_ids: input.tagIds, media_ids: input.mediaIds };
         return run(async () => {
             if (id) {
-                await send(`/${id}`, { ...data, revision: input.revision });
-                // Moving is its own request: it goes to the end of the new column.
+                // Moving is its own request and leaves the revision alone, so it goes first: if it
+                // fails nothing is saved, and a retry from the open editor still holds a current
+                // revision. Saving first would bump the revision and make every retry a 409.
                 if (input.groupId !== undefined)
                     await send(`/${id}/placement`, { group_id: input.groupId, before: null });
+                await send(`/${id}`, { ...data, revision: input.revision });
                 return;
             }
 
