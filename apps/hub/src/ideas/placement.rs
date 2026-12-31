@@ -67,10 +67,13 @@ pub(crate) async fn place(
         if let Some(group) = input.group_id {
             super::groups::exists(tx, workspace, group).await?;
         }
+        // Others' private ideas keep their place in the order, but cannot be named as a neighbour:
+        // a hidden one answers like an absent one.
         let column = tx
             .query(
-                "SELECT id,position FROM ideas WHERE workspace_id=$1 AND group_id IS NOT DISTINCT FROM $2 AND id<>$3
-                 ORDER BY position,id",
+                "SELECT id,position,created_by,visibility FROM ideas
+                  WHERE workspace_id=$1 AND group_id IS NOT DISTINCT FROM $2 AND id<>$3
+                  ORDER BY position,id",
             )
             .bind(workspace)
             .bind(input.group_id)
@@ -78,18 +81,24 @@ pub(crate) async fn place(
             .select()
             .await?
             .into_iter()
-            .map(|row| Ok((row.try_get::<uuid::Uuid>("id")?, row.try_get::<i64>("position")?)))
+            .map(|row| {
+                let seen = access.allows(
+                    Action::View,
+                    Row::stored(row.try_get("created_by")?, &row.try_get::<String>("visibility")?),
+                );
+                Ok((row.try_get::<uuid::Uuid>("id")?, row.try_get::<i64>("position")?, seen))
+            })
             .collect::<laravel::Result<Vec<_>>>()?;
         let index = match input.before {
             Some(before) => Some(
                 column
                     .iter()
-                    .position(|(id, _)| *id == before)
+                    .position(|(id, _, seen)| *id == before && *seen)
                     .ok_or_else(|| laravel::abort(422))?,
             ),
             None => None,
         };
-        let positions: Vec<i64> = column.iter().map(|(_, position)| *position).collect();
+        let positions: Vec<i64> = column.iter().map(|(_, position, _)| *position).collect();
         match slot(&positions, index) {
             Some(position) => {
                 tx.query("UPDATE ideas SET group_id=$2,position=$3 WHERE id=$1")
@@ -100,7 +109,7 @@ pub(crate) async fn place(
                     .await?;
             }
             None => {
-                let mut order: Vec<uuid::Uuid> = column.iter().map(|(id, _)| *id).collect();
+                let mut order: Vec<uuid::Uuid> = column.iter().map(|(id, _, _)| *id).collect();
                 order.insert(index.unwrap_or(order.len()), idea);
                 let list = order.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
                 tx.query(

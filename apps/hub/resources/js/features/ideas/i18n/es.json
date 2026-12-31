@@ -7,7 +7,7 @@
         "layout": "Vista",
         "board": "Tablero",
         "gallery": "Galería",
-        "truncated": "Este tablero muestra las primeras 1000 ideas. Elimina o termina algunas para ver el resto."
+        "truncated": "Este tablero muestra las primeras 1000 ideas. Elimina algunas para ver el resto."
     },
     "empty": {
         "title": "Aún no hay ideas",
@@ -45,6 +45,8 @@
         "images": "Sin imágenes | 1 imagen | {count} imágenes",
         "moveTo": "Mover a",
         "move": "Mover {idea}",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
         "source": "Fuente"
     },
     "editor": {

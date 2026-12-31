@@ -44,16 +44,25 @@ test("Ideas board: write, tag, move by menu and by drag, and keep the order afte
     await page.getByRole("menuitem", {name: "In progress", exact: true}).click();
     await expect(column(page, "In progress").getByRole("button", {name: "Launch thread", exact: true})).toBeVisible();
 
-    // Drag the other idea on top of it: it lands first in In progress.
-    await column(page, "Unassigned").getByRole("article").filter({hasText: "Customer story"})
-        .dragTo(column(page, "In progress").getByRole("article").filter({hasText: "Launch thread"}), {
-            targetPosition: {x: 20, y: 4},
-        });
+    // Drag the other idea on top of it: it lands first in In progress. Cards turn draggable again
+    // only once the previous move is saved.
+    const story = () => page.getByRole("article").filter({hasText: "Customer story"});
+    await expect(story()).toHaveAttribute("draggable", "true");
+    await story().dragTo(column(page, "In progress").getByRole("article").filter({hasText: "Launch thread"}), {
+        targetPosition: {x: 20, y: 4},
+    });
     const inProgress = column(page, "In progress").getByRole("heading", {level: 3});
     await expect(inProgress).toHaveText(["Customer story", "Launch thread"]);
+    await expect(story()).toHaveAttribute("draggable", "true");
+
+    // Keyboard ordering within the column: Move down.
+    await column(page, "In progress").getByRole("button", {name: "Move Customer story", exact: true}).click();
+    await page.getByRole("menuitem", {name: "Move down", exact: true}).click();
+    await expect(inProgress).toHaveText(["Launch thread", "Customer story"]);
+    await expect(story()).toHaveAttribute("draggable", "true");
 
     await page.reload();
-    await expect(inProgress).toHaveText(["Customer story", "Launch thread"]);
+    await expect(inProgress).toHaveText(["Launch thread", "Customer story"]);
 
     // Edit keeps the tag; the tag filter narrows the board.
     await column(page, "In progress").getByRole("button", {name: "Launch thread", exact: true}).click();

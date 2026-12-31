@@ -423,6 +423,7 @@ async fn an_image_a_teammate_now_uses_keeps_its_posts_shared_on_undo(app: Applic
     assert_eq!(visibility("posts", rows.post).await?, "workspace");
     assert_eq!(visibility("posts", rows.plain).await?, "private");
     assert_eq!(visibility("posts", teammates).await?, "workspace");
+    assert_eq!(visibility("ideas", rows.idea).await?, "private");
     Ok(())
 }
 

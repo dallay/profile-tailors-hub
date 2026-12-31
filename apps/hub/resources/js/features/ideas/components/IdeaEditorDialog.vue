@@ -69,9 +69,14 @@ const sourceHost = computed(() => {
     }
 });
 
+// Each opening is a session; answers that arrive for an earlier one are dropped.
+let session = 0;
+
 watch(
     () => [props.open, props.ideaId] as const,
     async ([open, id]) => {
+        const current = ++session;
+        loading.value = false;
         if (!open) return;
         title.value = '';
         body.value = '';
@@ -84,8 +89,9 @@ watch(
         if (!id) return;
         loading.value = true;
         const idea = await props.load(id);
+        if (current !== session) return;
         loading.value = false;
-        if (!idea || props.ideaId !== id) return;
+        if (!idea) return;
         title.value = idea.title;
         body.value = idea.body;
         tagIds.value = [...idea.tagIds];
@@ -95,6 +101,15 @@ watch(
     { immediate: true },
 );
 
+// A tag someone deleted meanwhile leaves the selection, or every save would be refused.
+watch(
+    () => props.tags,
+    (tags) => {
+        const known = new Set(tags.map((tag) => tag.id));
+        if (tagIds.value.some((id) => !known.has(id))) tagIds.value = tagIds.value.filter((id) => known.has(id));
+    },
+);
+
 function toggle(id: string) {
     tagIds.value = tagIds.value.includes(id) ? tagIds.value.filter((tag) => tag !== id) : [...tagIds.value, id];
 }
@@ -102,8 +117,9 @@ function toggle(id: string) {
 async function addTag() {
     const name = newTag.value.trim();
     if (!name) return;
+    const current = session;
     const id = await props.createTag(name, newColor.value);
-    if (!id) return;
+    if (!id || current !== session) return;
     tagIds.value = [...tagIds.value, id];
     newTag.value = '';
 }

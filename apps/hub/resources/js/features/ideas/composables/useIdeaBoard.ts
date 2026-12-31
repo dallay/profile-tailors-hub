@@ -58,8 +58,25 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
         return Array.isArray(first) ? first[0] : first;
     }
 
-    function reload(): Promise<void> {
-        return new Promise((resolve) => router.reload({ only: ['board'], onFinish: () => resolve() }));
+    /** Asks the server for the board again; false when no new board arrived. */
+    function reload(): Promise<boolean> {
+        return new Promise((resolve) => {
+            let arrived = false;
+            router.reload({
+                only: ['board'],
+                onSuccess: () => {
+                    arrived = true;
+                },
+                onFinish: () => resolve(arrived),
+            });
+        });
+    }
+
+    /** Reloads the board; without a new one, drops any unconfirmed move and says so. */
+    async function refresh() {
+        if (await reload()) return;
+        ideas.value = [...board.value.ideas];
+        error.value ??= t('ideas.errors.generic');
     }
 
     /** Runs one request; true when it worked. A failure is shown and the board reloaded. */
@@ -69,11 +86,11 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
         error.value = null;
         try {
             await request();
-            await reload();
+            await refresh();
             return true;
         } catch (reason) {
             error.value = explain(reason);
-            await reload();
+            await refresh();
             return false;
         } finally {
             busy.value = false;
@@ -106,7 +123,9 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
 
     const remove = (id: string) => run(() => send(`/${id}/delete`));
 
-    function move(id: string, groupId: string | null, before: string | null) {
+    async function move(id: string, groupId: string | null, before: string | null) {
+        // One move at a time: a second one shown now would never be sent.
+        if (busy.value) return false;
         ideas.value = moveIdea(ideas.value, id, groupId, before);
         return run(() => send(`/${id}/placement`, { group_id: groupId, before }));
     }
@@ -120,7 +139,7 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
         error.value = null;
         try {
             const created = await send<{ id: string }>('/tags', { name, color });
-            await reload();
+            await refresh();
             return created.id;
         } catch (reason) {
             error.value = explain(reason);

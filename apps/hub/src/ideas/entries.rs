@@ -92,7 +92,13 @@ fn source(url: Option<String>) -> laravel::Result<Option<String>> {
         return Ok(None);
     };
     match url::Url::parse(&url) {
-        Ok(parsed) if matches!(parsed.scheme(), "http" | "https") => Ok(Some(parsed.to_string())),
+        // Percent-encoding can lengthen the address past what the column holds.
+        Ok(parsed) if matches!(parsed.scheme(), "http" | "https") && parsed.as_str().len() <= 2048 => {
+            Ok(Some(parsed.into()))
+        }
+        Ok(parsed) if matches!(parsed.scheme(), "http" | "https") => {
+            invalid!(source_url => "Use a shorter web address.")
+        }
         _ => invalid!(source_url => "Use a web address that starts with http or https."),
     }
 }

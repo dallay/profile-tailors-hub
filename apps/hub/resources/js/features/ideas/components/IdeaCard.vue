@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ArrowRightLeft, Lock } from '@lucide/vue';
+import { ArrowDown, ArrowRightLeft, ArrowUp, Lock } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import TagBadge from '@/features/ideas/components/TagBadge.vue';
@@ -20,9 +21,11 @@ const props = defineProps<{
     /** Every column it could move to, as id and label; null is Unassigned. */
     destinations: { id: string | null; label: string }[];
     draggable?: boolean;
+    /** Whether it can move one place up or down in its column; absent outside the board. */
+    steps?: { up: boolean; down: boolean };
 }>();
 
-const emit = defineEmits<{ open: []; move: [groupId: string | null] }>();
+const emit = defineEmits<{ open: []; move: [groupId: string | null]; step: [direction: -1 | 1] }>();
 const { t } = useI18n();
 
 const title = computed(() => props.idea.title || props.idea.excerpt.split('\n')[0] || t('ideas.card.untitled'));
@@ -70,7 +73,7 @@ function drag(event: DragEvent) {
             </span>
             <span v-else-if="!idea.mine" class="truncate">{{ t('ideas.card.by', { author: idea.author }) }}</span>
         </footer>
-        <DropdownMenu v-if="elsewhere.length">
+        <DropdownMenu v-if="elsewhere.length || steps?.up || steps?.down">
             <DropdownMenuTrigger as-child>
                 <Button
                     :aria-label="t('ideas.card.move', { idea: title })"
@@ -83,7 +86,16 @@ function drag(event: DragEvent) {
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" @click.stop>
-                <DropdownMenuLabel>{{ t('ideas.card.moveTo') }}</DropdownMenuLabel>
+                <template v-if="steps?.up || steps?.down">
+                    <DropdownMenuItem v-if="steps.up" @select="emit('step', -1)">
+                        <ArrowUp />{{ t('ideas.card.moveUp') }}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="steps.down" @select="emit('step', 1)">
+                        <ArrowDown />{{ t('ideas.card.moveDown') }}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator v-if="elsewhere.length" />
+                </template>
+                <DropdownMenuLabel v-if="elsewhere.length">{{ t('ideas.card.moveTo') }}</DropdownMenuLabel>
                 <DropdownMenuItem
                     v-for="place in elsewhere"
                     :key="place.id ?? 'unassigned'"

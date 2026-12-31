@@ -1,12 +1,13 @@
 <script lang="ts" setup>
 import { ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
-const props = defineProps<{ open: boolean; title: string; initial: string; busy: boolean }>();
+const props = defineProps<{ open: boolean; title: string; initial: string; busy: boolean; error: string | null }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; save: [name: string] }>();
 const { t } = useI18n();
 const id = useId();
@@ -36,6 +37,9 @@ function submit() {
                     <FieldLabel :for="id" :text="t('ideas.groups.name')" />
                     <Input :id="id" v-model="name" autocomplete="off" maxlength="60" @keydown.enter.prevent="submit" />
                 </Field>
+                <Alert v-if="error" variant="destructive">
+                    <AlertDescription>{{ error }}</AlertDescription>
+                </Alert>
                 <DialogFooter>
                     <Button :disabled="busy" type="button" variant="ghost" @click="emit('update:open', false)">
                         {{ t('ideas.editor.cancel') }}

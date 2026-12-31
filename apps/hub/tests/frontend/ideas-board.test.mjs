@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { columns, moveIdea, placementBefore } = await import('../../resources/js/features/ideas/domain/board.ts');
+const { columns, dropIndex, moveIdea, placementBefore, stepBefore } =
+    await import('../../resources/js/features/ideas/domain/board.ts');
 
 const idea = (id, groupId, tagIds = []) => ({ id, groupId, tagIds });
 const ids = (list) => list.map((item) => item.id);
@@ -55,4 +56,21 @@ test('a move shows at once where it lands', () => {
         ['b:todo', 'c:todo', 'd:gone', 'a:done'],
     );
     assert.deepEqual(moveIdea(board.ideas, 'b', 'todo', 'b'), board.ideas);
+});
+
+test('a drop lands by the pointer height wherever it is, over a card, a gap or the empty end', () => {
+    const middles = [50, 150, 250];
+    assert.equal(dropIndex(middles, 10), 0);
+    assert.equal(dropIndex(middles, 100), 1);
+    assert.equal(dropIndex(middles, 400), 3);
+    assert.equal(dropIndex([], 400), 0);
+});
+
+test('keyboard steps move one place within the column, and not past its ends', () => {
+    const column = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    assert.deepEqual(stepBefore(column, 1, -1), { before: 'a' });
+    assert.deepEqual(stepBefore(column, 0, 1), { before: 'c' });
+    assert.deepEqual(stepBefore(column, 1, 1), { before: null });
+    assert.equal(stepBefore(column, 0, -1), null);
+    assert.equal(stepBefore(column, 2, 1), null);
 });

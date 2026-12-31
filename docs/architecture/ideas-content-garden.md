@@ -29,8 +29,9 @@ Ideas become their own module, with their own tables, routes, page and rail entr
   a private idea shared later goes through the existing transfer flow, which now moves `ideas`
   rows and audits them as `entity = 'idea'`. A member who leaves takes their private ideas.
   `src/ideas/access.rs` holds the decision, with its own exhaustive `Action` enum.
-- **Groups and tags** belong to the workspace: any member adds or renames one; whoever added it or
-  an owner deletes it. Unassigned is not a row but every idea without a group. Every workspace
+- **Groups and tags** belong to the workspace: any member adds one and renames a group; whoever
+  added it or an owner deletes it. Renaming a tag is left for later; until then a tag is deleted
+  and added again. Unassigned is not a row but every idea without a group. Every workspace
   starts with To do, In progress and Done, stored without a name (`preset`) so the page shows them
   in the reader's language until someone renames them.
 - **Order.** Ideas carry a `position` with gaps of 1024; a move writes one row, and the column is
@@ -50,10 +51,15 @@ Ideas become their own module, with their own tables, routes, page and rail entr
 
 `2027_01_03_000000_ideas` copies every idea post into `ideas` under the same id (body, visibility,
 author, revision, request key), copies its images, rewrites its transfer audit rows to
-`entity = 'idea'` so an undo still finds it, and deletes the source posts. `posts.idea` and
-`posts_tenant_ideas` stay for this release because the previous release reads them during a
-rollout; an idea that release saves after the migration ran stays a post until a later migration
-moves the remainder and drops the column. Covered by `tests/ideas_migration.rs`.
+`entity = 'idea'` so an undo still finds it, and deletes the source posts. Covered by
+`tests/ideas_migration.rs`.
+
+**Rollout needs a coordinated cutover.** The previous release does not know `idea_media` or idea
+transfer audits: it would let an image an idea uses be deleted, and it would mark a transfer that
+moved ideas as undone without restoring them. So no previous-release web or worker process may run
+once the migration has: stop them, run the migration, then start only this release. `posts.idea`
+and `posts_tenant_ideas` stay in the schema until a later migration drops them; no code writes
+them, and after the cutover no row has `idea = true`.
 
 ### Later phases
 

@@ -7,7 +7,7 @@
         "layout": "Layout",
         "board": "Board",
         "gallery": "Gallery",
-        "truncated": "This board shows the first 1,000 ideas. Delete or finish some to see the rest."
+        "truncated": "This board shows the first 1,000 ideas. Delete some to see the rest."
     },
     "empty": {
         "title": "No ideas yet",
@@ -45,6 +45,8 @@
         "images": "No images | 1 image | {count} images",
         "moveTo": "Move to",
         "move": "Move {idea}",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
         "source": "Source"
     },
     "editor": {

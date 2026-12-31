@@ -52,8 +52,11 @@ const editorOpen = ref(false);
 const editing = ref<string | null>(null);
 const newIn = ref<string | null>(null);
 const editingCard = computed(() => board.value.ideas.find((idea) => idea.id === editing.value));
+// Each opening is a session; a request closes the editor only if that session is still open.
+let session = 0;
 
 function write(groupId: string | null = null) {
+    session += 1;
     editing.value = null;
     newIn.value = groupId;
     error.value = null;
@@ -61,17 +64,20 @@ function write(groupId: string | null = null) {
 }
 
 function open(id: string) {
+    session += 1;
     editing.value = id;
     error.value = null;
     editorOpen.value = true;
 }
 
 async function save(input: IdeaInput) {
-    if (await ideaBoard.save(editing.value, input)) editorOpen.value = false;
+    const asked = session;
+    if ((await ideaBoard.save(editing.value, input)) && asked === session) editorOpen.value = false;
 }
 
 async function removeIdea() {
-    if (editing.value && (await ideaBoard.remove(editing.value))) editorOpen.value = false;
+    const asked = session;
+    if (editing.value && (await ideaBoard.remove(editing.value)) && asked === session) editorOpen.value = false;
 }
 
 // Groups: a name for a new one or a renamed one, and the one waiting to be deleted.
@@ -79,23 +85,29 @@ const naming = ref<{ group: IdeaGroup | null } | null>(null);
 const deletingGroup = ref<IdeaGroup | null>(null);
 const deletingTag = ref<IdeaTag | null>(null);
 
+function nameGroup(group: IdeaGroup | null) {
+    error.value = null;
+    naming.value = { group };
+}
+
+// Each request closes only the dialog that asked for it, should another have opened meanwhile.
 async function saveName(name: string) {
-    const target = naming.value?.group;
+    const asked = naming.value;
+    const target = asked?.group;
     const done = target ? await ideaBoard.renameGroup(target, name) : await ideaBoard.createGroup(name);
-    if (done) naming.value = null;
+    if (done && naming.value === asked) naming.value = null;
 }
 
 async function confirmDeleteGroup() {
-    if (deletingGroup.value && (await ideaBoard.deleteGroup(deletingGroup.value))) deletingGroup.value = null;
+    const group = deletingGroup.value;
+    if (group && (await ideaBoard.deleteGroup(group)) && deletingGroup.value === group) deletingGroup.value = null;
 }
 
 async function confirmDeleteTag() {
     const tag = deletingTag.value;
-    if (!tag) return;
-    if (await ideaBoard.deleteTag(tag.id)) {
-        chosenTags.value = chosenTags.value.filter((id) => id !== tag.id);
-        deletingTag.value = null;
-    }
+    if (!tag || !(await ideaBoard.deleteTag(tag.id))) return;
+    chosenTags.value = chosenTags.value.filter((id) => id !== tag.id);
+    if (deletingTag.value === tag) deletingTag.value = null;
 }
 </script>
 
@@ -144,9 +156,9 @@ async function confirmDeleteTag() {
                 @delete="deletingGroup = column.group"
                 @move="ideaBoard.move"
                 @open="open"
-                @rename="naming = { group: column.group }"
+                @rename="nameGroup(column.group)"
             />
-            <Button class="shrink-0" variant="ghost" @click="naming = { group: null }">
+            <Button class="shrink-0" variant="ghost" @click="nameGroup(null)">
                 <Plus data-icon="inline-start" />{{ t('ideas.page.newGroup') }}
             </Button>
         </div>
@@ -179,6 +191,7 @@ async function confirmDeleteTag() {
         />
         <GroupNameDialog
             :busy="busy"
+            :error="error"
             :initial="naming?.group ? groupLabel(naming.group) : ''"
             :open="naming !== null"
             :title="naming?.group ? t('ideas.groups.renameTitle') : t('ideas.groups.createTitle')"

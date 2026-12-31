@@ -140,17 +140,39 @@ async fn ideas_are_shared_unless_private_and_a_private_one_stays_hidden(app: App
     place(&app, &team.owner, team.workspace, private, json!({}))
         .await
         .assert_not_found();
+    // Naming a hidden idea as a neighbour answers as if it did not exist.
+    let owners = create(&app, &team.owner, team.workspace, json!({"body":"Owner's"})).await;
+    place(&app, &team.owner, team.workspace, owners, json!({"before":private}))
+        .await
+        .assert_status(422);
+    place(
+        &app,
+        &team.owner,
+        team.workspace,
+        owners,
+        json!({"before":uuid::Uuid::nil()}),
+    )
+    .await
+    .assert_status(422);
 
     app.get(&item)
         .acting_as(&team.member)
         .await
         .assert_ok()
+        .assert_header("cache-control", "private, no-store")
         .assert_json_path("idea.body", "Only mine");
     app.post(ideas(team.workspace))
         .acting_as(&team.member)
         .json(json!({"title":"  "}))
         .await
         .assert_status(422);
+    // An address that percent-encoding stretches past the column's limit is refused, not a 500.
+    let long = format!("https://example.test/{}", "😀".repeat(300));
+    app.post(ideas(team.workspace))
+        .acting_as(&team.member)
+        .json(json!({"title":"Link","source_url":long}))
+        .await
+        .assert_invalid(&["source_url"]);
     Ok(())
 }
 

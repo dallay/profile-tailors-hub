@@ -4,10 +4,9 @@ use laravel::db::Transaction;
 /// ideas, each private to its author or shared with the workspace, as posts are.
 ///
 /// Every existing idea post moves here under the same id, with its images, and its transfer audit
-/// rows follow it so an undo still finds it. The source posts are deleted. `posts.idea` stays for
-/// this release, because the previous one still reads it during a rollout; a later migration drops
-/// it with `posts_tenant_ideas`. An idea the previous release saves after this ran stays a post
-/// until that later migration moves the remainder.
+/// rows follow it so an undo still finds it. The source posts are deleted. The previous release
+/// must be stopped before this runs (see docs/architecture/ideas-content-garden.md): it knows neither
+/// `idea_media` nor idea transfer audits. `posts.idea` is left for a later migration to drop.
 pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // The copy and delete take row locks on posts; fail fast instead of queueing behind traffic.
     tx.query("SET LOCAL lock_timeout = '5s'").statement().await?;

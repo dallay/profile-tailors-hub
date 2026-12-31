@@ -52,7 +52,9 @@ pub(crate) async fn show(
     Params(item): Params<Item>,
 ) -> laravel::Result<Response> {
     let idea = entries::show(item.workspace, user.id, item.idea).await?;
-    Ok(Json(json!({ "idea": idea })).into_response())
+    Ok(Json(json!({ "idea": idea }))
+        .into_response()
+        .with_header("cache-control", "private, no-store"))
 }
 
 pub(crate) async fn store(

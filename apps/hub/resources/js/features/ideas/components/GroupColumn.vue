@@ -11,7 +11,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import IdeaCard from '@/features/ideas/components/IdeaCard.vue';
-import { placementBefore, type Column, type IdeaTag } from '@/features/ideas/domain/board';
+import { dropIndex, placementBefore, stepBefore, type Column, type IdeaTag } from '@/features/ideas/domain/board';
 import { cn } from '@/lib/utils';
 
 const props = defineProps<{
@@ -35,19 +35,22 @@ const { t } = useI18n();
 
 /** Where a drop would land, counted over the column as shown; null when nothing is dragged over it. */
 const dropAt = ref<number | null>(null);
+const list = ref<HTMLOListElement>();
 
-function over(event: DragEvent, index: number) {
+function over(event: DragEvent) {
     if (!props.draggable || !event.dataTransfer?.types.includes('application/x-idea')) return;
     event.preventDefault();
-    const card = event.currentTarget as HTMLElement;
-    const { top, height } = card.getBoundingClientRect();
-    dropAt.value = event.clientY > top + height / 2 ? index + 1 : index;
+    const cards = list.value?.querySelectorAll<HTMLElement>(':scope > li[data-idea]') ?? [];
+    const middles = Array.from(cards, (card) => {
+        const { top, height } = card.getBoundingClientRect();
+        return top + height / 2;
+    });
+    dropAt.value = dropIndex(middles, event.clientY);
 }
 
-function overEnd(event: DragEvent) {
-    if (!props.draggable || !event.dataTransfer?.types.includes('application/x-idea')) return;
-    event.preventDefault();
-    if (dropAt.value === null) dropAt.value = props.column.ideas.length;
+function step(index: number, direction: -1 | 1) {
+    const target = stepBefore(props.column.ideas, index, direction);
+    if (target) emit('move', props.column.ideas[index].id, props.column.group?.id ?? null, target.before);
 }
 
 function drop(event: DragEvent) {
@@ -71,7 +74,7 @@ function leave(event: DragEvent) {
     <section
         :aria-label="label"
         class="flex max-h-full w-72 shrink-0 flex-col rounded-xl border bg-muted/40"
-        @dragover="overEnd"
+        @dragover="over"
         @dragleave="leave"
         @drop="drop"
     >
@@ -108,7 +111,7 @@ function leave(event: DragEvent) {
                 </DropdownMenu>
             </div>
         </header>
-        <ol class="grid min-h-16 content-start gap-2 overflow-y-auto px-2 pb-2">
+        <ol ref="list" class="grid min-h-16 content-start gap-2 overflow-y-auto px-2 pb-2">
             <li
                 v-for="(idea, index) in column.ideas"
                 :key="idea.id"
@@ -122,16 +125,17 @@ function leave(event: DragEvent) {
                             'after:absolute after:inset-x-1 after:-bottom-1.5 after:h-0.5 after:rounded after:bg-primary',
                     )
                 "
-                @dragover.stop="over($event, index)"
-                @drop.stop="drop"
+                data-idea
             >
                 <IdeaCard
                     :destinations="destinations"
                     :draggable="draggable"
                     :idea="idea"
+                    :steps="{ up: index > 0, down: index < column.ideas.length - 1 }"
                     :tags="tags"
                     :workspace-id="workspaceId"
                     @move="(groupId) => emit('move', idea.id, groupId, null)"
+                    @step="(direction) => step(index, direction)"
                     @open="emit('open', idea.id)"
                 />
             </li>
