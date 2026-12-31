@@ -41,7 +41,7 @@ pub(crate) async fn index(
     Ok(inertia::render(
         "ideas/Ideas",
         props! {
-            activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,board=>board,
+            activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,board=>board,unsplash=>crate::media::unsplash::enabled(),
         },
     )
     .into_response()

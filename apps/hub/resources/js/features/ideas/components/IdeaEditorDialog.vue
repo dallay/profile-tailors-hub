@@ -20,11 +20,11 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
 import EmojiGrid from '@/features/ideas/components/EmojiGrid.vue';
-import IdeaImages from '@/features/ideas/components/IdeaImages.vue';
 import TagBadge from '@/features/ideas/components/TagBadge.vue';
 import TagPicker from '@/features/ideas/components/TagPicker.vue';
 import type { IdeaDetail, IdeaInput } from '@/features/ideas/composables/useIdeaBoard';
-import type { IdeaTag, TagColor } from '@/features/ideas/domain/board';
+import type { IdeaDraft, IdeaTag, TagColor } from '@/features/ideas/domain/board';
+import MediaAttachments from '@/shared/components/MediaAttachments.vue';
 
 const props = defineProps<{
     open: boolean;
@@ -41,6 +41,10 @@ const props = defineProps<{
     csrfToken: string;
     load: (id: string) => Promise<IdeaDetail | null>;
     createTag: (name: string, color: TagColor) => Promise<string | null>;
+    /** The workspace's Unsplash search, when the server has a key for it. */
+    unsplash?: string;
+    /** What a new idea starts with, such as an article saved from a feed. */
+    draft?: IdeaDraft | null;
 }>();
 
 const emit = defineEmits<{
@@ -64,12 +68,15 @@ const revision = ref<number | undefined>();
 const source = ref<string | null>(null);
 const confirming = ref(false);
 const emojiOpen = ref(false);
-const uploading = ref(false);
+const uploading = ref(0);
+const imageFailed = ref(false);
 const notes = ref<{ $el: HTMLTextAreaElement } | null>(null);
 const titleField = ref<{ $el: HTMLInputElement } | null>(null);
 
-/** The server's limit on an idea's notes. */
+/** The server's limits on an idea's notes and images. */
 const NOTES_MAX = 20000;
+const MAX_IMAGES = 20;
+const library = computed(() => `/w/${props.workspaceId}/media`);
 const editing = computed(() => props.ideaId !== null);
 const empty = computed(() => !title.value.trim() && !body.value.trim());
 const chosenTags = computed(() => props.tags.filter((tag) => tagIds.value.includes(tag.id)));
@@ -94,13 +101,17 @@ watch(
         body.value = '';
         tagIds.value = [];
         mediaIds.value = [];
-        uploading.value = false;
+        uploading.value = 0;
+        imageFailed.value = false;
         group.value = props.groupId ?? '';
         startingGroup.value = group.value;
         hidden.value = false;
         revision.value = undefined;
         source.value = null;
-        if (!id) return;
+        if (!id) {
+            if (props.draft) await startFrom(props.draft, current);
+            return;
+        }
         loading.value = true;
         const idea = await props.load(id);
         if (current !== session) return;
@@ -118,6 +129,24 @@ watch(
     },
     { immediate: true },
 );
+
+/** Fills a new idea from a draft, and adds the draft's image once the library has a copy. */
+async function startFrom(draft: IdeaDraft, current: number) {
+    title.value = draft.title.slice(0, 200);
+    body.value = draft.body.slice(0, NOTES_MAX);
+    source.value = draft.sourceUrl;
+    if (!draft.image) return;
+    uploading.value++;
+    try {
+        const image = await draft.image();
+        if (current === session && image && !mediaIds.value.includes(image))
+            mediaIds.value = [...mediaIds.value, image];
+    } catch {
+        if (current === session) imageFailed.value = true;
+    } finally {
+        if (current === session) uploading.value--;
+    }
+}
 
 // The dialog would focus its first control (the column, or Delete when editing); writing starts at
 // the title, once an idea being edited has loaded.
@@ -168,7 +197,7 @@ async function insertEmoji(emoji: string) {
 }
 
 function submit() {
-    if (empty.value || props.busy || loading.value || uploading.value) return;
+    if (empty.value || props.busy || loading.value || uploading.value > 0) return;
     const moved = group.value !== startingGroup.value;
     emit('save', {
         title: title.value.trim(),
@@ -179,6 +208,7 @@ function submit() {
         groupId: !editing.value || moved ? group.value || null : undefined,
         private: hidden.value,
         revision: revision.value,
+        sourceUrl: editing.value ? undefined : source.value,
     });
 }
 </script>
@@ -272,16 +302,26 @@ function submit() {
                     </Field>
                     <FieldSet>
                         <FieldLegend variant="label">{{ t('ideas.editor.images') }}</FieldLegend>
-                        <IdeaImages
+                        <MediaAttachments
+                            v-if="mediaIds.length || uploading || !hidden"
                             v-model="mediaIds"
                             v-model:uploading="uploading"
-                            :csrf-token="csrfToken"
-                            :unavailable="hidden ? t('ideas.images.privateUnavailable') : null"
-                            :workspace-id="workspaceId"
+                            :csrf="csrfToken"
+                            :editable="!hidden"
+                            :invalidate="() => {}"
+                            :max="MAX_IMAGES"
+                            :path="library"
+                            :unsplash="unsplash"
                         />
+                        <p v-if="hidden" class="text-sm text-muted-foreground">
+                            {{ t('ideas.images.privateUnavailable') }}
+                        </p>
+                        <p v-if="imageFailed" class="text-sm text-muted-foreground">
+                            {{ t('ideas.images.sourceFailed') }}
+                        </p>
                     </FieldSet>
                     <Field v-if="!editing" orientation="horizontal">
-                        <Checkbox :id="ids.private" v-model="hidden" :disabled="mediaIds.length > 0 || uploading" />
+                        <Checkbox :id="ids.private" v-model="hidden" :disabled="mediaIds.length > 0 || uploading > 0" />
                         <div class="grid gap-1">
                             <FieldLabel :for="ids.private" :text="t('ideas.editor.private')" class="font-normal" />
                             <FieldDescription>
@@ -314,7 +354,7 @@ function submit() {
                     <Button :disabled="busy" variant="ghost" @click="emit('update:open', false)">
                         {{ t('ideas.editor.cancel') }}
                     </Button>
-                    <Button :disabled="busy || loading || uploading || empty" @click="submit">
+                    <Button :disabled="busy || loading || uploading > 0 || empty" @click="submit">
                         {{ editing ? t('ideas.editor.save') : t('ideas.editor.create') }}
                     </Button>
                 </div>

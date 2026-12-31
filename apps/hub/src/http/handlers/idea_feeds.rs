@@ -1,5 +1,9 @@
 use super::workspaces::SELECTED;
-use crate::{ideas::feeds, models::User, workspaces::laravel_adapter};
+use crate::{
+    ideas::{board, feeds},
+    models::User,
+    workspaces::laravel_adapter,
+};
 use laravel::{
     auth::Authenticated,
     http::{IntoResponse, Json, Response},
@@ -39,11 +43,12 @@ pub(crate) async fn index(
         .find(|space| space.id == scope.workspace)
         .ok_or_else(|| laravel::abort(404))?;
     let reading = feeds::list(scope.workspace, user.id, filter.feed).await?;
+    let labels = board::labels(scope.workspace, user.id).await?;
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
         "ideas/Feeds",
         props! {
-            activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,reading=>reading,
+            activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,reading=>reading,labels=>labels,unsplash=>crate::media::unsplash::enabled(),
         },
     )
     .into_response()

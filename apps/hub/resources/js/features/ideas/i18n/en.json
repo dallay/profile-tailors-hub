@@ -145,16 +145,8 @@
         }
     },
     "images": {
-        "drop": "Drag JPEG or PNG images here or choose files. Up to 5 MB each.",
-        "choose": "Choose files",
-        "uploading": "Uploading…",
-        "alt": "Image {number}",
-        "remove": "Remove image {number}",
-        "notImage": "{name} is not a JPEG or PNG image. Choose a JPEG or PNG file.",
-        "tooLarge": "{name} is larger than 5 MB. Choose a smaller image.",
-        "failed": "{name} could not be uploaded. Try again.",
-        "failedGeneric": "The image could not be uploaded. Try again.",
-        "privateUnavailable": "Private ideas cannot carry images, because uploaded images are shared with the workspace."
+        "privateUnavailable": "Private ideas cannot carry images, because uploaded images are shared with the workspace.",
+        "sourceFailed": "The article's image could not be added. You can add images below."
     },
     "emoji": {
         "writing": "Writing",

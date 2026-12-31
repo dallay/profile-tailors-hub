@@ -81,12 +81,38 @@ test("Idea feeds: follow a site, read and filter its articles, refresh, save one
         await page.getByRole("button", {name: "Refresh", exact: true}).click();
         await expect(articles).toHaveCount(2);
 
+        // Saving opens the idea editor filled from the article, to file and tag it first.
         await page.getByRole("button", {name: "Save Kanban for writers as an idea", exact: true}).click();
+        const editor = page.getByRole("dialog", {name: "New idea"});
+        await expect(editor.getByLabel("Title", {exact: true})).toHaveValue("Kanban for writers");
+        await expect(editor.getByLabel("Title", {exact: true})).toBeFocused();
+        await expect(editor.getByLabel("Notes", {exact: true})).toHaveValue(
+            "Notes about Kanban for writers\n\nhttps://news.example.com/b",
+        );
+        await expect(editor.getByRole("link", {name: "From news.example.com", exact: true})).toHaveAttribute(
+            "href",
+            "https://news.example.com/b",
+        );
+        await expect(editor.getByRole("button", {name: "Add image", exact: true})).toBeVisible();
+        await editor.getByLabel("Group", {exact: true}).selectOption({label: "To do"});
+        await editor.getByRole("button", {name: "Tags", exact: true}).click();
+        await page.getByLabel("New tag", {exact: true}).fill("Reading");
+        await page.getByRole("button", {name: "Add tag", exact: true}).click();
+        await expect(page.getByRole("checkbox", {name: "Reading", exact: true})).toBeChecked();
+        await page.keyboard.press("Escape");
+        await expect(editor.getByRole("list", {name: "Tags"})).toContainText("Reading");
+        await editor.getByRole("button", {name: "Save idea", exact: true}).click();
+        await expect(editor).toBeHidden();
         await expect(articles.first().getByRole("button", {name: "Saved", exact: true})).toBeDisabled();
 
         await page.getByRole("navigation", {name: "Product navigation"}).getByRole("link", {name: "Ideas", exact: true}).click();
-        const unassigned = page.getByRole("region", {name: "Unassigned", exact: true});
-        await expect(unassigned.getByText("Kanban for writers", {exact: true})).toBeVisible();
+        const todo = page.getByRole("region", {name: "To do", exact: true});
+        await expect(todo.getByRole("button", {name: "Kanban for writers", exact: true})).toBeVisible();
+        await expect(todo.getByRole("article")).toContainText("Reading");
+        await todo.getByRole("button", {name: "Kanban for writers", exact: true}).click();
+        const saved = page.getByRole("dialog", {name: "Edit idea"});
+        await expect(saved.getByRole("link", {name: "From news.example.com", exact: true})).toBeVisible();
+        await saved.getByRole("button", {name: "Cancel", exact: true}).click();
 
         await page.getByRole("link", {name: "Feeds", exact: true}).click();
         await page.getByRole("button", {name: "Actions for Loopback News", exact: true}).click();

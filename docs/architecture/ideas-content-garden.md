@@ -115,6 +115,17 @@ per feed. The reader shows up to 100 newest articles across the workspace or for
 Titles and summaries are stored as plain text; article links allow only HTTP or HTTPS, and image
 links require HTTPS.
 
+"Save as idea" opens the idea editor filled from the article: its title, its summary and link as
+notes, its link as the idea's source, and its image. The image is copied into the workspace media
+library through the same fetcher (public addresses only, 5 MiB, JPEG or PNG only), so the idea does
+not depend on the publisher keeping the file; copying the same image again reuses the stored file.
+A copy left behind by a cancelled editor stays in the library, like any upload. A failed read tells
+the person the cause (missing feed, readers refused, rate limited, server error, unknown domain or
+timeout) instead of a generic error; the app never guesses another address on its own.
+
+The idea editor and the post composer share one image component (`shared/components/`): library
+picker, upload and Unsplash.
+
 ### Remaining phase
 
 - **Phase 4 — Idea to post:** the Social composer opening prefilled from an idea, a feed item or a

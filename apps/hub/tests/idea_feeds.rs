@@ -146,6 +146,13 @@ async fn web() -> (String, Seen) {
                 },
             ),
         )
+        .route(
+            "/images/{name}",
+            get(async |Path(name): Path<String>| match name.as_str() {
+                "photo.png" => ([(header::CONTENT_TYPE, "image/png")], png()),
+                _ => ([(header::CONTENT_TYPE, "text/plain")], b"not an image".to_vec()),
+            }),
+        )
         .with_state(seen.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -153,6 +160,14 @@ async fn web() -> (String, Seen) {
         let _ = laravel::axum::serve(listener, router).await;
     });
     (base, seen)
+}
+
+fn png() -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(4, 3)
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    bytes.into_inner()
 }
 
 async fn page(app: &Application, user: &User, workspace: uuid::Uuid, query: &str) -> Value {
@@ -279,6 +294,24 @@ async fn private_addresses_errors_and_non_feeds_are_refused(app: Application) ->
             .json(json!({ "url": url }))
             .await
             .assert_invalid(&["url"]);
+    }
+    // Each refusal says what went wrong, so the person knows what to try.
+    for (url, says) in [
+        (format!("{web}/missing"), "no feed at that address any more"),
+        (format!("{web}/broken"), "having problems"),
+        ("http://no-such-host.invalid/rss".to_owned(), "domain does not exist"),
+    ] {
+        let response = app
+            .post(feeds(team.workspace))
+            .acting_as(&team.member)
+            .json(json!({ "url": url }))
+            .await;
+        response.assert_invalid(&["url"]);
+        let message = response.json()["errors"]["url"][0]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(message.contains(says), "{url}: {message}");
     }
     app.assert_database_count("idea_feeds", 0).await;
     assert_eq!(seen.hits("rss"), 0, "a refused address is never requested");
@@ -438,5 +471,99 @@ async fn an_article_saved_as_an_idea_keeps_its_link(app: Application) -> laravel
     })
     .await?;
     assert_eq!(source.as_deref(), Some("https://news.example.com/b"));
+    Ok(())
+}
+
+/// Gives the feed's newest article an image at `url`, as a feed that links one would.
+async fn picture(feed: uuid::Uuid, url: &str) -> laravel::Result<uuid::Uuid> {
+    let url = url.to_owned();
+    db::transaction(async move |tx| {
+        tx.query(
+            "UPDATE idea_feed_items SET image_url=$2 WHERE id=(
+                SELECT id FROM idea_feed_items WHERE feed_id=$1 ORDER BY published_at DESC LIMIT 1) RETURNING id",
+        )
+        .bind(feed)
+        .bind(url)
+        .scalar::<uuid::Uuid>()
+        .await
+        .map(|id| id.expect("an article"))
+    })
+    .await
+}
+
+#[laravel::test(app = feeds_app)]
+async fn an_article_image_is_copied_once_into_the_shared_library(app: Application) -> laravel::Result<()> {
+    let (web, _) = web().await;
+    let team = team(&app, "Feeds images").await?;
+    let feed = follow(&app, &team.member, team.workspace, &format!("{web}/rss")).await;
+    let item = picture(feed, &format!("{web}/images/photo.png")).await?;
+    let path = format!("{}/items/{item}/image", feeds(team.workspace));
+
+    let first = app.post(&path).acting_as(&team.member).await;
+    first.assert_ok();
+    let id = first.json()["id"].as_str().expect("id").to_owned();
+    let again = app.post(&path).acting_as(&team.member).await;
+    again.assert_ok();
+    assert_eq!(
+        again.json()["id"],
+        id.as_str(),
+        "the same bytes answer the file already there"
+    );
+    app.assert_database_count("media_files", 1).await;
+    let visibility = db::table("media_files")
+        .filter(db::col("id").eq(uuid::Uuid::parse_str(&id).unwrap()))
+        .value::<String>("visibility")
+        .await?;
+    assert_eq!(visibility.as_deref(), Some("workspace"));
+
+    // The image goes on an idea like one picked from the library.
+    app.post(format!("/w/{}/ideas", team.workspace))
+        .acting_as(&team.member)
+        .json(json!({ "title": "From the feed", "media_ids": [id] }))
+        .await
+        .assert_ok();
+
+    let stranger = User::factory().create().await?;
+    app.post(&path).acting_as(&stranger).await.assert_not_found();
+    let elsewhere = create_workspace(&app, &stranger, "Elsewhere").await?;
+    app.post(format!("{}/items/{item}/image", feeds(elsewhere)))
+        .acting_as(&stranger)
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test(app = feeds_app)]
+async fn an_article_image_must_be_a_public_picture(app: Application) -> laravel::Result<()> {
+    let (web, _) = web().await;
+    let team = team(&app, "Feeds bad images").await?;
+    let feed = follow(&app, &team.member, team.workspace, &format!("{web}/rss")).await;
+    for (url, status) in [
+        ("http://169.254.169.254/latest/meta-data/".to_owned(), 422),
+        ("http://10.0.0.1/photo.png".to_owned(), 422),
+        (format!("{web}/images/notes.txt"), 422),
+        (format!("{web}/images/missing.png"), 422),
+    ] {
+        let item = picture(feed, &url).await?;
+        app.post(format!("{}/items/{item}/image", feeds(team.workspace)))
+            .acting_as(&team.member)
+            .json(json!({}))
+            .await
+            .assert_status(status);
+    }
+    // An article without an image has nothing to copy.
+    let bare = db::transaction(async move |tx| {
+        tx.query("SELECT id FROM idea_feed_items WHERE feed_id=$1 AND image_url IS NULL LIMIT 1")
+            .bind(feed)
+            .scalar::<uuid::Uuid>()
+            .await
+    })
+    .await?
+    .expect("an article without an image");
+    app.post(format!("{}/items/{bare}/image", feeds(team.workspace)))
+        .acting_as(&team.member)
+        .await
+        .assert_not_found();
+    app.assert_database_count("media_files", 0).await;
     Ok(())
 }

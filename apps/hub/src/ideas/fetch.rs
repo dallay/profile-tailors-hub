@@ -27,10 +27,14 @@ const ACCEPT: &str =
 pub(crate) enum Failure {
     /// Not http or https, credentials in the address, or a host that is not public.
     Blocked,
-    /// No answer: the host did not resolve, refused, timed out, or redirected too often.
+    /// No answer: the connection was refused or broke, or the address redirected too often.
     Unreachable,
-    /// The server answered with an error status.
-    Status,
+    /// The host name does not resolve.
+    NoSuchHost,
+    /// The server took longer than the time allowed.
+    TimedOut,
+    /// The server answered with this error status.
+    Status(u16),
     /// The body passed the size limit.
     TooLarge,
     /// The answer was neither a feed nor a page that links to one.
@@ -41,8 +45,8 @@ impl Failure {
     pub(crate) fn code(self) -> &'static str {
         match self {
             Failure::Blocked => "blocked",
-            Failure::Unreachable => "unreachable",
-            Failure::Status => "status",
+            Failure::Unreachable | Failure::NoSuchHost | Failure::TimedOut => "unreachable",
+            Failure::Status(_) => "status",
             Failure::TooLarge => "too_large",
             Failure::NotAFeed => "not_a_feed",
         }
@@ -68,10 +72,21 @@ pub(crate) enum Fetched {
     NotModified,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Fetcher {
     /// One non-public address allowed outside production, where tests serve their fixtures.
     trusted: Option<IpAddr>,
+    /// The largest body read; a feed is far smaller than an article's image.
+    limit: u64,
+}
+
+impl Default for Fetcher {
+    fn default() -> Self {
+        Self {
+            trusted: None,
+            limit: MAX_BYTES,
+        }
+    }
 }
 
 impl Fetcher {
@@ -86,12 +101,21 @@ impl Fetcher {
             .clone();
         Self {
             trusted: trusted.and_then(|host| host.trim().parse().ok()),
+            ..Self::default()
         }
+    }
+
+    /// The same checks, reading bodies of up to `bytes`.
+    pub(crate) fn reading_up_to(self, bytes: u64) -> Self {
+        Self { limit: bytes, ..self }
     }
 
     #[cfg(test)]
     pub(crate) fn trusting(address: IpAddr) -> Self {
-        Self { trusted: Some(address) }
+        Self {
+            trusted: Some(address),
+            ..Self::default()
+        }
     }
 
     pub(crate) async fn get(self, url: &Url, validators: &Validators) -> Result<Fetched, Failure> {
@@ -104,7 +128,13 @@ impl Fetcher {
                 .headers(conditional(validators))
                 .send()
                 .await
-                .map_err(|_| Failure::Unreachable)?;
+                .map_err(|error| {
+                    if error.is_timeout() {
+                        Failure::TimedOut
+                    } else {
+                        Failure::Unreachable
+                    }
+                })?;
             let status = response.status();
             if status == StatusCode::NOT_MODIFIED {
                 return Ok(Fetched::NotModified);
@@ -114,12 +144,12 @@ impl Fetcher {
                     .headers()
                     .get(header::LOCATION)
                     .and_then(|value| value.to_str().ok())
-                    .ok_or(Failure::Status)?;
+                    .ok_or(Failure::Status(status.as_u16()))?;
                 url = url.join(location).map_err(|_| Failure::Blocked)?;
                 continue;
             }
             if !status.is_success() {
-                return Err(Failure::Status);
+                return Err(Failure::Status(status.as_u16()));
             }
             let header = |name| {
                 response
@@ -133,7 +163,7 @@ impl Fetcher {
                 etag: header(header::ETAG).filter(|value| value.len() <= 512),
                 last_modified: header(header::LAST_MODIFIED).filter(|value| value.len() <= 512),
             };
-            let bytes = read_capped(response).await?;
+            let bytes = read_capped(response, self.limit).await?;
             return Ok(Fetched::Body {
                 url,
                 content_type,
@@ -155,7 +185,7 @@ impl Fetcher {
             Host::Ipv6(ip) => vec![SocketAddr::new(ip.into(), port)],
             Host::Domain(domain) => tokio::net::lookup_host((domain, port))
                 .await
-                .map_err(|_| Failure::Unreachable)?
+                .map_err(|_| Failure::NoSuchHost)?
                 .collect(),
         };
         // One private answer is enough to refuse: the client could pick any of them.
@@ -201,13 +231,19 @@ fn conditional(validators: &Validators) -> header::HeaderMap {
 }
 
 /// Reads the body while it streams and stops past the limit; a declared length can be absent or wrong.
-async fn read_capped(mut response: reqwest::Response) -> Result<Vec<u8>, Failure> {
-    if response.content_length().is_some_and(|length| length > MAX_BYTES) {
+async fn read_capped(mut response: reqwest::Response, limit: u64) -> Result<Vec<u8>, Failure> {
+    if response.content_length().is_some_and(|length| length > limit) {
         return Err(Failure::TooLarge);
     }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Unreachable)? {
-        if (body.len() + chunk.len()) as u64 > MAX_BYTES {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        if error.is_timeout() {
+            Failure::TimedOut
+        } else {
+            Failure::Unreachable
+        }
+    })? {
+        if (body.len() + chunk.len()) as u64 > limit {
             return Err(Failure::TooLarge);
         }
         body.extend_from_slice(&chunk);

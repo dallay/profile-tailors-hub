@@ -20,6 +20,7 @@ const props = defineProps<{
     activeWorkspace: { id: string; name: string; role: string };
     board: IdeaBoard;
     csrfToken: string;
+    unsplash?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -188,6 +189,7 @@ async function confirmDeleteTag() {
             :idea-id="editing"
             :load="ideaBoard.load"
             :tags="shown.tags"
+            :unsplash="unsplash ? `/w/${workspaceId}/unsplash-photos` : undefined"
             @delete="removeIdea"
             @save="save"
             :workspace-id="workspaceId"

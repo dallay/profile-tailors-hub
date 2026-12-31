@@ -37,12 +37,17 @@ test("Ideas board: write with tags, emoji and images, move by menu, drag and edi
     await expect(page.getByRole("checkbox", {name: "Launch", exact: true})).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(editor.getByRole("list", {name: "Tags"})).toContainText("Launch");
-    await editor.locator('input[type="file"]').setInputFiles({
+    // The same image picker as the post composer: upload from the computer, then add.
+    await editor.getByRole("button", {name: "Add image", exact: true}).click();
+    const picker = page.getByRole("dialog", {name: "Add images", exact: true});
+    await picker.getByLabel("Image files to upload", {exact: true}).setInputFiles({
         name: "launch.png",
         mimeType: "image/png",
         buffer: await page.screenshot(),
     });
-    await expect(editor.getByRole("img", {name: "Image 1", exact: true})).toBeVisible();
+    await picker.getByRole("button", {name: "Add image", exact: true}).click();
+    await expect(picker).toHaveCount(0);
+    await expect(editor.getByRole("list", {name: "Images", exact: true}).locator("img")).toBeVisible();
     await expect(editor.getByLabel("Only me", {exact: true})).toBeDisabled();
     await editor.getByRole("button", {name: "Save idea", exact: true}).click();
     await expect(editor).toBeHidden();
@@ -88,7 +93,7 @@ test("Ideas board: write with tags, emoji and images, move by menu, drag and edi
     // Writing starts at the title, never on Delete.
     await expect(edit.getByLabel("Title", {exact: true})).toBeFocused();
     await expect(edit.getByRole("list", {name: "Tags"})).toContainText("Launch");
-    await expect(edit.getByRole("img", {name: "Image 1", exact: true})).toBeVisible();
+    await expect(edit.getByRole("list", {name: "Images", exact: true}).locator("img")).toBeVisible();
     await edit.getByLabel("Title", {exact: true}).fill("Launch thread, part 1");
     await edit.getByLabel("Group", {exact: true}).selectOption({label: "Done"});
     await edit.getByRole("button", {name: "Save", exact: true}).click();

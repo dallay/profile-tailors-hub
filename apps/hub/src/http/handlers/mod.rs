@@ -1,6 +1,7 @@
 pub mod welcome;
 
 pub(crate) mod auth;
+pub(crate) mod idea_feed_item_images;
 pub(crate) mod idea_feed_refreshes;
 pub(crate) mod idea_feeds;
 pub(crate) mod idea_groups;
