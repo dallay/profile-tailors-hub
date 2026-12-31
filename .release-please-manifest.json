@@ -1,0 +1,8 @@
+{
+  "apps/hub": "0.0.0",
+  "apps/links-redirect": "0.0.0",
+  "apps/marketing": "0.0.0",
+  "crates/links-core": "0.0.0",
+  "crates/media-dedup": "0.0.0",
+  "shared/web": "0.0.0"
+}

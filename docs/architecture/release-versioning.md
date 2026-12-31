@@ -1,0 +1,129 @@
+# Release versioning and deployment units
+
+Status: accepted design, implementation checkpoint 1 (2026-12-31). No publication or deployment
+workflow is enabled by this checkpoint. The release readiness and restore proof are tracked in
+[DALLAY-868](https://linear.app/dallay/issue/DALLAY-868/choredeploy-establish-private-hub-release-and-restore-proof).
+
+## Context and decision
+
+This monorepo contains deployable applications and internal building blocks. Hub web, workers,
+and scheduler are modes of the same executable and must run the same image revision. The redirect
+is a separate service, but shares PostgreSQL and `links-core` with Hub. Marketing is a static
+Astro application, built independently. Social, newsletters, media, links, and future Feedback are
+modules of Hub, not independently released services.
+
+Use a single manifest-driven Release Please release PR, with component-specific versions and tags:
+
+| Unit | Initial version | Tag | Release artifact |
+| --- | --- | --- | --- |
+| Hub | `0.1.0` | `hub-v0.1.0` | One OCI image used by web, worker, scheduler |
+| Redirect | `0.1.0` | `links-redirect-v0.1.0` | Separate OCI image |
+| Marketing | `0.2.28` | `marketing-v0.2.28` | Static build |
+| Links core | `0.1.0` | `links-core-v0.1.0` | None (internal metadata) |
+| Media dedup | `0.1.0` | `media-dedup-v0.1.0` | None (internal metadata) |
+| Shared web | `0.1.0` | `shared-web-v0.1.0` | None (internal metadata) |
+
+Initially, the Rust core (Hub, Redirect and the two private Rust crates) has a synchronized
+version. The `linked-versions` and `cargo-workspace` plugins keep its version and Cargo.lock
+consistent; `node-workspace` propagates a changed `shared/web` to its actual dependent, marketing,
+without replacing `workspace:*`. Independent Redirect versioning requires an explicit compatibility
+contract and an upgrade test against the previous schema and Hub version. Keep private library
+metadata in GitHub releases/tags only; do not publish their packages or build registry artifacts.
+All releases are marked prerelease and do not select a global repository latest release.
+
+The manifest starts at `0.0.0` for each path because there are no existing releases/tags in this
+repository; initial-version settings retain existing version floors and define the first genuine
+release. The bootstrap SHA is the reviewed baseline, not a synthetic release. This avoids replaying
+unrelated repository history. An initial release still requires a reviewed, releasable commit for
+each intended component; no fake tags or history are created. A dependency-only initial marketing
+candidate may advance its existing package version (`0.2.28` to `0.2.29`).
+
+Use the official Release Please action pinned to
+[`27f1e904f8f8f51ba798e71484ab92895a74d0dc`](https://github.com/googleapis/release-please-action/releases/tag/v5.0.4)
+(v5.0.4, bundled engine 17.13.1), after the activation checkpoint verifies the pin and permissions.
+The manifest disables PR-body commit overrides in favor of reviewed conventional commits and avoids
+multiple concurrent release PRs. This is a release planner, not a deployment mechanism.
+
+## Shared build inputs and release intent
+
+Release Please assigns a commit by configured component directory; shared assets and root
+lockfiles are not implicitly assigned to all consumers. Do not equate release selection with CI
+impact detection. A native workspace dependency graph works when the changed source has its own
+configured component, but it does not solve arbitrary shared/root paths.
+
+Use the following explicit routing until the CI impact gate is implemented and verified:
+
+| Changed input | Required release intent for deployable components |
+| --- | --- |
+| Hub, Redirect, links-core or media-dedup code | Core pair, via linked Rust versions |
+| `shared/web/` runtime changes | Marketing via node-workspace; reevaluate if Hub becomes a runtime consumer |
+| Marketing code, public pages or content | Marketing |
+| `shared/assets/` consumed by Hub or Marketing | Hub and Marketing |
+| `Cargo.toml`, `Cargo.lock`, `.cargo/`, Rust toolchain/build inputs | Core pair |
+| `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, Node/build inputs shared by apps | Hub and Marketing |
+| Repository documentation only | None; do not run packaging or deployment |
+
+For a release-relevant change in a non-component path, include a real explanatory change in
+[`apps/hub/RELEASE-NOTES.md`](../../apps/hub/RELEASE-NOTES.md) and/or
+[`apps/marketing/RELEASE-NOTES.md`](../../apps/marketing/RELEASE-NOTES.md) in the same PR, using a
+releasable Conventional Commit type (e.g. `fix` for a runtime dependency update). The note is the
+shared-input release intent, not a replacement for Release Please's generated changelog. Where
+an existing path change already supplies the required attribution, no extra marker is necessary.
+Do not change release notes merely to trigger a release for documentation.
+
+Before enabling the release workflow, a required impact/intent check must enforce this mapping
+against the exact reviewed diff and merge-group diff. It must reject missing app attribution,
+unknown shared/build inputs, or nonreleasable commit types for changes that require new artifacts;
+classification uncertainty must never mean “skip.” Compare the proposed release component set
+against the affected deployable components and fail closed before creating tags or promoting
+images. App-specific docs may be validated without packaging; product docs or content shipped in
+an application are not source-only documentation. No release workflow may rely on title scope
+alone, `extra-files`, or manually editing the manifest to compensate for missing releases.
+
+## Local no-write evidence
+
+The official engine 17.13.1 was run via its native `Manifest.fromManifest`/`buildPullRequests`
+implementation, using its `LocalGitHub` adapter against disposable local git fixtures based on
+`c7a211724c9d949fef532181c6edcd8ca49224fb`. A read-only release iterator returned no remote
+releases, matching the verified initial repository state; subsequent release bookkeeping used
+local fixture tags only. No PRs, GitHub releases, registry writes, or deployments were performed.
+Both manifest files validate against the schemas distributed in that pinned version.
+
+After applying a generated first candidate and simulated local tags, all scenarios independently
+started from that fixture release:
+
+| Fixture change | Actual Release Please candidates |
+| --- | --- |
+| Documentation only | None |
+| Marketing fix | Marketing `0.2.29` only |
+| Hub, links-core or media-dedup fix (each independently) | Four Rust entries at `0.1.1` |
+| Shared web fix | Shared web `0.1.1`; Marketing `0.2.29` |
+| Shared assets or root Cargo.lock only, without release intent | None (unsafe to activate without gate) |
+| Shared assets plus both release notes | Core `0.1.1` and Marketing `0.2.29` |
+| Cargo.lock plus Hub release note | Core `0.1.1` only |
+| pnpm lock plus both release notes | Core `0.1.1` and Marketing `0.2.29` |
+
+The generated Cargo files retain `publish = false` and original dependency declarations. Root
+Cargo.lock changes only the four local version entries, with the nonlocal package entries
+unchanged. Marketing retains `workspace:*`. Using `skip-github-release` for the private Rust
+crates without equivalent tags proposed a phantom `0.1.1` core release on a docs-only follow-up;
+matching local bookkeeping tags removed that candidate. This is why the private components
+must retain release/tag metadata, without publishing any packages.
+
+## Next checkpoints and activation conditions
+
+1. Enforce affected component selection in CI, including merge queue and native path attribution;
+   verify a no-write candidate with the exact release action/engine before enabling it. Maintain
+   current required checks until the replacement verifies equivalent coverage.
+2. Build production artifacts on Linux for affected components; preserve digest and source SHA,
+   generate evidence, and smoke-test the exact artifacts. A core release publishes both OCI images;
+   no artifact publishing for bookkeeping tags. Marketing ships a distinct static artifact.
+3. Rehearse private deployment with fresh backup, compatibility/health checks and restore proof.
+   Coordinate migration once, drain incompatible old writers, and promote exact verified immutable
+   digests. Follow the [hosting readiness checklist](pt-hub-readiness.md). Roll forward rather than
+   restarting incompatible binaries or restoring stale data over new writes. Public exposure is
+   outside this checkpoint.
+
+References: [Release Please manifest design](https://github.com/googleapis/release-please/blob/v17.13.1/docs/manifest-releaser.md),
+[Release Please action outputs](https://github.com/googleapis/release-please-action/tree/v5.0.4),
+[GitHub required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
