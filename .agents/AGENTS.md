@@ -23,6 +23,12 @@
 
 <!-- agentsync:agent-config-layout:end -->
 
+Subagents live in `.agents/agents/` (the Playwright Test planner, generator and healer), and
+`agentsync apply` links each one into `.claude/agents`. Declare MCP servers in
+`.agents/agentsync.toml`, never by editing the generated `.mcp.json`: `npx playwright init-agents`
+rewrites that file, so move its agents into `.agents/agents/` afterwards and run
+`agentsync apply --rebase-mcp-journal`.
+
 # Instructions from AGENTS.md
 
 # Laravel for Rust Application

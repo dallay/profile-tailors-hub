@@ -28,6 +28,11 @@ merge_strategy = "merge"
 command = "pnpm"
 args = ["dlx", "shadcn-vue@latest", "mcp"]
 
+# Playwright Test agents (planner, generator, healer): browser and test tools.
+[mcp_servers.playwright-test]
+command = "pnpm"
+args = ["exec", "playwright", "run-test-mcp-server"]
+
 # =============================================================================
 # Agent Configurations
 # =============================================================================
@@ -63,6 +68,13 @@ type = "symlink"
 source = "commands"
 destination = ".claude/commands"
 type = "symlink-contents"
+
+# Subagents, such as the Playwright test planner, generator and healer.
+[agents.claude.targets.agents]
+source = "agents"
+destination = ".claude/agents"
+type = "symlink-contents"
+pattern = "*.md"
 
 # -----------------------------------------------------------------------------
 # Claude Desktop (MCP servers only - syncs to global config)
