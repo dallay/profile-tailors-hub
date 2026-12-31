@@ -255,8 +255,15 @@ async fn poll_container_status(http: &Client, base: &str, token: &str, id: &str)
 }
 
 /// Waits for all `ids` to reach `FINISHED` in shared polling rounds with bounded concurrency,
-/// skipping IDs that already finished and aborting in-flight polls on the first error.
-async fn wait_for_containers(http: &Client, base: &str, token: &str, ids: &[String]) -> Result<(), Outcome> {
+/// skipping IDs that already finished, running `recheck` before each bounded polling batch,
+/// and aborting in-flight polls on the first error.
+async fn wait_for_containers(
+    http: &Client,
+    base: &str,
+    token: &str,
+    ids: &[String],
+    recheck: &impl AsyncFn() -> Result<(), &'static str>,
+) -> Result<(), Outcome> {
     let mut pending = ids.to_vec();
     if pending.is_empty() {
         return Ok(());
@@ -264,34 +271,31 @@ async fn wait_for_containers(http: &Client, base: &str, token: &str, ids: &[Stri
     for _ in 0..POLL_ROUNDS {
         tokio::time::sleep(POLL_INTERVAL).await;
         let mut next_pending = Vec::new();
-        let mut in_flight = JoinSet::new();
-        let mut iter = pending.into_iter();
-        loop {
-            while in_flight.len() < MAX_CONCURRENCY {
-                let Some(id) = iter.next() else {
-                    break;
-                };
+        for batch in pending.chunks(MAX_CONCURRENCY) {
+            recheck().await.map_err(Outcome::Failed)?;
+            let mut in_flight = JoinSet::new();
+            for id in batch {
                 let http = http.clone();
                 let base = base.to_owned();
                 let token = token.to_owned();
+                let id = id.clone();
                 in_flight.spawn(async move {
                     let finished = poll_container_status(&http, &base, &token, &id).await?;
                     Ok::<(String, bool), Outcome>((id, finished))
                 });
             }
-            let Some(joined) = in_flight.join_next().await else {
-                break;
-            };
-            match joined {
-                Ok(Ok((_, true))) => {}
-                Ok(Ok((id, false))) => next_pending.push(id),
-                Ok(Err(outcome)) => {
-                    in_flight.abort_all();
-                    return Err(outcome);
-                }
-                Err(_) => {
-                    in_flight.abort_all();
-                    return Err(Outcome::Failed("container"));
+            while let Some(joined) = in_flight.join_next().await {
+                match joined {
+                    Ok(Ok((_, true))) => {}
+                    Ok(Ok((id, false))) => next_pending.push(id),
+                    Ok(Err(outcome)) => {
+                        in_flight.abort_all();
+                        return Err(outcome);
+                    }
+                    Err(_) => {
+                        in_flight.abort_all();
+                        return Err(Outcome::Failed("container"));
+                    }
                 }
             }
         }
@@ -312,12 +316,12 @@ async fn container(
     fields: &[(&str, &str)],
 ) -> Result<String, Outcome> {
     let id = create_container(http, base, token, user_id, fields).await?;
-    wait_for_containers(http, base, token, std::slice::from_ref(&id)).await?;
+    wait_for_containers(http, base, token, std::slice::from_ref(&id), &async || Ok(())).await?;
     Ok(id)
 }
 
-/// A carousel: one item container per image created and polled in bounded batches,
-/// then the carousel that holds them and the text.
+/// A carousel: one item container per image created and polled in bounded batches with access
+/// rechecks before each provider work batch, then the carousel that holds them and the text.
 pub(super) async fn carousel(
     http: &Client,
     base: &str,
@@ -327,15 +331,12 @@ pub(super) async fn carousel(
     images: &[String],
     recheck: &impl AsyncFn() -> Result<(), &'static str>,
 ) -> Result<String, Outcome> {
-    recheck().await.map_err(Outcome::Failed)?;
-    let mut children: Vec<Option<String>> = vec![None; images.len()];
-    let mut in_flight = JoinSet::new();
-    let mut iter = images.iter().enumerate();
-    loop {
-        while in_flight.len() < MAX_CONCURRENCY {
-            let Some((index, image)) = iter.next() else {
-                break;
-            };
+    let mut children: Vec<String> = Vec::with_capacity(images.len());
+    for batch in images.chunks(MAX_CONCURRENCY) {
+        recheck().await.map_err(Outcome::Failed)?;
+        let mut batch_ids: Vec<Option<String>> = vec![None; batch.len()];
+        let mut in_flight = JoinSet::new();
+        for (index, image) in batch.iter().enumerate() {
             let http = http.clone();
             let base = base.to_owned();
             let token = token.to_owned();
@@ -351,35 +352,36 @@ pub(super) async fn carousel(
                 Ok::<(usize, String), Outcome>((index, id))
             });
         }
-        let Some(joined) = in_flight.join_next().await else {
-            break;
-        };
-        match joined {
-            Ok(Ok((index, id))) => children[index] = Some(id),
-            Ok(Err(outcome)) => {
-                in_flight.abort_all();
-                return Err(outcome);
-            }
-            Err(_) => {
-                in_flight.abort_all();
-                return Err(Outcome::Failed("container"));
+        while let Some(joined) = in_flight.join_next().await {
+            match joined {
+                Ok(Ok((index, id))) => batch_ids[index] = Some(id),
+                Ok(Err(outcome)) => {
+                    in_flight.abort_all();
+                    return Err(outcome);
+                }
+                Err(_) => {
+                    in_flight.abort_all();
+                    return Err(Outcome::Failed("container"));
+                }
             }
         }
+        for id in batch_ids {
+            children.push(id.ok_or(Outcome::Failed("container"))?);
+        }
     }
-    let children: Vec<String> = children
-        .into_iter()
-        .map(|id| id.ok_or(Outcome::Failed("container")))
-        .collect::<Result<_, _>>()?;
-    wait_for_containers(http, base, token, &children).await?;
+    wait_for_containers(http, base, token, &children, recheck).await?;
+    recheck().await.map_err(Outcome::Failed)?;
     let children = children.join(",");
-    container(
+    let parent = create_container(
         http,
         base,
         token,
         user_id,
         &[("media_type", "CAROUSEL"), ("children", &children), ("text", body)],
     )
-    .await
+    .await?;
+    wait_for_containers(http, base, token, std::slice::from_ref(&parent), recheck).await?;
+    Ok(parent)
 }
 
 pub(super) async fn publish(

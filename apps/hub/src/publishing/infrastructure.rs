@@ -428,8 +428,12 @@ pub(super) async fn linkedin_deliver(
     recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
     let mut images = Vec::with_capacity(files.len());
-    if !files.is_empty() {
-        let uploads = match linkedin_initialize_uploads(http, api_base, version, token, subject, files.len()).await {
+    for file_chunk in files.chunks(crate::media::CONTENT_BATCH_SIZE) {
+        if let Err(code) = recheck().await {
+            return Outcome::Failed(code);
+        }
+        let uploads = match linkedin_initialize_uploads(http, api_base, version, token, subject, file_chunk.len()).await
+        {
             Ok(uploads) => uploads,
             Err(code) => return Outcome::Failed(code),
         };
@@ -437,31 +441,26 @@ pub(super) async fn linkedin_deliver(
         if let Err(code) = recheck().await {
             return Outcome::Failed(code);
         }
-        for (file_chunk, upload_chunk) in files
-            .chunks(crate::media::CONTENT_BATCH_SIZE)
-            .zip(uploads.chunks(crate::media::CONTENT_BATCH_SIZE))
-        {
-            let Ok(blobs) = crate::media::contents(author, file_chunk).await else {
-                return Outcome::Failed("image");
-            };
-            let mut in_flight = JoinSet::new();
-            for ((bytes, _mime), (upload_url, _)) in blobs.into_iter().zip(upload_chunk.iter()) {
-                let http = http.clone();
-                let token = token.to_owned();
-                let upload_url = upload_url.clone();
-                in_flight.spawn(async move { linkedin_put_image_bytes(&http, &token, upload_url, bytes).await });
-            }
-            while let Some(joined) = in_flight.join_next().await {
-                match joined {
-                    Ok(Ok(())) => {}
-                    Ok(Err(code)) => {
-                        in_flight.abort_all();
-                        return Outcome::Failed(code);
-                    }
-                    Err(_) => {
-                        in_flight.abort_all();
-                        return Outcome::Failed("image");
-                    }
+        let Ok(blobs) = crate::media::contents(author, file_chunk).await else {
+            return Outcome::Failed("image");
+        };
+        let mut in_flight = JoinSet::new();
+        for ((bytes, _mime), (upload_url, _)) in blobs.into_iter().zip(uploads.iter()) {
+            let http = http.clone();
+            let token = token.to_owned();
+            let upload_url = upload_url.clone();
+            in_flight.spawn(async move { linkedin_put_image_bytes(&http, &token, upload_url, bytes).await });
+        }
+        while let Some(joined) = in_flight.join_next().await {
+            match joined {
+                Ok(Ok(())) => {}
+                Ok(Err(code)) => {
+                    in_flight.abort_all();
+                    return Outcome::Failed(code);
+                }
+                Err(_) => {
+                    in_flight.abort_all();
+                    return Outcome::Failed("image");
                 }
             }
         }

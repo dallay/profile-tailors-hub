@@ -22,6 +22,7 @@ struct MockState(Arc<Mutex<Vec<RecordedRequest>>>, Option<Arc<Pause>>);
 /// can change the database while that provider call is in flight.
 struct Pause {
     path: &'static str,
+    armed: std::sync::atomic::AtomicBool,
     reached: Notify,
     release: Notify,
 }
@@ -51,6 +52,7 @@ impl MockServer {
     async fn paused_at(path: &'static str) -> (Self, Arc<Pause>) {
         let pause = Arc::new(Pause {
             path,
+            armed: std::sync::atomic::AtomicBool::new(true),
             reached: Notify::new(),
             release: Notify::new(),
         });
@@ -112,7 +114,11 @@ async fn respond(State(state): State<MockState>, request: Request<Body>) -> Resp
             .map(str::to_owned),
         body: String::from_utf8_lossy(&body).into_owned(),
     });
-    if let Some(pause) = state.1.as_ref().filter(|pause| pause.path == parts.uri.path()) {
+    if let Some(pause) = state
+        .1
+        .as_ref()
+        .filter(|pause| pause.path == parts.uri.path() && pause.armed.swap(false, std::sync::atomic::Ordering::SeqCst))
+    {
         pause.reached.notify_one();
         pause.release.notified().await;
     }
@@ -1521,7 +1527,10 @@ async fn threads_publishes_20_image_carousel_with_shared_polling_and_ordered_chi
         state.publish_creation_id.lock().await.as_deref(),
         Some("local-wiremock-carousel-parent")
     );
-    assert_eq!(recheck_calls.load(Ordering::SeqCst), 2);
+    // Policy checks run before each bounded provider batch and the final publish:
+    // 4 child creation batches + 4 round-1 poll batches + 2 round-2 poll batches
+    // + 1 parent creation + 2 parent poll rounds + 1 final publish = 14 checks.
+    assert_eq!(recheck_calls.load(Ordering::SeqCst), 14);
     assert!(
         elapsed < std::time::Duration::from_secs(35),
         "20-image Threads carousel took {elapsed:?}, expected < 35s"
@@ -1658,11 +1667,13 @@ async fn linkedin_publishes_20_image_post_in_bounded_batches_preserving_order(ap
         matches!(outcome, Outcome::Accepted(ref id) if id == "mock-linkedin-post-20"),
         "{outcome:?}"
     );
-    assert_eq!(recheck_calls.load(Ordering::SeqCst), 2);
-    // 20 images / 5 per batch = 4 media::contents transactions + 2 rechecks = 6 total DB transactions.
+    // Policy checks run before each bounded init batch (4), each bounded PUT batch (4),
+    // and the final publish (1) = 9 checks (down from 21 serial rechecks).
+    // 20 images / 5 per batch = 4 media::contents transactions + 9 rechecks = 13 total DB transactions (down from 41).
+    assert_eq!(recheck_calls.load(Ordering::SeqCst), 9);
     let media_batches = files.len().div_ceil(crate::media::CONTENT_BATCH_SIZE);
     assert_eq!(media_batches, 4);
-    assert_eq!(recheck_calls.load(Ordering::SeqCst) + media_batches, 6);
+    assert_eq!(recheck_calls.load(Ordering::SeqCst) + media_batches, 13);
 
     let max_in_flight = state.tracker.max();
     assert!(
@@ -1841,5 +1852,215 @@ async fn linkedin_deliver_aborts_on_upload_error_without_publishing(app: Applica
     assert_eq!(post_count.load(Ordering::SeqCst), 0);
     // Batch 1 failed, so batch 2 (5 remaining images) was never started.
     assert!(put_count.load(Ordering::SeqCst) <= 5);
+    assert_eq!(init_count.load(Ordering::SeqCst), 5);
+    Ok(())
+}
+
+#[laravel::test(app = create_https_app)]
+async fn revocation_during_threads_carousel_batch_stops_subsequent_batches_and_publish(
+    app: Application,
+) -> laravel::Result<()> {
+    let (user, author, subject) = sender(&app, true).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(10);
+    for i in 0..10u8 {
+        files.push(crate::media::upload(author, format!("rev-th-{i}.png"), png_with_rgb([i, 1, 2])).await?);
+    }
+
+    let (mock, pause) = MockServer::paused_at("/v1.0/local-wiremock-threads-user-001/threads").await;
+    let http = Client::new();
+    let delivery = threads::publish_with_base(
+        &http,
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Stopped after batch 1",
+        author,
+        &files,
+        async || access::recheck_delivery(checked.clone()).await,
+    );
+    let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || archive(author.workspace).await));
+    revoked?;
+
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")), "{outcome:?}");
+    let requests = mock.requests().await;
+    let created: Vec<_> = requests
+        .iter()
+        .filter(|request| request.uri == "/v1.0/local-wiremock-threads-user-001/threads")
+        .collect();
+    // Batch 1 created 5 child containers; revocation prevented batch 2, polling, parent carousel, and publish.
+    assert_eq!(created.len(), 5, "{requests:?}");
+    assert!(
+        !created
+            .iter()
+            .any(|request| request.body.contains("media_type=CAROUSEL"))
+    );
+    assert!(!requests.iter().any(|request| request.method == "GET"), "{requests:?}");
+    assert!(
+        !requests.iter().any(|request| request.uri.ends_with("threads_publish")),
+        "{requests:?}"
+    );
+    Ok(())
+}
+
+#[laravel::test(app = create_https_app)]
+async fn disconnect_during_threads_carousel_polling_stops_parent_and_publish(app: Application) -> laravel::Result<()> {
+    let (user, author, subject) = sender(&app, true).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(10);
+    for i in 0..10u8 {
+        files.push(crate::media::upload(author, format!("disc-th-{i}.png"), png_with_rgb([i, 3, 4])).await?);
+    }
+
+    let (mock, pause) = MockServer::paused_at("/v1.0/local-wiremock-container-123").await;
+    let http = Client::new();
+    let delivery = threads::publish_with_base(
+        &http,
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Stopped during polling",
+        author,
+        &files,
+        async || access::recheck_delivery(checked.clone()).await,
+    );
+    let (outcome, disconnected) = tokio::join!(
+        delivery,
+        while_paused(&pause, async || {
+            app.post(format!("/w/{}/publishing/disconnect?network=threads", author.workspace))
+                .acting_as(&user)
+                .json(json!({}))
+                .await
+                .assert_ok();
+            Ok(())
+        })
+    );
+    disconnected?;
+
+    assert!(matches!(outcome, Outcome::Failed("reconnect")), "{outcome:?}");
+    let requests = mock.requests().await;
+    let polls: Vec<_> = requests
+        .iter()
+        .filter(|request| request.method == "GET" && request.uri.starts_with("/v1.0/local-wiremock-container-123"))
+        .collect();
+    // Polling batch 1 ran 5 status checks; disconnect prevented polling batch 2, parent carousel, and publish.
+    assert_eq!(polls.len(), 5, "{requests:?}");
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request.body.contains("media_type=CAROUSEL")),
+        "{requests:?}"
+    );
+    assert!(
+        !requests.iter().any(|request| request.uri.ends_with("threads_publish")),
+        "{requests:?}"
+    );
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn revocation_during_linkedin_multi_image_batch_stops_subsequent_batches_and_publish(
+    app: Application,
+) -> laravel::Result<()> {
+    let (user, author, subject) = member_with_account(&app).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(10);
+    for i in 0..10u8 {
+        files.push(crate::media::upload(author, format!("rev-li-{i}.png"), png_with_rgb([i, 5, 6])).await?);
+    }
+
+    let (mock, pause) = MockServer::paused_at(IMAGE_PUT).await;
+    let http = Client::new();
+    let delivery = infrastructure::linkedin_deliver(
+        &http,
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        &subject,
+        "Stopped after batch 1",
+        author,
+        &files,
+        async || access::recheck_delivery(checked.clone()).await,
+    );
+    let (outcome, revoked) = tokio::join!(
+        delivery,
+        while_paused(&pause, async || lose_the_shared_account(author).await)
+    );
+    revoked?;
+
+    assert!(matches!(outcome, Outcome::Failed("access_revoked")), "{outcome:?}");
+    let requests = mock.requests().await;
+    let inits = requests
+        .iter()
+        .filter(|request| request.method == "POST" && request.uri.starts_with(IMAGE_INIT))
+        .count();
+    let puts = requests
+        .iter()
+        .filter(|request| request.method == "PUT" && request.uri == IMAGE_PUT)
+        .count();
+    // Only batch 1 initialized and uploaded 5 images; batch 2 and final publish never ran.
+    assert_eq!(inits, 5, "{requests:?}");
+    assert_eq!(puts, 5, "{requests:?}");
+    assert!(
+        !requests.iter().any(|request| request.uri == "/rest/posts"),
+        "{requests:?}"
+    );
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn disconnect_during_linkedin_multi_image_init_stops_put_subsequent_batches_and_publish(
+    app: Application,
+) -> laravel::Result<()> {
+    let (user, author, subject) = sender(&app, false).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(10);
+    for i in 0..10u8 {
+        files.push(crate::media::upload(author, format!("disc-li-{i}.png"), png_with_rgb([i, 7, 8])).await?);
+    }
+
+    let (mock, pause) = MockServer::paused_at(IMAGE_INIT).await;
+    let http = Client::new();
+    let delivery = infrastructure::linkedin_deliver(
+        &http,
+        &mock.base_url,
+        "202611",
+        "mock-linkedin-token",
+        &subject,
+        "Stopped during init",
+        author,
+        &files,
+        async || access::recheck_delivery(checked.clone()).await,
+    );
+    let (outcome, disconnected) = tokio::join!(
+        delivery,
+        while_paused(&pause, async || {
+            app.post(format!("/w/{}/publishing/disconnect", author.workspace))
+                .acting_as(&user)
+                .json(json!({}))
+                .await
+                .assert_ok();
+            Ok(())
+        })
+    );
+    disconnected?;
+
+    assert!(matches!(outcome, Outcome::Failed("reconnect")), "{outcome:?}");
+    let requests = mock.requests().await;
+    let inits = requests
+        .iter()
+        .filter(|request| request.method == "POST" && request.uri.starts_with(IMAGE_INIT))
+        .count();
+    let puts = requests
+        .iter()
+        .filter(|request| request.method == "PUT" && request.uri == IMAGE_PUT)
+        .count();
+    // Only batch 1 initialized 5 upload slots; disconnect prevented PUTs, batch 2, and final publish.
+    assert_eq!(inits, 5, "{requests:?}");
+    assert_eq!(puts, 0, "{requests:?}");
+    assert!(
+        !requests.iter().any(|request| request.uri == "/rest/posts"),
+        "{requests:?}"
+    );
     Ok(())
 }
