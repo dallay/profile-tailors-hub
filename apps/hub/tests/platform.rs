@@ -3,6 +3,7 @@ use laravel::{
     db::{self, col},
     testing::prelude::*,
 };
+use sha2::{Digest, Sha256};
 
 #[laravel::test]
 async fn waitlist_requires_early_access_and_preserves_the_original_request(app: Application) -> laravel::Result<()> {
@@ -91,6 +92,10 @@ async fn platform_access_requires_verified_administrator_and_audits_changes(app:
 async fn shared_platform_admin_flag_matches_administrator_membership(app: Application) -> laravel::Result<()> {
     let admin = User::factory().create().await?;
     let member = User::factory().create().await?;
+    let email_hash = Sha256::digest(member.email.trim().to_lowercase().as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     db::transaction(async move |tx| {
         tx.query("INSERT INTO platform_administrators(user_id) VALUES($1)")
             .bind(admin.id)
@@ -104,7 +109,11 @@ async fn shared_platform_admin_flag_matches_administrator_membership(app: Applic
         .acting_as(&member)
         .await
         .assert_inertia()
-        .equals("platformAdmin", false);
+        .equals("platformAdmin", false)
+        .equals(
+            "accountAvatarUrl",
+            format!("https://gravatar.com/avatar/{email_hash}?d=404&s=64"),
+        );
     app.get("/workspaces")
         .acting_as(&admin)
         .await

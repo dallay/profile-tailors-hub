@@ -47,6 +47,7 @@ async fn board(app: &Application, user: &User, workspace: uuid::Uuid) -> Value {
     app.get(ideas(workspace))
         .acting_as(user)
         .await
+        .assert_header("cache-control", "private, no-store")
         .assert_inertia()
         .prop("board")
         .expect("board")

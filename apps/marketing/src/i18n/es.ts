@@ -2,6 +2,7 @@
 export const es = {
     nav: {
         name: "Profile Tailors",
+        skipToMain: "Ir al contenido principal",
         langSwitch: "EN",
         langSwitchLabel: "EN — Cambiar a inglés",
         changeTheme: "Cambiar tema",

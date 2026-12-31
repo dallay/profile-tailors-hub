@@ -88,7 +88,6 @@ test('Publishing refreshes and submits the current delivery target', async () =>
                 'driver',
                 'deliveryTarget',
                 'accounts',
-                'accountShares',
                 'channels',
             ],
         },

@@ -94,6 +94,13 @@ pub(crate) async fn list(workspace: uuid::Uuid, user: uuid::Uuid) -> laravel::Re
     .await
 }
 
+fn is_unique_violation(error: &laravel::Error) -> bool {
+    matches!(
+        error.downcast_ref::<db::DatabaseError>(),
+        Some(db::DatabaseError::Database(server)) if server.code.as_deref() == Some("23505")
+    )
+}
+
 pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDomain) -> laravel::Result<uuid::Uuid> {
     let domain = normalize_domain(&input.name)?;
     let mut bytes = [0u8; 16];
@@ -108,7 +115,9 @@ pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDo
             crate::workspaces::access::Lock::Unlocked,
         )
         .await?;
-        if tx.query("SELECT id FROM link_domains WHERE domain_name=$1")
+        if tx
+            .query("SELECT id FROM link_domains WHERE workspace_id=$1 AND domain_name=$2")
+            .bind(workspace)
             .bind(&domain)
             .select_one()
             .await?
@@ -120,7 +129,7 @@ pub(crate) async fn create(workspace: uuid::Uuid, user: uuid::Uuid, input: NewDo
         let row = tx
             .query(
                 "INSERT INTO link_domains(workspace_id,domain_name,verification_host,verification_token,status,created_at,updated_at)
-                 VALUES($1,$2,$3,$4,'pending',$5,$5) ON CONFLICT DO NOTHING RETURNING id",
+                 VALUES($1,$2,$3,$4,'pending',$5,$5) ON CONFLICT (workspace_id, domain_name) DO NOTHING RETURNING id",
             )
             .bind(workspace)
             .bind(domain)
@@ -141,21 +150,25 @@ pub async fn verify_with(
     user: uuid::Uuid,
     id: uuid::Uuid,
 ) -> laravel::Result<bool> {
-    let (verification_host, token, status) = db::transaction(async move |tx| {
-        crate::workspaces::access::require_owner(
-            tx,
-            workspace,
-            user,
-            crate::workspaces::access::Lock::Unlocked,
-        )
-        .await?;
-        let row = tx.query("SELECT verification_host,verification_token,status FROM link_domains WHERE id=$1 AND workspace_id=$2 FOR UPDATE")
+    let (domain_name, verification_host, token, status) = db::transaction(async move |tx| {
+        crate::workspaces::access::require_owner(tx, workspace, user, crate::workspaces::access::Lock::Unlocked)
+            .await?;
+        let row = tx
+            .query(
+                "SELECT domain_name,verification_host,verification_token,status
+                 FROM link_domains WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            )
             .bind(id)
             .bind(workspace)
             .select_one()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        Ok((row.try_get::<String>("verification_host")?, row.try_get::<String>("verification_token")?, row.try_get::<String>("status")?))
+        Ok((
+            row.try_get::<String>("domain_name")?,
+            row.try_get::<String>("verification_host")?,
+            row.try_get::<String>("verification_token")?,
+            row.try_get::<String>("status")?,
+        ))
     })
     .await?;
     if status == "verified" {
@@ -174,6 +187,21 @@ pub async fn verify_with(
             crate::workspaces::access::Lock::Unlocked,
         )
         .await?;
+        // Serialize verifications per domain so competing pending cleanup cannot deadlock on row locks.
+        tx.query("SELECT pg_advisory_xact_lock(hashtextextended('link-domain-verify:' || $1, 0))")
+            .bind(&domain_name)
+            .statement()
+            .await?;
+        if tx
+            .query("SELECT id FROM link_domains WHERE domain_name=$1 AND status='verified' AND id<>$2")
+            .bind(&domain_name)
+            .bind(id)
+            .select_one()
+            .await?
+            .is_some()
+        {
+            return Err(laravel::abort(409));
+        }
         let verified_at = laravel::now().timestamp().as_second();
         let updated = tx
             .query("UPDATE link_domains SET status='verified',verified_at=$1,updated_at=$1 WHERE id=$2 AND workspace_id=$3 AND status='pending' AND verification_token=$4 RETURNING id")
@@ -182,8 +210,24 @@ pub async fn verify_with(
             .bind(workspace)
             .bind(token)
             .select_one()
-            .await?;
-        Ok(updated.is_some())
+            .await
+            .map_err(|error| if is_unique_violation(&error) { laravel::abort(409) } else { error })?;
+        if updated.is_some() {
+            tx.query("DELETE FROM link_domains WHERE domain_name=$1 AND status='pending' AND id<>$2")
+                .bind(&domain_name)
+                .bind(id)
+                .statement()
+                .await?;
+            return Ok(true);
+        }
+        let already_verified = tx
+            .query("SELECT id FROM link_domains WHERE id=$1 AND workspace_id=$2 AND status='verified'")
+            .bind(id)
+            .bind(workspace)
+            .select_one()
+            .await?
+            .is_some();
+        Ok(already_verified)
     })
     .await
 }

@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { Trash2 } from '@lucide/vue';
-import { computed, nextTick, ref, useId, watch } from 'vue';
+import { nextTick, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -52,14 +52,19 @@ const icon = ref<string | null>(null);
 const description = ref('');
 const body = ref('');
 const visibility = ref<'private' | 'workspace'>('workspace');
+const revision = ref<number | undefined>();
 const confirming = ref(false);
-const editing = computed(() => props.template !== null);
+const editing = ref(false);
 
-// Opening fills the form from the template, or empties it for a new one.
+// Opening fills the form from the template, or empties it for a new one. Only opening does: a
+// reload after a failed save hands over a new template object, and must not replace the draft. The
+// revision is the one the draft started from, so saving again after a 409 is refused again.
 watch(
-    () => [props.open, props.template?.id] as const,
-    ([open]) => {
+    () => props.open,
+    (open) => {
         if (!open) return;
+        editing.value = props.template !== null;
+        revision.value = props.template?.revision;
         title.value = props.template?.title ?? '';
         icon.value = props.template?.icon ?? null;
         description.value = props.template?.description ?? '';
@@ -77,7 +82,7 @@ function submit() {
         description: description.value.trim(),
         body: body.value,
         private: visibility.value === 'private',
-        revision: props.template?.revision,
+        revision: revision.value,
     });
 }
 </script>

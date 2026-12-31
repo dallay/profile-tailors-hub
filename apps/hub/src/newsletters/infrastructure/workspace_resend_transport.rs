@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use laravel::mail::{Email, SentMessage, Transport, TransportOption};
 use serde::{Deserialize, Serialize};
 
@@ -5,6 +7,17 @@ use crate::newsletters::{
     infrastructure::resend_api::{OutboundEmail, ResendApiClient},
     providers,
 };
+
+tokio::task_local! {
+    static PRE_RESOLVED_WORKSPACE_KEY: (uuid::Uuid, String);
+}
+
+pub(crate) async fn with_resolved_key<F, T>(workspace_id: uuid::Uuid, api_key: String, future: F) -> T
+where
+    F: Future<Output = T>,
+{
+    PRE_RESOLVED_WORKSPACE_KEY.scope((workspace_id, api_key), future).await
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct WorkspaceSendContext {
@@ -34,9 +47,16 @@ impl Transport for WorkspaceResendTransport {
         let context = email
             .option::<WorkspaceSendContext>()?
             .ok_or_else(|| laravel::abort(500))?;
-        let api_key = providers::resend_key(context.workspace_id)
-            .await?
-            .ok_or_else(|| laravel::abort(409))?;
+        let api_key = match PRE_RESOLVED_WORKSPACE_KEY
+            .try_with(|(workspace, key)| (*workspace == context.workspace_id).then(|| key.clone()))
+            .ok()
+            .flatten()
+        {
+            Some(key) => key,
+            None => providers::resend_key(context.workspace_id)
+                .await?
+                .ok_or_else(|| laravel::abort(409))?,
+        };
         let recipient = email
             .to()
             .first()
