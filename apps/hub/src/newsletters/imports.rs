@@ -90,7 +90,9 @@ pub(crate) struct ImportJob {
     pub status_column: Option<String>,
     pub consent_source: Option<String>,
     pub counts: ImportCounts,
+    /// Every error in `show`; the first 100 in a listing (see `JOB_LIST_SQL`).
     pub row_errors: Vec<RowError>,
+    pub row_error_count: i32,
     pub created_at: i64,
     pub started_at: Option<i64>,
     pub finished_at: Option<i64>,
@@ -115,6 +117,7 @@ struct ImportJobRow {
     invalid_rows: i32,
     processed_rows: i32,
     row_errors: String,
+    row_error_count: i32,
     created_at: i64,
     started_at: Option<i64>,
     finished_at: Option<i64>,
@@ -143,6 +146,7 @@ impl ImportJobRow {
                 processed: self.processed_rows,
             },
             row_errors,
+            row_error_count: self.row_error_count,
             created_at: self.created_at,
             started_at: self.started_at,
             finished_at: self.finished_at,
@@ -178,10 +182,14 @@ pub(crate) struct CommitInput {
     pub confirmed: bool,
 }
 
+/// A listing carries each job's first 100 errors, as many as the page renders, plus their exact
+/// count; the full list is one download away. A job holds up to [`MAX_CSV_ROWS`] errors, so
+/// listing them all would put megabytes into every newsletters page load.
 const JOB_LIST_SQL: &str = "SELECT id, status, file_name, email_column, status_column, consent_source,
     total_rows, eligible_rows, imported_rows, duplicate_rows, existing_rows, unsubscribed_rows,
     suppressed_rows, non_sendable_rows, invalid_rows, processed_rows,
-    row_errors::text AS row_errors, created_at, started_at, finished_at
+    jsonb_path_query_array(row_errors, '$[0 to 99]')::text AS row_errors,
+    jsonb_array_length(row_errors) AS row_error_count, created_at, started_at, finished_at
     FROM newsletter_subscriber_imports
     WHERE publication_id=$1 AND status NOT IN ('previewed','expired')
     ORDER BY created_at DESC, id DESC LIMIT 20";
@@ -189,7 +197,8 @@ const JOB_LIST_SQL: &str = "SELECT id, status, file_name, email_column, status_c
 const JOB_SHOW_SQL: &str = "SELECT id, status, file_name, email_column, status_column, consent_source,
     total_rows, eligible_rows, imported_rows, duplicate_rows, existing_rows, unsubscribed_rows,
     suppressed_rows, non_sendable_rows, invalid_rows, processed_rows,
-    row_errors::text AS row_errors, created_at, started_at, finished_at
+    row_errors::text AS row_errors, jsonb_array_length(row_errors) AS row_error_count,
+    created_at, started_at, finished_at
     FROM newsletter_subscriber_imports
     WHERE id=$1 AND workspace_id=$2 AND publication_id=$3";
 

@@ -691,3 +691,65 @@ async fn rollback_refuses_once_an_import_is_committed_or_when_later_migration_ex
     assert!(message.contains("not recorded as applied"), "{message}");
     Ok(())
 }
+
+#[laravel::test]
+async fn listings_carry_the_first_hundred_row_errors_and_the_csv_carries_all_of_them_as_text(
+    app: Application,
+) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import Error Bounds").await?;
+    let mut csv = String::from("email,status\n");
+    csv.push_str("=2+5+cmd|' /C calc'!A0,active\n");
+    for i in 1..150 {
+        csv.push_str(&format!("not-an-email-{i},active\n"));
+    }
+    csv.push_str("valid@example.test,active\n");
+
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), &csv, "errors.csv")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(preview["counts"]["invalidEmail"], 150);
+    let token = preview["previewToken"].as_str().expect("token").to_owned();
+    let job = app
+        .post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": token,
+            "consent_source": "Synthetic error bounds test",
+            "confirmed": true,
+        }))
+        .await
+        .assert_status(202)
+        .json();
+    let job_id = job["id"].as_str().expect("job id").to_owned();
+
+    let listed = app
+        .get(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .json();
+    let listed = &listed["imports"][0];
+    assert_eq!(listed["id"], job_id.as_str());
+    assert_eq!(listed["rowErrorCount"], 150);
+    assert_eq!(listed["rowErrors"].as_array().expect("row errors").len(), 100);
+
+    let shown = app
+        .get(import_detail_url(&f, f.main, &job_id))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(shown["rowErrorCount"], 150);
+    assert_eq!(shown["rowErrors"].as_array().expect("row errors").len(), 150);
+
+    let body = app
+        .get(import_errors_url(&f, f.main, &job_id))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .text();
+    assert_eq!(body.lines().count(), 151, "{body}");
+    assert!(body.contains("2,\"'=2+5+cmd|' /C calc'!A0\",invalid_email"), "{body}");
+    Ok(())
+}

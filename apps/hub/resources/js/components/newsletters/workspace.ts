@@ -164,7 +164,9 @@ export type SubscriberImportJob = {
     statusColumn: string | null;
     consentSource: string | null;
     counts: SubscriberImportCounts;
+    /** The first 100 errors in a listing; `rowErrorCount` is the exact total. */
     rowErrors: SubscriberImportRowError[];
+    rowErrorCount: number;
     createdAt: number;
     startedAt: number | null;
     finishedAt: number | null;
