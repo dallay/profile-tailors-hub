@@ -11,8 +11,8 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
-import TagBadge from '@/features/ideas/components/TagBadge.vue';
-import { tagColors, type IdeaTag, type TagColor } from '@/features/ideas/domain/board';
+import { tagColors, tagTones, type IdeaTag, type TagColor } from '@/features/ideas/domain/board';
+import { cn } from '@/lib/utils';
 
 const props = defineProps<{
     tags: IdeaTag[];
@@ -68,8 +68,16 @@ async function add() {
                         :model-value="chosen.includes(tag.id)"
                         @update:model-value="toggle(tag.id, $event === true)"
                     />
-                    <Label :for="`${id}-${tag.id}`" class="cursor-pointer font-normal">
-                        <TagBadge :color="tag.color" :name="tag.name" />
+                    <Label
+                        :class="
+                            cn(
+                                'cursor-pointer truncate rounded-md px-1.5 py-0.5 text-xs font-medium',
+                                tagTones[tag.color],
+                            )
+                        "
+                        :for="`${id}-${tag.id}`"
+                    >
+                        {{ tag.name }}
                     </Label>
                 </Field>
             </fieldset>

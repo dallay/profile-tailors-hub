@@ -110,8 +110,8 @@ function remove(id: string) {
             <p>{{ uploading ? t('ideas.images.uploading') : t('ideas.images.drop') }}</p>
             <input
                 ref="input"
+                :aria-label="t('ideas.images.choose')"
                 accept="image/*"
-                aria-hidden="true"
                 class="sr-only"
                 multiple
                 tabindex="-1"

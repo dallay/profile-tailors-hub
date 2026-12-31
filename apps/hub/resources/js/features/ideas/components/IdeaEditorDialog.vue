@@ -141,7 +141,8 @@ watch(
     },
 );
 
-async function createTag(name: string, color: TagColor) {
+/** Creates a tag for this opening; an answer that arrives after the editor reopened is dropped. */
+async function addTag(name: string, color: TagColor) {
     const current = session;
     const id = await props.createTag(name, color);
     return current === session ? id : null;
@@ -201,7 +202,7 @@ function submit() {
                             </NativeSelectOption>
                         </NativeSelect>
                     </Field>
-                    <TagPicker v-model="tagIds" :create-tag="createTag" :tags="tags" />
+                    <TagPicker v-model="tagIds" :create-tag="addTag" :tags="tags" />
                 </template>
             </DialogHeader>
             <div :aria-busy="loading" class="grid gap-5 overflow-y-auto px-5 py-4">
