@@ -87,6 +87,8 @@ export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYP
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database
 # Pin Threads too: a developer's apps/hub/.env may point it at WireMock, and the suite expects it unset up.
 export THREADS_DRIVER=disabled
+# The feeds spec serves its RSS on loopback, which the app otherwise refuses to read.
+export IDEA_FEEDS_TRUSTED_HOST=127.0.0.1
 # SAAS_SMOKE_SOCIAL=wiremock points LinkedIn and Threads at the local WireMock container instead, for
 # e2e/social-wiremock.spec.mjs: run it with SAAS_SMOKE_GREP="WireMock" after `just infra-up`.
 if [[ "${SAAS_SMOKE_SOCIAL:-}" == "wiremock" ]]; then

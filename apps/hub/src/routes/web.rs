@@ -3,9 +3,9 @@ use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, feedback, idea_groups, idea_placements, idea_tags, idea_templates, ideas, link_collections,
-    link_domain_verifications, link_domains, link_preferences, links, media, media_duplicates, media_merges,
-    newsletter_archive, newsletter_campaign_content, newsletter_campaign_reviews, newsletter_campaigns,
+    auth, feedback, idea_feed_refreshes, idea_feeds, idea_groups, idea_placements, idea_tags, idea_templates, ideas,
+    link_collections, link_domain_verifications, link_domains, link_preferences, links, media, media_duplicates,
+    media_merges, newsletter_archive, newsletter_campaign_content, newsletter_campaign_reviews, newsletter_campaigns,
     newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance, newsletter_publications,
     newsletter_recommendations, newsletter_resend_accounts, newsletter_segments, newsletter_senders,
     newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
@@ -165,6 +165,10 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/ideas/groups/{group}/delete", idea_groups::destroy);
             route.post("/w/{workspace}/ideas/tags", idea_tags::store);
             route.post("/w/{workspace}/ideas/tags/{tag}/delete", idea_tags::destroy);
+            route.get("/w/{workspace}/ideas/feeds", idea_feeds::index);
+            route.post("/w/{workspace}/ideas/feeds", idea_feeds::store);
+            route.post("/w/{workspace}/ideas/feeds/refreshes", idea_feed_refreshes::store);
+            route.post("/w/{workspace}/ideas/feeds/{feed}/delete", idea_feeds::destroy);
             route.get("/w/{workspace}/ideas/templates", idea_templates::index);
             route.post("/w/{workspace}/ideas/templates", idea_templates::store);
             route.post("/w/{workspace}/ideas/templates/{template}", idea_templates::update);
