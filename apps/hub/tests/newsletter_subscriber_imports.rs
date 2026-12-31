@@ -824,3 +824,79 @@ async fn expired_previews_lose_their_row_errors_when_purged(app: Application) ->
     assert_eq!(row_errors_of(id).await?, Some(0));
     Ok(())
 }
+
+#[laravel::test]
+async fn a_failed_chunk_inserts_nothing_and_leaves_the_import_counters(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import Failed Chunk").await?;
+    // One chunk holds both rows; inserting the second raises, so the whole chunk must roll back.
+    db::transaction(async move |tx| {
+        tx.query(
+            "CREATE FUNCTION fail_import_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               IF NEW.email = 'boom@example.test' THEN RAISE EXCEPTION 'synthetic chunk failure'; END IF;
+               RETURN NEW;
+             END $$",
+        )
+        .statement()
+        .await?;
+        tx.query(
+            "CREATE TRIGGER fail_import_insert BEFORE INSERT ON newsletter_subscribers
+             FOR EACH ROW EXECUTE FUNCTION fail_import_insert()",
+        )
+        .statement()
+        .await
+    })
+    .await?;
+
+    let csv = "email,status\ngood@example.test,active\nboom@example.test,active\nnot-an-email,active\n";
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), csv, "failing.csv")
+        .await
+        .assert_ok()
+        .json();
+    let id: uuid::Uuid = serde_json::from_value(preview["importId"].clone())?;
+    let commit = app
+        .post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": preview["previewToken"],
+            "consent_source": "Synthetic failing chunk",
+            "confirmed": true,
+        }))
+        .await;
+    assert!(commit.status().as_u16() >= 202, "{}", commit.status());
+
+    assert_eq!(
+        db::table("newsletter_subscribers")
+            .filter(col("publication_id").eq(f.main))
+            .count()
+            .await?,
+        0,
+        "a failed chunk inserts no subscriber"
+    );
+    let counters = db::transaction(async move |tx| {
+        tx.query(
+            "SELECT imported_rows + existing_rows + unsubscribed_rows + suppressed_rows + processed_rows
+             FROM newsletter_subscriber_imports WHERE id=$1",
+        )
+        .bind(id)
+        .scalar::<i32>()
+        .await
+    })
+    .await?;
+    assert_eq!(counters, Some(0), "a failed chunk counts nothing");
+    assert_eq!(
+        row_errors_of(id).await?,
+        Some(1),
+        "only the preview's own error remains"
+    );
+    let status = db::table("newsletter_subscriber_imports")
+        .filter(col("id").eq(id))
+        .value::<String>("status")
+        .await?;
+    assert_ne!(
+        status.as_deref(),
+        Some("completed"),
+        "the failing chunk stopped the import"
+    );
+    Ok(())
+}
