@@ -112,7 +112,6 @@ async fn batch_creates_independent_posts_with_overrides_shared_media_and_allows_
             "body": "Long form LinkedIn launch update",
             "media_id": media_id,
             "request_key": "launch-announcement:linkedin",
-            "idea": false,
         }),
     )
     .await;
@@ -124,7 +123,6 @@ async fn batch_creates_independent_posts_with_overrides_shared_media_and_allows_
             "body": "Short Threads launch update",
             "media_id": media_id,
             "request_key": "launch-announcement:threads",
-            "idea": false,
         }),
     )
     .await;
@@ -251,7 +249,7 @@ async fn batch_rolls_back_completely_when_any_channel_fails_validation_or_connec
         .acting_as(&owner)
         .json(json!({
             "request_key": "dup-channel",
-            "action": "idea",
+            "action": "save",
             "channels": [
                 { "network": "linkedin", "body": "First" },
                 { "network": "linkedin", "body": "Second" }
@@ -528,7 +526,7 @@ async fn batch_rejects_channel_images_the_author_may_not_attach(app: Application
     for (key, image, status) in [
         ("foreign-image", foreign, 422),
         ("private-image", private, 404),
-        ("missing-image", uuid::Uuid::new_v4(), 422),
+        ("missing-image", uuid::Uuid::from_u128(0), 422),
     ] {
         let response = app
             .post(&batch_url)

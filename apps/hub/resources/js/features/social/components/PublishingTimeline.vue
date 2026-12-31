@@ -67,7 +67,7 @@ function time(at: number) {
                         <span class="text-sm font-medium tabular-nums">{{
                             entry.due_at ? time(entry.due_at) : t('social.post.timeline.noTime')
                         }}</span>
-                        <Badge v-if="!entry.due_at && !entry.idea && entry.state === 'draft'" variant="secondary">{{
+                        <Badge v-if="!entry.due_at && entry.state === 'draft'" variant="secondary">{{
                             t('social.post.timeline.draft')
                         }}</Badge>
                     </div>

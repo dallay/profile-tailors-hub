@@ -72,7 +72,7 @@ async fn upload(app: &Application, user: &User, workspace: uuid::Uuid, name: &st
     id_of("media_files", "name", name).await
 }
 
-/// Saves a post (`action: "save"`) or an idea (`"idea"`) as `user`, with an optional image.
+/// Saves a post (`action: "save"`) as `user`, with an optional image.
 async fn write(
     app: &Application,
     user: &User,
@@ -98,6 +98,16 @@ async fn make_private(table: &'static str, id: uuid::Uuid) -> laravel::Result<()
     Ok(())
 }
 
+/// Saves an idea as `user` on the content garden's board.
+async fn think(app: &Application, user: &User, workspace: uuid::Uuid, key: &str) -> laravel::Result<uuid::Uuid> {
+    app.post(format!("/w/{workspace}/ideas"))
+        .acting_as(user)
+        .json(json!({"request_key":key,"body":format!("Idea {key}")}))
+        .await
+        .assert_ok();
+    id_of("ideas", "request_key", key).await
+}
+
 /// A legacy private post using a legacy private image, a private post without one and a private
 /// idea, all by `user`.
 struct Legacy {
@@ -111,10 +121,11 @@ async fn legacy(app: &Application, user: &User, workspace: uuid::Uuid, prefix: &
     let image = upload(app, user, workspace, &format!("{prefix}.png")).await?;
     let post = write(app, user, workspace, "save", &format!("{prefix}-post"), Some(image)).await?;
     let plain = write(app, user, workspace, "save", &format!("{prefix}-plain"), None).await?;
-    let idea = write(app, user, workspace, "idea", &format!("{prefix}-idea"), None).await?;
-    for id in [post, plain, idea] {
+    let idea = think(app, user, workspace, &format!("{prefix}-idea")).await?;
+    for id in [post, plain] {
         make_private("posts", id).await?;
     }
+    make_private("ideas", idea).await?;
     make_private("media_files", image).await?;
     Ok(Legacy {
         post,
@@ -248,21 +259,27 @@ async fn a_members_request_waits_for_an_owner_and_approval_shares_the_rows(app: 
         .await
         .assert_ok()
         .assert_json_path("status", "applied");
-    for id in [rows.post, rows.plain, rows.idea] {
+    for id in [rows.post, rows.plain] {
         assert_eq!(visibility("posts", id).await?, "workspace");
     }
+    assert_eq!(visibility("ideas", rows.idea).await?, "workspace");
     assert_eq!(visibility("media_files", rows.image).await?, "workspace");
-    // The two posts in the post list and the idea in its own list.
+    // The two posts in the post list and the idea on the board.
     app.get(format!("/w/{}/publishing", team.workspace))
         .acting_as(&team.owner)
         .await
         .assert_inertia()
         .has_count("posts", 2);
-    app.get(format!("/w/{}/publishing?view=ideas", team.workspace))
+    app.get(format!("/w/{}/ideas", team.workspace))
         .acting_as(&team.owner)
         .await
         .assert_inertia()
-        .has_count("posts", 1);
+        .has_count("board.ideas", 1);
+    app.assert_database_has(
+        "social_transfers",
+        json!({"request_id":id,"entity":"idea","entity_id":rows.idea}),
+    )
+    .await;
     app.assert_database_count("social_transfers", 4).await;
     app.assert_database_has(
         "social_transfers",
@@ -303,9 +320,10 @@ async fn rejecting_moves_nothing_and_an_owner_moves_only_their_own_rows(app: App
         .assert_json_path("preview.posts", 2);
     assert_eq!(visibility("posts", owners.post).await?, "workspace");
     assert_eq!(visibility("media_files", owners.image).await?, "workspace");
-    for id in [members.post, members.plain, members.idea] {
+    for id in [members.post, members.plain] {
         assert_eq!(visibility("posts", id).await?, "private");
     }
+    assert_eq!(visibility("ideas", members.idea).await?, "private");
     assert_eq!(visibility("media_files", members.image).await?, "private");
     app.assert_database_count("social_transfers", 4).await;
     Ok(())
@@ -329,14 +347,9 @@ async fn undo_restores_unchanged_rows_and_reports_the_ones_changed_since(app: Ap
         .json(json!({"action":"save","id":rows.plain,"revision":revision,"body":"Edited by a colleague"}))
         .await
         .assert_ok();
-    let idea_revision = db::table("posts")
-        .filter(col("id").eq(rows.idea))
-        .value::<i64>("revision")
-        .await?
-        .expect("revision");
-    app.post(format!("/w/{}/publishing/posts", team.workspace))
+    app.post(format!("/w/{}/ideas/{}/delete", team.workspace, rows.idea))
         .acting_as(&team.owner)
-        .json(json!({"action":"delete","id":rows.idea,"revision":idea_revision}))
+        .json(json!({}))
         .await
         .assert_ok();
 
@@ -410,6 +423,7 @@ async fn an_image_a_teammate_now_uses_keeps_its_posts_shared_on_undo(app: Applic
     assert_eq!(visibility("posts", rows.post).await?, "workspace");
     assert_eq!(visibility("posts", rows.plain).await?, "private");
     assert_eq!(visibility("posts", teammates).await?, "workspace");
+    assert_eq!(visibility("ideas", rows.idea).await?, "private");
     Ok(())
 }
 

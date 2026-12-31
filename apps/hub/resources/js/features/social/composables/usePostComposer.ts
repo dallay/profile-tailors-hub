@@ -452,7 +452,20 @@ export function usePostComposer(
         );
     }
 
+    /**
+     * Ideas live in the content garden: the composer hands its text and images to the board and
+     * opens it. The retry key follows the content, so a retry saves nothing twice while an edit
+     * made after a lost answer is saved instead of being taken for the first request.
+     */
+    async function sendIdea(): Promise<SubmitResult> {
+        const ideas = '/w/' + props.activeWorkspace.id + '/ideas';
+        const key = `${requestKey}:${fingerprint(JSON.stringify([body.value, mediaIds.value]))}`;
+        await post(ideas, { body: body.value, media_ids: mediaIds.value, request_key: key }, props.csrfToken);
+        return { next: ideas };
+    }
+
     function send(action: string, due: number | null): Promise<SubmitResult> {
+        if (action === 'idea') return sendIdea();
         if (['connect', 'disconnect'].includes(action)) return sendConnection(action);
         if (selected.value) return sendPost(action, selected.value, due);
         return sendBatch(action, due);
@@ -460,7 +473,6 @@ export function usePostComposer(
 
     /** The list a post lands in after each action, so the author sees it there. */
     const LANDING_VIEW: Partial<Record<string, PublishingView>> = {
-        idea: 'ideas',
         save: 'drafts',
         queue: 'queue',
         publish: 'queue',
@@ -518,7 +530,8 @@ export function usePostComposer(
         const submittedKey = requestKey;
         try {
             const result = await send(action, due);
-            if (result.next) window.location.assign(result.next);
+            // An idea saved from a composer that has since been reopened leaves the new one open.
+            if (result.next && (action !== 'idea' || requestKey === submittedKey)) window.location.assign(result.next);
             else afterSent(action, besideEntry || requestKey !== submittedKey);
             return true;
         } catch (reason) {
@@ -608,4 +621,11 @@ export function usePostComposerContext(): PostComposer {
     const composer = inject(postComposerKey);
     if (!composer) throw new Error('usePostComposerContext() needs usePostComposer() in an ancestor.');
     return composer;
+}
+
+/** A short FNV-1a hash in hex: enough to tell two drafts apart in a retry key. */
+function fingerprint(text: string): string {
+    let hash = 0x811c9dc5;
+    for (const char of text) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
+    return (hash >>> 0).toString(16).padStart(8, '0');
 }
