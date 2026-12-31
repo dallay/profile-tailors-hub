@@ -66,6 +66,10 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
 - Typecheck frontend (hub and marketing): `pnpm types:check` (targeted marketing check: `pnpm --filter marketing check`)
 - Lint/format frontend: `pnpm check` / `pnpm check:fix`
 - Build frontend assets: `pnpm build` (or `pnpm build:ssr` for SSR)
+- Run domain mutation tests (configured in `.cargo/mutants.toml`): `cargo mutants --list` to preview
+  the critical scope, `cargo mutants --in-place` to execute it
+- Lint YAML and GitHub Actions workflows: `pnpm lint:yaml` and `pnpm lint:actions` (or
+  `just lint-yaml` / `just lint-actions`)
 - Check dependency cooldown alignment: `python3 .github/scripts/check-dependency-cooldowns.py`
 
 ## Conventions

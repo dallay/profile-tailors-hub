@@ -1,6 +1,8 @@
 name: Domain mutation tests
 
 on:
+    push:
+        branches: [main]
     # Required by the main ruleset; do not skip the workflow by path.
     pull_request:
     workflow_dispatch:
@@ -61,7 +63,9 @@ jobs:
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
             - name: Install cargo-mutants
-              run: cargo install cargo-mutants --version 27.1.0 --locked
+              uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
+              with:
+                  tool: cargo-mutants@27.1.0
 
             - name: Run the selected domain mutation scope
               env:
