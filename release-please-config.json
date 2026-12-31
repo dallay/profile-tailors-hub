@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.13.1/schemas/config.json",
+  "bootstrap-sha": "c7a211724c9d949fef532181c6edcd8ca49224fb",
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  "separate-pull-requests": false,
+  "bump-minor-pre-major": true,
+  "plugins": [
+    {
+      "type": "linked-versions",
+      "groupName": "core",
+      "components": [
+        "hub",
+        "links-redirect",
+        "links-core",
+        "media-dedup"
+      ],
+      "merge": false
+    },
+    {
+      "type": "cargo-workspace",
+      "merge": false
+    },
+    {
+      "type": "node-workspace",
+      "merge": false
+    }
+  ],
+  "packages": {
+    "apps/hub": {
+      "component": "hub",
+      "release-type": "rust",
+      "initial-version": "0.1.0"
+    },
+    "apps/links-redirect": {
+      "component": "links-redirect",
+      "release-type": "rust",
+      "initial-version": "0.1.0"
+    },
+    "apps/marketing": {
+      "component": "marketing",
+      "release-type": "node",
+      "initial-version": "0.2.28"
+    },
+    "crates/links-core": {
+      "component": "links-core",
+      "release-type": "rust",
+      "initial-version": "0.1.0"
+    },
+    "crates/media-dedup": {
+      "component": "media-dedup",
+      "release-type": "rust",
+      "initial-version": "0.1.0"
+    },
+    "shared/web": {
+      "component": "shared-web",
+      "release-type": "node",
+      "initial-version": "0.1.0"
+    }
+  },
+  "make-latest": false,
+  "prerelease": true,
+  "ignore-pull-request-overrides": true
+}
