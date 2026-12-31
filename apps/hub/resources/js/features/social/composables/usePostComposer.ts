@@ -2,6 +2,7 @@ import type { CalendarDate } from '@internationalized/date';
 import { usePage } from '@inertiajs/vue3';
 import { computed, inject, type InjectionKey, provide, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { boundAccountId, type ChannelAccount } from '@/features/social/domain/account-shares';
 import { calendarDate } from '@/features/social/domain/calendar';
 import {
     defaultChannels,
@@ -36,6 +37,7 @@ type ComposerSource = {
     activeWorkspace: { id: string };
     network: PublishingNetworkFilter;
     channels: ChannelMap;
+    accounts: ChannelAccount[];
     capabilities: PublishingCapability;
     csrfToken: string;
     driver: string;
@@ -418,8 +420,7 @@ export function usePostComposer(
             id: entry.id,
             revision: entry.revision,
             media_ids: mediaIds.value,
-            // A scheduled post keeps its account; a draft goes out through the channel's.
-            account: entry.account_id ?? channelMeta.account ?? null,
+            account: boundAccountId(props.accounts, entry) ?? channelMeta.account ?? null,
         };
         if (due) data.due = due;
         return submitPublishingRequest(
@@ -467,8 +468,8 @@ export function usePostComposer(
         schedule: 'week',
     };
 
-    function afterSent(action: string) {
-        if (inPlace) {
+    function afterSent(action: string, refreshOnly: boolean) {
+        if (refreshOnly) {
             refresh();
             return;
         }
@@ -515,14 +516,17 @@ export function usePostComposer(
             };
             return false;
         }
+        const submittedInPlace = inPlace;
+        const submittedKey = requestKey;
         busy.value = true;
         try {
             const result = await send(action, due);
             if (result.next) window.location.assign(result.next);
-            else afterSent(action);
+            else afterSent(action, submittedInPlace || requestKey !== submittedKey);
             return true;
         } catch (reason) {
-            showError(reason, action);
+            if (requestKey === submittedKey) showError(reason, action);
+            else refresh();
             return false;
         } finally {
             busy.value = false;

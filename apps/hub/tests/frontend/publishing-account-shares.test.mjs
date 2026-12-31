@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 const {
     accountName,
+    boundAccountId,
     channelAccount,
     membersRule,
     postAccount,
@@ -118,6 +119,16 @@ test('a channel posts through the account the server marked, and a scheduled pos
     assert.equal(postAccount(accounts, { network: 'linkedin', mine: true, account_id: null }), shared);
     assert.equal(postAccount(accounts, { network: 'linkedin', mine: false }), undefined, "a teammate's draft");
     assert.equal(postAccount(accounts, { network: 'linkedin', mine: false, account_id: 'gone' }), undefined);
+});
+
+test('a cancelled delivery can drop an obsolete binding without changing pending deliveries', () => {
+    const previous = { id: 'previous', visibility: 'workspace' };
+    const replacement = { id: 'replacement', visibility: 'private' };
+    const entry = { account_id: previous.id, state: 'cancelled', mine: true };
+    assert.equal(boundAccountId([replacement], entry), null);
+    assert.equal(boundAccountId([previous, replacement], entry), previous.id);
+    assert.equal(boundAccountId([replacement], { ...entry, state: 'scheduled' }), previous.id);
+    assert.equal(boundAccountId([{ ...previous, visibility: 'private' }], { ...entry, mine: false }), null);
 });
 
 test('stopping sharing has its words in every locale', () => {

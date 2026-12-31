@@ -11,6 +11,8 @@ export function useProfileRefresh(workspaceId: () => string, csrf: () => string)
     return function report(account: string | undefined) {
         if (!account || reported.has(account)) return;
         reported.add(account);
-        void post(`/w/${workspaceId()}/publishing/accounts/${account}/profile`, {}, csrf()).catch(() => undefined);
+        void post(`/w/${workspaceId()}/publishing/accounts/${account}/profile`, {}, csrf()).catch(() => {
+            reported.delete(account);
+        });
     };
 }

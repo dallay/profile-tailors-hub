@@ -331,9 +331,14 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await entryAt(10).first().click();
   scheduled = page.getByRole("dialog", { name: /^Post by / });
   await scheduled.getByRole("button", { name: "Reschedule" }).click();
-  await scheduled.getByLabel("Time", { exact: true }).fill("11:15");
+  const rescheduleTime = scheduled.getByLabel("Time", { exact: true });
+  const rescheduleSave = scheduled.getByRole("button", { name: "Reschedule", exact: true }).last();
+  await expect(rescheduleSave).toBeEnabled();
+  await rescheduleTime.fill("");
+  await expect(rescheduleSave).toBeDisabled();
+  await rescheduleTime.fill("11:15");
   await shot(page, "07d-reschedule");
-  await scheduled.getByRole("button", { name: "Reschedule", exact: true }).last().click();
+  await rescheduleSave.click();
   await expect(entryAt(11)).toHaveCount(1);
   await expect(entryAt(10)).toHaveCount(1);
 

@@ -12,7 +12,12 @@ import ComposerNoChannels from '@/features/social/components/ComposerNoChannels.
 import ComposerPreviewPane from '@/features/social/components/ComposerPreviewPane.vue';
 import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
 import { usePostLabels } from '@/features/social/composables/usePostLabels';
-import { channelAccount, postAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import {
+    boundAccountId,
+    channelAccount,
+    postAccount,
+    type ChannelAccount,
+} from '@/features/social/domain/account-shares';
 import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
 import { previewAuthor } from '@/features/social/domain/preview';
 import { cn } from '@/lib/utils';
@@ -61,11 +66,15 @@ const {
 
 /** The profile a channel's post goes out as: the account it goes through, or the post's author. */
 function authorFor(evaluation: ChannelEvaluation) {
-    const account = selected.value
-        ? postAccount(props.accounts, selected.value)
-        : channelAccount(props.accounts, evaluation.network);
-    const name = account?.displayName || authorName.value || channelDisplayName(evaluation.network);
-    return previewAuthor(name, account?.avatarUrl);
+    const entry = selected.value;
+    const assigned = entry && boundAccountId(props.accounts, entry);
+    const account =
+        entry && assigned
+            ? postAccount(props.accounts, entry)
+            : channelAccount(props.accounts, entry?.network ?? evaluation.network);
+    const profile = entry && !entry.mine && !assigned && account?.visibility !== 'workspace' ? undefined : account;
+    const name = profile?.displayName || authorName.value || channelDisplayName(evaluation.network);
+    return previewAuthor(name, profile?.avatarUrl);
 }
 /** While customizing, one channel's post is open; the others fold to a line. */
 const openChannel = ref<string>();

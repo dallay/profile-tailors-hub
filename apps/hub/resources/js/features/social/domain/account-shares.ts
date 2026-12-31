@@ -1,3 +1,5 @@
+import type { PublishingPost } from '@/features/social/domain/posts';
+
 /** A channel account as the Publishing page lists it. It never carries a credential. */
 export type ChannelAccount = {
     id: string;
@@ -33,6 +35,18 @@ export function postAccount(
 ): ChannelAccount | undefined {
     if (post.account_id) return accounts.find((item) => item.id === post.account_id);
     return post.mine ? channelAccount(accounts, post.network) : undefined;
+}
+
+/** A cancelled delivery can use the channel default if its former account was made private. */
+export function boundAccountId(
+    accounts: ChannelAccount[],
+    post: Pick<PublishingPost, 'account_id' | 'state' | 'mine'>,
+): string | null | undefined {
+    if (post.state === 'cancelled' && post.account_id) {
+        const account = accounts.find((item) => item.id === post.account_id);
+        if (!account || (account.visibility === 'private' && !post.mine)) return null;
+    }
+    return post.account_id;
 }
 
 export type ShareStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';

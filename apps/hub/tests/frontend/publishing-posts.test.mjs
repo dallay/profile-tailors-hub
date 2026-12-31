@@ -52,25 +52,16 @@ test('a post on its way out or already out only duplicates', () => {
     }
 });
 
-test('a queued post can still be cancelled or edited, but not sent again', () => {
-    const actions = postActions({ ...allowed, state: 'queued' });
-    assert.equal(actions.publish, false);
-    assert.equal(actions.cancel, true);
-    assert.equal(actions.edit, true);
-});
-
-test('the reader permissions narrow what the state allows', () => {
-    const actions = postActions({
-        idea: false,
-        can_publish: false,
-        can_cancel: false,
-        can_delete: false,
-        state: 'scheduled',
-    });
-    assert.equal(actions.publish, false);
-    assert.equal(actions.reschedule, false);
-    assert.equal(actions.cancel, false);
-    assert.equal(actions.edit, true);
+test('pending actions require cancellation permission even when the reader may publish', () => {
+    for (const state of ['scheduled', 'queued']) {
+        assert.deepEqual(enabled(postActions({ ...allowed, state, can_cancel: false })), ['duplicate'], state);
+    }
+    assert.deepEqual(enabled(postActions({ ...allowed, state: 'scheduled', can_publish: false })), [
+        'edit',
+        'moveToDrafts',
+        'duplicate',
+        'cancel',
+    ]);
 });
 
 test('every state a post can be in has its actions decided', () => {
@@ -78,7 +69,7 @@ test('every state a post can be in has its actions decided', () => {
     const expected = {
         draft: ['publish', 'reschedule', 'edit', 'duplicate', 'delete'],
         scheduled: ['publish', 'reschedule', 'edit', 'moveToDrafts', 'duplicate', 'cancel'],
-        queued: ['edit', 'moveToDrafts', 'duplicate', 'cancel'],
+        queued: ['moveToDrafts', 'duplicate', 'cancel'],
         publishing: ['duplicate'],
         published: ['duplicate'],
         mocked: ['duplicate'],

@@ -38,10 +38,7 @@ const { author, when, published, state, actions, liveUrl } = useCalendarPost(
 );
 
 const rescheduling = ref(false);
-watch(
-    () => props.post?.id,
-    () => (rescheduling.value = false),
-);
+watch([() => props.post?.id, () => actions.value?.reschedule], () => (rescheduling.value = false));
 const label = computed(() =>
     published.value
         ? t('social.post.published.label', { author: author.value.name, when: when.value })
@@ -92,7 +89,8 @@ const label = computed(() =>
                 </Button>
             </header>
             <CalendarPostReschedule
-                v-if="rescheduling"
+                v-if="rescheduling && actions?.reschedule"
+                :key="post.revision"
                 :busy="busy"
                 :initial="post.due_at ? wallTime(post.due_at, zone) : ''"
                 :zone="zone"
