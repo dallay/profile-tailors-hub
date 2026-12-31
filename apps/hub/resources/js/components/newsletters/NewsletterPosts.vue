@@ -4,6 +4,9 @@ import { useI18n } from 'vue-i18n';
 import { Link, router } from '@inertiajs/vue3';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { blockProblems, fitsInBlocks, isDocumentReady, maxBlocks } from '@/lib/newsletter-document';
 import type { EditedCampaign } from '@/lib/newsletter-draft-memory';
@@ -133,32 +136,34 @@ function review(campaign: EditedCampaign) {
 <template>
     <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveCampaign">
         <h2 class="font-semibold">{{ campaignHeading }}</h2>
-        <label class="grid gap-1 text-sm"
-            >{{ t('newsletters.posts.subject')
-            }}<input
+        <Field :data-invalid="campaignForm.errors.subject ? 'true' : undefined">
+            <FieldLabel :for="`${composerId}-subject`" :text="t('newsletters.posts.subject')" />
+            <Input
+                :id="`${composerId}-subject`"
                 v-model="campaignForm.subject"
+                :aria-invalid="Boolean(campaignForm.errors.subject)"
                 :disabled="busy"
-                class="rounded-md border bg-background p-2"
                 maxlength="200"
                 required
-        /></label>
-        <p v-if="campaignForm.errors.subject" class="text-sm text-destructive" role="alert">
-            {{ campaignForm.errors.subject }}
-        </p>
+            />
+            <FieldError v-if="campaignForm.errors.subject" :errors="[campaignForm.errors.subject]" />
+        </Field>
         <template v-if="campaignForm.format === 'text'">
-            <label class="grid gap-1 text-sm"
-                >{{ t('newsletters.posts.content')
-                }}<textarea
+            <Field :data-invalid="campaignBodyError || campaignForm.errors.body ? 'true' : undefined">
+                <FieldLabel :for="`${composerId}-body`" :text="t('newsletters.posts.content')" />
+                <Textarea
+                    :id="`${composerId}-body`"
                     v-model="campaignForm.body"
+                    :aria-invalid="Boolean(campaignBodyError || campaignForm.errors.body)"
                     :disabled="busy"
-                    class="rounded-md border bg-background p-2"
                     required
                     rows="7"
                 />
-            </label>
-            <p v-if="campaignBodyError || campaignForm.errors.body" class="text-sm text-destructive" role="alert">
-                {{ campaignBodyError || campaignForm.errors.body }}
-            </p>
+                <FieldError
+                    v-if="campaignBodyError || campaignForm.errors.body"
+                    :errors="[campaignBodyError || campaignForm.errors.body]"
+                />
+            </Field>
             <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Button
                     :aria-describedby="`${composerId}-blocks-help`"

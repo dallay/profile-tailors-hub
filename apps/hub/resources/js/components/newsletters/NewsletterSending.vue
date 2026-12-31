@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { useNewsletterWorkspace } from './workspace';
 
@@ -201,26 +202,26 @@ function deleteResendKey() {
                                     for="sender-domain"
                                     :text="tr('newsletters.sending.sender.verifiedDomain')"
                                 />
-                                <select
+                                <NativeSelect
                                     id="sender-domain"
                                     aria-labelledby="sender-domain-label"
                                     v-model="senderDomainId"
                                     name="domain_id"
                                     required
                                     :disabled="processing || !verifiedDomains.length"
-                                    class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
+                                    :aria-invalid="Boolean(errors.domain_id)"
                                 >
-                                    <option value="">
+                                    <NativeSelectOption value="">
                                         {{ tr('newsletters.sending.sender.selectDomain') }}
-                                    </option>
-                                    <option
+                                    </NativeSelectOption>
+                                    <NativeSelectOption
                                         v-for="domain in verifiedDomains"
                                         :key="domain.id"
                                         :value="String(domain.id)"
                                     >
                                         {{ domain.name }}
-                                    </option>
-                                </select>
+                                    </NativeSelectOption>
+                                </NativeSelect>
                                 <FieldError v-if="errors.domain_id" :errors="[errors.domain_id]" />
                             </Field>
                             <p v-if="!verifiedDomains.length" class="text-sm text-muted-foreground">

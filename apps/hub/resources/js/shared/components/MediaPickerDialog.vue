@@ -55,6 +55,13 @@ const photos = ref<StockPhoto[]>([]);
 const photoPage = ref(1);
 const photoState = ref<'idle' | 'loading' | 'error' | 'limited'>('idle');
 const hasMorePhotos = ref(false);
+
+function photoLabel(photo: StockPhoto): string {
+    const description = photo.description?.trim();
+    if (description) return description;
+    const credit = photo.credit_name?.trim();
+    return credit ? t('common.media.picker.photoBy', { author: credit }) : t('common.media.picker.unsplashPhoto');
+}
 /** Unsplash photo id → library id, once imported. */
 const imported = ref<Record<string, string>>({});
 const importing = ref<Record<string, boolean>>({});
@@ -333,12 +340,8 @@ const tileClass = (selected: boolean) =>
                                 type="button"
                                 @click="choosePhoto(photo)"
                             >
-                                <img
-                                    :alt="photo.description ?? ''"
-                                    :src="photo.thumb"
-                                    class="size-full object-cover"
-                                    loading="lazy"
-                                />
+                                <img :src="photo.thumb" alt="" class="size-full object-cover" loading="lazy" />
+                                <span class="sr-only">{{ photoLabel(photo) }}</span>
                                 <output
                                     v-if="importing[photo.id]"
                                     class="absolute inset-0 grid place-items-center bg-background/60"
@@ -348,6 +351,7 @@ const tileClass = (selected: boolean) =>
                                 >
                                 <span
                                     v-else-if="imported[photo.id] && order(imported[photo.id]) !== null"
+                                    aria-hidden="true"
                                     class="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
                                     >{{ order(imported[photo.id]) }}</span
                                 >
