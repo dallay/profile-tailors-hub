@@ -51,6 +51,25 @@ Run the pull-policy/lifecycle regression tests and the normal CI suite against t
 - Never commit secrets, customer data, or sensitive screenshots. Keep required
   checks intact and address review feedback before requesting merge.
 
+## Affected CI checks
+
+The [CI impact filters](.github/ci-impact.yml) select expensive steps from the exact event diff;
+required job names are retained. The job summary records the event commit and selected checks.
+
+| Change | Expected remote checks |
+| --- | --- |
+| Only repository documentation explicitly excluded by the filters | Documentation, configuration, dependency audit, shared-web coverage, and required job reporting; no Rust, app build, browser, mutation or stress steps |
+| Marketing application only | Marketing typecheck, tests, build, SEO and Lighthouse, plus integrated browser, frontend and stress validation; no Rust coverage or domain mutation steps |
+| Hub, redirect or Rust crate only | Rust coverage, domain mutation, integrated frontend, browser and stress validation; no independent marketing build |
+| `shared/web/` only | Marketing and integrated frontend, browser and stress validation; no Rust coverage or domain mutation steps |
+| Other shared or unknown inputs, root configuration, or uncertain comparison | Full validation |
+
+Use the actual step results and report any intentionally skipped steps. A green required job does
+not imply that every step ran. App content and build inputs are not repository-only documentation.
+CI impact selection is distinct from [release intent](docs/architecture/release-versioning.md);
+it does not publish artifacts or authorize deployments. Merge Queue activation still requires
+verified support from all required checks.
+
 ## Database and architecture quality gate
 
 Correct verified security, integrity and correctness regressions before adding features to the affected
@@ -72,10 +91,10 @@ rather than ticking a box. Keep real customer data, credentials and provider cal
 | Architecture, patterns or data structures        | Identify the owning bounded context, invariants, responsibility boundaries and the simpler alternative considered. Justify access pattern, asymptotic work, security and maintainability trade-offs; avoid speculative caches, abstractions, patterns, tables or indexes without evidence. Use an ADR when a durable architectural decision is introduced.                                                                                                                                                                                                                         |
 
 Use real PostgreSQL integration tests for affected persistence behavior. The required **Rust** CI job
-runs the workspace with coverage on a PostgreSQL service, plus Chromium journeys. The existing
-frontend, Compose, stress and domain-mutation gates complement this, but domain mutation tests cover
-selected identity/workspace decisions, not arbitrary SQL or worker races. A missing or unreachable
-fixture is a test failure, not a reason to skip tests, substitute a different database, or declare the
+runs the workspace with coverage on a PostgreSQL service for Rust changes, and Chromium journeys for
+integration changes. The existing frontend, Compose, stress and domain-mutation gates complement
+this, but domain mutation tests cover selected identity/workspace decisions, not arbitrary SQL or
+worker races. A missing or unreachable fixture is a test failure, not a reason to skip tests, substitute a different database, or declare the
 suite green. Run the full suite before publishing; clearly distinguish focused local checks, full
 local checks, remote CI and production verification.
 
