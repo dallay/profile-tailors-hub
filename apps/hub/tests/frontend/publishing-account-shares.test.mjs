@@ -114,10 +114,16 @@ test('a channel posts through the account the server marked, and a scheduled pos
     assert.equal(channelAccount(accounts, 'threads'), threads);
     assert.equal(channelAccount([own], 'linkedin'), undefined, 'nothing marked: not connected');
 
-    assert.equal(postAccount(accounts, { network: 'linkedin', mine: false, account_id: 'own' }), own);
-    assert.equal(postAccount(accounts, { network: 'linkedin', mine: true, account_id: null }), shared);
-    assert.equal(postAccount(accounts, { network: 'linkedin', mine: false }), undefined, "a teammate's draft");
-    assert.equal(postAccount(accounts, { network: 'linkedin', mine: false, account_id: 'gone' }), undefined);
+    const waiting = { network: 'linkedin', state: 'scheduled' };
+    assert.equal(postAccount(accounts, { ...waiting, mine: false, account_id: 'own' }), own);
+    assert.equal(postAccount(accounts, { ...waiting, mine: true, account_id: null }), shared);
+    assert.equal(postAccount(accounts, { ...waiting, mine: false }), undefined, "a teammate's draft");
+    assert.equal(postAccount(accounts, { ...waiting, mine: false, account_id: 'gone' }), undefined);
+    // Cancelled when its account stopped being shared: it goes out through the channel's account.
+    assert.equal(
+        postAccount(accounts, { network: 'linkedin', state: 'cancelled', mine: true, account_id: 'own' }),
+        shared,
+    );
 });
 
 test('stopping sharing has its words in every locale', () => {

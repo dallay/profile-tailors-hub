@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+const { boundAccount } = await import('../../resources/js/features/social/domain/account-shares.ts');
 const { isPublished, livePostUrl, postActions } = await import('../../resources/js/features/social/domain/posts.ts');
 
 test('only a post that went out opens read-only, a test result included', () => {
@@ -52,11 +53,18 @@ test('a post on its way out or already out only duplicates', () => {
     }
 });
 
-test('a queued post can still be cancelled or edited, but not sent again', () => {
+test('a queued post can be cancelled or moved to drafts, but not edited or sent again', () => {
     const actions = postActions({ ...allowed, state: 'queued' });
     assert.equal(actions.publish, false);
     assert.equal(actions.cancel, true);
-    assert.equal(actions.edit, true);
+    assert.equal(actions.edit, false, 'the composer does not edit a queued post');
+});
+
+test('a waiting post changes only for who may cancel it', () => {
+    for (const state of ['scheduled', 'queued']) {
+        const actions = postActions({ ...allowed, can_cancel: false, state });
+        assert.deepEqual(enabled(actions), ['duplicate'], state);
+    }
 });
 
 test('the reader permissions narrow what the state allows', () => {
@@ -65,12 +73,19 @@ test('the reader permissions narrow what the state allows', () => {
         can_publish: false,
         can_cancel: false,
         can_delete: false,
-        state: 'scheduled',
+        state: 'draft',
     });
     assert.equal(actions.publish, false);
     assert.equal(actions.reschedule, false);
-    assert.equal(actions.cancel, false);
-    assert.equal(actions.edit, true);
+    assert.equal(actions.delete, false);
+    assert.equal(actions.edit, true, "a teammate's shared draft can be edited");
+});
+
+test('only a waiting post keeps the account it was scheduled through', () => {
+    for (const state of ['scheduled', 'queued']) assert.equal(boundAccount({ state, account_id: 'a' }), 'a', state);
+    for (const state of ['cancelled', 'failed', 'draft'])
+        assert.equal(boundAccount({ state, account_id: 'a' }), null, state);
+    assert.equal(boundAccount({ state: 'scheduled' }), null);
 });
 
 test('every state a post can be in has its actions decided', () => {
@@ -78,7 +93,7 @@ test('every state a post can be in has its actions decided', () => {
     const expected = {
         draft: ['publish', 'reschedule', 'edit', 'duplicate', 'delete'],
         scheduled: ['publish', 'reschedule', 'edit', 'moveToDrafts', 'duplicate', 'cancel'],
-        queued: ['edit', 'moveToDrafts', 'duplicate', 'cancel'],
+        queued: ['moveToDrafts', 'duplicate', 'cancel'],
         publishing: ['duplicate'],
         published: ['duplicate'],
         mocked: ['duplicate'],

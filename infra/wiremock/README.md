@@ -100,7 +100,7 @@ The container reads `mappings/` at startup; reload them after adding or editing 
 ```sh
 curl -s -X POST http://localhost:8089/__admin/mappings/reset
 curl -s http://localhost:8089/__admin/mappings | jq '.mappings | length'
-curl -s http://localhost:8089/__admin/requests/unmatched | jq '.requests[].request.url'
+curl -s http://localhost:8089/__admin/requests/unmatched | jq '.requests[].url'
 ```
 
 `__admin/requests/unmatched` lists the requests that no mapping matched, and

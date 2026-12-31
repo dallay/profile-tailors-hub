@@ -21,6 +21,7 @@ import {
     type ScheduleMode,
 } from '@/features/social/domain/composer';
 import { submitPublishingRequest } from '@/features/social/domain/delivery-target';
+import { boundAccount } from '@/features/social/domain/account-shares';
 import type { PublishingPost } from '@/features/social/domain/posts';
 import { nextFreeSlot as queueSlotAfter } from '@/features/social/domain/queue';
 import { instant, wallTime } from '@/features/social/domain/time';
@@ -418,8 +419,8 @@ export function usePostComposer(
             id: entry.id,
             revision: entry.revision,
             media_ids: mediaIds.value,
-            // A scheduled post keeps its account; a draft goes out through the channel's.
-            account: entry.account_id ?? channelMeta.account ?? null,
+            // A waiting post keeps its account; any other goes out through the channel's.
+            account: boundAccount(entry) ?? channelMeta.account ?? null,
         };
         if (due) data.due = due;
         return submitPublishingRequest(
@@ -467,8 +468,8 @@ export function usePostComposer(
         schedule: 'week',
     };
 
-    function afterSent(action: string) {
-        if (inPlace) {
+    function afterSent(action: string, besideEntry: boolean) {
+        if (besideEntry) {
             refresh();
             return;
         }
@@ -516,10 +517,12 @@ export function usePostComposer(
             return false;
         }
         busy.value = true;
+        // The composer may be opened while the request runs, so remember where it was sent from.
+        const besideEntry = inPlace;
         try {
             const result = await send(action, due);
             if (result.next) window.location.assign(result.next);
-            else afterSent(action);
+            else afterSent(action, besideEntry);
             return true;
         } catch (reason) {
             showError(reason, action);

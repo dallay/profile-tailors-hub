@@ -30,7 +30,7 @@ function pickDay(value: DateValue | undefined) {
 
 function pickTime(event: Event) {
     const value = (event.target as HTMLInputElement).value;
-    if (value) local.value = `${day.value}T${value.slice(0, 5)}`;
+    local.value = `${day.value}T${value.slice(0, 5)}`;
 }
 </script>
 

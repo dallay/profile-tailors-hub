@@ -62,12 +62,15 @@ const SENDABLE = new Set(['draft', 'cancelled', 'failed', 'scheduled']);
 export function postActions(
     post: Pick<PublishingPost, 'state' | 'idea' | 'can_publish' | 'can_cancel' | 'can_delete'>,
 ): PostActions {
-    const sendable = !post.idea && SENDABLE.has(post.state);
+    // Changing a waiting post takes it off the queue, which only who may cancel it can do.
+    const waiting = ['scheduled', 'queued'].includes(post.state);
+    const changeable = !waiting || post.can_cancel;
+    const sendable = !post.idea && SENDABLE.has(post.state) && changeable;
     return {
         publish: sendable && post.can_publish,
         reschedule: sendable && post.can_publish,
-        edit: sendable || post.state === 'queued' || post.idea,
-        moveToDrafts: ['cancelled', 'failed', 'scheduled', 'queued'].includes(post.state),
+        edit: sendable || post.idea,
+        moveToDrafts: ['cancelled', 'failed', 'scheduled', 'queued'].includes(post.state) && changeable,
         duplicate: true,
         cancel: post.can_cancel && ['scheduled', 'queued'].includes(post.state),
         delete: post.can_delete && ['draft', 'cancelled'].includes(post.state),

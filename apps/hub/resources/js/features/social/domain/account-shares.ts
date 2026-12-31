@@ -25,13 +25,23 @@ export function channelAccount(accounts: ChannelAccount[], network: string): Cha
     return accounts.find((item) => item.provider === network && item.posting);
 }
 
+/**
+ * The account a post is bound to: only a waiting post keeps the one it was scheduled through. Once
+ * cancelled (as when its account stopped being shared) or failed, it goes out through the channel's
+ * account again.
+ */
+export function boundAccount(post: { state: string; account_id?: string | null }): string | null {
+    return ['scheduled', 'queued'].includes(post.state) ? (post.account_id ?? null) : null;
+}
+
 /** The profile a post goes out as: the account it was scheduled through, or, for the reader's own
  * post that has none yet, the account their channel posts through. A teammate's draft has none. */
 export function postAccount(
     accounts: ChannelAccount[],
-    post: { network: string; mine: boolean; account_id?: string | null },
+    post: { network: string; mine: boolean; state: string; account_id?: string | null },
 ): ChannelAccount | undefined {
-    if (post.account_id) return accounts.find((item) => item.id === post.account_id);
+    const bound = boundAccount(post);
+    if (bound) return accounts.find((item) => item.id === bound);
     return post.mine ? channelAccount(accounts, post.network) : undefined;
 }
 

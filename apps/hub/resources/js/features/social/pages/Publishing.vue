@@ -177,8 +177,8 @@ function editEntry(id: string, anchor?: HTMLElement) {
 }
 
 function openDetails(post: PublishingPost) {
+    detailed.value = viewing.value?.post.id === post.id ? viewing.value.post : post;
     viewing.value = undefined;
-    detailed.value = post;
 }
 
 function closePost() {
@@ -194,9 +194,12 @@ function runPostAction(post: PublishingPost, action: CalendarPostAction) {
     else void act(post, action);
 }
 
+/** A new time is saved against the post as it was when the picker opened, so a change made
+ * meanwhile conflicts instead of going out unseen. */
 function reschedulePost(post: PublishingPost, local: string) {
+    const opened = [viewing.value?.post, detailed.value].find((item) => item?.id === post.id) ?? post;
     closePost();
-    void act(post, 'schedule', local);
+    void act(opened, 'schedule', local);
 }
 
 /** A day opens the composer at its first time still open: 09:00 on a later day, the next free quarter hour today. */
@@ -292,6 +295,7 @@ onUnmounted(() => clearInterval(timer));
         />
         <div v-else-if="view === 'preferences'" class="max-w-5xl">
             <PublishingPreferences
+                :key="`${preferencesNetwork}:${channels[preferencesNetwork].account ?? 'own'}`"
                 :account="channels[preferencesNetwork].account"
                 :editable="channels[preferencesNetwork].scheduleEditable"
                 :schedule="schedule"
