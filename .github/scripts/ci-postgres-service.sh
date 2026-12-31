@@ -20,7 +20,7 @@ case "${1:-}" in
   start)
     image="$(ci_postgres_image)"
     docker run --detach --pull=never --cidfile "$cidfile" \
-      --env POSTGRES_PASSWORD=password --env POSTGRES_DB=laravel \
+      --env POSTGRES_PASSWORD=password --env POSTGRES_DB=profiletailors \
       --publish 127.0.0.1:5432:5432 \
       --health-cmd 'pg_isready -U postgres' --health-interval 5s \
       --health-timeout 5s --health-retries 10 "$image"
@@ -30,7 +30,7 @@ case "${1:-}" in
       case "$state" in
         'true healthy')
           # Initialization briefly starts a socket-only server; wait for TCP too.
-          if docker exec "$cid" pg_isready -h 127.0.0.1 -U postgres -d laravel; then
+          if docker exec "$cid" pg_isready -h 127.0.0.1 -U postgres -d profiletailors; then
             exit 0
           fi
           ;;

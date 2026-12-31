@@ -691,3 +691,212 @@ async fn rollback_refuses_once_an_import_is_committed_or_when_later_migration_ex
     assert!(message.contains("not recorded as applied"), "{message}");
     Ok(())
 }
+
+#[laravel::test]
+async fn listings_carry_the_first_hundred_row_errors_and_the_csv_carries_all_of_them_as_text(
+    app: Application,
+) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import Error Bounds").await?;
+    let mut csv = String::from("email,status\n");
+    csv.push_str("=2+5+cmd|' /C calc'!A0,active\n");
+    for i in 1..150 {
+        csv.push_str(&format!("not-an-email-{i},active\n"));
+    }
+    csv.push_str("valid@example.test,active\n");
+
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), &csv, "errors.csv")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(preview["counts"]["invalidEmail"], 150);
+    let token = preview["previewToken"].as_str().expect("token").to_owned();
+    let job = app
+        .post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": token,
+            "consent_source": "Synthetic error bounds test",
+            "confirmed": true,
+        }))
+        .await
+        .assert_status(202)
+        .json();
+    let job_id = job["id"].as_str().expect("job id").to_owned();
+
+    let listed = app
+        .get(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .json();
+    let listed = &listed["imports"][0];
+    assert_eq!(listed["id"], job_id.as_str());
+    assert_eq!(listed["rowErrorCount"], 150);
+    assert_eq!(listed["rowErrors"].as_array().expect("row errors").len(), 100);
+
+    let shown = app
+        .get(import_detail_url(&f, f.main, &job_id))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(shown["rowErrorCount"], 150);
+    assert_eq!(shown["rowErrors"].as_array().expect("row errors").len(), 150);
+
+    let body = app
+        .get(import_errors_url(&f, f.main, &job_id))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .text();
+    assert_eq!(body.lines().count(), 151, "{body}");
+    assert!(body.contains("2,\"'=2+5+cmd|' /C calc'!A0\",invalid_email"), "{body}");
+    Ok(())
+}
+
+async fn row_errors_of(id: uuid::Uuid) -> laravel::Result<Option<i32>> {
+    db::transaction(async move |tx| {
+        tx.query("SELECT jsonb_array_length(row_errors) FROM newsletter_subscriber_imports WHERE id=$1")
+            .bind(id)
+            .scalar::<i32>()
+            .await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_new_preview_retires_the_previous_one_and_its_row_errors(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import One Preview").await?;
+    let csv = "email,status\nfirst@example.test,active\nnot-an-email,active\n";
+    let first = upload_preview(&app, &f.owner, preview_url(&f, f.main), csv, "first.csv")
+        .await
+        .assert_ok()
+        .json();
+    let first_id: uuid::Uuid = serde_json::from_value(first["importId"].clone())?;
+    assert_eq!(row_errors_of(first_id).await?, Some(1));
+
+    upload_preview(&app, &f.owner, preview_url(&f, f.main), csv, "second.csv")
+        .await
+        .assert_ok();
+    app.assert_database_has(
+        "newsletter_subscriber_imports",
+        json!({"id": first_id, "status": "expired"}),
+    )
+    .await;
+    assert_eq!(row_errors_of(first_id).await?, Some(0));
+
+    app.post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": first["previewToken"],
+            "consent_source": "Stale preview",
+            "confirmed": true,
+        }))
+        .await
+        .assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn expired_previews_lose_their_row_errors_when_purged(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import Purge Errors").await?;
+    let csv = "email,status\nnot-an-email,active\nalso-bad,active\n";
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), csv, "old.csv")
+        .await
+        .assert_ok()
+        .json();
+    let id: uuid::Uuid = serde_json::from_value(preview["importId"].clone())?;
+    // A preview that expired before purges cleared row errors: payload gone, errors kept.
+    db::table("newsletter_subscriber_imports")
+        .filter(col("id").eq(id))
+        .update(values! { status: "expired" })
+        .await?;
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_subscriber_imports SET staged_payload=NULL WHERE id=$1")
+            .bind(id)
+            .statement()
+            .await
+    })
+    .await?;
+    assert_eq!(row_errors_of(id).await?, Some(2));
+
+    app.get(imports_url(&f, f.main)).acting_as(&f.owner).await.assert_ok();
+    assert_eq!(row_errors_of(id).await?, Some(0));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_chunk_inserts_nothing_and_leaves_the_import_counters(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import Failed Chunk").await?;
+    // One chunk holds both rows; inserting the second raises, so the whole chunk must roll back.
+    db::transaction(async move |tx| {
+        tx.query(
+            "CREATE FUNCTION fail_import_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               IF NEW.email = 'boom@example.test' THEN RAISE EXCEPTION 'synthetic chunk failure'; END IF;
+               RETURN NEW;
+             END $$",
+        )
+        .statement()
+        .await?;
+        tx.query(
+            "CREATE TRIGGER fail_import_insert BEFORE INSERT ON newsletter_subscribers
+             FOR EACH ROW EXECUTE FUNCTION fail_import_insert()",
+        )
+        .statement()
+        .await
+    })
+    .await?;
+
+    let csv = "email,status\ngood@example.test,active\nboom@example.test,active\nnot-an-email,active\n";
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), csv, "failing.csv")
+        .await
+        .assert_ok()
+        .json();
+    let id: uuid::Uuid = serde_json::from_value(preview["importId"].clone())?;
+    let commit = app
+        .post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": preview["previewToken"],
+            "consent_source": "Synthetic failing chunk",
+            "confirmed": true,
+        }))
+        .await;
+    assert!(commit.status().as_u16() >= 202, "{}", commit.status());
+
+    assert_eq!(
+        db::table("newsletter_subscribers")
+            .filter(col("publication_id").eq(f.main))
+            .count()
+            .await?,
+        0,
+        "a failed chunk inserts no subscriber"
+    );
+    let counters = db::transaction(async move |tx| {
+        tx.query(
+            "SELECT imported_rows + existing_rows + unsubscribed_rows + suppressed_rows + processed_rows
+             FROM newsletter_subscriber_imports WHERE id=$1",
+        )
+        .bind(id)
+        .scalar::<i32>()
+        .await
+    })
+    .await?;
+    assert_eq!(counters, Some(0), "a failed chunk counts nothing");
+    assert_eq!(
+        row_errors_of(id).await?,
+        Some(1),
+        "only the preview's own error remains"
+    );
+    let status = db::table("newsletter_subscriber_imports")
+        .filter(col("id").eq(id))
+        .value::<String>("status")
+        .await?;
+    assert_ne!(
+        status.as_deref(),
+        Some("completed"),
+        "the failing chunk stopped the import"
+    );
+    Ok(())
+}

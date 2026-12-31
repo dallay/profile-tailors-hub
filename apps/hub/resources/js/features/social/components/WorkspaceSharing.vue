@@ -5,8 +5,8 @@ import { useI18n } from 'vue-i18n';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import SettingsSection from '@/features/social/components/SettingsSection.vue';
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import {
@@ -155,12 +155,12 @@ const undo = () =>
 </script>
 
 <template>
-    <Card aria-labelledby="workspace-sharing-title" class="max-w-3xl">
-        <CardHeader>
-            <CardTitle id="workspace-sharing-title" as="h2">{{ t('social.workspaceSharing.title') }} </CardTitle>
-            <CardDescription>{{ t('social.workspaceSharing.description') }} </CardDescription>
-        </CardHeader>
-        <CardContent class="grid gap-5">
+    <SettingsSection
+        :description="t('social.workspaceSharing.description')"
+        :title="t('social.workspaceSharing.title')"
+        title-id="workspace-sharing-title"
+    >
+        <div class="grid gap-5">
             <p v-if="!hasPrivate" class="text-sm text-muted-foreground">
                 {{ t('social.workspaceSharing.noPrivate') }}
             </p>
@@ -252,8 +252,8 @@ const undo = () =>
                     </ItemActions>
                 </Item>
             </ItemGroup>
-        </CardContent>
-    </Card>
+        </div>
+    </SettingsSection>
 
     <ConfirmActionDialog
         :busy="busy"

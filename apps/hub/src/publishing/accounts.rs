@@ -95,8 +95,8 @@ pub(crate) async fn find(
     row.as_ref().map(account).transpose()
 }
 
-/// The account a request names, or the actor's own private one for the channel when it names
-/// none. Another member's private account answers 404, like any private row.
+/// The account a request names, or the actor's default one for the channel when it names none.
+/// Another member's private account answers 404, like any private row.
 pub(crate) async fn resolve(
     tx: &mut Transaction<'_>,
     access: Access,
@@ -106,17 +106,7 @@ pub(crate) async fn resolve(
 ) -> laravel::Result<Option<Account>> {
     let id = match requested {
         Some(id) => Some(id),
-        None => {
-            tx.query(
-                "SELECT id FROM social_accounts
-                  WHERE workspace_id=$1 AND connected_by=$2 AND provider=$3 AND visibility='private'",
-            )
-            .bind(actor.workspace)
-            .bind(actor.user)
-            .bind(actor.network())
-            .scalar::<uuid::Uuid>()
-            .await?
-        }
+        None => default_id(tx, access, actor).await?,
     };
     let Some(id) = id else { return Ok(None) };
     let found = find(tx, actor.workspace, id, lock).await?;
@@ -127,6 +117,43 @@ pub(crate) async fn resolve(
         _ if requested.is_some() => Err(laravel::abort(404)),
         _ => Ok(None),
     }
+}
+
+#[derive(FromRow)]
+struct Candidate {
+    id: uuid::Uuid,
+    connected_by: uuid::Uuid,
+    visibility: String,
+    members_can_publish: bool,
+}
+
+/// The account the actor's posts on a channel go out through when they name none: their own
+/// private account, else the oldest shared account they may publish through. Sharing an account
+/// therefore keeps its connector publishing through it, and the page always shows which profile
+/// that is.
+async fn default_id(tx: &mut Transaction<'_>, access: Access, actor: Author) -> laravel::Result<Option<uuid::Uuid>> {
+    let candidates = tx
+        .query(
+            "SELECT id, connected_by, visibility, members_can_publish FROM social_accounts
+              WHERE workspace_id=$1 AND provider=$3
+                AND ((connected_by=$2 AND visibility='private') OR visibility='workspace')
+              ORDER BY visibility='private' DESC, connected_at, id",
+        )
+        .bind(actor.workspace)
+        .bind(actor.user)
+        .bind(actor.network())
+        .select_as::<Candidate>()
+        .await?;
+    Ok(candidates
+        .into_iter()
+        .find(|candidate| {
+            access.may_use(Grant {
+                connector: candidate.connected_by,
+                visibility: Visibility::stored(&candidate.visibility),
+                members_can_publish: candidate.members_can_publish,
+            })
+        })
+        .map(|candidate| candidate.id))
 }
 
 /// The account a claim used, locked for the rest of the check: who may publish through it, as
@@ -180,15 +207,15 @@ pub(crate) async fn connect(
     tx.query(
         "INSERT INTO social_accounts
             (workspace_id, connected_by, provider, provider_account_id, driver, delivery_target, credential,
-             expires_at, display_name, avatar_url, scopes, connected_at, updated_by, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$2,$12)
+             expires_at, display_name, avatar_url, scopes, connected_at, updated_by, updated_at, profile_checked_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$2,$12,$12)
          ON CONFLICT (workspace_id, connected_by, provider) WHERE visibility = 'private' DO UPDATE SET
             provider_account_id = excluded.provider_account_id, driver = excluded.driver,
             delivery_target = excluded.delivery_target, credential = excluded.credential,
             expires_at = excluded.expires_at, display_name = excluded.display_name,
             avatar_url = excluded.avatar_url, scopes = excluded.scopes, health = 'connected',
             connected_at = excluded.connected_at, updated_by = excluded.updated_by,
-            updated_at = excluded.updated_at",
+            updated_at = excluded.updated_at, profile_checked_at = excluded.profile_checked_at",
     )
     .bind(author.workspace)
     .bind(author.user)
@@ -312,6 +339,65 @@ pub(crate) async fn share(
     schedule::share(tx, workspace, account.grant.connector, &account.provider, id).await
 }
 
+/// Makes a shared account private to its connector again. The connector may, and so may an owner,
+/// but the account always returns to its connector: the credential is their identity, so an owner
+/// never takes it over. Its schedule goes back with it and the switch resets. Posts that someone
+/// else scheduled through it, or that someone else wrote, could not go out through a personal
+/// profile, so they are cancelled; the connector's own keep their place. A delivery the worker
+/// already claimed cannot be recalled, and an uncertain one is never replayed.
+///
+/// The connector may have connected another private account for the network since; a member has
+/// one private account per network, so that answers 409 until they disconnect one of them.
+pub(crate) async fn unshare(
+    tx: &mut Transaction<'_>,
+    access: Access,
+    actor: uuid::Uuid,
+    (workspace, id): (uuid::Uuid, uuid::Uuid),
+) -> laravel::Result<()> {
+    let account = find(tx, workspace, id, Lock::Update)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    access.row(Action::UnshareAccount, account.grant.row())?;
+    if account.grant.visibility != Visibility::Workspace {
+        return Err(laravel::abort(422));
+    }
+    let connector = account.grant.connector;
+    let has_private = tx
+        .query(
+            "SELECT EXISTS(SELECT FROM social_accounts WHERE workspace_id=$1 AND connected_by=$2
+                AND provider=$3 AND visibility='private')",
+        )
+        .bind(workspace)
+        .bind(connector)
+        .bind(&account.provider)
+        .scalar::<bool>()
+        .await?;
+    if has_private == Some(true) {
+        return Err(laravel::abort(409));
+    }
+    // A post queued by code from before accounts has no publisher; it was its author's own.
+    tx.query(
+        "UPDATE publications d SET state='cancelled' FROM posts p
+          WHERE p.id=d.post_id AND d.account_id=$1 AND d.state IN ('queued','scheduled')
+            AND (p.created_by<>$2 OR COALESCE(d.scheduled_by, p.created_by)<>$2)",
+    )
+    .bind(id)
+    .bind(connector)
+    .statement()
+    .await?;
+    schedule::unshare(tx, workspace, connector, &account.provider, id).await?;
+    tx.query(
+        "UPDATE social_accounts SET visibility='private', members_can_publish=false, updated_by=$2, updated_at=$3
+          WHERE id=$1",
+    )
+    .bind(id)
+    .bind(actor)
+    .bind(now())
+    .statement()
+    .await?;
+    Ok(())
+}
+
 /// A change to a shared account.
 #[laravel::input]
 #[validate(authenticated)]
@@ -345,6 +431,11 @@ pub(crate) async fn update(
 }
 
 impl Listed {
+    /// Marks the accounts the reader's channels post through.
+    pub(crate) fn mark_posting(&mut self, channels: [Option<uuid::Uuid>; 2]) {
+        self.posting = channels.contains(&Some(self.id));
+    }
+
     /// Whether the reader may publish through this shared account on `network`.
     pub(crate) fn shared_for(&self, network: &str) -> bool {
         self.visibility == "workspace" && self.can_publish && self.provider == network
@@ -382,6 +473,10 @@ pub(crate) struct Listed {
     can_manage: bool,
     /// Whether the reader may consent to share it: only its connector, while it is private.
     can_share: bool,
+    /// Whether the reader may make it private again: its connector or an owner, while it is shared.
+    can_unshare: bool,
+    /// Whether the reader's posts on its network go out through it unless they pick another.
+    posting: bool,
 }
 
 /// The accounts the reader may see: their own private ones and the workspace's.
@@ -415,6 +510,9 @@ pub(crate) async fn visible(
                 can_manage: grant.visibility == Visibility::Workspace
                     && access.allows(Action::UpdateAccount, grant.row()),
                 can_share: access.allows(Action::ShareAccount, grant.row()),
+                can_unshare: grant.visibility == Visibility::Workspace
+                    && access.allows(Action::UnshareAccount, grant.row()),
+                posting: false,
                 id: entry.id,
                 provider: entry.provider,
                 display_name: entry.display_name,
@@ -426,30 +524,6 @@ pub(crate) async fn visible(
             }
         })
         .collect())
-}
-
-/// The author's account that can deliver now to `target`: its id and provider identity.
-pub(crate) async fn usable(
-    tx: &mut Transaction<'_>,
-    author: Author,
-    target: &str,
-) -> laravel::Result<Option<(uuid::Uuid, String)>> {
-    let row = tx
-        .query(
-            "SELECT id, provider_account_id FROM social_accounts
-              WHERE workspace_id=$1 AND connected_by=$2 AND provider=$3 AND visibility='private'
-                AND driver=$4 AND expires_at>$5 AND delivery_target=$6",
-        )
-        .bind(author.workspace)
-        .bind(author.user)
-        .bind(author.network())
-        .bind(driver(author.threads))
-        .bind(now())
-        .bind(target)
-        .select_one()
-        .await?;
-    row.map(|row| Ok((row.try_get("id")?, row.try_get("provider_account_id")?)))
-        .transpose()
 }
 
 /// Whether the member shared their account for this network and has no private one for it now.

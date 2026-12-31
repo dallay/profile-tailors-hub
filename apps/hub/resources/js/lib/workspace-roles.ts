@@ -1,9 +1,9 @@
-const WORKSPACE_ROLE_LABELS: Record<string, readonly [string, string]> = {
-    owner: ['owner', 'propietario'],
-    member: ['member', 'miembro'],
+const WORKSPACE_ROLE_KEYS: Record<string, string> = {
+    owner: 'common.workspaceRoles.owner',
+    member: 'common.workspaceRoles.member',
 };
 
-export function workspaceRoleLabel(role: string, translate: (en: string, es: string) => string): string {
-    const label = Object.hasOwn(WORKSPACE_ROLE_LABELS, role) ? WORKSPACE_ROLE_LABELS[role] : undefined;
-    return label ? translate(...label) : role;
+export function workspaceRoleLabel(role: string, translate: (key: string) => string): string {
+    const key = Object.hasOwn(WORKSPACE_ROLE_KEYS, role) ? WORKSPACE_ROLE_KEYS[role] : undefined;
+    return key ? translate(key) : role;
 }

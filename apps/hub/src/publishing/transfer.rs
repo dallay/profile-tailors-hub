@@ -129,9 +129,9 @@ async fn preview(
         .query(
             "SELECT
                (SELECT count(*) FROM posts WHERE workspace_id=$1 AND created_by=$2 AND visibility='private'
-                  AND NOT idea AND $3) AS posts,
-               (SELECT count(*) FROM posts WHERE workspace_id=$1 AND created_by=$2 AND visibility='private'
-                  AND idea AND $4) AS ideas,
+                  AND $3) AS posts,
+               (SELECT count(*) FROM ideas WHERE workspace_id=$1 AND created_by=$2 AND visibility='private'
+                  AND $4) AS ideas,
                (SELECT count(*) FROM media_files WHERE workspace_id=$1 AND created_by=$2 AND visibility='private'
                   AND $5) AS media,
                (SELECT count(*) FROM social_accounts WHERE workspace_id=$1 AND connected_by=$2 AND visibility='private') AS connections,
@@ -155,18 +155,24 @@ async fn preview(
     };
     let blocked = tx
         .query(
-            // A moved post whose private image stays behind, and a moved image that a private
-            // post left behind still uses: either would pair a shared row with a private one.
+            // A moved post or idea whose private image stays behind, and a moved image that a
+            // private post or idea left behind still uses: either would pair a shared row with a
+            // private one.
             "SELECT
                (SELECT count(DISTINCT p.id) FROM posts p JOIN post_media i ON i.post_id=p.id
                  JOIN media_files m ON m.id=i.media_id
-                 WHERE p.workspace_id=$1 AND p.created_by=$2 AND p.visibility='private'
-                   AND CASE WHEN p.idea THEN $4 ELSE $3 END
+                 WHERE p.workspace_id=$1 AND p.created_by=$2 AND p.visibility='private' AND $3
+                   AND m.visibility='private' AND NOT $5)
+               + (SELECT count(DISTINCT d.id) FROM ideas d JOIN idea_media i ON i.idea_id=d.id
+                 JOIN media_files m ON m.id=i.media_id
+                 WHERE d.workspace_id=$1 AND d.created_by=$2 AND d.visibility='private' AND $4
                    AND m.visibility='private' AND NOT $5) AS posts_need_images,
                (SELECT count(*) FROM media_files m
                  WHERE m.workspace_id=$1 AND m.created_by=$2 AND m.visibility='private' AND $5
-                   AND EXISTS(SELECT FROM post_media i JOIN posts p ON p.id=i.post_id WHERE i.media_id=m.id AND p.visibility='private'
-                     AND NOT CASE WHEN p.idea THEN $4 ELSE $3 END)) AS images_used_elsewhere",
+                   AND (EXISTS(SELECT FROM post_media i JOIN posts p ON p.id=i.post_id
+                                WHERE i.media_id=m.id AND p.visibility='private' AND NOT $3)
+                     OR EXISTS(SELECT FROM idea_media i JOIN ideas d ON d.id=i.idea_id
+                                WHERE i.media_id=m.id AND d.visibility='private' AND NOT $4))) AS images_used_elsewhere",
         )
         .bind(workspace)
         .bind(author)
@@ -210,15 +216,29 @@ async fn apply(
     tx.query(
         "WITH moved AS (
             UPDATE posts SET visibility='workspace'
-             WHERE workspace_id=$1 AND created_by=$2 AND visibility='private'
-               AND CASE WHEN idea THEN $4 ELSE $3 END
+             WHERE workspace_id=$1 AND created_by=$2 AND visibility='private' AND $3
             RETURNING id, revision)
          INSERT INTO social_transfers(request_id,entity,entity_id,previous_visibility,revision,moved_by,moved_at)
-         SELECT $5,'post',id,'private',revision,$6,$7 FROM moved",
+         SELECT $4,'post',id,'private',revision,$5,$6 FROM moved",
     )
     .bind(workspace)
     .bind(request.author)
     .bind(request.kinds.posts)
+    .bind(id)
+    .bind(actor)
+    .bind(now())
+    .statement()
+    .await?;
+    tx.query(
+        "WITH moved AS (
+            UPDATE ideas SET visibility='workspace'
+             WHERE workspace_id=$1 AND created_by=$2 AND visibility='private' AND $3
+            RETURNING id, revision)
+         INSERT INTO social_transfers(request_id,entity,entity_id,previous_visibility,revision,moved_by,moved_at)
+         SELECT $4,'idea',id,'private',revision,$5,$6 FROM moved",
+    )
+    .bind(workspace)
+    .bind(request.author)
     .bind(request.kinds.ideas)
     .bind(id)
     .bind(actor)
@@ -513,20 +533,27 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
             .bind(id)
             .select()
             .await?;
-        let current_posts: HashMap<uuid::Uuid, (String, i64, Vec<uuid::Uuid>)> = tx
-            .query(
-                "SELECT p.id,p.visibility,p.revision,
-                    (SELECT string_agg(i.media_id::text,',') FROM post_media i WHERE i.post_id=p.id) AS media_ids
-                 FROM posts p
-                 JOIN social_transfers t ON t.entity='post' AND t.entity_id=p.id
-                 WHERE t.request_id=$1 FOR UPDATE OF p",
-            )
-            .bind(id)
-            .select()
-            .await?
-            .into_iter()
-            .map(|row| Ok((row.try_get("id")?, (row.try_get("visibility")?, row.try_get("revision")?, crate::media::ids(row.try_get("media_ids")?)))))
-            .collect::<laravel::Result<_>>()?;
+        // Posts and ideas undo alike: each keeps its revision and its images.
+        let mut current_posts: HashMap<uuid::Uuid, (String, i64, Vec<uuid::Uuid>)> = HashMap::new();
+        for sql in [
+            "SELECT p.id,p.visibility,p.revision,
+                (SELECT string_agg(i.media_id::text,',') FROM post_media i WHERE i.post_id=p.id) AS media_ids
+             FROM posts p
+             JOIN social_transfers t ON t.entity='post' AND t.entity_id=p.id
+             WHERE t.request_id=$1 FOR UPDATE OF p",
+            "SELECT d.id,d.visibility,d.revision,
+                (SELECT string_agg(i.media_id::text,',') FROM idea_media i WHERE i.idea_id=d.id) AS media_ids
+             FROM ideas d
+             JOIN social_transfers t ON t.entity='idea' AND t.entity_id=d.id
+             WHERE t.request_id=$1 FOR UPDATE OF d",
+        ] {
+            for row in tx.query(sql).bind(id).select().await? {
+                current_posts.insert(
+                    row.try_get("id")?,
+                    (row.try_get("visibility")?, row.try_get("revision")?, crate::media::ids(row.try_get("media_ids")?)),
+                );
+            }
+        }
         let current_images: HashMap<uuid::Uuid, String> = tx
             .query(
                 "SELECT m.id,m.visibility FROM media_files m
@@ -544,6 +571,10 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
             .query(
                 "SELECT i.post_id AS id,i.media_id FROM post_media i
                  JOIN social_transfers t ON t.entity='media' AND t.entity_id=i.media_id
+                 WHERE t.request_id=$1
+                 UNION ALL
+                 SELECT i.idea_id,i.media_id FROM idea_media i
+                 JOIN social_transfers t ON t.entity='media' AND t.entity_id=i.media_id
                  WHERE t.request_id=$1",
             )
             .bind(id)
@@ -556,7 +587,7 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
         let (mut posts, mut images, mut missing) = (Vec::new(), Vec::new(), Vec::new());
         for row in &audited {
             let entity_id: uuid::Uuid = row.try_get("entity_id")?;
-            if row.try_get::<String>("entity")? == "post" {
+            if row.try_get::<String>("entity")? != "media" {
                 let revision: Option<i64> = row.try_get("revision")?;
                 match current_posts.get(&entity_id) {
                     Some((visibility, now_revision, media)) => posts.push(MovedPost {
@@ -622,6 +653,13 @@ pub(crate) async fn undo(actor: Author, id: uuid::Uuid, input: Undo) -> laravel:
         tx.query(
             "UPDATE posts SET visibility='private' WHERE id IN
                (SELECT entity_id FROM social_transfers WHERE request_id=$1 AND entity='post' AND undo_outcome='restored')",
+        )
+        .bind(id)
+        .statement()
+        .await?;
+        tx.query(
+            "UPDATE ideas SET visibility='private' WHERE id IN
+               (SELECT entity_id FROM social_transfers WHERE request_id=$1 AND entity='idea' AND undo_outcome='restored')",
         )
         .bind(id)
         .statement()

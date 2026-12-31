@@ -12,7 +12,12 @@ import ComposerNoChannels from '@/features/social/components/ComposerNoChannels.
 import ComposerPreviewPane from '@/features/social/components/ComposerPreviewPane.vue';
 import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
 import { usePostLabels } from '@/features/social/composables/usePostLabels';
-import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import {
+    boundAccount,
+    channelAccount,
+    postAccount,
+    type ChannelAccount,
+} from '@/features/social/domain/account-shares';
 import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
 import { previewAuthor } from '@/features/social/domain/preview';
 import { cn } from '@/lib/utils';
@@ -59,11 +64,18 @@ const {
     uploads,
 } = usePostComposerContext();
 
-/** The profile a channel's post goes out as: the reader's own account there, or the post's author. */
+/** The profile a channel's post goes out as: the account it goes through, or the post's author. */
 function authorFor(evaluation: ChannelEvaluation) {
-    const account = selected.value && !selected.value.mine ? undefined : ownAccount(props.accounts, evaluation.network);
-    const name = account?.displayName || authorName.value || channelDisplayName(evaluation.network);
-    return previewAuthor(name, account?.avatarUrl);
+    const entry = selected.value;
+    const usePostProfile = entry && (!editable.value || Boolean(boundAccount(entry)));
+    const account =
+        entry && usePostProfile
+            ? postAccount(props.accounts, entry)
+            : channelAccount(props.accounts, entry?.network ?? evaluation.network);
+    const profile =
+        entry && !entry.mine && !usePostProfile && account?.visibility !== 'workspace' ? undefined : account;
+    const name = profile?.displayName || authorName.value || channelDisplayName(evaluation.network);
+    return previewAuthor(name, profile?.avatarUrl);
 }
 /** While customizing, one channel's post is open; the others fold to a line. */
 const openChannel = ref<string>();
@@ -97,9 +109,7 @@ const panels = computed(() => [
                 <DialogTitle
                     >{{
                         selected
-                            ? selected.idea
-                                ? t('social.composer.editIdea')
-                                : t('social.composer.editPost', { state: stateLabel(selected.state) })
+                            ? t('social.composer.editPost', { state: stateLabel(selected.state) })
                             : t('social.composer.createPost')
                     }}
                 </DialogTitle>

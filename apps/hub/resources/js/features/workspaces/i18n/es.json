@@ -1,0 +1,109 @@
+{
+    "title": "Espacios de trabajo",
+    "switch": "Cambiar de espacio",
+    "choose": "Elige un espacio",
+    "add": "Añadir espacio",
+    "all": "Todos los espacios",
+    "create": {
+        "title": "Crear espacio de trabajo",
+        "description": "Crea un espacio de trabajo para tu equipo.",
+        "name": "Nombre del espacio",
+        "submit": "Crear espacio de trabajo",
+        "new": "Nuevo espacio de trabajo"
+    },
+    "table": {
+        "workspace": "Espacio de trabajo",
+        "actions": "Acciones",
+        "role": "Rol",
+        "name": "Nombre",
+        "actionsFor": "Acciones para {name}"
+    },
+    "archived": {
+        "title": "Espacios archivados",
+        "link": "Archivados",
+        "recoverTitle": "Recuperar un espacio",
+        "recoverDescription": "Puedes restaurar un espacio vacío durante 30 días.",
+        "restore": "Restaurar",
+        "emptyTitle": "No hay espacios para recuperar",
+        "emptyDescription": "Aquí aparecerán los espacios archivados que puedes restaurar."
+    },
+    "index": {
+        "description": "Administra los espacios de trabajo a los que perteneces.",
+        "yours": "Tus espacios de trabajo",
+        "yoursDescription": "Cambia de espacio de trabajo o abre su configuración.",
+        "searchLabel": "Buscar espacios de trabajo",
+        "searchPlaceholder": "Buscar espacios de trabajo…",
+        "current": "Actual",
+        "emptyTitle": "No se encontraron espacios de trabajo",
+        "emptySearch": "Prueba otra búsqueda.",
+        "emptyDescription": "Crea un espacio o únete con una invitación."
+    },
+    "join": {
+        "title": "Unirse a un espacio",
+        "description": "Usa el enlace de invitación enviado a tu cuenta verificada.",
+        "invitationLabel": "Enlace o código de invitación",
+        "accept": "Aceptar invitación"
+    },
+    "invitations": {
+        "accepted": "Aceptada",
+        "expired": "Vencida",
+        "pending": "Pendiente",
+        "revoked": "Revocada"
+    },
+    "settings": {
+        "title": "Configuración del espacio",
+        "updated": "Espacio de trabajo actualizado.",
+        "enterCurrentPassword": "Escribe tu contraseña actual.",
+        "personal": "Espacio personal",
+        "team": "Espacio de equipo",
+        "sections": "Secciones de configuración del espacio",
+        "passwordConfirmation": "Confirmación de contraseña",
+        "tabs": {
+            "general": "General",
+            "members": "Miembros",
+            "invitations": "Invitaciones",
+            "danger": "Zona de riesgo"
+        },
+        "details": {
+            "title": "Detalles del espacio",
+            "description": "Administra el nombre que ven los miembros del espacio.",
+            "name": "Nombre del espacio",
+            "saveName": "Guardar nombre",
+            "ownerOnly": "Solo el propietario puede cambiar el nombre de este espacio."
+        },
+        "members": {
+            "description": "Administra quién tiene acceso a este espacio.",
+            "you": "tú",
+            "transferTitle": "¿Transferir la propiedad?",
+            "transferDescription": "Esta persona será propietaria y tú pasarás a ser miembro.",
+            "transfer": "Transferir propiedad",
+            "removeTitle": "¿Quitar a este miembro?",
+            "removeDescription": "Perderá el acceso a este espacio.",
+            "remove": "Quitar miembro"
+        },
+        "invitations": {
+            "description": "Crea un enlace de un solo uso y compártelo con la persona invitada.",
+            "email": "Correo de invitación",
+            "generate": "Generar enlace de invitación",
+            "copyLink": "Copia este enlace ahora.",
+            "table": {
+                "email": "Correo electrónico",
+                "status": "Estado"
+            },
+            "revokeTitle": "¿Revocar la invitación?",
+            "revokeDescription": "El enlace de invitación dejará de funcionar.",
+            "revoke": "Revocar",
+            "empty": "Todavía no hay invitaciones."
+        },
+        "danger": {
+            "title": "Salir o eliminar el espacio",
+            "description": "Transfiere la propiedad antes de salir si quedan miembros. Un espacio vacío se archiva durante 30 días.",
+            "leaveTitle": "¿Salir del espacio?",
+            "leaveDescription": "Perderás el acceso a este espacio.",
+            "leave": "Salir del espacio",
+            "deleteTitle": "¿Eliminar el espacio permanentemente?",
+            "deleteDescription": "Esta acción no se puede deshacer. Escribe tu contraseña actual para confirmar.",
+            "delete": "Eliminar el espacio permanentemente"
+        }
+    }
+}

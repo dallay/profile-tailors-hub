@@ -1,14 +1,13 @@
 <script lang="ts" setup>
 import { computed, ref, toRefs } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { I18nT, useI18n } from 'vue-i18n';
 import { Link } from '@inertiajs/vue3';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
-import { t } from '@/lib/locale';
 import NewsletterSubscriberImport from './NewsletterSubscriberImport.vue';
 import { type Subscriber, useNewsletterWorkspace } from './workspace';
 
-const { t: tr } = useI18n();
+const { t } = useI18n();
 const workspace = useNewsletterWorkspace();
 const { subscriberForm, actionForm, busy, isOwner, path, mutationUrl, requestOptions, clearErrors, tabUrl } = workspace;
 const { subscribers, activeSegment } = toRefs(workspace.props);
@@ -48,18 +47,21 @@ function confirmUnsubscribe() {
 <template>
     <div v-if="activeSegment" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
         <p class="text-sm">
-            {{ t('Segment: ', 'Segmento: ') }}<span class="font-medium">{{ activeSegment.name }}</span> ·
-            {{ activeSegment.subscriberCount }}
-            {{ t('matching subscribers', 'suscriptores coincidentes') }}
+            <I18nT keypath="newsletters.subscribers.segmentCount" scope="global">
+                <template #name>
+                    <span class="font-medium">{{ activeSegment.name }}</span>
+                </template>
+                <template #count>{{ activeSegment.subscriberCount }}</template>
+            </I18nT>
         </p>
         <Button as-child size="sm" variant="outline">
-            <Link :href="allSubscribersUrl">{{ t('Clear segment', 'Quitar segmento') }}</Link>
+            <Link :href="allSubscribersUrl">{{ t('newsletters.subscribers.clearSegment') }}</Link>
         </Button>
     </div>
     <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveSubscriber">
-        <h2 class="font-semibold">{{ t('Add subscriber', 'Añadir suscriptor') }}</h2>
+        <h2 class="font-semibold">{{ t('newsletters.subscribers.addTitle') }}</h2>
         <label class="grid gap-1 text-sm"
-            >{{ t('Email', 'Correo electrónico')
+            >{{ t('newsletters.subscribers.email')
             }}<input
                 v-model="subscriberForm.email"
                 :disabled="busy"
@@ -72,11 +74,11 @@ function confirmUnsubscribe() {
             {{ subscriberForm.errors.email }}
         </p>
         <label class="grid gap-1 text-sm"
-            >{{ t('Consent evidence', 'Evidencia de consentimiento')
+            >{{ t('newsletters.subscribers.consentEvidence')
             }}<input
                 v-model="subscriberForm.consent_source"
                 :disabled="busy"
-                :placeholder="t('How and when was consent given?', '¿Cómo y cuándo dio su consentimiento?')"
+                :placeholder="t('newsletters.subscribers.consentPlaceholder')"
                 class="rounded-md border bg-background p-2"
                 maxlength="500"
                 required
@@ -86,21 +88,18 @@ function confirmUnsubscribe() {
         </p>
         <label class="flex items-start gap-2 text-sm"
             ><input v-model="subscriberForm.confirmed" :disabled="busy" class="mt-1" required type="checkbox" />{{
-                t(
-                    'I have permission to send this person newsletters.',
-                    'Tengo permiso para enviar boletines a esta persona.',
-                )
+                t('newsletters.subscribers.confirmConsent')
             }}</label
         >
         <p v-if="subscriberForm.errors.confirmed" class="text-sm text-destructive" role="alert">
             {{ subscriberForm.errors.confirmed }}
         </p>
-        <Button :disabled="busy" class="w-fit" type="submit">{{ t('Add subscriber', 'Añadir suscriptor') }}</Button>
+        <Button :disabled="busy" class="w-fit" type="submit">{{ t('newsletters.subscribers.add') }}</Button>
     </form>
     <NewsletterSubscriberImport v-if="isOwner" />
     <section v-if="isOwner && subscribers" class="max-w-2xl divide-y rounded-lg border">
         <p v-if="!subscribers.data.length" class="p-4 text-sm text-muted-foreground">
-            {{ t('No subscribers yet.', 'Todavía no hay suscriptores.') }}
+            {{ t('newsletters.subscribers.empty') }}
         </p>
         <div
             v-for="subscriber in subscribers.data"
@@ -112,10 +111,10 @@ function confirmUnsubscribe() {
                 <p class="text-sm text-muted-foreground">
                     {{
                         subscriber.status === 'subscribed'
-                            ? t('Subscribed', 'Suscrito')
+                            ? t('newsletters.subscribers.status.subscribed')
                             : subscriber.status === 'pending'
-                              ? t('Awaiting confirmation', 'Pendiente de confirmación')
-                              : t('Unsubscribed', 'Dado de baja')
+                              ? t('newsletters.subscribers.status.pending')
+                              : t('newsletters.subscribers.status.unsubscribed')
                     }}
                     · {{ subscriber.consent_source }}
                 </p>
@@ -126,13 +125,13 @@ function confirmUnsubscribe() {
                 size="sm"
                 variant="outline"
                 @click="unsubscribe(subscriber.id)"
-                >{{ t('Record unsubscribe', 'Registrar baja') }}
+                >{{ t('newsletters.subscribers.recordUnsubscribe') }}
             </Button>
         </div>
     </section>
     <nav
         v-if="isOwner && subscribers && (subscribers.previous_page_url || subscribers.next_page_url)"
-        :aria-label="t('Subscriber pages', 'Páginas de suscriptores')"
+        :aria-label="t('newsletters.subscribers.pages')"
         class="flex max-w-2xl justify-between"
     >
         <Link
@@ -141,7 +140,7 @@ function confirmUnsubscribe() {
             class="text-brand-red-text underline"
             preserve-state
         >
-            {{ t('Previous subscribers', 'Suscriptores anteriores') }}
+            {{ t('newsletters.subscribers.previous') }}
         </Link>
         <span v-else />
         <Link
@@ -150,17 +149,17 @@ function confirmUnsubscribe() {
             class="text-brand-red-text underline"
             preserve-state
         >
-            {{ t('More subscribers', 'Más suscriptores') }}
+            {{ t('newsletters.subscribers.more') }}
         </Link>
     </nav>
     <ConfirmActionDialog
         :busy="busy"
-        :confirm-label="tr('common.confirm.newsletters.unsubscribeConfirm')"
-        :description="tr('common.confirm.newsletters.unsubscribeDescription')"
+        :confirm-label="t('common.confirm.newsletters.unsubscribeConfirm')"
+        :description="t('common.confirm.newsletters.unsubscribeDescription')"
         :open="Boolean(pendingUnsubscribe)"
         :title="
             pendingUnsubscribe
-                ? tr('common.confirm.newsletters.unsubscribeTitle', { email: pendingUnsubscribe.email })
+                ? t('common.confirm.newsletters.unsubscribeTitle', { email: pendingUnsubscribe.email })
                 : ''
         "
         confirm-variant="destructive"

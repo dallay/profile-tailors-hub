@@ -1,14 +1,15 @@
 <script lang="ts" setup>
 import { Head } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { t } from '@/lib/locale';
 
 defineProps<{
     publication: { id: string; name: string; description: string; accentColor: string };
     issues: { id: string; subject: string; body: string; sentCount: number }[];
     recommendations: { id: string; name: string; url: string; description: string }[];
 }>();
+const { t } = useI18n();
 </script>
 
 <template>
@@ -16,7 +17,7 @@ defineProps<{
     <main class="mx-auto grid min-h-svh w-full max-w-3xl content-start gap-8 px-4 py-10 sm:px-8">
         <header class="grid gap-3 border-b pb-6">
             <p class="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-                {{ t('Newsletter archive', 'Archivo de boletines') }}
+                {{ t('newsletters.archive.title') }}
             </p>
             <span
                 :style="{ backgroundColor: publication.accentColor }"
@@ -42,17 +43,13 @@ defineProps<{
         </div>
         <Empty v-else>
             <EmptyHeader>
-                <EmptyTitle as="h2"
-                    >{{ t('No issues published yet', 'Todavía no hay ediciones publicadas') }}
-                </EmptyTitle>
-                <EmptyDescription
-                    >{{ t('Published issues will appear here.', 'Las ediciones publicadas aparecerán aquí.') }}
-                </EmptyDescription>
+                <EmptyTitle as="h2">{{ t('newsletters.archive.emptyTitle') }} </EmptyTitle>
+                <EmptyDescription>{{ t('newsletters.archive.emptyDescription') }} </EmptyDescription>
             </EmptyHeader>
         </Empty>
         <section v-if="recommendations.length" aria-labelledby="newsletter-recommendations-title" class="grid gap-3">
             <h2 id="newsletter-recommendations-title" class="text-xl font-semibold">
-                {{ t('Recommended newsletters', 'Boletines recomendados') }}
+                {{ t('newsletters.archive.recommendations') }}
             </h2>
             <ul class="grid gap-3 sm:grid-cols-2">
                 <li v-for="recommendation in recommendations" :key="recommendation.id">

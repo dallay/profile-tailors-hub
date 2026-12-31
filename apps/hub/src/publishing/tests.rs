@@ -126,6 +126,29 @@ async fn respond(State(state): State<MockState>, request: Request<Body>) -> Resp
         parts.headers.get("authorization").and_then(|value| value.to_str().ok()) == Some("Bearer revoked-token");
     let (status, body) = match (parts.method.as_str(), parts.uri.path()) {
         ("POST", "/rest/posts") if revoked => (StatusCode::UNAUTHORIZED, Some("{}")),
+        ("GET", "/v2/userinfo") if revoked => (StatusCode::UNAUTHORIZED, Some("{}")),
+        ("GET", "/v1.0/me")
+            if parts
+                .uri
+                .query()
+                .is_some_and(|query| query.contains("access_token=revoked-token")) =>
+        {
+            (
+                StatusCode::BAD_REQUEST,
+                Some(r#"{"error":{"message":"Error validating access token","type":"OAuthException","code":190}}"#),
+            )
+        }
+        ("GET", "/v1.0/me")
+            if parts
+                .uri
+                .query()
+                .is_some_and(|query| query.contains("access_token=busy-token")) =>
+        {
+            (
+                StatusCode::BAD_REQUEST,
+                Some(r#"{"error":{"message":"Please retry","code":2}}"#),
+            )
+        }
         ("POST", "/oauth/v2/accessToken") => (
             StatusCode::OK,
             Some(
@@ -269,6 +292,69 @@ async fn threads_profile_details_name_the_member_and_keep_only_a_secure_picture(
             .starts_with("/v1.0/me?fields=id%2Cusername%2Cname%2Cthreads_profile_picture_url")
     );
     assert!(requests[0].uri.contains("access_token=mock-threads-long-token"));
+}
+
+#[tokio::test]
+async fn a_profile_asked_again_tells_a_new_picture_from_a_rejected_credential() {
+    use super::infrastructure::{ProfileLookup, linkedin_profile};
+    let mock = MockServer::start().await;
+    let http = Client::new();
+    let found = |lookup| match lookup {
+        ProfileLookup::Found { name, picture } => Some((name, picture)),
+        ProfileLookup::Rejected | ProfileLookup::Unavailable => None,
+    };
+
+    assert_eq!(
+        found(linkedin_profile(&http, &mock.base_url, "mock-linkedin-token").await),
+        Some((
+            Some("Mock Member".to_owned()),
+            Some("https://media.example/mock.jpg".to_owned())
+        ))
+    );
+    assert!(matches!(
+        linkedin_profile(&http, &mock.base_url, "revoked-token").await,
+        ProfileLookup::Rejected
+    ));
+    assert_eq!(
+        found(threads::lookup_profile(&http, &mock.base_url, "mock-threads-long-token").await),
+        Some((
+            Some("Mock Threads Member".to_owned()),
+            Some("https://media.example/threads.jpg".to_owned())
+        ))
+    );
+    // Meta's OAuth error 190 means the token is gone; any other error is worth asking again later.
+    assert!(matches!(
+        threads::lookup_profile(&http, &mock.base_url, "revoked-token").await,
+        ProfileLookup::Rejected
+    ));
+    assert!(matches!(
+        threads::lookup_profile(&http, &mock.base_url, "busy-token").await,
+        ProfileLookup::Unavailable
+    ));
+    // An unreachable provider is not a rejection either.
+    assert!(matches!(
+        linkedin_profile(&http, "http://127.0.0.1:9", "mock-linkedin-token").await,
+        ProfileLookup::Unavailable
+    ));
+}
+
+#[test]
+fn profile_pictures_are_secure_urls_or_inline_images_from_local_wiremock() {
+    let picture = |value: &str, base: &str| infrastructure::profile_picture(Some(value.to_owned()), base);
+    let inline = "data:image/svg+xml;base64,PHN2Zy8+";
+
+    assert_eq!(
+        picture("https://media.licdn.com/me.jpg", "https://api.linkedin.com").as_deref(),
+        Some("https://media.licdn.com/me.jpg")
+    );
+    assert_eq!(picture(inline, "http://localhost:8089").as_deref(), Some(inline));
+    assert_eq!(
+        picture(inline, "http://social-api-wiremock:8080").as_deref(),
+        Some(inline)
+    );
+    assert_eq!(picture(inline, "https://graph.threads.net"), None);
+    assert_eq!(picture("http://localhost:8089/me.svg", "http://localhost:8089"), None);
+    assert_eq!(picture("data:text/html;base64,PHA+", "http://localhost:8089"), None);
 }
 
 #[test]

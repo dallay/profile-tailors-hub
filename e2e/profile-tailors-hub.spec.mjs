@@ -28,7 +28,12 @@ async function startSocial(page, user) {
     const response = await page.request.post(url, { headers, maxRedirects: 0, ...options });
     expect(response.status(), path).toBeLessThan(400);
   };
-  return { workspace, send };
+  // Ideas live on their own board, outside Social.
+  const idea = async (data) => {
+    const response = await page.request.post(new URL(`/w/${workspace}/ideas`, base).toString(), { headers, data });
+    expect(response.status(), "ideas").toBeLessThan(400);
+  };
+  return { workspace, send, idea };
 }
 
 const socialVariants = [
@@ -1128,7 +1133,7 @@ test("Social composer writes once, then customizes each network against its own 
 
 test("Social post lists show their counts and keep the channel", async ({ page }) => {
   test.setTimeout(150_000);
-  const { workspace, send } = await startSocial(page, { name: "Social Lists User", email: "social-lists@example.test" });
+  const { workspace, send, idea } = await startSocial(page, { name: "Social Lists User", email: "social-lists@example.test" });
   // The only slot is three days ahead (Monday is 1), so the queued post cannot fall due mid-test.
   const weekday = ((new Date().getUTCDay() + 3) % 7) || 7;
   const form = { time_zone: "UTC", enabled: "true", "slots[0][weekday]": String(weekday), "slots[0][local_time]": "08:00" };
@@ -1138,11 +1143,11 @@ test("Social post lists show their counts and keep the channel", async ({ page }
     ["list-draft-a", "save"],
     ["list-draft-b", "save"],
     ["list-queued", "queue"],
-    ["list-idea", "idea"],
   ]) {
     const data = { request_key: key, action, body: `Post ${key}`, driver: "simulated", expected_delivery_target: "simulated" };
     await send("posts", { data });
   }
+  await idea({ request_key: "list-idea", title: "Post list-idea", body: "" });
 
   for (const variant of socialVariants) {
     const english = await showVariant(page, variant, `/w/${workspace}/publishing?view=drafts&network=linkedin`);
@@ -1262,7 +1267,7 @@ test.describe("Social month calendar", () => {
 
   test("folds busy days and counts drafts without a date", async ({ page }) => {
     test.setTimeout(150_000);
-    const { workspace, send } = await startSocial(page, {
+    const { workspace, send, idea } = await startSocial(page, {
       name: "Social Calendar User",
       email: "social-calendar@example.test",
     });
@@ -1277,7 +1282,7 @@ test.describe("Social month calendar", () => {
       await send("posts", { data: { ...data, zone: "UTC", driver: "simulated", expected_delivery_target: "simulated" } });
     }
     await send("posts", { data: { request_key: "undated-draft", action: "save", body: "Draft waiting for a time" } });
-    await send("posts", { data: { request_key: "undated-idea", action: "idea", body: "Idea without a time" } });
+    await idea({ request_key: "undated-idea", title: "Idea without a time", body: "" });
 
     const wide = { name: "wide-dark-en", width: 1600, height: 900, theme: "dark", language: "en" };
     for (const variant of [...socialVariants, wide]) {
@@ -1310,7 +1315,11 @@ test.describe("Social month calendar", () => {
       await expect(fewer).toHaveAttribute("aria-expanded", "true");
       await busy.first().evaluate((entry) => entry.scrollIntoView({ block: "center" }));
       await captureVariant(page, `social-week-expanded-${variant.name}`);
+      // A scheduled post opens beside itself; Edit takes it to the composer.
       await busy.nth(4).click();
+      const details = page.getByRole("dialog", { name: english ? /^Post by / : /^Publicación de / });
+      await expect(details).toContainText("Busy day post 5");
+      await details.getByRole("button", { name: english ? "Edit post" : "Editar publicación" }).click();
       await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue("Busy day post 5");
       await page.keyboard.press("Escape");
 
@@ -1542,7 +1551,7 @@ test.describe("Social long channels", () => {
   });
 });
 
-test("Social Ideas, Drafts, and Media Library show their own workspace content", async ({
+test("Social Drafts and Media Library show their own workspace content, and ideas go to the Ideas board", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -1563,34 +1572,28 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   );
   expect(Boolean(csrf), "browser CSRF cookie").toBe(true);
 
-  for (const post of [
-    { request_key: "social-views-idea", action: "idea", body: "Idea for the Social product" },
-    { request_key: "social-views-draft", action: "save", body: "Draft for the Social product" },
+  const headers = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") };
+  for (const [path, data] of [
+    ["ideas", { request_key: "social-views-idea", body: "Idea for the Social product" }],
+    ["publishing/posts?network=linkedin", { request_key: "social-views-draft", action: "save", body: "Draft for the Social product" }],
   ]) {
-    const response = await page.request.post(
-      new URL(`/w/${workspace}/publishing/posts?network=linkedin`, base).toString(),
-      {
-        data: post,
-        headers: {
-          Accept: "application/json",
-          "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? ""),
-        },
-      },
-    );
-    expect(response.ok()).toBe(true);
+    const response = await page.request.post(new URL(`/w/${workspace}/${path}`, base).toString(), { data, headers });
+    expect(response.ok(), path).toBe(true);
   }
 
+  // The old Social ideas view now opens the Ideas board.
   await page.goto(`/w/${workspace}/publishing?view=ideas&network=linkedin`);
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/ideas$`));
   const productNavigation = page.getByRole("navigation", { name: "Product navigation" });
   await expect(productNavigation.getByRole("link", { name: "Ideas", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await expect(page.getByRole("heading", { name: "Ideas", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Idea for the Social product/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Idea for the Social product/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Draft for the Social product/ })).toHaveCount(0);
 
-  await productNavigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
   await expect(page).toHaveURL(/view=drafts/);
   await expect(page.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Draft for the Social product/ })).toBeVisible();
@@ -1622,9 +1625,10 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   await expect(picker).toHaveCount(0);
   await expect(editor.getByRole("list", { name: "Post images" }).locator("img")).toHaveCount(1);
   await editor.getByRole("button", { name: "Save idea", exact: true }).click();
-  await expect(page).toHaveURL(/view=ideas/);
-  await expect(page.getByRole("button", { name: /Idea created in the editor/ })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/ideas$`));
+  await expect(page.getByRole("button", { name: /Idea created in the editor/ }).first()).toBeVisible();
 
+  await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
   await productNavigation.getByRole("link", { name: "Preferences", exact: true }).click();
   await expect(page).toHaveURL(/view=preferences/);
   await expect(page.getByRole("heading", { name: "Posting schedule", exact: true })).toBeVisible();

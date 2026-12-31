@@ -7,6 +7,7 @@ pub(crate) use domain::capability;
 pub(crate) mod infrastructure;
 pub(crate) mod listing;
 pub(crate) mod oauth;
+pub mod profiles;
 pub(crate) mod schedule;
 pub(crate) mod transfer;
 

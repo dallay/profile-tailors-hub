@@ -23,8 +23,6 @@ const { t } = useI18n();
 const { stateLabel, errorText } = usePostLabels();
 const emptyState = computed(() => {
     switch (props.view) {
-        case 'ideas':
-            return [t('social.page.empty.ideas.title'), t('social.page.empty.ideas.description')];
         case 'drafts':
             return [t('social.page.empty.drafts.title'), t('social.page.empty.drafts.description')];
         case 'queue':
@@ -40,11 +38,7 @@ const emptyState = computed(() => {
 const emptyListActions = computed<EmptyStateAction[]>(() => {
     if (props.view === 'attention') return [];
     const primaryLabel =
-        props.view === 'ideas'
-            ? t('social.page.emptyActions.idea')
-            : props.view === 'drafts'
-              ? t('social.page.emptyActions.draft')
-              : t('social.page.emptyActions.post');
+        props.view === 'drafts' ? t('social.page.emptyActions.draft') : t('social.page.emptyActions.post');
     const actions: EmptyStateAction[] = [{ label: primaryLabel, onClick: () => emit('create') }];
     if (!props.connected && props.driver !== 'disabled') {
         actions.push({

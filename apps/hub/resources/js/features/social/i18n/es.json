@@ -36,7 +36,6 @@
         "noFreeSlot": "No hay huecos libres en los próximos 14 días. Elige una fecha.",
         "needsTimes": "La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.",
         "overLimit": "{count} carácter por encima del límite de {network} | {count} caracteres por encima del límite de {network}",
-        "editIdea": "Editar idea",
         "editPost": "Editar publicación · {state}",
         "createPost": "Crear publicación",
         "panels": "Paneles del editor",
@@ -52,7 +51,6 @@
         "onlyAuthor": "Solo {author} puede enviar esta publicación, con su propia conexión.",
         "channelSeparator": " y ",
         "connectToSend": "Conecta {channels} para publicar, encolar o programar. Aún puedes guardar como idea o borrador.",
-        "deleteIdea": "Eliminar idea",
         "deleteDraft": "Eliminar borrador",
         "cancelDelivery": "Cancelar envío",
         "saveIdea": "Guardar idea",
@@ -71,7 +69,10 @@
         "resetChannel": "Usar la publicación común",
         "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí.",
         "editChannel": "Editar la publicación de {network}",
-        "emptyChannel": "Todavía sin texto"
+        "emptyChannel": "Todavía sin texto",
+        "errors": {
+            "authorOnly": "Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla."
+        }
     },
     "calendar": {
         "weekly": "Calendario semanal de publicaciones",
@@ -135,6 +136,23 @@
             "state": "Publicada",
             "details": "Abrir la publicación completa",
             "live": "Ver publicación en vivo"
+        },
+        "details": {
+            "label": "Publicación de {author}, {when}",
+            "noTime": "Sin hora",
+            "scheduledFor": "Programada para el {when}",
+            "publishedOn": "Publicada el {when}",
+            "reschedule": "Reprogramar",
+            "rescheduleTitle": "Elige una nueva hora",
+            "back": "Volver",
+            "saveTime": "Reprogramar",
+            "publishNow": "Publicar ahora",
+            "edit": "Editar publicación",
+            "more": "Más acciones",
+            "moveToDrafts": "Mover a borradores",
+            "duplicate": "Duplicar publicación",
+            "cancel": "Cancelar envío",
+            "delete": "Eliminar publicación"
         }
     },
     "queue": {
@@ -179,7 +197,8 @@
             "5": "Viernes",
             "6": "Sábado",
             "7": "Domingo"
-        }
+        },
+        "ownerOnly": "Solo los propietarios del workspace cambian el calendario de publicación de una cuenta compartida."
     },
     "delivery": {
         "access_check": "El Hub no pudo confirmar el acceso antes del envío. No se publicó nada; vuelve a ponerla en cola.",
@@ -229,7 +248,8 @@
             "requestSent": "Solicitud enviada. Un propietario de este espacio decide.",
             "shared": "La cuenta ya está compartida.",
             "rejected": "Solicitud rechazada. La cuenta sigue privada.",
-            "withdrawn": "Solicitud retirada. La cuenta sigue privada."
+            "withdrawn": "Solicitud retirada. La cuenta sigue privada.",
+            "unshared": "La cuenta vuelve a ser privada de quien la conectó."
         },
         "name": {
             "profile": "{name}",
@@ -247,7 +267,8 @@
             "conflict": "Esto cambió mientras tanto, o el espacio ya comparte este perfil. La lista ya muestra su estado actual.",
             "forbidden": "Solo un propietario del espacio puede hacer esto.",
             "missing": "Esta cuenta o solicitud ya no está disponible.",
-            "other": "No se pudo completar la solicitud. Inténtalo de nuevo."
+            "other": "No se pudo completar la solicitud. Inténtalo de nuevo.",
+            "unshareConflict": "Quien la conectó tiene otra cuenta en esta red. Primero debe desconectar una de las dos."
         },
         "rule": {
             "members": "Los miembros pueden publicar a través de ella",
@@ -256,6 +277,13 @@
         "switched": {
             "members": "Los miembros ya pueden publicar a través de {name}.",
             "owners": "Ahora solo los propietarios pueden publicar a través de {name}. Las publicaciones que los miembros programaron a través de ella no se enviarán."
+        },
+        "stop": {
+            "action": "Dejar de compartir",
+            "title": "¿Dejar de compartir {name}?",
+            "description": "Vuelve a ser privada de quien la conectó, con su calendario de publicación. Las publicaciones que otra persona escribió o programó por ella se cancelan; las de quien la conectó mantienen su hora. Una publicación que ya se está enviando no se puede detener.",
+            "confirm": "Dejar de compartir",
+            "keep": "Mantener compartida"
         }
     },
     "workspaceSharing": {
@@ -413,7 +441,6 @@
         "postsAcross": "Publicaciones en todos los canales",
         "postsOn": "Publicaciones en {network}",
         "title": {
-            "ideas": "Ideas",
             "drafts": "Borradores",
             "media": "Biblioteca de medios",
             "queue": "Cola",
@@ -451,10 +478,6 @@
             "list": "Todas"
         },
         "empty": {
-            "ideas": {
-                "title": "Todavía no hay ideas",
-                "description": "Guarda una idea para retomarla después."
-            },
             "drafts": {
                 "title": "Todavía no hay borradores",
                 "description": "Los borradores que guardes aparecerán aquí."
@@ -477,7 +500,6 @@
             }
         },
         "emptyActions": {
-            "idea": "Guardar una idea",
             "draft": "Crear un borrador",
             "post": "Crear una publicación",
             "simulator": "Configurar simulador",

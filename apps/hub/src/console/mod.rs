@@ -8,6 +8,10 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.command("outbox:dispatch").every_minute();
     schedule.command("publishing:dispatch").every_minute();
+    schedule
+        .command("publishing:refresh-profiles")
+        .hourly()
+        .without_overlapping();
     schedule.command("newsletters:dispatch").every_minute();
     schedule.command("workflow:recover").every_minute();
     schedule
@@ -41,6 +45,14 @@ async fn recover_newsletter_outbox(console: &mut laravel::console::Console) -> l
 #[laravel::console::command("publishing:dispatch")]
 async fn dispatch_publications() -> laravel::Result<()> {
     crate::publishing::worker::dispatch_due().await
+}
+
+/// Reads again the name and picture of the channel accounts whose turn it is.
+#[laravel::console::command("publishing:refresh-profiles")]
+async fn refresh_profiles(console: &mut laravel::console::Console) -> laravel::Result<()> {
+    let updated = crate::publishing::profiles::refresh_due().await?;
+    console.info(format!("Refreshed {updated} channel account profile(s)."));
+    Ok(())
 }
 
 #[laravel::console::command("workspaces:purge-expired")]

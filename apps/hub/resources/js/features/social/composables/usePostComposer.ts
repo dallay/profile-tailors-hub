@@ -2,6 +2,7 @@ import type { CalendarDate } from '@internationalized/date';
 import { usePage } from '@inertiajs/vue3';
 import { computed, inject, type InjectionKey, provide, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { boundAccount } from '@/features/social/domain/account-shares';
 import { calendarDate } from '@/features/social/domain/calendar';
 import {
     defaultChannels,
@@ -25,7 +26,6 @@ import type { PublishingPost } from '@/features/social/domain/posts';
 import { nextFreeSlot as queueSlotAfter } from '@/features/social/domain/queue';
 import { instant, wallTime } from '@/features/social/domain/time';
 import type { PublishingView } from '@/lib/application-navigation';
-import { t as legacyT } from '@/lib/locale';
 import { formatRequestError, type RequestErrorRecovery } from '@/lib/request-errors';
 import { post, RequestError } from '@/lib/workspace-requests';
 
@@ -88,6 +88,8 @@ export function usePostComposer(
     let requestKey = '';
     let connectTarget: PublishingChannelKey | undefined;
     let retryTarget: PublishingChannelKey | undefined;
+    /** Set while an action is taken from beside a calendar entry: the composer stays shut and the page stays put. */
+    let inPlace = false;
 
     const errorActionLabel = computed(() => {
         if (!error.value) return undefined;
@@ -168,7 +170,7 @@ export function usePostComposer(
             return t('social.composer.mocked');
         }
         const targets = composerChannels.value.map((net) => props.channels[net].deliveryTarget);
-        if (targets.some((target) => target === null)) {
+        if (targets.includes(null)) {
             return t('social.composer.incomplete');
         }
         if (targets.length > 0 && targets.every((target) => target === 'wiremock')) {
@@ -195,7 +197,7 @@ export function usePostComposer(
     const editable = computed(
         () =>
             !selected.value ||
-            (['draft', 'failed', 'cancelled', 'scheduled', 'mocked'].includes(selected.value.state) &&
+            (['draft', 'failed', 'cancelled', 'scheduled'].includes(selected.value.state) &&
                 // Saving a waiting post takes it off the queue, which only who may cancel it can do.
                 (selected.value.state !== 'scheduled' || selected.value.can_cancel)),
     );
@@ -294,7 +296,9 @@ export function usePostComposer(
         if (!uploads.value) step.value = 'compose';
     }
 
-    function editor(entry?: PublishingPost, day?: string, hour?: number, minute = 0) {
+    /** Loads `entry`, or an empty post, into the composer's fields without opening it. */
+    function load(entry?: PublishingPost) {
+        inPlace = false;
         selected.value = entry;
         mediaIds.value = [...(entry?.media_ids ?? [])];
         requestKey = crypto.randomUUID();
@@ -306,13 +310,54 @@ export function usePostComposer(
         const chosen = new URL(page.url, 'http://localhost').searchParams.get('network');
         selectedChannels.value = entry ? [entry.network] : defaultChannels(selectableChannels.value, chosen);
         body.value = entry?.body ?? '';
-        local.value = entry?.due_at
-            ? wallTime(entry.due_at, zone.value)
-            : day
-              ? `${day}T${String(hour ?? 9).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
-              : '';
+    }
+
+    /** The composer's first time: the post's own, else the calendar slot that was clicked, else none. */
+    function startTime(
+        entry: PublishingPost | undefined,
+        day: string | undefined,
+        hour: number | undefined,
+        minute: number,
+    ) {
+        if (entry?.due_at) return wallTime(entry.due_at, zone.value);
+        if (!day) return '';
+        return `${day}T${String(hour ?? 9).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    }
+
+    function editor(entry?: PublishingPost, day?: string, hour?: number, minute = 0) {
+        load(entry);
+        local.value = startTime(entry, day, hour, minute);
         scheduleMode.value = entry?.due_at || day || !allSelectedQueueable.value ? 'custom' : 'next';
         open.value = true;
+    }
+
+    /** Opens a new post with the text, images and channel of `entry`, and no time yet. */
+    function duplicate(entry: PublishingPost) {
+        editor();
+        selectedChannels.value = [entry.network];
+        body.value = entry.body;
+        mediaIds.value = [...entry.media_ids];
+    }
+
+    /**
+     * Takes `action` on a post from beside its calendar entry, without opening the composer. A new
+     * time comes as a wall time in the reader's zone. Resolves true once the server took it; a
+     * failure shows on the page, and a publish or delete that needs confirming asks first.
+     */
+    async function act(
+        entry: PublishingPost,
+        action: 'publish' | 'schedule' | 'save' | 'cancel' | 'delete',
+        at?: string,
+    ): Promise<boolean> {
+        if (busy.value) return false;
+        load(entry);
+        inPlace = true;
+        local.value = at ?? (entry.due_at ? wallTime(entry.due_at, zone.value) : '');
+        if (action === 'publish' && anyChannelConfirmsPublish(composerChannels.value, props.channels)) {
+            confirmPublish.value = true;
+            return false;
+        }
+        return submit(action);
     }
 
     /** Opens a new post at a wall-clock time, or with no time when there is none. */
@@ -341,11 +386,134 @@ export function usePostComposer(
         void submit('connect');
     }
 
-    async function submit(action: string, confirmed = false) {
-        if (busy.value) return;
+    type SubmitResult = { next?: string; path?: string };
+
+    function sendConnection(action: string): Promise<SubmitResult> {
+        const targetNetwork = connectTarget ?? (props.network === 'threads' ? 'threads' : 'linkedin');
+        connectTarget = undefined;
+        // A failed connection is retried for the network it was meant for.
+        retryTarget = targetNetwork;
+        const data: Record<string, string | number | null> = {
+            action,
+            zone: zone.value,
+            request_key: requestKey,
+            driver: props.driver,
+        };
+        return submitPublishingRequest(
+            (payload) => post(base.value + action + '?network=' + targetNetwork, payload, props.csrfToken),
+            data,
+            props.deliveryTarget,
+        );
+    }
+
+    function sendPost(action: string, entry: PublishingPost, due: number | null): Promise<SubmitResult> {
+        const entryNetwork = entry.network;
+        const channelMeta = props.channels[entryNetwork];
+        const data: Record<string, string | number | string[] | null> = {
+            action,
+            body: body.value,
+            zone: zone.value,
+            request_key: requestKey,
+            driver: channelMeta.driver,
+            id: entry.id,
+            revision: entry.revision,
+            media_ids: mediaIds.value,
+            // A waiting post keeps its account; any other goes out through the channel's.
+            account: boundAccount(entry) ?? channelMeta.account ?? null,
+        };
+        if (due) data.due = due;
+        return submitPublishingRequest(
+            (payload) => post(base.value + 'posts?network=' + entryNetwork, payload, props.csrfToken),
+            data,
+            channelMeta.deliveryTarget,
+        );
+    }
+
+    function sendBatch(action: string, due: number | null): Promise<SubmitResult> {
+        return post(
+            base.value + 'posts/batch',
+            {
+                action,
+                body: body.value,
+                zone: zone.value,
+                request_key: requestKey,
+                media_ids: mediaIds.value,
+                due: due ?? null,
+                channels: composerChannels.value.map((network) => ({
+                    network,
+                    body: channelDrafts.value[network]?.body ?? null,
+                    media_ids: channelDrafts.value[network]?.mediaIds ?? null,
+                    driver: props.channels[network].driver,
+                    expected_delivery_target: props.channels[network].deliveryTarget,
+                    account: props.channels[network].account ?? null,
+                })),
+            },
+            props.csrfToken,
+        );
+    }
+
+    /**
+     * Ideas live in the content garden: the composer hands its text and images to the board and
+     * opens it. The retry key follows the content, so a retry saves nothing twice while an edit
+     * made after a lost answer is saved instead of being taken for the first request.
+     */
+    async function sendIdea(): Promise<SubmitResult> {
+        const ideas = '/w/' + props.activeWorkspace.id + '/ideas';
+        const key = `${requestKey}:${fingerprint(JSON.stringify([body.value, mediaIds.value]))}`;
+        await post(ideas, { body: body.value, media_ids: mediaIds.value, request_key: key }, props.csrfToken);
+        return { next: ideas };
+    }
+
+    function send(action: string, due: number | null): Promise<SubmitResult> {
+        if (action === 'idea') return sendIdea();
+        if (['connect', 'disconnect'].includes(action)) return sendConnection(action);
+        if (selected.value) return sendPost(action, selected.value, due);
+        return sendBatch(action, due);
+    }
+
+    /** The list a post lands in after each action, so the author sees it there. */
+    const LANDING_VIEW: Partial<Record<string, PublishingView>> = {
+        save: 'drafts',
+        queue: 'queue',
+        publish: 'queue',
+        schedule: 'week',
+    };
+
+    function afterSent(action: string, besideEntry: boolean) {
+        if (besideEntry) {
+            refresh();
+            return;
+        }
+        if (action === 'schedule') cursor.value = calendarDate(local.value.slice(0, 10));
+        if (!['connect', 'disconnect'].includes(action)) open.value = false;
+        const view = LANDING_VIEW[action];
+        if (view) setView(view);
+        else refresh();
+    }
+
+    function showError(reason: unknown, action: string) {
+        const batchDetail = reason instanceof RequestError ? formatBatchErrors(reason.body) : null;
+        if (batchDetail) {
+            error.value = { message: batchDetail, recovery: 'none' };
+        } else {
+            const mapped = formatRequestError(reason, (key) => t(key), {
+                uncertainDelivery: ['publish', 'queue', 'schedule'].includes(action),
+                overrides: {
+                    403: {
+                        message: 'social.composer.errors.authorOnly',
+                        recovery: 'none',
+                    },
+                },
+            });
+            error.value = { ...mapped, action };
+        }
+    }
+
+    async function submit(action: string, confirmed = false): Promise<boolean> {
+        if (busy.value) return false;
         if ((action === 'disconnect' || action === 'delete') && !confirmed) {
             pendingConfirm.value = action;
-            return;
+            return false;
         }
         const due = instant(local.value, zone.value);
         error.value = null;
@@ -354,99 +522,22 @@ export function usePostComposer(
                 message: t('social.page.futureTime'),
                 recovery: 'none',
             };
-            return;
+            return false;
         }
         busy.value = true;
+        // The composer may be opened while the request runs, so remember where it was sent from.
+        const besideEntry = inPlace;
+        const submittedKey = requestKey;
         try {
-            const isConnectionAction = ['connect', 'disconnect'].includes(action);
-            let result: { next?: string; path?: string };
-            if (isConnectionAction) {
-                const targetNetwork = connectTarget ?? (props.network === 'threads' ? 'threads' : 'linkedin');
-                connectTarget = undefined;
-                // A failed connection is retried for the network it was meant for.
-                retryTarget = targetNetwork;
-                const data: Record<string, string | number | null> = {
-                    action,
-                    zone: zone.value,
-                    request_key: requestKey,
-                    driver: props.driver,
-                };
-                result = await submitPublishingRequest(
-                    (payload) => post(base.value + action + '?network=' + targetNetwork, payload, props.csrfToken),
-                    data,
-                    props.deliveryTarget,
-                );
-            } else if (selected.value) {
-                const entryNetwork = selected.value.network;
-                const channelMeta = props.channels[entryNetwork];
-                const data: Record<string, string | number | string[] | null> = {
-                    action,
-                    body: body.value,
-                    zone: zone.value,
-                    request_key: requestKey,
-                    driver: channelMeta.driver,
-                    id: selected.value.id,
-                    revision: selected.value.revision,
-                    media_ids: mediaIds.value,
-                };
-                if (due) data.due = due;
-                result = await submitPublishingRequest(
-                    (payload) => post(base.value + 'posts?network=' + entryNetwork, payload, props.csrfToken),
-                    data,
-                    channelMeta.deliveryTarget,
-                );
-            } else {
-                result = await post(
-                    base.value + 'posts/batch',
-                    {
-                        action,
-                        body: body.value,
-                        zone: zone.value,
-                        request_key: requestKey,
-                        media_ids: mediaIds.value,
-                        due: due ?? null,
-                        channels: composerChannels.value.map((network) => ({
-                            network,
-                            body: channelDrafts.value[network]?.body ?? null,
-                            media_ids: channelDrafts.value[network]?.mediaIds ?? null,
-                            driver: props.channels[network].driver,
-                            expected_delivery_target: props.channels[network].deliveryTarget,
-                        })),
-                    },
-                    props.csrfToken,
-                );
-            }
-            if (result.next) {
-                window.location.assign(result.next);
-                return;
-            }
-            if (action === 'schedule') cursor.value = calendarDate(local.value.slice(0, 10));
-            if (!isConnectionAction) open.value = false;
-            if (action === 'idea') setView('ideas');
-            else if (action === 'save') setView('drafts');
-            else if (action === 'queue') setView('queue');
-            else if (action === 'publish') setView('queue');
-            else if (action === 'schedule') setView('week');
-            else refresh();
+            const result = await send(action, due);
+            // An idea saved from a composer that has since been reopened leaves the new one open.
+            if (result.next && (action !== 'idea' || requestKey === submittedKey)) window.location.assign(result.next);
+            else afterSent(action, besideEntry || requestKey !== submittedKey);
+            return true;
         } catch (reason) {
-            const batchDetail = reason instanceof RequestError ? formatBatchErrors(reason.body) : null;
-            if (batchDetail) {
-                error.value = { message: batchDetail, recovery: 'none' };
-            } else {
-                const mapped = formatRequestError(reason, legacyT, {
-                    uncertainDelivery: ['publish', 'queue', 'schedule'].includes(action),
-                    overrides: {
-                        403: {
-                            message: [
-                                'Only its author can send this post, and only its author or an owner can cancel or delete it.',
-                                'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
-                            ],
-                            recovery: 'none',
-                        },
-                    },
-                });
-                error.value = { ...mapped, action };
-            }
+            if (requestKey === submittedKey) showError(reason, action);
+            else refresh();
+            return false;
         } finally {
             busy.value = false;
         }
@@ -509,6 +600,8 @@ export function usePostComposer(
         customize,
         backToCompose,
         editor,
+        duplicate,
+        act,
         createAtLocalTime,
         runPrimary,
         connect,
@@ -528,4 +621,11 @@ export function usePostComposerContext(): PostComposer {
     const composer = inject(postComposerKey);
     if (!composer) throw new Error('usePostComposerContext() needs usePostComposer() in an ancestor.');
     return composer;
+}
+
+/** A short FNV-1a hash in hex: enough to tell two drafts apart in a retry key. */
+function fingerprint(text: string): string {
+    let hash = 0x811c9dc5;
+    for (const char of text) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
+    return (hash >>> 0).toString(16).padStart(8, '0');
 }

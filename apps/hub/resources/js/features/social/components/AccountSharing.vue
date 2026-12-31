@@ -5,10 +5,12 @@ import { useI18n } from 'vue-i18n';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Switch } from '@/components/ui/switch';
+import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
+import SettingsSection from '@/features/social/components/SettingsSection.vue';
+import { useProfileRefresh } from '@/features/social/composables/useProfileRefresh';
 import {
     accountName,
     type ChannelAccount,
@@ -20,6 +22,7 @@ import {
     switchNotice,
     waitingFor,
 } from '@/features/social/domain/account-shares';
+import type { PublishingChannelKey } from '@/features/social/domain/composer';
 import { post, RequestError } from '@/lib/workspace-requests';
 
 const props = defineProps<{
@@ -35,7 +38,19 @@ const busy = ref(false);
 const error = ref('');
 const notice = ref('');
 /** What the open confirmation would share: the reader's own account, or a member's request. */
-const confirming = ref<{ name: string; run: () => Promise<void> }>();
+const confirming = ref<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    cancelLabel: string;
+    destructive?: boolean;
+    run: () => Promise<void>;
+}>();
+
+const reportPicture = useProfileRefresh(
+    () => props.workspaceId,
+    () => props.csrf,
+);
 
 const own = computed(() => props.accounts.filter((account) => account.mine));
 const shared = computed(() => props.accounts.filter((account) => account.visibility === 'workspace'));
@@ -43,6 +58,11 @@ const others = computed(() => props.requests.filter((request) => !request.mine))
 const mine = computed(() => props.requests.filter((request) => request.mine));
 const waiting = computed(() => others.value.filter((request) => request.status === 'pending'));
 const nowShared: Message = { key: 'social.accountSharing.notice.shared' };
+
+/** The network an account belongs to; anything not Threads is drawn as LinkedIn. */
+function channelKey(provider: string): PublishingChannelKey {
+    return provider === 'threads' ? 'threads' : 'linkedin';
+}
 
 function say(message: Message) {
     return t(message.key, message.params ?? {});
@@ -53,11 +73,12 @@ function date(seconds: number) {
 }
 
 function reload() {
-    router.reload({ only: ['accounts', 'accountShares', 'channels'] });
+    // Sharing moves a posting schedule between people, so the schedule shown reloads with it.
+    router.reload({ only: ['accounts', 'accountShares', 'channels', 'schedule', 'upcomingSlots', 'heldSlots'] });
 }
 
 /** Runs one action at a time; a failure says why, and a conflict reloads what changed. */
-async function run(action: () => Promise<void>, done: Message) {
+async function run(action: () => Promise<void>, done: Message, conflict?: Message) {
     if (busy.value) return;
     busy.value = true;
     error.value = '';
@@ -66,9 +87,9 @@ async function run(action: () => Promise<void>, done: Message) {
         await action();
         notice.value = say(done);
         reload();
-    } catch (failure) {
-        const status = failure instanceof RequestError ? failure.status : 0;
-        error.value = say(shareFailure(status));
+    } catch (error_) {
+        const status = error_ instanceof RequestError ? error_.status : 0;
+        error.value = say(status === 409 && conflict ? conflict : shareFailure(status));
         if (status === 409 || status === 404) reload();
     } finally {
         busy.value = false;
@@ -82,7 +103,32 @@ function share(account: ChannelAccount) {
 }
 
 function ask(name: string, action: () => Promise<void>) {
-    confirming.value = { name, run: action };
+    confirming.value = {
+        title: t('social.accountSharing.confirm.title', { name }),
+        description: t('social.accountSharing.confirm.description'),
+        confirmLabel: t('social.accountSharing.confirm.share'),
+        cancelLabel: t('social.accountSharing.confirm.keepPrivate'),
+        run: action,
+    };
+}
+
+/** Makes a shared account private to its connector again, once the reader confirms what that
+ * cancels. The connector or an owner may; the server decides. */
+function stopSharing(account: ChannelAccount) {
+    const send = () => post(`${base.value}/accounts/${account.id}/shares/delete`, {}, props.csrf).then(() => undefined);
+    confirming.value = {
+        title: t('social.accountSharing.stop.title', { name: say(accountName(account)) }),
+        description: t('social.accountSharing.stop.description'),
+        confirmLabel: t('social.accountSharing.stop.confirm'),
+        cancelLabel: t('social.accountSharing.stop.keep'),
+        destructive: true,
+        run: () =>
+            run(
+                send,
+                { key: 'social.accountSharing.notice.unshared' },
+                { key: 'social.accountSharing.failure.unshareConflict' },
+            ),
+    };
 }
 
 function approve(request: ShareRequest) {
@@ -129,16 +175,14 @@ async function confirm() {
 </script>
 
 <template>
-    <Card :aria-busy="busy" aria-labelledby="account-sharing-title" class="max-w-3xl">
-        <CardHeader>
-            <CardTitle id="account-sharing-title" as="h2">{{ t('social.accountSharing.title') }}</CardTitle>
-            <CardDescription
-                >{{
-                    owner ? t('social.accountSharing.description.owner') : t('social.accountSharing.description.member')
-                }}
-            </CardDescription>
-        </CardHeader>
-        <CardContent class="grid gap-5">
+    <SettingsSection
+        :description="
+            owner ? t('social.accountSharing.description.owner') : t('social.accountSharing.description.member')
+        "
+        :title="t('social.accountSharing.title')"
+        title-id="account-sharing-title"
+    >
+        <div :aria-busy="busy" class="grid gap-8">
             <section aria-labelledby="own-accounts-title" class="grid gap-3">
                 <h3 id="own-accounts-title" class="text-sm font-medium">
                     {{ t('social.accountSharing.yourAccounts') }}
@@ -148,6 +192,15 @@ async function confirm() {
                 </p>
                 <ItemGroup v-else :aria-label="t('social.accountSharing.yourAccounts')">
                     <Item v-for="account in own" :key="account.id" role="listitem" size="sm" variant="outline">
+                        <ItemMedia>
+                            <ChannelAvatar
+                                :avatar-url="account.avatarUrl"
+                                @failed="reportPicture(account.id)"
+                                :name="say(accountName(account))"
+                                :network="channelKey(account.provider)"
+                                size="sm"
+                            />
+                        </ItemMedia>
                         <ItemContent>
                             <ItemTitle>{{ say(accountName(account)) }}</ItemTitle>
                             <ItemDescription class="flex flex-wrap items-center gap-2">
@@ -172,7 +225,12 @@ async function confirm() {
                                 @click="withdraw(waitingFor(account, requests)!)"
                                 >{{ t('social.accountSharing.withdrawRequest') }}
                             </Button>
-                            <Button v-else-if="account.canShare" :disabled="busy" size="sm" @click="share(account)"
+                            <Button
+                                v-else-if="account.canShare"
+                                :disabled="busy"
+                                size="sm"
+                                variant="outline"
+                                @click="share(account)"
                                 >{{
                                     owner
                                         ? t('social.accountSharing.shareWithWorkspace')
@@ -193,6 +251,15 @@ async function confirm() {
                 </p>
                 <ItemGroup v-else :aria-label="t('social.accountSharing.sharedAccounts')">
                     <Item v-for="account in shared" :key="account.id" role="listitem" size="sm" variant="outline">
+                        <ItemMedia>
+                            <ChannelAvatar
+                                :avatar-url="account.avatarUrl"
+                                @failed="reportPicture(account.id)"
+                                :name="say(accountName(account))"
+                                :network="channelKey(account.provider)"
+                                size="sm"
+                            />
+                        </ItemMedia>
                         <ItemContent>
                             <ItemTitle>{{ say(accountName(account)) }}</ItemTitle>
                             <Field v-if="account.canManage" class="mt-1" orientation="horizontal">
@@ -223,6 +290,11 @@ async function confirm() {
                                 </Badge>
                             </ItemDescription>
                         </ItemContent>
+                        <ItemActions v-if="account.canUnshare">
+                            <Button :disabled="busy" size="sm" variant="outline" @click="stopSharing(account)">
+                                {{ t('social.accountSharing.stop.action') }}
+                            </Button>
+                        </ItemActions>
                     </Item>
                 </ItemGroup>
             </section>
@@ -282,17 +354,17 @@ async function confirm() {
 
             <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
             <output v-else-if="notice" class="block text-sm">{{ notice }}</output>
-        </CardContent>
-    </Card>
+        </div>
+    </SettingsSection>
 
     <ConfirmActionDialog
         :busy="busy"
-        :cancel-label="t('social.accountSharing.confirm.keepPrivate')"
-        :confirm-label="t('social.accountSharing.confirm.share')"
-        :description="t('social.accountSharing.confirm.description')"
+        :cancel-label="confirming?.cancelLabel ?? ''"
+        :confirm-label="confirming?.confirmLabel ?? ''"
+        :description="confirming?.description ?? ''"
         :open="Boolean(confirming)"
-        :title="confirming ? t('social.accountSharing.confirm.title', { name: confirming.name }) : ''"
-        confirm-variant="default"
+        :title="confirming?.title ?? ''"
+        :confirm-variant="confirming?.destructive ? 'destructive' : 'default'"
         @cancel="confirming = undefined"
         @confirm="confirm"
         @update:open="(value) => !value && (confirming = undefined)"

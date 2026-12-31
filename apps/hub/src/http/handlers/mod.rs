@@ -1,6 +1,10 @@
 pub mod welcome;
 
 pub(crate) mod auth;
+pub(crate) mod idea_groups;
+pub(crate) mod idea_placements;
+pub(crate) mod idea_tags;
+pub(crate) mod ideas;
 pub(crate) mod link_collections;
 pub(crate) mod link_domain_verifications;
 pub(crate) mod link_domains;
@@ -27,6 +31,7 @@ pub(crate) mod newsletter_subscriber_import_previews;
 pub(crate) mod newsletter_subscriber_imports;
 pub(crate) mod newsletter_templates;
 pub(crate) mod publishing;
+pub(crate) mod publishing_account_profiles;
 pub(crate) mod publishing_account_share_requests;
 pub(crate) mod publishing_account_shares;
 pub(crate) mod publishing_accounts;

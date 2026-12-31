@@ -1,8 +1,7 @@
 import { computed, inject, type InjectionKey, provide, ref, watch } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { type NewsletterTab, newsletterTabFromUrl } from '@/lib/application-navigation';
-import { t } from '@/lib/locale';
-import { sequenceRunStatusLabel as formatSequenceRunStatusLabel } from '@/lib/newsletter-labels';
+import { sequenceRunStatusKey as formatSequenceRunStatusKey } from '@/lib/newsletter-labels';
 import {
     createDraftMemory,
     type DraftEdit,
@@ -164,7 +163,9 @@ export type SubscriberImportJob = {
     statusColumn: string | null;
     consentSource: string | null;
     counts: SubscriberImportCounts;
+    /** The first 100 errors in a listing; `rowErrorCount` is the exact total. */
     rowErrors: SubscriberImportRowError[];
+    rowErrorCount: number;
     createdAt: number;
     startedAt: number | null;
     finishedAt: number | null;
@@ -386,17 +387,17 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
     };
 }
 
-export function sequenceRunStatusLabel(status: string) {
-    return formatSequenceRunStatusLabel(status, t);
+export function sequenceRunStatusKey(status: string) {
+    return formatSequenceRunStatusKey(status);
 }
 
-export function sequenceStatusLabel(status: Sequence['status']) {
-    const labels: Record<Sequence['status'], [string, string]> = {
-        draft: ['Draft', 'Borrador'],
-        active: ['Active', 'Activo'],
-        paused: ['Paused', 'Pausado'],
+export function sequenceStatusKey(status: Sequence['status']) {
+    const keys: Record<Sequence['status'], string> = {
+        draft: 'newsletters.sequences.status.draft',
+        active: 'newsletters.sequences.status.active',
+        paused: 'newsletters.sequences.status.paused',
     };
-    return t(...labels[status]);
+    return keys[status];
 }
 
 export type NewsletterWorkspace = ReturnType<typeof createNewsletterWorkspace>;

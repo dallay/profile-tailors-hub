@@ -10,6 +10,9 @@ import AccountSharing from '@/features/social/components/AccountSharing.vue';
 import CalendarNotices from '@/features/social/components/CalendarNotices.vue';
 import ChannelsSettings from '@/features/social/components/ChannelsSettings.vue';
 import CalendarPeriodNav from '@/features/social/components/CalendarPeriodNav.vue';
+import type { CalendarPostAction } from '@/features/social/components/CalendarPostActions.vue';
+import CalendarPostDialog from '@/features/social/components/CalendarPostDialog.vue';
+import CalendarPostPopover from '@/features/social/components/CalendarPostPopover.vue';
 import InsightsPanel from '@/features/social/components/InsightsPanel.vue';
 import MediaLibrary from '@/features/social/components/MediaLibrary.vue';
 import MonthCalendar from '@/features/social/components/MonthCalendar.vue';
@@ -21,7 +24,6 @@ import PublishConfirmDialog from '@/features/social/components/PublishConfirmDia
 import PublishingFilters from '@/features/social/components/PublishingFilters.vue';
 import PublishingHeader from '@/features/social/components/PublishingHeader.vue';
 import PublishingPreferences from '@/features/social/components/PublishingPreferences.vue';
-import PublishedPostPopover from '@/features/social/components/PublishedPostPopover.vue';
 import PublishingQueue from '@/features/social/components/PublishingQueue.vue';
 import PublishingWeekCalendar from '@/features/social/components/PublishingWeekCalendar.vue';
 import ReportsPanel from '@/features/social/components/ReportsPanel.vue';
@@ -48,7 +50,7 @@ import {
     type PublishingNetworkFilter,
 } from '@/features/social/domain/composer';
 import { postList, type PostCounts } from '@/features/social/domain/lists';
-import { isPublished, type PublishingPost } from '@/features/social/domain/posts';
+import type { PublishingPost } from '@/features/social/domain/posts';
 import type { Hold } from '@/features/social/domain/queue';
 import type { TransferOverview } from '@/features/social/domain/transfers';
 import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
@@ -107,6 +109,8 @@ const {
     errorActionLabel,
     recoverFromError,
     editor,
+    duplicate,
+    act,
     createAtLocalTime,
     submit,
     connect,
@@ -123,12 +127,9 @@ const pendingConfirmDialog = computed(() => {
         };
     }
     if (pendingConfirm.value === 'delete') {
-        const idea = Boolean(selected.value?.idea);
         return {
-            title: idea ? t('common.confirm.publishing.deleteIdeaTitle') : t('social.page.confirmDelete'),
-            description: idea
-                ? t('common.confirm.publishing.deleteIdeaDescription')
-                : t('common.confirm.publishing.deleteDraftDescription'),
+            title: t('social.page.confirmDelete'),
+            description: t('common.confirm.publishing.deleteDraftDescription'),
             confirmLabel: t('common.confirm.publishing.deleteConfirm'),
         };
     }
@@ -151,11 +152,19 @@ function isClosedDay(day: CalendarDate) {
     return calendarLocked.value || isPastDay(day);
 }
 
-/** A published post opens read-only beside its calendar entry; any other opens in the composer. */
+/**
+ * A calendar entry opens beside itself, read-only once it went out; elsewhere a post opens in the
+ * composer. The full view shows the same post whole.
+ */
 const viewing = shallowRef<{ post: PublishingPost; anchor: HTMLElement }>();
+const detailed = shallowRef<PublishingPost>();
+/** The page refreshes while posts go out, so an open post follows its latest state. */
+const current = (post?: PublishingPost) => (post && props.posts.find((item) => item.id === post.id)) || post;
+const viewingPost = computed(() => current(viewing.value?.post) ?? null);
+const detailedPost = computed(() => current(detailed.value) ?? null);
 
 function openPost(entry: PublishingPost, anchor?: HTMLElement) {
-    if (anchor && isPublished(entry)) viewing.value = { post: entry, anchor };
+    if (anchor) viewing.value = { post: entry, anchor };
     else editor(entry);
 }
 
@@ -166,7 +175,26 @@ function editEntry(id: string, anchor?: HTMLElement) {
 
 function openDetails(post: PublishingPost) {
     viewing.value = undefined;
-    editor(post);
+    detailed.value = post;
+}
+
+function closePost() {
+    viewing.value = undefined;
+    detailed.value = undefined;
+}
+
+function runPostAction(post: PublishingPost, action: CalendarPostAction) {
+    closePost();
+    if (action === 'edit') editor(post);
+    else if (action === 'duplicate') duplicate(post);
+    else if (action === 'moveToDrafts') void act(post, 'save');
+    else void act(post, action);
+}
+
+// The picker supplies its original post so a newer revision conflicts on save.
+function reschedulePost(post: PublishingPost, local: string) {
+    closePost();
+    void act(post, 'schedule', local);
 }
 
 /** A day opens the composer at its first time still open: 09:00 on a later day, the next free quarter hour today. */
@@ -183,8 +211,7 @@ function createOnDay(day: CalendarDate) {
 }
 
 function showWeekOf(day: CalendarDate) {
-    cursor.value = day;
-    setView('week');
+    setView('week', day);
 }
 
 let timer: ReturnType<typeof setInterval>;
@@ -260,9 +287,12 @@ onUnmounted(() => clearInterval(timer));
             :csrf="csrfToken"
             :workspace-id="activeWorkspace.id"
         />
-        <div v-else-if="view === 'preferences'" class="grid gap-8">
+        <div v-else-if="view === 'preferences'" class="max-w-5xl">
             <PublishingPreferences
-                :schedule="schedule"
+                :key="JSON.stringify([activeWorkspace.id, preferencesNetwork, channels[preferencesNetwork].account])"
+                :account="channels[preferencesNetwork].account"
+                :editable="channels[preferencesNetwork].scheduleEditable"
+                :schedule="channels[preferencesNetwork].schedule"
                 :workspace-id="activeWorkspace.id"
                 :network="preferencesNetwork"
             />
@@ -365,14 +395,27 @@ onUnmounted(() => clearInterval(timer));
             :media-base="mediaBase"
             :unsplash="unsplash ? `/w/${activeWorkspace.id}/unsplash-photos` : undefined"
         />
-        <PublishedPostPopover
+        <CalendarPostPopover
             :accounts="accounts"
             :anchor="viewing?.anchor ?? null"
+            :busy="busy"
             :media-base="mediaBase"
-            :post="viewing?.post ?? null"
+            :post="viewingPost"
             :zone="zone"
+            @action="runPostAction"
             @close="viewing = undefined"
             @details="openDetails"
+            @reschedule="reschedulePost"
+        />
+        <CalendarPostDialog
+            :accounts="accounts"
+            :busy="busy"
+            :media-base="mediaBase"
+            :post="detailedPost"
+            :zone="zone"
+            @action="runPostAction"
+            @close="detailed = undefined"
+            @reschedule="reschedulePost"
         />
         <PublishConfirmDialog />
         <ConfirmActionDialog

@@ -13,7 +13,6 @@ import { cn } from '@/lib/utils';
 type CalendarEntry = {
     id: string;
     network?: 'linkedin' | 'threads';
-    idea: boolean;
     body: string;
     state: string;
     due_at: number | null;
@@ -45,7 +44,7 @@ const currentMinute = computed(() => Number(localNow.value.slice(14, 16)));
 const entriesBySlot = computed(() => {
     const slots = new Map<string, CalendarEntry[]>();
     for (const entry of props.entries) {
-        if (!entry.due_at || entry.idea || entry.state === 'cancelled') continue;
+        if (!entry.due_at || entry.state === 'cancelled') continue;
         const local = wallTime(entry.due_at, props.zone);
         const hour = hourForLocalTime(local.slice(11, 16));
         if (hour === null) continue;

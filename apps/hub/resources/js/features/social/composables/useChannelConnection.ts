@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { ChannelMap, PublishingChannelKey } from '@/features/social/domain/composer';
 import { refreshPublishingData, submitPublishingRequest } from '@/features/social/domain/delivery-target';
-import { t as legacyT } from '@/lib/locale';
 import { formatRequestError } from '@/lib/request-errors';
 import { post } from '@/lib/workspace-requests';
 
@@ -17,6 +17,7 @@ type Options = {
  * request names that network's own driver and delivery target, not the ones of the page's filter.
  */
 export function useChannelConnection(options: Options) {
+    const { t } = useI18n();
     const busy = ref(false);
     const error = ref<string | null>(null);
 
@@ -47,7 +48,7 @@ export function useChannelConnection(options: Options) {
             }
             refreshPublishingData((reload) => router.reload(reload));
         } catch (reason) {
-            error.value = formatRequestError(reason, legacyT).message;
+            error.value = formatRequestError(reason, (key) => t(key)).message;
         } finally {
             busy.value = false;
         }

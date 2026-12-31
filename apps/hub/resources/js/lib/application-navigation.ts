@@ -1,4 +1,12 @@
-export type ApplicationProduct = 'overview' | 'social' | 'newsletters' | 'feedback' | 'links' | 'settings' | 'platform';
+export type ApplicationProduct =
+    | 'overview'
+    | 'ideas'
+    | 'social'
+    | 'newsletters'
+    | 'feedback'
+    | 'links'
+    | 'settings'
+    | 'platform';
 export type NavigationIcon =
     | 'calendar'
     | 'check'
@@ -17,7 +25,7 @@ export type NavigationIcon =
 
 export type NavigationItem = {
     id: string;
-    label: [string, string];
+    label: string;
     href: string;
     icon: NavigationIcon;
     matchQuery?: Record<string, string | readonly string[]>;
@@ -26,7 +34,7 @@ export type NavigationItem = {
 
 const platformAdminLink: NavigationItem = {
     id: 'platform-admin',
-    label: ['Platform admin', 'Administración de plataforma'],
+    label: 'common.navigation.platformAdmin',
     href: '/platform',
     icon: 'shield',
 };
@@ -37,15 +45,15 @@ export function platformAdminNavigationItem(platformAdmin: boolean): NavigationI
 
 export type NavigationGroup = {
     id: string;
-    label: [string, string];
+    label: string;
     items: NavigationItem[];
 };
 
-export type ProductRailIcon = Exclude<NavigationIcon, 'shield' | 'check' | 'clock' | 'file' | 'image' | 'lightbulb'>;
+export type ProductRailIcon = Exclude<NavigationIcon, 'shield' | 'check' | 'clock' | 'file' | 'image'>;
 
 export type ProductRailItem = {
     id: ApplicationProduct | 'workspaces';
-    label: [string, string];
+    label: string;
     href: string;
     icon: ProductRailIcon;
 };
@@ -54,26 +62,32 @@ export function productRailItems(workspaceId?: string): ProductRailItem[] {
     const products: ProductRailItem[] = workspaceId
         ? [
               {
+                  id: 'ideas',
+                  label: 'common.navigation.products.ideas',
+                  href: `/w/${workspaceId}/ideas`,
+                  icon: 'lightbulb',
+              },
+              {
                   id: 'social',
-                  label: ['Social', 'Social'],
+                  label: 'common.navigation.products.social',
                   href: `/w/${workspaceId}/publishing`,
                   icon: 'send',
               },
               {
                   id: 'newsletters',
-                  label: ['Newsletters', 'Newsletters'],
+                  label: 'common.navigation.products.newsletters',
                   href: `/w/${workspaceId}/newsletters`,
                   icon: 'mail',
               },
               {
                   id: 'feedback',
-                  label: ['Feedback', 'Feedback'],
+                  label: 'common.navigation.products.feedback',
                   href: `/w/${workspaceId}/feedback`,
                   icon: 'message',
               },
               {
                   id: 'links',
-                  label: ['Links', 'Enlaces'],
+                  label: 'common.navigation.products.links',
                   href: `/w/${workspaceId}/links`,
                   icon: 'links',
               },
@@ -81,13 +95,13 @@ export function productRailItems(workspaceId?: string): ProductRailItem[] {
         : [];
 
     return [
-        { id: 'overview', label: ['Overview', 'Resumen'], href: '/', icon: 'dashboard' },
+        { id: 'overview', label: 'common.navigation.items.overview', href: '/', icon: 'dashboard' },
         ...products,
         ...(workspaceId
             ? [
                   {
                       id: 'settings' as const,
-                      label: ['Settings', 'Configuración'] as [string, string],
+                      label: 'common.navigation.items.settings',
                       href: `/workspaces/${workspaceId}`,
                       icon: 'settings' as const,
                   },
@@ -95,7 +109,7 @@ export function productRailItems(workspaceId?: string): ProductRailItem[] {
             : []),
         {
             id: 'workspaces',
-            label: ['Workspaces', 'Espacios de trabajo'],
+            label: 'common.navigation.items.workspaces',
             href: '/workspaces',
             icon: 'users',
         },
@@ -106,9 +120,11 @@ export function productForUrl(url: string): ApplicationProduct {
     const pathname = url.split(/[?#]/)[0];
     if (pathname === '/platform') return 'platform';
     if (/^\/workspaces\/(?:\d+|[a-f0-9-]{36})$/.test(pathname)) return 'settings';
-    const match = /^\/w\/(?:\d+|[a-f0-9-]{36})\/(publishing|newsletters|feedback|links)(?:\/|$)/.exec(pathname);
+    const match = /^\/w\/(?:\d+|[a-f0-9-]{36})\/(ideas|publishing|newsletters|feedback|links)(?:\/|$)/.exec(pathname);
 
     switch (match?.[1]) {
+        case 'ideas':
+            return 'ideas';
         case 'publishing':
             return 'social';
         case 'newsletters':
@@ -132,16 +148,16 @@ export function contextNavigation(
         return [
             {
                 id: 'platform',
-                label: ['Platform', 'Plataforma'],
-                items: [{ id: 'overview', label: ['Overview', 'Resumen'], href: '/', icon: 'dashboard' }],
+                label: 'common.navigation.groups.platform',
+                items: [{ id: 'overview', label: 'common.navigation.items.overview', href: '/', icon: 'dashboard' }],
             },
             {
                 id: 'workspace',
-                label: ['Workspace', 'Espacio de trabajo'],
+                label: 'common.navigation.groups.workspace',
                 items: [
                     {
                         id: 'workspaces',
-                        label: ['Workspaces', 'Espacios de trabajo'],
+                        label: 'common.navigation.items.workspaces',
                         href: '/workspaces',
                         icon: 'users',
                     },
@@ -157,11 +173,11 @@ export function contextNavigation(
             return [
                 {
                     id: 'workspace',
-                    label: ['Workspace', 'Espacio de trabajo'],
+                    label: 'common.navigation.groups.workspace',
                     items: [
                         {
                             id: 'workspace-settings',
-                            label: ['Workspace settings', 'Configuración del espacio'],
+                            label: 'common.navigation.items.workspaceSettings',
                             href: `/workspaces/${workspaceId}`,
                             icon: 'settings',
                         },
@@ -172,8 +188,23 @@ export function contextNavigation(
             return [
                 {
                     id: 'platform',
-                    label: ['Platform', 'Plataforma'],
+                    label: 'common.navigation.groups.platform',
                     items: [platformAdminLink],
+                },
+            ];
+        case 'ideas':
+            return [
+                {
+                    id: 'garden',
+                    label: 'common.navigation.groups.garden',
+                    items: [
+                        {
+                            id: 'ideas',
+                            label: 'common.navigation.items.ideas',
+                            href: `${base}/ideas`,
+                            icon: 'lightbulb',
+                        },
+                    ],
                 },
             ];
         case 'social': {
@@ -183,7 +214,7 @@ export function contextNavigation(
                 `${base}/publishing?view=${view}${view === 'preferences' ? channel : ''}`;
             const socialLink = (
                 id: string,
-                label: [string, string],
+                label: string,
                 view: PublishingView,
                 icon: NavigationIcon,
                 match: PublishingView | readonly PublishingView[] = view,
@@ -191,41 +222,43 @@ export function contextNavigation(
             return [
                 {
                     id: 'create',
-                    label: ['Create', 'Crear'],
+                    label: 'common.navigation.groups.create',
                     items: [
-                        socialLink('ideas', ['Ideas', 'Ideas'], 'ideas', 'lightbulb'),
-                        socialLink('drafts', ['Drafts', 'Borradores'], 'drafts', 'file'),
-                        socialLink('media', ['Media Library', 'Biblioteca de medios'], 'media', 'image'),
+                        socialLink('drafts', 'common.navigation.items.drafts', 'drafts', 'file'),
+                        socialLink('media', 'common.navigation.items.mediaLibrary', 'media', 'image'),
                     ],
                 },
                 {
                     id: 'publish',
-                    label: ['Publish', 'Publicar'],
+                    label: 'common.navigation.groups.publish',
                     items: [
-                        socialLink('calendar', ['Calendar', 'Calendario'], 'week', 'calendar', ['week', 'month']),
-                        socialLink('queue', ['Queue', 'Cola'], 'queue', 'clock'),
-                        socialLink('published', ['Published', 'Publicadas'], 'published', 'check'),
+                        socialLink('calendar', 'common.navigation.items.calendar', 'week', 'calendar', [
+                            'week',
+                            'month',
+                        ]),
+                        socialLink('queue', 'common.navigation.items.queue', 'queue', 'clock'),
+                        socialLink('published', 'common.navigation.items.published', 'published', 'check'),
                         {
-                            ...socialLink('posts', ['Posts', 'Publicaciones'], 'list', 'send'),
+                            ...socialLink('posts', 'common.navigation.items.posts', 'list', 'send'),
                             defaultQuery: { view: 'list' },
                         },
                     ],
                 },
                 {
                     id: 'analyze',
-                    label: ['Analyze', 'Análisis'],
+                    label: 'common.navigation.groups.analyze',
                     items: [
-                        socialLink('insights', ['Insights', 'Estadísticas'], 'insights', 'dashboard'),
-                        socialLink('reports', ['Reports', 'Informes'], 'reports', 'file'),
+                        socialLink('insights', 'common.navigation.items.insights', 'insights', 'dashboard'),
+                        socialLink('reports', 'common.navigation.items.reports', 'reports', 'file'),
                     ],
                 },
                 {
                     id: 'channels',
-                    label: ['Channels', 'Canales'],
+                    label: 'common.navigation.groups.channels',
                     items: [
                         {
                             id: 'linkedin',
-                            label: ['LinkedIn', 'LinkedIn'],
+                            label: 'common.navigation.items.linkedin',
                             href: `${base}/publishing?network=linkedin`,
                             icon: 'send',
                             matchQuery: { network: 'linkedin' },
@@ -233,7 +266,7 @@ export function contextNavigation(
                         },
                         {
                             id: 'threads',
-                            label: ['Threads', 'Threads'],
+                            label: 'common.navigation.items.threads',
                             href: `${base}/publishing?network=threads`,
                             icon: 'message',
                             matchQuery: { network: 'threads' },
@@ -242,10 +275,10 @@ export function contextNavigation(
                 },
                 {
                     id: 'settings',
-                    label: ['Settings', 'Configuración'],
+                    label: 'common.navigation.groups.settings',
                     items: [
-                        socialLink('channel-settings', ['Channels', 'Canales'], 'channels', 'users'),
-                        socialLink('preferences', ['Preferences', 'Preferencias'], 'preferences', 'settings'),
+                        socialLink('channel-settings', 'common.navigation.items.channels', 'channels', 'users'),
+                        socialLink('preferences', 'common.navigation.items.preferences', 'preferences', 'settings'),
                     ],
                 },
             ];
@@ -255,90 +288,65 @@ export function contextNavigation(
             const href = (tab: NewsletterTab) => `${base}/newsletters?${publication}tab=${tab}`;
             const item = (
                 id: NewsletterTab,
-                label: [string, string],
+                label: string,
                 icon: NavigationIcon,
                 options: Pick<NavigationItem, 'matchQuery' | 'defaultQuery'> = {},
             ): NavigationItem => ({ id, label, href: href(id), icon, matchQuery: { tab: id }, ...options });
-            const group = (id: string, label: [string, string], items: NavigationItem[]): NavigationGroup => ({
+            const group = (id: string, label: string, items: NavigationItem[]): NavigationGroup => ({
                 id,
                 label,
                 items,
             });
 
             return [
-                group(
-                    'home',
-                    ['Home', 'Inicio'],
-                    [item('overview', ['Overview', 'Resumen'], 'dashboard', { defaultQuery: { tab: 'overview' } })],
-                ),
-                group(
-                    'publish',
-                    ['Publish', 'Publicar'],
-                    [
-                        item('issues', ['Issues', 'Ediciones'], 'mail', {
-                            matchQuery: { tab: ['issues', 'campaigns'] },
-                        }),
-                        item('drafts', ['Drafts', 'Borradores'], 'file'),
-                        item('templates', ['Templates', 'Plantillas'], 'file'),
-                    ],
-                ),
-                group(
-                    'audience',
-                    ['Audience', 'Audiencia'],
-                    [
-                        item('subscribers', ['Subscribers', 'Suscriptores'], 'users'),
-                        item('segments', ['Segments', 'Segmentos'], 'users'),
-                        item('forms', ['Forms', 'Formularios'], 'message'),
-                    ],
-                ),
-                group(
-                    'automation',
-                    ['Automation', 'Automatización'],
-                    [
-                        item('workflows', ['Workflows', 'Flujos de trabajo'], 'dashboard'),
-                        item('sequences', ['Sequences', 'Secuencias'], 'clock'),
-                    ],
-                ),
-                group(
-                    'website',
-                    ['Website', 'Sitio web'],
-                    [
-                        item('pages', ['Pages', 'Páginas'], 'file'),
-                        item('appearance', ['Appearance', 'Apariencia'], 'image'),
-                    ],
-                ),
-                group(
-                    'grow',
-                    ['Grow', 'Crecer'],
-                    [
-                        item('recommendations', ['Recommendations', 'Recomendaciones'], 'links'),
-                        item('referrals', ['Referrals', 'Referidos'], 'users'),
-                    ],
-                ),
-                group(
-                    'analyze',
-                    ['Analyze', 'Analizar'],
-                    [
-                        item('analytics', ['Analytics', 'Analítica'], 'dashboard'),
-                        item('deliverability', ['Deliverability', 'Entregabilidad'], 'send'),
-                    ],
-                ),
-                group(
-                    'settings',
-                    ['Settings', 'Ajustes'],
-                    [item('sending', ['Sending', 'Envío'], 'send'), item('domains', ['Domains', 'Dominios'], 'links')],
-                ),
+                group('home', 'common.navigation.groups.home', [
+                    item('overview', 'common.navigation.items.overview', 'dashboard', {
+                        defaultQuery: { tab: 'overview' },
+                    }),
+                ]),
+                group('publish', 'common.navigation.groups.publish', [
+                    item('issues', 'common.navigation.items.issues', 'mail', {
+                        matchQuery: { tab: ['issues', 'campaigns'] },
+                    }),
+                    item('drafts', 'common.navigation.items.drafts', 'file'),
+                    item('templates', 'common.navigation.items.templates', 'file'),
+                ]),
+                group('audience', 'common.navigation.groups.audience', [
+                    item('subscribers', 'common.navigation.items.subscribers', 'users'),
+                    item('segments', 'common.navigation.items.segments', 'users'),
+                    item('forms', 'common.navigation.items.forms', 'message'),
+                ]),
+                group('automation', 'common.navigation.groups.automation', [
+                    item('workflows', 'common.navigation.items.workflows', 'dashboard'),
+                    item('sequences', 'common.navigation.items.sequences', 'clock'),
+                ]),
+                group('website', 'common.navigation.groups.website', [
+                    item('pages', 'common.navigation.items.pages', 'file'),
+                    item('appearance', 'common.navigation.items.appearance', 'image'),
+                ]),
+                group('grow', 'common.navigation.groups.grow', [
+                    item('recommendations', 'common.navigation.items.recommendations', 'links'),
+                    item('referrals', 'common.navigation.items.referrals', 'users'),
+                ]),
+                group('analyze', 'common.navigation.groups.analyze', [
+                    item('analytics', 'common.navigation.items.analytics', 'dashboard'),
+                    item('deliverability', 'common.navigation.items.deliverability', 'send'),
+                ]),
+                group('settings', 'common.navigation.groups.settings', [
+                    item('sending', 'common.navigation.items.sending', 'send'),
+                    item('domains', 'common.navigation.items.domains', 'links'),
+                ]),
             ];
         }
         case 'feedback':
             return [
                 {
                     id: 'feedback',
-                    label: ['Feedback', 'Feedback'],
+                    label: 'common.navigation.groups.feedback',
                     items: [
                         {
                             id: 'overview',
-                            label: ['Overview', 'Resumen'],
+                            label: 'common.navigation.items.overview',
                             href: `${base}/feedback`,
                             icon: 'message',
                         },
@@ -350,18 +358,18 @@ export function contextNavigation(
             return [
                 {
                     id: 'manage',
-                    label: ['Manage', 'Administrar'],
+                    label: 'common.navigation.groups.manage',
                     items: [
                         {
                             id: 'short-links',
-                            label: ['Short links', 'Enlaces cortos'],
+                            label: 'common.navigation.items.shortLinks',
                             href: linksUrl('short-links'),
                             icon: 'links',
                             matchQuery: { view: 'short-links' },
                         },
                         {
                             id: 'collections',
-                            label: ['Collections', 'Colecciones'],
+                            label: 'common.navigation.items.collections',
                             href: linksUrl('collections'),
                             icon: 'file',
                             matchQuery: { view: 'collections' },
@@ -370,11 +378,11 @@ export function contextNavigation(
                 },
                 {
                     id: 'branding',
-                    label: ['Branding', 'Marca'],
+                    label: 'common.navigation.groups.branding',
                     items: [
                         {
                             id: 'domains',
-                            label: ['Custom domains', 'Dominios personalizados'],
+                            label: 'common.navigation.items.customDomains',
                             href: linksUrl('domains'),
                             icon: 'links',
                             matchQuery: { view: 'domains' },
@@ -383,11 +391,11 @@ export function contextNavigation(
                 },
                 {
                     id: 'analyze',
-                    label: ['Analyze', 'Analizar'],
+                    label: 'common.navigation.groups.analyze',
                     items: [
                         {
                             id: 'analytics',
-                            label: ['Analytics', 'Analítica'],
+                            label: 'common.navigation.items.analytics',
                             href: linksUrl('analytics'),
                             icon: 'dashboard',
                             matchQuery: { view: 'analytics' },
@@ -396,11 +404,11 @@ export function contextNavigation(
                 },
                 {
                     id: 'settings',
-                    label: ['Settings', 'Ajustes'],
+                    label: 'common.navigation.groups.settings',
                     items: [
                         {
                             id: 'preferences',
-                            label: ['Preferences', 'Preferencias'],
+                            label: 'common.navigation.items.preferences',
                             href: linksUrl('preferences'),
                             icon: 'settings',
                             matchQuery: { view: 'preferences' },
@@ -442,7 +450,6 @@ const publishingViews = [
     'list',
     'week',
     'month',
-    'ideas',
     'drafts',
     'media',
     'queue',

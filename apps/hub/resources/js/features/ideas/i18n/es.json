@@ -1,0 +1,94 @@
+{
+    "page": {
+        "title": "Ideas",
+        "description": "Reúne de qué podrías escribir y conviértelo después en publicaciones.",
+        "newIdea": "Nueva idea",
+        "newGroup": "Nuevo grupo",
+        "layout": "Vista",
+        "board": "Tablero",
+        "gallery": "Galería",
+        "truncated": "Este tablero muestra las primeras 1000 ideas. Elimina algunas para ver el resto."
+    },
+    "empty": {
+        "title": "Aún no hay ideas",
+        "description": "Apunta un tema, un gancho o un enlace antes de que se te escape.",
+        "action": "Guardar una idea"
+    },
+    "groups": {
+        "unassigned": "Sin asignar",
+        "todo": "Por hacer",
+        "in_progress": "En curso",
+        "done": "Hecho",
+        "actions": "Acciones de {group}",
+        "addIdea": "Nueva idea en {group}",
+        "rename": "Cambiar nombre",
+        "delete": "Eliminar grupo",
+        "deleteTitle": "¿Eliminar {group}?",
+        "deleteDescription": "Sus ideas pasan a Sin asignar. No se elimina nada más.",
+        "createTitle": "Nuevo grupo",
+        "renameTitle": "Cambiar nombre del grupo",
+        "name": "Nombre",
+        "save": "Guardar",
+        "empty": "Suelta ideas aquí"
+    },
+    "tags": {
+        "filter": "Etiquetas",
+        "filterLabel": "Mostrar ideas con estas etiquetas",
+        "clear": "Mostrar todas las ideas",
+        "none": "Aún no hay etiquetas. Añádelas al escribir una idea.",
+        "delete": "Eliminar la etiqueta {tag}"
+    },
+    "card": {
+        "untitled": "Idea sin título",
+        "private": "Solo tú",
+        "by": "De {author}",
+        "images": "Sin imágenes | 1 imagen | {count} imágenes",
+        "moveTo": "Mover a",
+        "move": "Mover {idea}",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
+        "source": "Fuente"
+    },
+    "editor": {
+        "createTitle": "Nueva idea",
+        "editTitle": "Editar idea",
+        "description": "Bastan unas palabras. Podrás convertirla en publicación más tarde.",
+        "title": "Título",
+        "titlePlaceholder": "¿De qué trata?",
+        "body": "Notas",
+        "bodyPlaceholder": "El enfoque, un gancho, enlaces, un esquema…",
+        "tags": "Etiquetas",
+        "newTag": "Nueva etiqueta",
+        "addTag": "Añadir etiqueta",
+        "tagColor": "Color de la nueva etiqueta",
+        "group": "Grupo",
+        "private": "Solo yo",
+        "privateHint": "Las ideas privadas no las ve el resto del equipo.",
+        "save": "Guardar",
+        "create": "Guardar idea",
+        "cancel": "Cancelar",
+        "delete": "Eliminar idea",
+        "deleteTitle": "¿Eliminar esta idea?",
+        "deleteDescription": "Desaparece del tablero para todas las personas que pueden verla.",
+        "loading": "Cargando la idea…",
+        "source": "De {source}"
+    },
+    "errors": {
+        "conflict": "Alguien cambió esta idea mientras la editabas. Vuelve a cargarla para ver su versión.",
+        "forbidden": "Solo su autor o un propietario pueden hacerlo.",
+        "notFound": "Esta idea ya no está disponible.",
+        "invalid": "Revisa lo que escribiste e inténtalo de nuevo.",
+        "generic": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "colors": {
+        "gray": "Gris",
+        "red": "Rojo",
+        "orange": "Naranja",
+        "amber": "Ámbar",
+        "green": "Verde",
+        "teal": "Verde azulado",
+        "blue": "Azul",
+        "violet": "Violeta",
+        "pink": "Rosa"
+    }
+}

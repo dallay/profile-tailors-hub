@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { ref, toRefs } from 'vue';
 import { Form, Link } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,12 +10,12 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { t } from '@/lib/locale';
-import { type Sequence, sequenceStatusLabel, useNewsletterWorkspace } from './workspace';
+import { type Sequence, sequenceStatusKey, useNewsletterWorkspace } from './workspace';
 
 type SequenceStepForm = { kind: 'email' | 'wait'; template_id: string; delay_days: string };
 
 const workspace = useNewsletterWorkspace();
+const { t } = useI18n();
 const { busy, isOwner, path, mutationUrl, updateSequenceStatus } = workspace;
 const { templates, sequences, activeSequence, sequenceSteps, activePublication } = toRefs(workspace.props);
 const sequenceDialog = ref(false);
@@ -52,34 +53,22 @@ function sequenceUrl(sequence: Sequence) {
 <template>
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-lg font-semibold">{{ t('Sequences', 'Secuencias') }}</h2>
+            <h2 class="text-lg font-semibold">{{ t('newsletters.sequences.title') }}</h2>
             <p class="text-sm text-muted-foreground">
-                {{
-                    t(
-                        'Use Email and Wait steps; conditional branches are not available.',
-                        'Usa pasos de Email y Espera; no hay ramas condicionales.',
-                    )
-                }}
+                {{ t('newsletters.sequences.description') }}
             </p>
         </div>
         <Button v-if="isOwner && templates.length" type="button" @click="beginSequence"
-            >{{ t('New sequence', 'Nueva secuencia') }}
+            >{{ t('newsletters.sequences.new') }}
         </Button>
     </header>
     <p v-if="!templates.length" class="rounded-lg border p-4 text-sm text-muted-foreground">
-        {{ t('Create a Template before building a Sequence.', 'Crea una plantilla antes de diseñar una secuencia.') }}
+        {{ t('newsletters.sequences.createTemplateFirst') }}
     </p>
     <Empty v-else-if="!sequences.length">
         <EmptyHeader>
-            <EmptyTitle>{{ t('No sequences yet', 'Todavía no hay secuencias') }}</EmptyTitle>
-            <EmptyDescription
-                >{{
-                    t(
-                        'Create a welcome sequence for newly confirmed subscribers.',
-                        'Crea una secuencia de bienvenida para nuevos suscriptores confirmados.',
-                    )
-                }}
-            </EmptyDescription>
+            <EmptyTitle>{{ t('newsletters.sequences.emptyTitle') }}</EmptyTitle>
+            <EmptyDescription>{{ t('newsletters.sequences.emptyDescription') }} </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -88,12 +77,12 @@ function sequenceUrl(sequence: Sequence) {
                 <CardHeader>
                     <CardTitle>{{ sequence.name }}</CardTitle>
                     <CardDescription
-                        >{{ sequence.stepCount }} {{ t('Email/Wait steps', 'pasos de Email/Espera') }}
+                        >{{ t('newsletters.sequences.stepCount', { count: sequence.stepCount }) }}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Badge :variant="sequence.status === 'active' ? 'secondary' : 'outline'"
-                        >{{ sequenceStatusLabel(sequence.status) }}
+                        >{{ t(sequenceStatusKey(sequence.status)) }}
                     </Badge>
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
@@ -104,10 +93,14 @@ function sequenceUrl(sequence: Sequence) {
                         type="button"
                         @click="updateSequenceStatus(sequence, sequence.status === 'active' ? 'paused' : 'active')"
                     >
-                        {{ sequence.status === 'active' ? t('Pause', 'Pausar') : t('Activate', 'Activar') }}
+                        {{
+                            sequence.status === 'active'
+                                ? t('newsletters.sequences.pause')
+                                : t('newsletters.sequences.activate')
+                        }}
                     </Button>
                     <Button as-child size="sm" type="button" variant="outline">
-                        <Link :href="sequenceUrl(sequence)">{{ t('Edit steps', 'Ver pasos') }}</Link>
+                        <Link :href="sequenceUrl(sequence)">{{ t('newsletters.sequences.editSteps') }}</Link>
                     </Button>
                 </CardFooter>
             </Card>
@@ -116,21 +109,23 @@ function sequenceUrl(sequence: Sequence) {
     <Card v-if="activeSequence">
         <CardHeader>
             <CardTitle as="h2">{{ activeSequence.name }}</CardTitle>
-            <CardDescription>{{ t('Email and Wait steps', 'Pasos de Email y Espera') }}</CardDescription>
+            <CardDescription>{{ t('newsletters.sequences.stepsTitle') }}</CardDescription>
         </CardHeader>
         <CardContent>
             <ol class="grid gap-2">
                 <li v-for="step in sequenceSteps" :key="step.id" class="rounded-md border p-3">
                     <span class="font-medium"
                         >{{ step.position }}.
-                        {{ step.kind === 'email' ? t('Email', 'Correo') : t('Wait', 'Esperar') }}</span
+                        {{
+                            step.kind === 'email' ? t('newsletters.sequences.email') : t('newsletters.sequences.wait')
+                        }}</span
                     >
                     <span v-if="step.kind === 'email'" class="ml-2 text-sm text-muted-foreground">{{
                         step.templateName
                     }}</span>
-                    <span v-else class="ml-2 text-sm text-muted-foreground"
-                        >{{ step.delayDays }} {{ t('days', 'días') }}</span
-                    >
+                    <span v-else class="ml-2 text-sm text-muted-foreground">{{
+                        t('newsletters.sequences.waitDays', { count: step.delayDays })
+                    }}</span>
                 </li>
             </ol>
         </CardContent>
@@ -138,15 +133,8 @@ function sequenceUrl(sequence: Sequence) {
     <Dialog v-model:open="sequenceDialog">
         <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
-                <DialogTitle>{{ t('New sequence', 'Nueva secuencia') }}</DialogTitle>
-                <DialogDescription
-                    >{{
-                        t(
-                            'This sequence starts only after an Owner activates it.',
-                            'Esta secuencia comienza solo después de que un propietario la active.',
-                        )
-                    }}
-                </DialogDescription>
+                <DialogTitle>{{ t('newsletters.sequences.new') }}</DialogTitle>
+                <DialogDescription>{{ t('newsletters.sequences.activationDescription') }} </DialogDescription>
             </DialogHeader>
             <Form
                 v-slot="{ errors, processing }"
@@ -160,11 +148,7 @@ function sequenceUrl(sequence: Sequence) {
                 "
             >
                 <Field :data-invalid="errors.name ? 'true' : undefined">
-                    <FieldLabel
-                        id="sequence-name-label"
-                        :text="t('Sequence name', 'Nombre de la secuencia')"
-                        for="sequence-name"
-                    />
+                    <FieldLabel id="sequence-name-label" :text="t('newsletters.sequences.name')" for="sequence-name" />
                     <Input
                         id="sequence-name"
                         v-model="sequenceName"
@@ -178,13 +162,15 @@ function sequenceUrl(sequence: Sequence) {
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <FieldSet v-for="(step, index) in sequenceStepsForm" :key="index" class="rounded-lg border p-4">
-                    <FieldLegend variant="label">{{ t('Step ', 'Paso ') }}{{ index + 1 }}</FieldLegend>
+                    <FieldLegend variant="label">{{
+                        t('newsletters.sequences.step', { index: index + 1 })
+                    }}</FieldLegend>
                     <input :name="`steps[${index}][kind]`" :value="step.kind" type="hidden" />
                     <FieldGroup class="grid gap-3 sm:grid-cols-2">
                         <Field v-if="step.kind === 'email'">
                             <FieldLabel
                                 :for="`sequence-template-${index}`"
-                                :text="t('Email template', 'Plantilla de correo')"
+                                :text="t('newsletters.sequences.emailTemplate')"
                             />
                             <NativeSelect
                                 :id="`sequence-template-${index}`"
@@ -194,7 +180,7 @@ function sequenceUrl(sequence: Sequence) {
                                 required
                             >
                                 <option value="">
-                                    {{ t('Select a Template', 'Selecciona una plantilla') }}
+                                    {{ t('newsletters.sequences.selectTemplate') }}
                                 </option>
                                 <option v-for="template in templates" :key="template.id" :value="String(template.id)">
                                     {{ template.name }}
@@ -203,7 +189,10 @@ function sequenceUrl(sequence: Sequence) {
                             <input :name="`steps[${index}][delay_days]`" type="hidden" value="0" />
                         </Field>
                         <Field v-else>
-                            <FieldLabel :for="`sequence-wait-${index}`" :text="t('Wait days', 'Días de espera')" />
+                            <FieldLabel
+                                :for="`sequence-wait-${index}`"
+                                :text="t('newsletters.sequences.waitDaysLabel')"
+                            />
                             <Input
                                 :id="`sequence-wait-${index}`"
                                 v-model="step.delay_days"
@@ -223,7 +212,7 @@ function sequenceUrl(sequence: Sequence) {
                         variant="ghost"
                         @click="removeSequenceStep(index)"
                     >
-                        {{ t('Remove step', 'Eliminar paso') }}
+                        {{ t('newsletters.sequences.removeStep') }}
                     </Button>
                 </FieldSet>
                 <FieldError v-if="errors.steps" :errors="[errors.steps]" />
@@ -234,7 +223,7 @@ function sequenceUrl(sequence: Sequence) {
                         variant="outline"
                         @click="addSequenceStep('email')"
                     >
-                        {{ t('Add Email step', 'Añadir paso Email') }}
+                        {{ t('newsletters.sequences.addEmailStep') }}
                     </Button>
                     <Button
                         :disabled="processing || sequenceStepsForm.length >= 20"
@@ -242,12 +231,10 @@ function sequenceUrl(sequence: Sequence) {
                         variant="outline"
                         @click="addSequenceStep('wait')"
                     >
-                        {{ t('Add Wait step', 'Añadir paso Espera') }}
+                        {{ t('newsletters.sequences.addWaitStep') }}
                     </Button>
                 </div>
-                <Button :disabled="processing" type="submit"
-                    >{{ t('Save sequence as Draft', 'Guardar secuencia como borrador') }}
-                </Button>
+                <Button :disabled="processing" type="submit">{{ t('newsletters.sequences.saveDraft') }} </Button>
             </Form>
         </DialogContent>
     </Dialog>

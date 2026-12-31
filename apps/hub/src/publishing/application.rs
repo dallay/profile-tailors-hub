@@ -62,6 +62,10 @@ pub(crate) struct Hold {
 pub(crate) struct ChannelSummary {
     pub network: &'static str,
     pub connected: bool,
+    /// The account the reader's posts on this channel go out through unless they pick another.
+    pub account: Option<uuid::Uuid>,
+    /// Whether the reader may change that account's posting schedule.
+    pub schedule_editable: bool,
     pub driver: &'static str,
     pub delivery_target: Option<&'static str>,
     pub schedule: Schedule,
@@ -127,7 +131,6 @@ pub(crate) struct Listed {
     body: String,
     #[serde(serialize_with = "crate::media::serialize_ids")]
     media_ids: Option<String>,
-    idea: bool,
     state: String,
     due_at: Option<i64>,
     zone: Option<String>,
@@ -141,6 +144,8 @@ pub(crate) struct Listed {
     created_by: uuid::Uuid,
     #[serde(skip)]
     scheduled_by: Option<uuid::Uuid>,
+    /// The account it goes out through, once scheduled; editing it keeps that account.
+    account_id: Option<uuid::Uuid>,
 }
 
 /// A post on the posts page, with what the reader may do to it. The flags only shape the page;
@@ -237,21 +242,31 @@ impl Author {
         current: i64,
     ) -> laravel::Result<ChannelSummary> {
         let target = infrastructure::delivery_target(self.threads);
-        let connected = match target {
-            Some(target) => accounts::usable(tx, self, target).await?.is_some(),
-            None => false,
+        // The profile this reader's posts on the channel go out through: their own, or a shared one.
+        let account = accounts::resolve(tx, access, self, None, Lock::Share).await?;
+        let connected = match (&account, target) {
+            (Some(account), Some(target)) => account.delivers(self, target),
+            _ => false,
         };
-        let schedule = schedule::read(tx, self.own_schedule(), false).await?;
+        let schedule_key = account
+            .as_ref()
+            .map_or_else(|| self.own_schedule(), |account| account.schedule(self.workspace));
+        let schedule = schedule::read(tx, schedule_key, false).await?;
         let upcoming_slots = schedule.upcoming_slots(current, QUEUE_HORIZON_DAYS);
-        let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
+        let held_slots = match &account {
             Some(account) if !upcoming_slots.is_empty() => {
-                Self::holds(tx, (&account, self.workspace), &upcoming_slots, None, self.user).await?
+                Self::holds(tx, (account, self.workspace), &upcoming_slots, None, self.user).await?
             }
             _ => Vec::new(),
         };
+        let schedule_editable = account
+            .as_ref()
+            .is_none_or(|account| access.allows(Action::EditSchedule, account.grant.row()));
         Ok(ChannelSummary {
             network: self.network(),
             connected,
+            account: account.as_ref().map(|account| account.id),
+            schedule_editable,
             driver: driver(self.threads),
             delivery_target: target,
             schedule,
@@ -302,6 +317,24 @@ impl Author {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, Action::View).await?;
             accounts::remove(tx, access, self.workspace, id).await
+        })
+        .await
+    }
+
+    /// Asks for an early look at an account's profile, as when its picture no longer loads.
+    pub async fn refresh_account_profile(self, id: uuid::Uuid) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            super::profiles::request_refresh(tx, access, (self.workspace, id)).await
+        })
+        .await
+    }
+
+    /// Makes a shared account private to its connector again.
+    pub async fn unshare_account(self, id: uuid::Uuid) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            accounts::unshare(tx, access, self.user, (self.workspace, id)).await
         })
         .await
     }
@@ -515,11 +548,10 @@ impl Author {
             }
         }
         // `media_id` keeps the cover image for a rollback to the single-image release.
-        tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,idea=$4,updated_by=$5 WHERE id=$2")
+        tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,updated_by=$4 WHERE id=$2")
             .bind(body)
             .bind(id)
             .bind(images.first().copied())
-            .bind(input.action == "idea")
             .bind(self.user)
             .statement()
             .await?;
@@ -556,12 +588,7 @@ impl Author {
     pub async fn edit(self, mut input: Edit) -> laravel::Result<uuid::Uuid> {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, post_action(&input.action)).await?;
-            if input.id.is_none()
-                && !matches!(
-                    input.action.as_str(),
-                    "idea" | "save" | "publish" | "schedule" | "queue"
-                )
-            {
+            if input.id.is_none() && !matches!(input.action.as_str(), "save" | "publish" | "schedule" | "queue") {
                 return Err(laravel::abort(422));
             }
             let (id, previous, post) = self.lock_or_create(tx, access, &input).await?;
@@ -670,7 +697,10 @@ pub(crate) async fn read_page(scope: NetworkScope, window: Window) -> laravel::R
         };
         let linkedin = linkedin_author.channel_summary(tx, access, current).await?;
         let threads = threads_author.channel_summary(tx, access, current).await?;
-        let accounts = accounts::visible(tx, access, base.user, base.workspace).await?;
+        let mut accounts = accounts::visible(tx, access, base.user, base.workspace).await?;
+        for account in &mut accounts {
+            account.mark_posting([linkedin.account, threads.account]);
+        }
         let shared = (
             accounts.iter().any(|account| account.shared_for("linkedin")),
             accounts.iter().any(|account| account.shared_for("threads")),
@@ -795,10 +825,7 @@ pub(crate) async fn batch_create(
     input: BatchCreate,
 ) -> laravel::Result<Result<Vec<CreatedPost>, BatchFailure>> {
     let mut pre_errors = BTreeMap::new();
-    if !matches!(
-        input.action.as_str(),
-        "idea" | "save" | "publish" | "schedule" | "queue"
-    ) {
+    if !matches!(input.action.as_str(), "save" | "publish" | "schedule" | "queue") {
         push_error(&mut pre_errors, "action", "Unsupported publishing action.");
     }
     let base_key = match input.request_key.as_deref().filter(|s| (1..=64).contains(&s.len())) {
@@ -1084,8 +1111,8 @@ pub(crate) async fn batch_create(
             let net = item.author.network();
             let id: Option<uuid::Uuid> = tx
                 .query(
-                    "INSERT INTO posts(workspace_id,user_id,body,request_key,network,created_by,updated_by,visibility,media_id,idea)
-                     VALUES($1,$2,$3,$4,$5,$2,$2,'workspace',$6,$7)
+                    "INSERT INTO posts(workspace_id,user_id,body,request_key,network,created_by,updated_by,visibility,media_id)
+                     VALUES($1,$2,$3,$4,$5,$2,$2,'workspace',$6)
                      ON CONFLICT(workspace_id,user_id,request_key) DO NOTHING RETURNING id",
                 )
                 .bind(workspace)
@@ -1094,7 +1121,6 @@ pub(crate) async fn batch_create(
                 .bind(&item.request_key)
                 .bind(net)
                 .bind(item.images.first().copied())
-                .bind(action == "idea")
                 .scalar()
                 .await?;
             let Some(id) = id else {
@@ -1188,7 +1214,7 @@ pub(crate) async fn overview(
         .query(
             "SELECT p.id,p.body,p.network,d.due_at,d.zone
              FROM posts p JOIN publications d ON d.post_id=p.id
-             WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND d.state='draft' AND NOT p.idea
+             WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND d.state='draft'
              ORDER BY p.id DESC LIMIT 5",
         )
         .bind(workspace)

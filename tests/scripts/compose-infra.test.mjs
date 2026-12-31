@@ -97,14 +97,22 @@ test('local Compose helpers preserve credentials and expose development logs saf
             assert.equal(statSync(logFile).mode & 0o777, 0o644);
         });
 
-        await suite.test('returns the WireMock profile fixture from its served root', () => {
-            const mapping = JSON.parse(
-                readFileSync(join(root, 'infra/wiremock/mappings/threads/073-user-profile.json'), 'utf8'),
-            );
-            assert.equal(
-                mapping.response.jsonBody.threads_profile_picture_url,
-                '{{request.baseUrl}}/threads-profile-pic.svg',
-            );
+        await suite.test('returns each WireMock profile picture inline from its SVG source', () => {
+            const profiles = [
+                ['linkedin/060-userinfo.json', 'picture', 'linkedin-profile-pic.svg'],
+                ['threads/073-user-profile.json', 'threads_profile_picture_url', 'threads-profile-pic.svg'],
+            ];
+            for (const [mappingFile, field, svg] of profiles) {
+                const mapping = JSON.parse(
+                    readFileSync(join(root, 'infra/wiremock/mappings', mappingFile), 'utf8'),
+                );
+                const source = readFileSync(join(root, 'infra/wiremock/__files', svg)).toString('base64');
+                assert.equal(
+                    mapping.response.jsonBody[field],
+                    `data:image/svg+xml;base64,${source}`,
+                    `${mappingFile} must embed ${svg}; regenerate it as infra/wiremock/README.md describes`,
+                );
+            }
         });
     } finally {
         rmSync(temporaryRoot, {recursive: true, force: true});

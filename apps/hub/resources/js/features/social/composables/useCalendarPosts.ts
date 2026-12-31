@@ -21,7 +21,7 @@ export function useCalendarPosts(
     const byDay = computed(() => {
         const days = new Map<string, PublishingPost[]>();
         for (const entry of toValue(posts)) {
-            if (!entry.due_at || entry.state === 'cancelled' || entry.idea) continue;
+            if (!entry.due_at || entry.state === 'cancelled') continue;
             const day = wallTime(entry.due_at, zone.value).slice(0, 10);
             if (!days.has(day)) days.set(day, []);
             days.get(day)?.push(entry);

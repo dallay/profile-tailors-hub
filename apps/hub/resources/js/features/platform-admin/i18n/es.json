@@ -1,0 +1,50 @@
+{
+    "title": "Administración de plataforma",
+    "description": "Revisa el acceso anticipado, las cuentas y la actividad de operadores.",
+    "updateError": "No se pudo actualizar la solicitud. Actualiza e inténtalo de nuevo.",
+    "notRecorded": "Sin registro",
+    "tabs": {
+        "accounts": "Cuentas",
+        "audit": "Auditoría",
+        "waitlist": "Lista de espera",
+        "deliveries": "Envíos de newsletters"
+    },
+    "status": {
+        "invited": "Invitado",
+        "waiting": "En espera"
+    },
+    "waitlist": {
+        "empty": "Todavía no hay solicitudes.",
+        "marketingRequest": "solicitud de marketing",
+        "received": "recibida",
+        "notReceived": "no recibida",
+        "markInvited": "Marcar como invitado",
+        "markWaiting": "Marcar en espera",
+        "delete": "Eliminar",
+        "limitNotice": "Se muestran los últimos 200 registros. Marcar como invitado no envía una invitación."
+    },
+    "accounts": {
+        "verified": "verificado",
+        "unverified": "sin verificar",
+        "administrator": "administrador de plataforma"
+    },
+    "audit": {
+        "empty": "Todavía no hay actividad."
+    },
+    "delivery": {
+        "description": "Estados actuales de envío de todos los espacios. Actualiza para ver los cambios.",
+        "pending": "Pendientes",
+        "sending": "Enviando",
+        "staleSending": "Enviando más de 5 minutos",
+        "uncertain": "Inciertos",
+        "ambiguous": "Coincidencias ambiguas",
+        "failed": "Fallidos",
+        "suppressed": "Suprimidos",
+        "oldestUncertainClaim": "Envío incierto más antiguo",
+        "lastStarted": "Último despacho iniciado",
+        "lastCompleted": "Último despacho completado",
+        "lastError": "Último error de despacho",
+        "warning": "Un despacho completado no significa que se hayan entregado todos los mensajes. No reenvíes automáticamente una entrega incierta.",
+        "unavailable": "La salud de los envíos no está disponible temporalmente."
+    }
+}

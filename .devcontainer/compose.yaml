@@ -9,7 +9,7 @@ services:
     init: true
     environment:
       APP_DEBUG: "true"
-      DATABASE_URL: "postgres://postgres:postgres@db:5432/laravel"
+      DATABASE_URL: "postgres://postgres:postgres@db:5432/profiletailors"
       SERVER_HOST: "0.0.0.0"
       HOST: "0.0.0.0"
       VITE_HOST: "0.0.0.0"

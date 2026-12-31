@@ -1,14 +1,25 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { CalendarDays, LayoutDashboard, Link2, Mail, MessageCircle, Send, Settings2, UsersRound } from '@lucide/vue';
+import {
+    CalendarDays,
+    LayoutDashboard,
+    Lightbulb,
+    Link2,
+    Mail,
+    MessageCircle,
+    Send,
+    Settings2,
+    UsersRound,
+} from '@lucide/vue';
 import { computed, type Component } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/components/ui/sidebar';
 import { cn } from 'cn';
 import { productForUrl, productRailItems, type ProductRailItem } from '@/lib/application-navigation';
-import { t } from '@/lib/locale';
 
+const { t } = useI18n();
 const page = usePage<{ activeWorkspace?: { id: string } | null }>();
 const { isMobile } = useSidebar();
 const items = computed(() => productRailItems(page.props.activeWorkspace?.id));
@@ -17,6 +28,7 @@ const utilityItems = computed(() => items.value.filter((item) => item.id === 'se
 const icons: Record<ProductRailItem['icon'], Component> = {
     calendar: CalendarDays,
     dashboard: LayoutDashboard,
+    lightbulb: Lightbulb,
     links: Link2,
     mail: Mail,
     message: MessageCircle,
@@ -43,7 +55,10 @@ function isActive(item: ProductRailItem) {
         >
             <img :src="'/brand/app-icon.svg'" alt="" width="40" height="40" class="size-10" />
         </Link>
-        <nav :aria-label="t('Products', 'Productos')" class="flex shrink-0 items-center gap-1 md:mt-4 md:flex-col">
+        <nav
+            :aria-label="t('common.navigation.productRail')"
+            class="flex shrink-0 items-center gap-1 md:mt-4 md:flex-col"
+        >
             <div v-for="item in products" :key="item.id" class="shrink-0">
                 <Tooltip>
                     <TooltipTrigger as-child>
@@ -55,22 +70,22 @@ function isActive(item: ProductRailItem) {
                         >
                             <Link
                                 :href="item.href"
-                                :aria-label="t(...item.label)"
+                                :aria-label="t(item.label)"
                                 :aria-current="isActive(item) ? 'page' : undefined"
-                                :title="t(...item.label)"
+                                :title="t(item.label)"
                             >
                                 <component :is="icons[item.icon]" aria-hidden="true" />
                             </Link>
                         </Button>
                     </TooltipTrigger>
                     <TooltipContent :side="isMobile ? 'bottom' : 'right'">
-                        {{ t(...item.label) }}
+                        {{ t(item.label) }}
                     </TooltipContent>
                 </Tooltip>
             </div>
         </nav>
         <nav
-            :aria-label="t('Workspace settings and workspaces', 'Configuración y espacios de trabajo')"
+            :aria-label="t('common.navigation.workspaceSettingsAndWorkspaces')"
             class="flex shrink-0 items-center gap-1 md:mt-auto md:flex-col"
         >
             <div v-for="item in utilityItems" :key="item.id" class="shrink-0">
@@ -84,17 +99,17 @@ function isActive(item: ProductRailItem) {
                         >
                             <Link
                                 :href="item.href"
-                                :aria-label="t(...item.label)"
+                                :aria-label="t(item.label)"
                                 :aria-current="isActive(item) ? 'page' : undefined"
                                 :data-workspace-tour="item.id === 'settings' ? 'settings' : undefined"
-                                :title="t(...item.label)"
+                                :title="t(item.label)"
                             >
                                 <component :is="icons[item.icon]" aria-hidden="true" />
                             </Link>
                         </Button>
                     </TooltipTrigger>
                     <TooltipContent :side="isMobile ? 'bottom' : 'right'">
-                        {{ t(...item.label) }}
+                        {{ t(item.label) }}
                     </TooltipContent>
                 </Tooltip>
             </div>

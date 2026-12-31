@@ -8,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { t } from '@/lib/locale';
 import { useNewsletterWorkspace } from './workspace';
 
 const { t: tr } = useI18n();
@@ -49,51 +48,31 @@ function deleteResendKey() {
 
 <template>
     <header class="grid gap-1">
-        <h2 class="text-lg font-semibold">{{ t('Sending settings', 'Ajustes de envío') }}</h2>
+        <h2 class="text-lg font-semibold">{{ tr('newsletters.sending.title') }}</h2>
         <p class="text-sm text-muted-foreground">
-            {{
-                t(
-                    'Add your own Resend key to send from this workspace, or use the platform default email provider.',
-                    'Añade tu propia clave de Resend para enviar desde este espacio o usa el proveedor de correo predeterminado de la plataforma.',
-                )
-            }}
+            {{ tr('newsletters.sending.description') }}
         </p>
     </header>
     <div class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
         <article>
             <Card>
                 <CardHeader>
-                    <CardTitle>{{ t('Resend workspace key', 'Clave Resend del espacio') }}</CardTitle>
-                    <CardDescription>{{
-                        t(
-                            'The key is encrypted at rest and never sent to the browser.',
-                            'La clave se cifra en el servidor y nunca se envía al navegador.',
-                        )
-                    }}</CardDescription>
+                    <CardTitle>{{ tr('newsletters.sending.resendKey.title') }}</CardTitle>
+                    <CardDescription>{{ tr('newsletters.sending.resendKey.description') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-4">
                     <p v-if="resendAccount.configured" class="text-sm">
-                        {{ t('Resend key on file: ending in ', 'Clave Resend guardada: termina en ') }}
+                        {{ tr('newsletters.sending.resendKey.savedEnding') }}
                         <span class="font-mono">{{ resendAccount.keyLastFour }}</span>
                     </p>
                     <p v-else class="text-sm text-muted-foreground">
-                        {{
-                            t(
-                                'Not configured. Emails will be sent using the platform default email provider.',
-                                'Sin configurar. Los correos se enviarán con el proveedor de correo predeterminado de la plataforma.',
-                            )
-                        }}
+                        {{ tr('newsletters.sending.resendKey.notConfigured') }}
                     </p>
                     <p
                         v-if="resendAccount.domainCount || resendAccount.hasSenderOverride"
                         class="text-sm text-muted-foreground"
                     >
-                        {{
-                            t(
-                                'Remove workspace domains and sender overrides before rotating or removing this key.',
-                                'Elimina los dominios y remitentes propios antes de cambiar o quitar esta clave.',
-                            )
-                        }}
+                        {{ tr('newsletters.sending.resendKey.rotationBlocked') }}
                     </p>
                     <Form
                         v-if="isOwner"
@@ -107,7 +86,7 @@ function deleteResendKey() {
                             <FieldLabel
                                 id="resend-api-key-label"
                                 for="resend-api-key"
-                                :text="t('Resend API key', 'Clave API de Resend')"
+                                :text="tr('newsletters.sending.resendKey.apiKey')"
                             />
                             <Input
                                 id="resend-api-key"
@@ -131,8 +110,8 @@ function deleteResendKey() {
                         >
                             {{
                                 resendAccount.configured
-                                    ? t('Replace Resend key', 'Reemplazar clave Resend')
-                                    : t('Save Resend key', 'Guardar clave Resend')
+                                    ? tr('newsletters.sending.resendKey.replace')
+                                    : tr('newsletters.sending.resendKey.save')
                             }}
                         </Button>
                     </Form>
@@ -143,7 +122,7 @@ function deleteResendKey() {
                         :disabled="busy || !canRotateResendKey"
                         @click="confirmDeleteKey = true"
                     >
-                        {{ t('Remove Resend key', 'Quitar clave Resend') }}
+                        {{ tr('newsletters.sending.resendKey.remove') }}
                     </Button>
                 </CardContent>
             </Card>
@@ -151,25 +130,15 @@ function deleteResendKey() {
         <article>
             <Card>
                 <CardHeader>
-                    <CardTitle>{{ t('Publication sender', 'Remitente de la publicación') }}</CardTitle>
-                    <CardDescription>{{
-                        t(
-                            'A custom From address must use a verified workspace domain.',
-                            'Un remitente propio debe usar un dominio verificado del espacio.',
-                        )
-                    }}</CardDescription>
+                    <CardTitle>{{ tr('newsletters.sending.sender.title') }}</CardTitle>
+                    <CardDescription>{{ tr('newsletters.sending.sender.description') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-4">
                     <p v-if="sender" class="text-sm">
                         {{ sender.fromName }} &lt;{{ sender.fromEmail }}&gt; · {{ sender.domainName }}
                     </p>
                     <p v-else class="text-sm text-muted-foreground">
-                        {{
-                            t(
-                                'This publication uses the global From name and address.',
-                                'Esta publicación usa el nombre y dirección From globales.',
-                            )
-                        }}
+                        {{ tr('newsletters.sending.sender.globalCurrent') }}
                     </p>
                     <Form
                         v-if="isOwner"
@@ -183,15 +152,9 @@ function deleteResendKey() {
                         <input type="hidden" name="use_global" :value="useGlobalSender ? 'true' : 'false'" />
                         <Field orientation="horizontal">
                             <Switch id="sender-use-global" v-model="useGlobalSender" :disabled="processing" />
-                            <FieldLabel
-                                for="sender-use-global"
-                                :text="t('Use global sender', 'Usar remitente global')"
-                            />
+                            <FieldLabel for="sender-use-global" :text="tr('newsletters.sending.sender.useGlobal')" />
                             <FieldDescription>{{
-                                t(
-                                    'Uses the platform default sender name and email address.',
-                                    'Usa el nombre y correo del remitente predeterminado de la plataforma.',
-                                )
+                                tr('newsletters.sending.sender.globalDescription')
                             }}</FieldDescription>
                         </Field>
                         <template v-if="!useGlobalSender">
@@ -199,7 +162,7 @@ function deleteResendKey() {
                                 <FieldLabel
                                     id="sender-name-label"
                                     for="sender-name"
-                                    :text="t('From name', 'Nombre del remitente')"
+                                    :text="tr('newsletters.sending.sender.fromName')"
                                 />
                                 <Input
                                     id="sender-name"
@@ -217,7 +180,7 @@ function deleteResendKey() {
                                 <FieldLabel
                                     id="sender-email-label"
                                     for="sender-email"
-                                    :text="t('From email', 'Correo del remitente')"
+                                    :text="tr('newsletters.sending.sender.fromEmail')"
                                 />
                                 <Input
                                     id="sender-email"
@@ -236,7 +199,7 @@ function deleteResendKey() {
                                 <FieldLabel
                                     id="sender-domain-label"
                                     for="sender-domain"
-                                    :text="t('Verified domain', 'Dominio verificado')"
+                                    :text="tr('newsletters.sending.sender.verifiedDomain')"
                                 />
                                 <select
                                     id="sender-domain"
@@ -248,7 +211,7 @@ function deleteResendKey() {
                                     class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                                 >
                                     <option value="">
-                                        {{ t('Select a verified domain', 'Selecciona un dominio verificado') }}
+                                        {{ tr('newsletters.sending.sender.selectDomain') }}
                                     </option>
                                     <option
                                         v-for="domain in verifiedDomains"
@@ -261,22 +224,17 @@ function deleteResendKey() {
                                 <FieldError v-if="errors.domain_id" :errors="[errors.domain_id]" />
                             </Field>
                             <p v-if="!verifiedDomains.length" class="text-sm text-muted-foreground">
-                                {{
-                                    t(
-                                        'Verify a Resend domain before using a custom sender.',
-                                        'Verifica un dominio Resend antes de usar un remitente propio.',
-                                    )
-                                }}
+                                {{ tr('newsletters.sending.sender.verifyDomain') }}
                             </p>
                         </template>
                         <p v-if="errors.newsletter" role="alert" class="text-sm text-destructive">
                             {{ errors.newsletter }}
                         </p>
                         <Button type="submit" :disabled="processing || (!useGlobalSender && !verifiedDomains.length)">{{
-                            t('Save sender', 'Guardar remitente')
+                            tr('newsletters.sending.sender.save')
                         }}</Button>
                         <output v-if="senderSaved" class="text-sm text-muted-foreground">{{
-                            t('Sender settings saved.', 'Remitente guardado.')
+                            tr('newsletters.sending.sender.saved')
                         }}</output>
                     </Form>
                 </CardContent>

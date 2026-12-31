@@ -10,7 +10,6 @@ import DateTimePicker from '@/components/DateTimePicker.vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { message, post, RequestError } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
-import { language, t } from '@/lib/locale';
 import { normalizeLinkSlug } from '@/lib/link-slug';
 
 type ShortLink = {
@@ -61,7 +60,7 @@ const props = defineProps<{
     csrfToken: string;
     publicUrl: string | null;
 }>();
-const { t: tr } = useI18n();
+const { t: tr, locale } = useI18n();
 const open = ref(false),
     busy = ref(false),
     error = ref(''),
@@ -113,22 +112,20 @@ const domainEmptyActions = computed<EmptyStateAction[]>(() =>
     isOwner.value
         ? [
               {
-                  label: t('Add custom domain', 'Añadir dominio personalizado'),
+                  label: tr('links.domains.addCustom'),
                   onClick: () => (domainDialog.value = true),
               },
           ]
         : [],
 );
 const collectionEmptyActions = computed<EmptyStateAction[]>(() =>
-    isOwner.value
-        ? [{ label: t('Create a collection', 'Crear una colección'), onClick: () => (collectionDialog.value = true) }]
-        : [],
+    isOwner.value ? [{ label: tr('links.collections.create'), onClick: () => (collectionDialog.value = true) }] : [],
 );
 const analyticsEmptyActions = computed<EmptyStateAction[]>(() => [
-    { label: t('Create a short link', 'Crear un enlace corto'), href: `${path}?view=short-links` },
+    { label: tr('links.analytics.create'), href: `${path}?view=short-links` },
 ]);
 const shortLinksEmptyActions = computed<EmptyStateAction[]>(() => [
-    { label: t('Create your first link', 'Crear primer enlace'), onClick: () => edit() },
+    { label: tr('links.shortLinks.createFirst'), onClick: () => edit() },
 ]);
 function edit(link?: ShortLink) {
     selected.value = link;
@@ -148,10 +145,7 @@ async function submit(action = 'save') {
         !selected.value &&
         (shortName.value.length < 3 || shortName.value.length > 64 || shortName.value === 'up')
     ) {
-        error.value = t(
-            'Enter a short name that produces 3 to 64 letters, numbers or hyphens.',
-            'Escribe un nombre corto de 3 a 64 letras, números o guiones.',
-        );
+        error.value = tr('links.shortLinks.invalidName');
         return;
     }
     busy.value = true;
@@ -169,25 +163,11 @@ async function submit(action = 'save') {
         router.reload({ only: ['links', 'collections'] });
     } catch (reason) {
         if (reason instanceof RequestError && reason.status === 409) {
-            error.value = selected.value
-                ? t(
-                      'This link changed. Close the dialog and refresh before trying again.',
-                      'Este enlace cambió. Cierra el diálogo y actualiza antes de volver a intentarlo.',
-                  )
-                : t(
-                      'This short name is already in use. Choose another.',
-                      'Ese nombre corto ya está en uso. Elige otro.',
-                  );
+            error.value = selected.value ? tr('links.shortLinks.changed') : tr('links.shortLinks.nameTaken');
         } else if (reason instanceof RequestError && reason.status === 422) {
-            error.value = t(
-                'Check that the destination is an HTTP or HTTPS URL and the expiration is in the future.',
-                'Comprueba que el destino use HTTP o HTTPS y que el vencimiento sea futuro.',
-            );
+            error.value = tr('links.shortLinks.invalidDestination');
         } else {
-            error.value = t(
-                'Could not save this link. Please try again.',
-                'No se pudo guardar el enlace. Vuelve a intentarlo.',
-            );
+            error.value = tr('links.shortLinks.saveError');
         }
     } finally {
         busy.value = false;
@@ -200,16 +180,16 @@ function address(link: ShortLink) {
 
 function linkStatus(link: ShortLink) {
     return link.archived
-        ? t('Archived', 'Archivado')
+        ? tr('links.shortLinks.status.archived')
         : link.expires_at && link.expires_at * 1000 <= Date.now()
-          ? t('Expired', 'Vencido')
-          : t('Active', 'Activo');
+          ? tr('links.shortLinks.status.expired')
+          : tr('links.shortLinks.status.active');
 }
 
 function domainStatusLabel(status: string) {
-    if (status === 'verified') return t('Verified', 'Verificado');
-    if (status === 'pending') return t('Pending verification', 'Verificación pendiente');
-    return t('Needs attention: ', 'Requiere atención: ') + status.replaceAll('_', ' ');
+    if (status === 'verified') return tr('links.domains.status.verified');
+    if (status === 'pending') return tr('links.domains.status.pending');
+    return tr('links.domains.status.needsAttention', { status: status.replaceAll('_', ' ') });
 }
 
 async function createDomain() {
@@ -220,7 +200,7 @@ async function createDomain() {
         await post(path + '/domains', { name: domainName.value }, props.csrfToken);
         domainDialog.value = false;
         domainName.value = '';
-        domainMessage.value = t('DNS ownership record created.', 'Registro DNS de propiedad creado.');
+        domainMessage.value = tr('links.domains.created');
         await router.reload({ only: ['domains'] });
     } catch (reason) {
         domainError.value = message(reason);
@@ -234,9 +214,7 @@ async function verifyDomain(domain: LinkDomain) {
     domainError.value = '';
     try {
         const result = await post<{ verified: boolean }>(path + `/domains/${domain.id}/verify`, {}, props.csrfToken);
-        domainMessage.value = result.verified
-            ? t('Domain verified.', 'Dominio verificado.')
-            : t('The TXT record was not found yet.', 'Todavía no se encuentra el registro TXT.');
+        domainMessage.value = result.verified ? tr('links.domains.verified') : tr('links.domains.txtNotFound');
         await router.reload({ only: ['domains'] });
     } catch (reason) {
         domainError.value = message(reason);
@@ -251,7 +229,7 @@ async function deleteDomain(domain: LinkDomain) {
     domainError.value = '';
     try {
         await post(path + `/domains/${domain.id}/delete`, {}, props.csrfToken);
-        domainMessage.value = t('Domain removed.', 'Dominio eliminado.');
+        domainMessage.value = tr('links.domains.removed');
         await router.reload({ only: ['domains'] });
     } catch (reason) {
         domainError.value = message(reason);
@@ -316,7 +294,7 @@ async function savePreferences() {
             },
             props.csrfToken,
         );
-        preferenceMessage.value = t('Preferences saved.', 'Preferencias guardadas.');
+        preferenceMessage.value = tr('links.preferences.saved');
         await router.reload({ only: ['defaultDomainId', 'publicUrl'] });
     } catch (reason) {
         preferenceMessage.value = message(reason);
@@ -326,38 +304,27 @@ async function savePreferences() {
 }
 </script>
 <template>
-    <WorkspaceShell :title="t('Links', 'Enlaces')">
+    <WorkspaceShell :title="tr('links.title')">
         <template #toolbar>
             <Button v-if="view === 'short-links'" size="sm" @click="edit()"
-                >{{ t('Create link', 'Crear enlace') }}
+                >{{ tr('links.shortLinks.create') }}
             </Button>
             <Button v-else-if="view === 'domains' && isOwner" size="sm" @click="domainDialog = true"
-                >{{ t('Add domain', 'Añadir dominio') }}
+                >{{ tr('links.domains.add') }}
             </Button>
         </template>
         <section v-if="view === 'domains'" class="grid gap-5">
             <header class="grid gap-1">
-                <h1 class="text-2xl font-semibold">{{ t('Custom domains', 'Dominios personalizados') }}</h1>
+                <h1 class="text-2xl font-semibold">{{ tr('links.domains.title') }}</h1>
                 <p class="text-sm text-muted-foreground">
-                    {{
-                        t(
-                            'Verified domains work for every active link in this workspace.',
-                            'Los dominios verificados funcionan para todos los enlaces activos de este espacio.',
-                        )
-                    }}
+                    {{ tr('links.domains.description') }}
                 </p>
             </header>
             <p v-if="cnameTarget" class="rounded-lg border p-4 text-sm">
-                {{ t('Point each custom domain to ', 'Apunta cada dominio a ') }}<code>{{ cnameTarget }}</code
-                >{{ t(' with a CNAME record.', ' con un registro CNAME.') }}
+                {{ tr('links.domains.cnameInstruction', { target: cnameTarget }) }}
             </p>
             <p v-else class="rounded-lg border p-4 text-sm text-muted-foreground">
-                {{
-                    t(
-                        'A public link domain must be configured before the CNAME target can be shown.',
-                        'Se debe configurar un dominio público de enlaces antes de poder mostrar el destino CNAME.',
-                    )
-                }}
+                {{ tr('links.domains.cnameUnavailable') }}
             </p>
             <output v-if="domainMessage" class="block text-sm text-muted-foreground">
                 {{ domainMessage }}
@@ -366,13 +333,8 @@ async function savePreferences() {
             <ActionEmptyState
                 v-if="!domains.length"
                 :actions="domainEmptyActions"
-                :description="
-                    t(
-                        'Add a domain to get a DNS TXT record to verify ownership.',
-                        'Añade un dominio para recibir un registro DNS TXT y verificar su propiedad.',
-                    )
-                "
-                :title="t('No custom domains yet', 'Todavía no hay dominios personalizados')"
+                :description="tr('links.domains.emptyDescription')"
+                :title="tr('links.domains.emptyTitle')"
                 class="rounded-xl border border-dashed"
             />
             <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -387,26 +349,19 @@ async function savePreferences() {
                                 CNAME · <code>{{ domain.name }}</code> →
                                 <code v-if="cnameTarget">{{ cnameTarget }}</code>
                                 <span v-else class="text-muted-foreground">{{
-                                    t('Public link domain not configured', 'Dominio público de enlaces sin configurar')
+                                    tr('links.domains.publicDomainMissing')
                                 }}</span>
                             </p>
                             <div
                                 v-if="isOwner && domain.status === 'pending' && domain.verificationToken"
                                 class="grid gap-1 rounded-md border p-3"
                             >
-                                <span class="font-medium">{{
-                                    t('TXT ownership record', 'Registro TXT de propiedad')
-                                }}</span>
+                                <span class="font-medium">{{ tr('links.domains.txtOwnershipRecord') }}</span>
                                 <code class="break-all">{{ domain.verificationHost }}</code>
                                 <code class="break-all">profiletailors-link-domain={{ domain.verificationToken }}</code>
                             </div>
                             <p v-if="domain.status === 'pending' && !isOwner" class="text-muted-foreground">
-                                {{
-                                    t(
-                                        'Ask a workspace Owner to add the TXT record.',
-                                        'Pide a un propietario que añada el registro TXT.',
-                                    )
-                                }}
+                                {{ tr('links.domains.askOwner') }}
                             </p>
                         </CardContent>
                         <CardFooter v-if="isOwner" class="flex flex-wrap gap-2">
@@ -417,7 +372,7 @@ async function savePreferences() {
                                 type="button"
                                 @click="verifyDomain(domain)"
                             >
-                                {{ t('Verify TXT record', 'Verificar TXT') }}
+                                {{ tr('links.domains.verifyTxt') }}
                             </Button>
                             <Button
                                 :disabled="domainBusy"
@@ -426,7 +381,7 @@ async function savePreferences() {
                                 variant="outline"
                                 @click="pendingDelete = { kind: 'domain', domain }"
                             >
-                                {{ t('Delete domain', 'Eliminar dominio') }}
+                                {{ tr('links.domains.delete') }}
                             </Button>
                         </CardFooter>
                     </Card>
@@ -435,20 +390,11 @@ async function savePreferences() {
             <Dialog v-model:open="domainDialog">
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle id="link-domain-title"
-                            >{{ t('Add custom domain', 'Añadir dominio personalizado') }}
-                        </DialogTitle>
-                        <DialogDescription
-                            >{{
-                                t(
-                                    'Use a hostname that you control, for example go.example.com.',
-                                    'Usa un nombre de host que controles, por ejemplo go.example.com.',
-                                )
-                            }}
-                        </DialogDescription>
+                        <DialogTitle id="link-domain-title">{{ tr('links.domains.addCustom') }}</DialogTitle>
+                        <DialogDescription>{{ tr('links.domains.addDescription') }} </DialogDescription>
                     </DialogHeader>
                     <label class="grid gap-1 text-sm" for="link-domain-name">
-                        <span>{{ t('Domain name', 'Nombre del dominio') }}</span>
+                        <span>{{ tr('links.domains.name') }}</span>
                         <input
                             id="link-domain-name"
                             v-model="domainName"
@@ -461,7 +407,7 @@ async function savePreferences() {
                     </label>
                     <p v-if="domainError" class="text-sm text-destructive" role="alert">{{ domainError }}</p>
                     <Button :disabled="domainBusy || !domainName.trim()" type="button" @click="createDomain">
-                        {{ t('Generate TXT record', 'Generar registro TXT') }}
+                        {{ tr('links.domains.generateTxt') }}
                     </Button>
                 </DialogContent>
             </Dialog>
@@ -469,13 +415,13 @@ async function savePreferences() {
         <section v-else-if="view === 'collections'" class="grid gap-5">
             <header class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 class="text-2xl font-semibold">{{ t('Collections', 'Colecciones') }}</h1>
+                    <h1 class="text-2xl font-semibold">{{ tr('links.collections.title') }}</h1>
                     <p class="text-sm text-muted-foreground">
-                        {{ t('Group short links for this workspace.', 'Agrupa enlaces cortos de este espacio.') }}
+                        {{ tr('links.collections.description') }}
                     </p>
                 </div>
                 <Button v-if="isOwner" type="button" @click="collectionDialog = true"
-                    >{{ t('New collection', 'Nueva colección') }}
+                    >{{ tr('links.collections.new') }}
                 </Button>
             </header>
             <p v-if="collectionError" class="text-sm text-destructive" role="alert">
@@ -484,13 +430,8 @@ async function savePreferences() {
             <ActionEmptyState
                 v-if="!collections.length"
                 class="rounded-xl border"
-                :title="t('No collections yet', 'Todavía no hay colecciones')"
-                :description="
-                    t(
-                        'Create a collection to group short links in this workspace.',
-                        'Crea una colección para agrupar enlaces cortos en este espacio.',
-                    )
-                "
+                :title="tr('links.collections.emptyTitle')"
+                :description="tr('links.collections.emptyDescription')"
                 :actions="collectionEmptyActions"
             />
             <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -499,11 +440,11 @@ async function savePreferences() {
                         <CardHeader>
                             <CardTitle>{{ collection.name }}</CardTitle>
                             <CardDescription
-                                >{{ collection.linkCount }}
-                                {{
-                                    t(
-                                        collection.linkCount === 1 ? 'link' : 'links',
-                                        collection.linkCount === 1 ? 'enlace' : 'enlaces',
+                                >{{
+                                    tr(
+                                        'links.collections.linkCount',
+                                        { count: collection.linkCount },
+                                        collection.linkCount,
                                     )
                                 }}
                             </CardDescription>
@@ -516,7 +457,7 @@ async function savePreferences() {
                                 variant="outline"
                                 @click="pendingDelete = { kind: 'collection', collection }"
                             >
-                                {{ t('Delete collection', 'Eliminar colección') }}
+                                {{ tr('links.collections.delete') }}
                             </Button>
                         </CardFooter>
                     </Card>
@@ -525,18 +466,11 @@ async function savePreferences() {
             <Dialog v-model:open="collectionDialog">
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>{{ t('New collection', 'Nueva colección') }}</DialogTitle>
-                        <DialogDescription
-                            >{{
-                                t(
-                                    'Links stay active when a collection is removed.',
-                                    'Los enlaces siguen activos al eliminar una colección.',
-                                )
-                            }}
-                        </DialogDescription>
+                        <DialogTitle>{{ tr('links.collections.new') }}</DialogTitle>
+                        <DialogDescription>{{ tr('links.collections.removeDescription') }} </DialogDescription>
                     </DialogHeader>
                     <label class="grid gap-1 text-sm" for="link-collection-name">
-                        <span>{{ t('Collection name', 'Nombre de la colección') }}</span>
+                        <span>{{ tr('links.collections.name') }}</span>
                         <input
                             id="link-collection-name"
                             v-model="collectionName"
@@ -553,7 +487,7 @@ async function savePreferences() {
                         type="button"
                         @click="createCollection"
                     >
-                        {{ t('Save collection', 'Guardar colección') }}
+                        {{ tr('links.collections.save') }}
                     </Button>
                 </DialogContent>
             </Dialog>
@@ -561,39 +495,27 @@ async function savePreferences() {
         <section v-else-if="view === 'preferences'" class="grid max-w-2xl gap-5">
             <header class="grid gap-1">
                 <h1 class="text-2xl font-semibold">
-                    {{ t('Link preferences', 'Preferencias de enlaces') }}
+                    {{ tr('links.preferences.title') }}
                 </h1>
                 <p class="text-sm text-muted-foreground">
-                    {{
-                        t(
-                            'Choose the default verified domain used to display share URLs.',
-                            'Elige el dominio verificado predeterminado para mostrar URLs compartibles.',
-                        )
-                    }}
+                    {{ tr('links.preferences.description') }}
                 </p>
             </header>
             <Card>
                 <CardHeader>
-                    <CardTitle>{{ t('Default domain', 'Dominio predeterminado') }}</CardTitle>
-                    <CardDescription
-                        >{{
-                            t(
-                                'The selection applies to every link in this workspace.',
-                                'La selección se aplica a todos los enlaces de este espacio.',
-                            )
-                        }}
-                    </CardDescription>
+                    <CardTitle>{{ tr('links.preferences.defaultDomain') }}</CardTitle>
+                    <CardDescription>{{ tr('links.preferences.defaultDomainDescription') }} </CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-3">
                     <label class="grid gap-1 text-sm" for="links-default-domain">
-                        <span>{{ t('Share URL domain', 'Dominio de la URL compartible') }}</span>
+                        <span>{{ tr('links.preferences.shareDomain') }}</span>
                         <select
                             id="links-default-domain"
                             v-model="defaultDomainChoice"
                             :disabled="!isOwner"
                             class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                         >
-                            <option value="">{{ t('Use global origin', 'Usar origen global') }}</option>
+                            <option value="">{{ tr('links.preferences.globalOrigin') }}</option>
                             <option
                                 v-for="domain in domains.filter((item) => item.status === 'verified')"
                                 :key="domain.id"
@@ -604,47 +526,40 @@ async function savePreferences() {
                         </select>
                     </label>
                     <p class="text-sm text-muted-foreground">
-                        {{ t('Current URL origin: ', 'Origen actual: ')
-                        }}{{ publicUrl ?? t('not configured', 'sin configurar') }}
+                        {{
+                            tr('links.preferences.currentOrigin', {
+                                origin: publicUrl ?? tr('links.preferences.notConfigured'),
+                            })
+                        }}
                     </p>
                     <output v-if="preferenceMessage" class="block text-sm text-muted-foreground">
                         {{ preferenceMessage }}
                     </output>
                     <Button v-if="isOwner" :disabled="preferenceBusy" type="button" @click="savePreferences"
-                        >{{ t('Save preferences', 'Guardar preferencias') }}
+                        >{{ tr('links.preferences.save') }}
                     </Button>
                 </CardContent>
             </Card>
         </section>
         <section v-else-if="view === 'analytics'" class="grid gap-5">
             <header class="grid gap-1">
-                <h1 class="text-2xl font-semibold">{{ t('Link analytics', 'Analítica de enlaces') }}</h1>
+                <h1 class="text-2xl font-semibold">{{ tr('links.analytics.title') }}</h1>
                 <p class="text-sm text-muted-foreground">
-                    {{
-                        t(
-                            'Click totals come from recorded redirects. No visitor or time-series data is inferred.',
-                            'Los clics provienen de redirecciones registradas. No se infieren visitantes ni series temporales.',
-                        )
-                    }}
+                    {{ tr('links.analytics.description') }}
                 </p>
             </header>
             <ActionEmptyState
                 v-if="!analytics.totalLinks"
                 class="rounded-xl border"
-                :title="t('No link analytics yet', 'Todavía no hay analítica de enlaces')"
-                :description="
-                    t(
-                        'Create a short link to start recording redirect clicks.',
-                        'Crea un enlace corto para empezar a registrar clics de redirección.',
-                    )
-                "
+                :title="tr('links.analytics.emptyTitle')"
+                :description="tr('links.analytics.emptyDescription')"
                 :actions="analyticsEmptyActions"
             />
             <template v-else>
                 <div class="grid min-w-0 gap-4 @lg/main:grid-cols-4">
                     <Card>
                         <CardHeader>
-                            <CardTitle>{{ t('Total clicks', 'Clics totales') }}</CardTitle>
+                            <CardTitle>{{ tr('links.analytics.totalClicks') }}</CardTitle>
                         </CardHeader>
                         <CardContent
                             ><p class="text-3xl font-semibold tabular-nums">
@@ -654,7 +569,7 @@ async function savePreferences() {
                     </Card>
                     <Card>
                         <CardHeader>
-                            <CardTitle>{{ t('Active links', 'Enlaces activos') }}</CardTitle>
+                            <CardTitle>{{ tr('links.analytics.activeLinks') }}</CardTitle>
                         </CardHeader>
                         <CardContent
                             ><p class="text-3xl font-semibold tabular-nums">
@@ -664,7 +579,7 @@ async function savePreferences() {
                     </Card>
                     <Card>
                         <CardHeader>
-                            <CardTitle>{{ t('Archived links', 'Enlaces archivados') }}</CardTitle>
+                            <CardTitle>{{ tr('links.analytics.archivedLinks') }}</CardTitle>
                         </CardHeader>
                         <CardContent
                             ><p class="text-3xl font-semibold tabular-nums">
@@ -674,7 +589,7 @@ async function savePreferences() {
                     </Card>
                     <Card>
                         <CardHeader>
-                            <CardTitle>{{ t('Total links', 'Enlaces totales') }}</CardTitle>
+                            <CardTitle>{{ tr('links.analytics.totalLinks') }}</CardTitle>
                         </CardHeader>
                         <CardContent
                             ><p class="text-3xl font-semibold tabular-nums">
@@ -685,7 +600,7 @@ async function savePreferences() {
                 </div>
                 <section aria-labelledby="top-links-title" class="grid gap-3">
                     <h2 id="top-links-title" class="text-lg font-semibold">
-                        {{ t('Top links by clicks', 'Enlaces con más clics') }}
+                        {{ tr('links.analytics.topLinks') }}
                     </h2>
                     <ol class="grid gap-2">
                         <li
@@ -697,12 +612,9 @@ async function savePreferences() {
                                 <p class="font-medium">{{ link.slug }}</p>
                                 <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
                             </div>
-                            <span class="tabular-nums text-sm"
-                                >{{ link.clicks }}
-                                {{
-                                    t(link.clicks === 1 ? 'click' : 'clicks', link.clicks === 1 ? 'clic' : 'clics')
-                                }}</span
-                            >
+                            <span class="tabular-nums text-sm">
+                                {{ tr('links.analytics.clickCount', { count: link.clicks }, link.clicks) }}
+                            </span>
                         </li>
                     </ol>
                 </section>
@@ -710,22 +622,13 @@ async function savePreferences() {
         </section>
         <template v-else>
             <div>
-                <h1 class="text-2xl font-semibold">{{ t('Links', 'Enlaces') }}</h1>
+                <h1 class="text-2xl font-semibold">{{ tr('links.title') }}</h1>
                 <p class="mt-1 text-sm text-muted-foreground">
-                    {{
-                        t('Create and manage short links for ', 'Crea y administra enlaces cortos para ') +
-                        activeWorkspace.name +
-                        '.'
-                    }}
+                    {{ tr('links.shortLinks.workspaceDescription', { workspace: activeWorkspace.name }) }}
                 </p>
             </div>
             <p v-if="!publicUrl" class="rounded-lg border p-4 text-sm">
-                {{
-                    t(
-                        'Shareable links will appear once a public link domain is configured.',
-                        'Los enlaces compartibles aparecerán cuando se configure un dominio público de enlaces.',
-                    )
-                }}
+                {{ tr('links.shortLinks.publicDomainNotice') }}
             </p>
             <div v-if="links.length" class="divide-y rounded-lg border">
                 <div v-for="link in links" :key="link.id" class="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -739,52 +642,51 @@ async function savePreferences() {
                             >{{ address(link) }}</a><span v-else class="font-medium">{{ link.slug }}</span>
                         <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
                         <p v-if="link.collection_name" class="text-xs text-muted-foreground">
-                            {{ t('Collection: ', 'Colección: ') }}{{ link.collection_name }}
+                            {{ tr('links.shortLinks.collection', { collection: link.collection_name }) }}
                         </p>
                         <p class="text-xs text-muted-foreground">
-                            {{ link.clicks }}
-                            {{ t(link.clicks === 1 ? 'visit' : 'visits', link.clicks === 1 ? 'visita' : 'visitas') }}
+                            {{ tr('links.shortLinks.visitCount', { count: link.clicks }, link.clicks) }}
                             · {{ linkStatus(link) }}
                             <template v-if="link.expires_at">
-                                · {{ t('Expires ', 'Vence ')
-                                }}{{ new Date(link.expires_at * 1000).toLocaleString(language) }}
+                                ·
+                                {{
+                                    tr('links.shortLinks.expires', {
+                                        date: new Intl.DateTimeFormat(locale, {
+                                            dateStyle: 'medium',
+                                            timeStyle: 'short',
+                                        }).format(new Date(link.expires_at * 1000)),
+                                    })
+                                }}
                             </template>
                         </p>
                     </div>
                     <Button
-                        :aria-label="t('Edit ', 'Editar ') + link.slug"
+                        :aria-label="tr('links.shortLinks.editLabel', { slug: link.slug })"
                         size="sm"
                         variant="outline"
                         @click="edit(link)"
-                        >{{ t('Edit', 'Editar') }}
+                        >{{ tr('links.shortLinks.edit') }}
                     </Button>
                 </div>
             </div>
             <ActionEmptyState
                 v-else
                 :actions="shortLinksEmptyActions"
-                :description="t('Create one to share a destination.', 'Crea uno para compartir un destino.')"
-                :title="t('No links yet', 'Todavía no hay enlaces')"
+                :description="tr('links.shortLinks.emptyDescription')"
+                :title="tr('links.shortLinks.emptyTitle')"
                 class="rounded-xl border border-dashed"
             />
             <Dialog v-model:open="open">
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle
-                            >{{ selected ? t('Edit link', 'Editar enlace') : t('Create link', 'Crear enlace') }}
+                            >{{ selected ? tr('links.shortLinks.editLink') : tr('links.shortLinks.create') }}
                         </DialogTitle>
-                        <DialogDescription
-                            >{{
-                                t(
-                                    'Short links redirect to the destination until archived or expired.',
-                                    'Los enlaces cortos redirigen al destino hasta que se archivan o vencen.',
-                                )
-                            }}
-                        </DialogDescription>
+                        <DialogDescription>{{ tr('links.shortLinks.dialogDescription') }} </DialogDescription>
                     </DialogHeader>
                     <form class="grid gap-4" @submit.prevent="submit()">
                         <label class="grid gap-1 text-sm"
-                            >{{ t('Short name', 'Nombre corto')
+                            >{{ tr('links.shortLinks.name')
                             }}<input
                                 v-model="slug"
                                 :disabled="!!selected"
@@ -793,17 +695,14 @@ async function savePreferences() {
                                 required
                             /><span class="text-xs text-muted-foreground">{{
                                 selected
-                                    ? t('The short name cannot be changed.', 'El nombre corto no se puede cambiar.')
+                                    ? tr('links.shortLinks.nameLocked')
                                     : shortName
-                                      ? t('Short link name: ', 'Nombre del enlace corto: ') + shortName
-                                      : t(
-                                            'Letters and numbers will form the short link name.',
-                                            'Las letras y los números formarán el nombre corto.',
-                                        )
+                                      ? tr('links.shortLinks.namePreview', { name: shortName })
+                                      : tr('links.shortLinks.nameHelp')
                             }}</span></label
                         >
                         <label class="grid gap-1 text-sm"
-                            >{{ t('Destination URL', 'URL de destino')
+                            >{{ tr('links.shortLinks.destination')
                             }}<input
                                 v-model="destination"
                                 class="rounded-md border bg-background p-2"
@@ -812,14 +711,14 @@ async function savePreferences() {
                                 type="url"
                         /></label>
                         <label class="grid gap-1 text-sm" for="link-collection-select">
-                            <span>{{ t('Collection', 'Colección') }}</span>
+                            <span>{{ tr('links.shortLinks.collectionLabel') }}</span>
                             <select
                                 id="link-collection-select"
                                 v-model="collectionId"
-                                :aria-label="t('Collection', 'Colección')"
+                                :aria-label="tr('links.shortLinks.collectionLabel')"
                                 class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                             >
-                                <option value="">{{ t('No collection', 'Sin colección') }}</option>
+                                <option value="">{{ tr('links.shortLinks.noCollection') }}</option>
                                 <option
                                     v-for="collection in collections"
                                     :key="collection.id"
@@ -830,26 +729,26 @@ async function savePreferences() {
                             </select>
                         </label>
                         <div class="grid gap-2">
-                            <Label for="link-expiry">{{
-                                t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')
-                            }}</Label>
+                            <Label for="link-expiry">{{ tr('links.shortLinks.expiration') }}</Label>
                             <DateTimePicker
                                 id="link-expiry"
                                 v-model="expiry"
-                                :label="t('Expiration in UTC, optional', 'Vencimiento en UTC, opcional')"
+                                :label="tr('links.shortLinks.expiration')"
                                 default-time="23:59"
                             />
                         </div>
                         <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
                         <div class="flex gap-2">
-                            <Button :disabled="busy" type="submit">{{ t('Save', 'Guardar') }} </Button>
+                            <Button :disabled="busy" type="submit">{{ tr('links.shortLinks.save') }} </Button>
                             <Button
                                 v-if="selected"
                                 :disabled="busy"
                                 type="button"
                                 variant="outline"
                                 @click="submit(selected.archived ? 'restore' : 'archive')"
-                                >{{ selected.archived ? t('Restore', 'Restaurar') : t('Archive', 'Archivar') }}
+                                >{{
+                                    selected.archived ? tr('links.shortLinks.restore') : tr('links.shortLinks.archive')
+                                }}
                             </Button>
                         </div>
                     </form>

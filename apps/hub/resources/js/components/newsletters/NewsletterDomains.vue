@@ -10,7 +10,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { t } from '@/lib/locale';
 import { type NewsletterDomain, useNewsletterWorkspace } from './workspace';
 
 const { t: tr } = useI18n();
@@ -37,48 +36,31 @@ function confirmDeleteDomain() {
 }
 
 function domainStatusLabel(status: string) {
-    if (status === 'verified') return t('Verified', 'Verificado');
-    if (status === 'pending') return t('Pending verification', 'Verificación pendiente');
-    return t('Needs attention: ', 'Requiere atención: ') + status.replaceAll('_', ' ');
+    if (status === 'verified') return tr('newsletters.domains.verified');
+    if (status === 'pending') return tr('newsletters.domains.pendingVerification');
+    return tr('newsletters.domains.needsAttention', { status: status.replaceAll('_', ' ') });
 }
 </script>
 
 <template>
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-lg font-semibold">{{ t('Sending domains', 'Dominios de envío') }}</h2>
+            <h2 class="text-lg font-semibold">{{ tr('newsletters.domains.title') }}</h2>
             <p class="text-sm text-muted-foreground">
-                {{
-                    t(
-                        'Domains are shared by publications in this workspace only.',
-                        'Los dominios se comparten solo entre publicaciones de este espacio.',
-                    )
-                }}
+                {{ tr('newsletters.domains.description') }}
             </p>
         </div>
         <Button v-if="isOwner && resendAccount.configured" type="button" @click="domainDialog = true"
-            >{{ t('Add domain', 'Añadir dominio') }}
+            >{{ tr('newsletters.domains.add') }}
         </Button>
     </header>
     <p v-if="!resendAccount.configured" class="rounded-lg border p-4 text-sm text-muted-foreground">
-        {{
-            t(
-                'Configure a workspace Resend key before adding or verifying domains.',
-                'Configura una clave Resend del espacio antes de añadir o verificar dominios.',
-            )
-        }}
+        {{ tr('newsletters.domains.configureKey') }}
     </p>
     <Empty v-else-if="!domains.length">
         <EmptyHeader>
-            <EmptyTitle>{{ t('No sending domains yet', 'Todavía no hay dominios de envío') }}</EmptyTitle>
-            <EmptyDescription
-                >{{
-                    t(
-                        'Add a domain to publish DNS records and verify it through Resend.',
-                        'Añade un dominio para obtener registros DNS y verificarlo con Resend.',
-                    )
-                }}
-            </EmptyDescription>
+            <EmptyTitle>{{ tr('newsletters.domains.emptyTitle') }}</EmptyTitle>
+            <EmptyDescription>{{ tr('newsletters.domains.emptyDescription') }} </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -103,15 +85,15 @@ function domainStatusLabel(status: string) {
                             >
                             <code class="break-all">{{ record.value }}</code>
                             <span class="text-muted-foreground"
-                                >{{ record.status }} · TTL {{ record.ttl ?? 'Auto' }}</span
+                                >{{ record.status }} · TTL {{ record.ttl ?? tr('newsletters.domains.auto') }}</span
                             >
                         </li>
                     </ul>
                     <p v-else class="text-sm text-muted-foreground">
-                        {{ t('No DNS records were returned yet.', 'Resend todavía no devolvió registros DNS.') }}
+                        {{ tr('newsletters.domains.noRecords') }}
                     </p>
                     <p v-if="domain.inUse" class="text-sm text-muted-foreground">
-                        {{ t('Used by a publication sender.', 'Usado por el remitente de una publicación.') }}
+                        {{ tr('newsletters.domains.inUse') }}
                     </p>
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
@@ -121,7 +103,7 @@ function domainStatusLabel(status: string) {
                         size="sm"
                         type="button"
                         @click="domainAction(domain, 'verify')"
-                        >{{ t('Verify domain', 'Verificar dominio') }}
+                        >{{ tr('newsletters.domains.verify') }}
                     </Button>
                     <Button
                         v-if="isOwner"
@@ -130,7 +112,7 @@ function domainStatusLabel(status: string) {
                         type="button"
                         variant="outline"
                         @click="domainAction(domain, 'refresh')"
-                        >{{ t('Refresh status', 'Actualizar estado') }}
+                        >{{ tr('newsletters.domains.refresh') }}
                     </Button>
                     <Button
                         v-if="isOwner"
@@ -139,7 +121,7 @@ function domainStatusLabel(status: string) {
                         type="button"
                         variant="ghost"
                         @click="pendingDelete = domain"
-                        >{{ t('Delete domain', 'Eliminar dominio') }}
+                        >{{ tr('newsletters.domains.delete') }}
                     </Button>
                 </CardFooter>
             </Card>
@@ -148,17 +130,8 @@ function domainStatusLabel(status: string) {
     <Dialog v-model:open="domainDialog">
         <DialogContent>
             <DialogHeader>
-                <DialogTitle id="newsletter-domain-title"
-                    >{{ t('Add sending domain', 'Añadir dominio de envío') }}
-                </DialogTitle>
-                <DialogDescription
-                    >{{
-                        t(
-                            'Resend will return the DNS records required for verification.',
-                            'Resend devolverá los registros DNS requeridos para verificarlo.',
-                        )
-                    }}
-                </DialogDescription>
+                <DialogTitle id="newsletter-domain-title">{{ tr('newsletters.domains.addTitle') }} </DialogTitle>
+                <DialogDescription>{{ tr('newsletters.domains.addDescription') }} </DialogDescription>
             </DialogHeader>
             <Form
                 v-slot="{ errors, processing }"
@@ -174,7 +147,7 @@ function domainStatusLabel(status: string) {
                 <Field :data-invalid="errors.name ? 'true' : undefined">
                     <FieldLabel
                         id="newsletter-domain-name-label"
-                        :text="t('Domain name', 'Nombre del dominio')"
+                        :text="tr('newsletters.domains.name')"
                         for="newsletter-domain-name"
                     />
                     <Input
@@ -192,7 +165,7 @@ function domainStatusLabel(status: string) {
                 <Field :data-invalid="errors.region ? 'true' : undefined">
                     <FieldLabel
                         id="newsletter-domain-region-label"
-                        :text="t('Sending region', 'Región de envío')"
+                        :text="tr('newsletters.domains.region')"
                         for="newsletter-domain-region"
                     />
                     <select
@@ -204,17 +177,19 @@ function domainStatusLabel(status: string) {
                         name="region"
                         required
                     >
-                        <option value="us-east-1">US East</option>
-                        <option value="eu-west-1">EU West</option>
-                        <option value="sa-east-1">South America East</option>
-                        <option value="ap-northeast-1">Asia Pacific Northeast</option>
+                        <option value="us-east-1">{{ tr('newsletters.domains.regions.usEast') }}</option>
+                        <option value="eu-west-1">{{ tr('newsletters.domains.regions.euWest') }}</option>
+                        <option value="sa-east-1">{{ tr('newsletters.domains.regions.southAmericaEast') }}</option>
+                        <option value="ap-northeast-1">
+                            {{ tr('newsletters.domains.regions.asiaPacificNortheast') }}
+                        </option>
                     </select>
                     <FieldError v-if="errors.region" :errors="[errors.region]" />
                 </Field>
                 <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                     {{ errors.newsletter }}
                 </p>
-                <Button :disabled="processing" type="submit">{{ t('Add domain', 'Añadir dominio') }}</Button>
+                <Button :disabled="processing" type="submit">{{ tr('newsletters.domains.add') }}</Button>
             </Form>
         </DialogContent>
     </Dialog>

@@ -341,6 +341,50 @@ pub(crate) async fn share(
     Ok(())
 }
 
+/// Moves a shared account's schedule back to its connector when it becomes private again, so
+/// the connector keeps the posting times the account had. Whatever the connector kept for the
+/// network before is replaced: while the account was shared they could not save one.
+pub(crate) async fn unshare(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    network: &str,
+    account: uuid::Uuid,
+) -> laravel::Result<()> {
+    tx.query("DELETE FROM social_posting_schedules WHERE workspace_id=$1 AND user_id=$2 AND network=$3")
+        .bind(workspace)
+        .bind(user)
+        .bind(network)
+        .statement()
+        .await?;
+    tx.query(
+        "INSERT INTO social_posting_schedules(workspace_id,user_id,network,enabled,time_zone,created_by,updated_by)
+         SELECT $1,$2,$3,enabled,time_zone,COALESCE(created_by,$2),updated_by FROM social_account_schedules
+          WHERE account_id=$4",
+    )
+    .bind(workspace)
+    .bind(user)
+    .bind(network)
+    .bind(account)
+    .statement()
+    .await?;
+    tx.query(
+        "INSERT INTO social_posting_schedule_slots(workspace_id,user_id,network,weekday,local_time)
+         SELECT $1,$2,$3,weekday,local_time FROM social_account_schedule_slots WHERE account_id=$4",
+    )
+    .bind(workspace)
+    .bind(user)
+    .bind(network)
+    .bind(account)
+    .statement()
+    .await?;
+    tx.query("DELETE FROM social_account_schedules WHERE account_id=$1")
+        .bind(account)
+        .statement()
+        .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
