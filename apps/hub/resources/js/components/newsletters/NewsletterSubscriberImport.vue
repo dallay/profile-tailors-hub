@@ -564,13 +564,13 @@ function toggleErrors(jobId: string) {
                             <Badge :variant="statusVariant(job.status)">{{ statusLabel(job.status) }}</Badge>
                         </div>
 
-                        <div v-if="job.rowErrors.length" class="flex flex-wrap gap-2">
+                        <div v-if="job.rowErrorCount" class="flex flex-wrap gap-2">
                             <Button type="button" size="sm" variant="outline" @click="toggleErrors(job.id)">
                                 {{
                                     expandedJobId === job.id
                                         ? t('newsletters.subscriberImport.hideRowErrors')
                                         : t('newsletters.subscriberImport.viewRowErrors', {
-                                              count: job.rowErrors.length,
+                                              count: job.rowErrorCount,
                                           })
                                 }}
                             </Button>

@@ -256,7 +256,9 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
             route.get("/w/{workspace}/publishing", publishing::index);
             route.post("/w/{workspace}/publishing/posts", publishing::edit);
-            route.post("/w/{workspace}/publishing/posts/batch", publishing::store);
+            route
+                .post("/w/{workspace}/publishing/posts/batch", publishing::store)
+                .middleware(Throttle::per_minute(20).bucket("social-post-batch"));
             route.post("/w/{workspace}/publishing/schedule", publishing_schedule::store);
             route.post("/w/{workspace}/publishing/connect", publishing::connect);
             route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);
@@ -308,8 +310,12 @@ pub fn routes(route: &mut Router) {
             route.post("/w/{workspace}/media", media::upload);
             route.get("/w/{workspace}/media/{file}", media::show);
             route.post("/w/{workspace}/media/{file}/delete", media::remove);
-            route.get("/w/{workspace}/media/{file}/duplicates", media_duplicates::index);
-            route.post("/w/{workspace}/media/{file}/merge", media_merges::store);
+            route
+                .get("/w/{workspace}/media/{file}/duplicates", media_duplicates::index)
+                .middleware(Throttle::per_minute(60).bucket("media-duplicates"));
+            route
+                .post("/w/{workspace}/media/{file}/merge", media_merges::store)
+                .middleware(Throttle::per_minute(20).bucket("media-merge"));
             route
                 .get("/w/{workspace}/unsplash-photos", unsplash_photos::index)
                 .middleware(Throttle::per_minute(30).bucket("unsplash-search"));

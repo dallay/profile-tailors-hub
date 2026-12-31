@@ -56,7 +56,11 @@
         "delete": "Delete domain",
         "addDescription": "Use a hostname that you control, for example go.example.com.",
         "name": "Domain name",
-        "generateTxt": "Generate TXT record"
+        "generateTxt": "Generate TXT record",
+        "created": "DNS ownership record created.",
+        "verified": "Domain verified.",
+        "txtNotFound": "The TXT record was not found yet.",
+        "removed": "Domain removed."
     },
     "collections": {
         "create": "Create a collection",

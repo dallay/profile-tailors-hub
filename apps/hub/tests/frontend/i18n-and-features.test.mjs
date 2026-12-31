@@ -47,6 +47,14 @@ function lookup(tree, key) {
 
 const messages = collectMessages(messageFiles(), LOCALES);
 
+function translationKeys(source) {
+    const name = /\{\s*[^}]*?\bt\s*:\s*(\w+)[^}]*\}\s*=\s*useI18n\(/.exec(source)?.[1] ?? 't';
+    return [
+        ...source.matchAll(new RegExp(`\\b${name.replaceAll('$', '\\$')}\\(\\s*'([^'\\\\]*)'`, 'g')),
+        ...source.matchAll(/<I18nT\b[^>]*\skeypath="([^"]*)"/g),
+    ].map(([, key]) => key);
+}
+
 test('conventions::every_locale_has_the_same_message_keys', () => {
     const english = keys(messages.en).sort();
     for (const locale of LOCALES) {
@@ -78,18 +86,17 @@ test('conventions::message_keys_used_in_code_exist', () => {
     const missing = [];
     for (const file of sourceFiles(root, true)) {
         const source = readFileSync(file, 'utf8');
-        if (!source.includes("from 'vue-i18n'")) continue;
-        // A file moving off the legacy helper may keep `t` for it and name vue-i18n's `t` otherwise.
-        const name = /\{\s*t\s*:\s*(\w+)\s*\}\s*=\s*useI18n\(/.exec(source)?.[1] ?? 't';
-        const keys = [
-            ...source.matchAll(new RegExp(`\\b${name}\\(\\s*'([^'\\\\]*)'`, 'g')),
-            ...source.matchAll(/<I18nT\b[^>]*\skeypath="([^"]*)"/g),
-        ];
-        for (const [, key] of keys) {
+        if (!/from\s*["']vue-i18n["']/.test(source)) continue;
+        for (const key of translationKeys(source)) {
             if (typeof lookup(messages.en, key) !== 'string') missing.push(`${relative(root, file)}: ${key}`);
         }
     }
     assert.deepEqual(missing, [], 'Every t() key and <I18nT keypath> must exist in the message files.');
+});
+
+test('detector::message_keys_used_with_aliased_translator', () => {
+    const source = `import { useI18n } from "vue-i18n"; const { t: tr, locale } = useI18n(); tr('links.domains.created');`;
+    assert.deepEqual(translationKeys(source), ['links.domains.created']);
 });
 
 test('conventions::root_view_ships_the_same_locales', () => {

@@ -1,16 +1,29 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const { workspaceRoleLabel } = await import('../../resources/js/lib/workspace-roles.ts');
 const { sequenceRunStatusKey } = await import('../../resources/js/lib/newsletter-labels.ts');
 
-const identity = (key) => key;
+const english = JSON.parse(
+    readFileSync(new URL('../../resources/js/shared/i18n/messages/en.json', import.meta.url), 'utf8'),
+);
+const spanish = JSON.parse(
+    readFileSync(new URL('../../resources/js/shared/i18n/messages/es.json', import.meta.url), 'utf8'),
+);
+const translator = (messages) => (key) =>
+    key
+        .split('.')
+        .slice(1)
+        .reduce((value, part) => value?.[part], messages);
 
-test('workspaceRoleLabel resolves role translation keys and preserves unknown roles', () => {
-    assert.equal(workspaceRoleLabel('owner', identity), 'common.workspaceRoles.owner');
-    assert.equal(workspaceRoleLabel('member', identity), 'common.workspaceRoles.member');
-    assert.equal(workspaceRoleLabel('custom', identity), 'custom');
-    assert.equal(workspaceRoleLabel('toString', identity), 'toString');
+test('workspaceRoleLabel localizes workspace roles and preserves unknown roles', () => {
+    assert.equal(workspaceRoleLabel('owner', translator(english)), 'owner');
+    assert.equal(workspaceRoleLabel('member', translator(english)), 'member');
+    assert.equal(workspaceRoleLabel('owner', translator(spanish)), 'propietario');
+    assert.equal(workspaceRoleLabel('member', translator(spanish)), 'miembro');
+    assert.equal(workspaceRoleLabel('custom', translator(spanish)), 'custom');
+    assert.equal(workspaceRoleLabel('toString', translator(spanish)), 'toString');
 });
 
 test('sequenceRunStatusKey resolves every known status and preserves unknown statuses', () => {

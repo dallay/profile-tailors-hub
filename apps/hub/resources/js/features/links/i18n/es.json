@@ -56,7 +56,11 @@
         "delete": "Eliminar dominio",
         "addDescription": "Usa un nombre de host que controles, por ejemplo go.example.com.",
         "name": "Nombre del dominio",
-        "generateTxt": "Generar registro TXT"
+        "generateTxt": "Generar registro TXT",
+        "created": "Registro DNS de propiedad creado.",
+        "verified": "Dominio verificado.",
+        "txtNotFound": "Todavía no se encuentra el registro TXT.",
+        "removed": "Dominio eliminado."
     },
     "collections": {
         "create": "Crear una colección",

@@ -612,10 +612,9 @@ async function savePreferences() {
                                 <p class="font-medium">{{ link.slug }}</p>
                                 <p class="truncate text-sm text-muted-foreground">{{ link.destination }}</p>
                             </div>
-                            <span class="tabular-nums text-sm"
-                                >{{ link.clicks }}
-                                {{ tr('links.analytics.clickCount', { count: link.clicks }, link.clicks) }}</span
-                            >
+                            <span class="tabular-nums text-sm">
+                                {{ tr('links.analytics.clickCount', { count: link.clicks }, link.clicks) }}
+                            </span>
                         </li>
                     </ol>
                 </section>
@@ -646,7 +645,6 @@ async function savePreferences() {
                             {{ tr('links.shortLinks.collection', { collection: link.collection_name }) }}
                         </p>
                         <p class="text-xs text-muted-foreground">
-                            {{ link.clicks }}
                             {{ tr('links.shortLinks.visitCount', { count: link.clicks }, link.clicks) }}
                             · {{ linkStatus(link) }}
                             <template v-if="link.expires_at">

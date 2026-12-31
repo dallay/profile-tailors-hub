@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::workflows::newsletter_subscriber_import::RunNewsletterSubscriberImport;
 
-use super::{Changed, Email, authorize_owner, lock_address, publications};
+use super::{Changed, Email, authorize_owner, publications};
 
 pub(crate) const MAX_CSV_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_CSV_ROWS: usize = 5_000;
@@ -90,7 +90,9 @@ pub(crate) struct ImportJob {
     pub status_column: Option<String>,
     pub consent_source: Option<String>,
     pub counts: ImportCounts,
+    /// Every error in `show`; the first 100 in a listing (see `JOB_LIST_SQL`).
     pub row_errors: Vec<RowError>,
+    pub row_error_count: i32,
     pub created_at: i64,
     pub started_at: Option<i64>,
     pub finished_at: Option<i64>,
@@ -115,6 +117,7 @@ struct ImportJobRow {
     invalid_rows: i32,
     processed_rows: i32,
     row_errors: String,
+    row_error_count: i32,
     created_at: i64,
     started_at: Option<i64>,
     finished_at: Option<i64>,
@@ -143,6 +146,7 @@ impl ImportJobRow {
                 processed: self.processed_rows,
             },
             row_errors,
+            row_error_count: self.row_error_count,
             created_at: self.created_at,
             started_at: self.started_at,
             finished_at: self.finished_at,
@@ -178,10 +182,14 @@ pub(crate) struct CommitInput {
     pub confirmed: bool,
 }
 
+/// A listing carries each job's first 100 errors, as many as the page renders, plus their exact
+/// count; the full list is one download away. A job holds up to [`MAX_CSV_ROWS`] errors, so
+/// listing them all would put megabytes into every newsletters page load.
 const JOB_LIST_SQL: &str = "SELECT id, status, file_name, email_column, status_column, consent_source,
     total_rows, eligible_rows, imported_rows, duplicate_rows, existing_rows, unsubscribed_rows,
     suppressed_rows, non_sendable_rows, invalid_rows, processed_rows,
-    row_errors::text AS row_errors, created_at, started_at, finished_at
+    jsonb_path_query_array(row_errors, '$[0 to 99]')::text AS row_errors,
+    jsonb_array_length(row_errors) AS row_error_count, created_at, started_at, finished_at
     FROM newsletter_subscriber_imports
     WHERE publication_id=$1 AND status NOT IN ('previewed','expired')
     ORDER BY created_at DESC, id DESC LIMIT 20";
@@ -189,7 +197,8 @@ const JOB_LIST_SQL: &str = "SELECT id, status, file_name, email_column, status_c
 const JOB_SHOW_SQL: &str = "SELECT id, status, file_name, email_column, status_column, consent_source,
     total_rows, eligible_rows, imported_rows, duplicate_rows, existing_rows, unsubscribed_rows,
     suppressed_rows, non_sendable_rows, invalid_rows, processed_rows,
-    row_errors::text AS row_errors, created_at, started_at, finished_at
+    row_errors::text AS row_errors, jsonb_array_length(row_errors) AS row_error_count,
+    created_at, started_at, finished_at
     FROM newsletter_subscriber_imports
     WHERE id=$1 AND workspace_id=$2 AND publication_id=$3";
 
@@ -362,6 +371,16 @@ pub(crate) async fn preview(
     db::transaction(async move |tx| {
         authorize_owner(tx, workspace, user).await?;
         purge_expired_for_publication(tx, pub_id).await?;
+        // One live preview per publication: a new one retires the others, so an owner cannot pile
+        // up staged rows and row errors, and an older token answers 409 like any stale preview.
+        tx.query(
+            "UPDATE newsletter_subscriber_imports
+             SET status='expired', staged_payload=NULL, row_errors='[]'::jsonb
+             WHERE publication_id=$1 AND status='previewed'",
+        )
+        .bind(pub_id)
+        .statement()
+        .await?;
 
         let (suppressed_set, existing_map) = load_existing_states(tx, pub_id, &unique_valid_emails).await?;
 
@@ -580,10 +599,13 @@ pub(crate) async fn commit(
             return Err(laravel::abort(409));
         }
         if !has_payload || preview_expires_at < now {
-            tx.query("UPDATE newsletter_subscriber_imports SET status='expired', staged_payload=NULL WHERE id=$1")
-                .bind(seal.import_id)
-                .statement()
-                .await?;
+            tx.query(
+                "UPDATE newsletter_subscriber_imports
+                 SET status='expired', staged_payload=NULL, row_errors='[]'::jsonb WHERE id=$1",
+            )
+            .bind(seal.import_id)
+            .statement()
+            .await?;
             return Err(laravel::abort(409));
         }
 
@@ -716,44 +738,73 @@ pub(crate) async fn process_chunk(
         let mut existing: i32 = 0;
         let mut unsubscribed: i32 = 0;
         let mut suppressed: i32 = 0;
-        let mut processed: i32 = 0;
+        let processed = i32::try_from(chunk.len()).map_err(|_| laravel::abort(500))?;
         let mut chunk_errors: Vec<RowError> = Vec::new();
 
-        for item in chunk {
-            processed += 1;
-            lock_address(tx, &item.email).await?;
+        // Lock every address of the chunk in one statement, in a fixed order, under the same keys
+        // as `lock_address`, then read their state and insert the eligible ones in one batch each:
+        // four statements a chunk instead of three per row, with the same recheck under the lock.
+        let emails: Vec<String> = chunk.iter().map(|item| item.email.clone()).collect();
+        let emails_json = serde_json::to_string(&emails).map_err(|_| laravel::abort(500))?;
+        tx.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:' || e, 0))
+             FROM (SELECT DISTINCT e FROM jsonb_array_elements_text($1::jsonb) AS t(e) ORDER BY e) AS sorted",
+        )
+        .bind(&emails_json)
+        .statement()
+        .await?;
+        let (suppressed_set, existing_map) = load_existing_states(tx, publication_id, &emails).await?;
 
-            let globally_suppressed = tx
-                .query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1")
-                .bind(&item.email)
-                .select_one()
-                .await?
-                .is_some();
-            if globally_suppressed {
+        let mut eligible: Vec<StagedRow> = Vec::new();
+        for item in chunk {
+            if suppressed_set.contains(&item.email) {
                 suppressed += 1;
                 chunk_errors.push(RowError {
                     row: item.row,
                     email: item.email,
                     reason: "globally_suppressed".to_owned(),
                 });
-                continue;
-            }
-
-            let existing_row = tx
-                .query("SELECT status FROM newsletter_subscribers WHERE publication_id=$1 AND email=$2")
-                .bind(publication_id)
-                .bind(&item.email)
-                .select_one()
-                .await?;
-            if let Some(existing_row) = existing_row {
-                let status: String = existing_row.try_get("status")?;
-                if status == "unsubscribed" {
+            } else if let Some(status) = existing_map.get(&item.email) {
+                let reason = if status == "unsubscribed" {
                     unsubscribed += 1;
-                    chunk_errors.push(RowError {
-                        row: item.row,
-                        email: item.email,
-                        reason: "unsubscribed".to_owned(),
-                    });
+                    "unsubscribed"
+                } else {
+                    existing += 1;
+                    "existing_subscriber"
+                };
+                chunk_errors.push(RowError {
+                    row: item.row,
+                    email: item.email,
+                    reason: reason.to_owned(),
+                });
+            } else {
+                eligible.push(item);
+            }
+        }
+
+        if !eligible.is_empty() {
+            let eligible_json = serde_json::to_string(&eligible.iter().map(|item| &item.email).collect::<Vec<_>>())
+                .map_err(|_| laravel::abort(500))?;
+            // Never trigger welcome sequences or send any emails on CSV import.
+            let inserted: HashSet<String> = tx
+                .query(
+                    "INSERT INTO newsletter_subscribers(workspace_id, publication_id, email, consent_source, consented_at, status)
+                     SELECT $1, $2, e, $3, $4, 'subscribed' FROM jsonb_array_elements_text($5::jsonb) AS t(e)
+                     ON CONFLICT(publication_id, email) DO NOTHING
+                     RETURNING email",
+                )
+                .bind(workspace_id)
+                .bind(publication_id)
+                .bind(&consent_source)
+                .bind(now)
+                .bind(&eligible_json)
+                .select_as::<String>()
+                .await?
+                .into_iter()
+                .collect();
+            for item in eligible {
+                if inserted.contains(&item.email) {
+                    imported += 1;
                 } else {
                     existing += 1;
                     chunk_errors.push(RowError {
@@ -762,36 +813,9 @@ pub(crate) async fn process_chunk(
                         reason: "existing_subscriber".to_owned(),
                     });
                 }
-                continue;
-            }
-
-            // Never trigger welcome sequences or send any emails on CSV import.
-            let inserted = tx
-                .query(
-                    "INSERT INTO newsletter_subscribers(workspace_id, publication_id, email, consent_source, consented_at, status)
-                     VALUES($1,$2,$3,$4,$5,'subscribed')
-                     ON CONFLICT(publication_id, email) DO NOTHING
-                     RETURNING id",
-                )
-                .bind(workspace_id)
-                .bind(publication_id)
-                .bind(&item.email)
-                .bind(&consent_source)
-                .bind(now)
-                .select_one()
-                .await?;
-
-            if inserted.is_some() {
-                imported += 1;
-            } else {
-                existing += 1;
-                chunk_errors.push(RowError {
-                    row: item.row,
-                    email: item.email,
-                    reason: "existing_subscriber".to_owned(),
-                });
             }
         }
+        chunk_errors.sort_by_key(|error| error.row);
 
         let errors_json = serde_json::to_string(&chunk_errors).map_err(|_| laravel::abort(500))?;
         tx.query(
@@ -868,10 +892,13 @@ pub(crate) async fn purge_expired() -> laravel::Result<u64> {
             .query(
                 "UPDATE newsletter_subscriber_imports
                  SET status = CASE WHEN status = 'previewed' THEN 'expired' ELSE status END,
-                     staged_payload = NULL
-                 WHERE staged_payload IS NOT NULL
-                   AND ((status = 'previewed' AND preview_expires_at < $1)
-                        OR status IN ('completed', 'failed', 'expired'))",
+                     staged_payload = NULL,
+                     row_errors = CASE WHEN status IN ('previewed', 'expired') THEN '[]'::jsonb
+                                       ELSE row_errors END
+                 WHERE (staged_payload IS NOT NULL
+                        AND ((status = 'previewed' AND preview_expires_at < $1)
+                             OR status IN ('completed', 'failed', 'expired')))
+                    OR (status = 'expired' AND row_errors <> '[]'::jsonb)",
             )
             .bind(now)
             .statement()
@@ -887,11 +914,14 @@ async fn purge_expired_for_publication(tx: &mut Transaction<'_>, publication_id:
     tx.query(
         "UPDATE newsletter_subscriber_imports
          SET status = CASE WHEN status = 'previewed' THEN 'expired' ELSE status END,
-             staged_payload = NULL
+             staged_payload = NULL,
+             row_errors = CASE WHEN status IN ('previewed', 'expired') THEN '[]'::jsonb
+                               ELSE row_errors END
          WHERE publication_id = $1
-           AND staged_payload IS NOT NULL
-           AND ((status = 'previewed' AND preview_expires_at < $2)
-                OR status IN ('completed', 'failed', 'expired'))",
+           AND ((staged_payload IS NOT NULL
+                 AND ((status = 'previewed' AND preview_expires_at < $2)
+                      OR status IN ('completed', 'failed', 'expired')))
+                OR (status = 'expired' AND row_errors <> '[]'::jsonb))",
     )
     .bind(publication_id)
     .bind(now)
@@ -992,9 +1022,16 @@ fn find_header_index(headers: &[String], target: &str) -> Option<usize> {
     headers.iter().position(|h| h.trim().to_ascii_lowercase() == lowered)
 }
 
+/// Writes one CSV field. The email column is raw text from an uploaded file, so a value that a
+/// spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab or CR first) gets a leading `'`
+/// and is quoted: it then opens as text, never as a formula or DDE link.
 fn push_csv_field(output: &mut String, value: &str) {
-    if value.contains([',', '"', '\n', '\r']) {
+    let formula = value.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    if formula || value.contains([',', '"', '\n', '\r']) {
         output.push('"');
+        if formula {
+            output.push('\'');
+        }
         for ch in value.chars() {
             if ch == '"' {
                 output.push('"');
@@ -1096,6 +1133,26 @@ mod tests {
         assert_eq!(rows[0], vec!["email", "status", "tier"]);
         assert_eq!(rows[1], vec!["Ada@Example.Test", "active", "free"]);
         assert_eq!(rows[2], vec!["bad,email", "paused", "\"quoted\""]);
+    }
+
+    fn csv_field(value: &str) -> String {
+        let mut output = String::new();
+        push_csv_field(&mut output, value);
+        output
+    }
+
+    #[test]
+    fn csv_fields_that_spreadsheets_would_evaluate_open_as_text() {
+        assert_eq!(csv_field("=2+5+cmd|' /C calc'!A0"), "\"'=2+5+cmd|' /C calc'!A0\"");
+        assert_eq!(csv_field("+1"), "\"'+1\"");
+        assert_eq!(csv_field("-1"), "\"'-1\"");
+        assert_eq!(csv_field("@SUM(A1)"), "\"'@SUM(A1)\"");
+        assert_eq!(csv_field("\tx"), "\"'\tx\"");
+        assert_eq!(csv_field("\rx"), "\"'\rx\"");
+        assert_eq!(csv_field("=\"a\",b"), "\"'=\"\"a\"\",b\"");
+        assert_eq!(csv_field("reader@example.test"), "reader@example.test");
+        assert_eq!(csv_field("a-b@example.test"), "a-b@example.test");
+        assert_eq!(csv_field("bad,email"), "\"bad,email\"");
     }
 
     #[test]
