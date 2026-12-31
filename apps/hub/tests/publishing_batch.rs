@@ -528,7 +528,7 @@ async fn batch_rejects_channel_images_the_author_may_not_attach(app: Application
     for (key, image, status) in [
         ("foreign-image", foreign, 422),
         ("private-image", private, 404),
-        ("missing-image", uuid::Uuid::new_v4(), 422),
+        ("missing-image", uuid::Uuid::from_u128(0), 422),
     ] {
         let response = app
             .post(&batch_url)
