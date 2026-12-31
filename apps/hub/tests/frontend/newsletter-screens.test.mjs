@@ -163,10 +163,17 @@ test('editing a campaign and using a template fetch full bodies on demand with b
         'utf8',
     );
 
-    // Workspace exposes on-demand fetchers and folds loadingItem into busy.
+    // Workspace exposes on-demand fetchers, folds loadingItem into busy, and cancels stale requests.
     assert.match(workspaceSrc, /loadingItem\.value \|\|/);
     assert.match(workspaceSrc, /\/campaigns\/\$\{campaignId\}\/content\?/);
     assert.match(workspaceSrc, /\/templates\/\$\{templateId\}\?/);
+    assert.match(workspaceSrc, /new AbortController\(\)/);
+    assert.match(workspaceSrc, /signal: controller\.signal/);
+    assert.match(workspaceSrc, /router\.on\('start', cancelPendingItemFetch\)/);
+    assert.match(workspaceSrc, /window\.addEventListener\('popstate', cancelPendingItemFetch\)/);
+    assert.match(workspaceSrc, /onScopeDispose\(/);
+    assert.match(workspaceSrc, /if \(!isCurrent\(\)\) return null;/);
+    assert.match(workspaceSrc, /if \(token === itemRequestToken\)/);
 
     // NewsletterPosts.vue loads campaign content on demand while guarding busy and unsaved edits.
     assert.match(postsSrc, /async function edit\(/);

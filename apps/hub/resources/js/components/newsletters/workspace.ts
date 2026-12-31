@@ -1,4 +1,4 @@
-import { computed, inject, type InjectionKey, provide, ref, watch } from 'vue';
+import { computed, inject, type InjectionKey, onScopeDispose, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { type NewsletterTab, newsletterTabFromUrl } from '@/lib/application-navigation';
@@ -301,6 +301,36 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         { deep: true },
     );
 
+    let disposed = false;
+    let itemRequestToken = 0;
+    let activeItemController: AbortController | null = null;
+
+    function cancelPendingItemFetch() {
+        itemRequestToken += 1;
+        activeItemController?.abort();
+        activeItemController = null;
+        loadingItem.value = false;
+    }
+
+    if (typeof window !== 'undefined') {
+        const stopRouterStart = router.on('start', cancelPendingItemFetch);
+        window.addEventListener('popstate', cancelPendingItemFetch);
+        onScopeDispose(() => {
+            disposed = true;
+            cancelPendingItemFetch();
+            stopRouterStart();
+            window.removeEventListener('popstate', cancelPendingItemFetch);
+        });
+    } else {
+        onScopeDispose(() => {
+            disposed = true;
+            cancelPendingItemFetch();
+        });
+    }
+
+    // Any URL, workspace, or publication change invalidates in-flight on-demand body fetches.
+    watch(() => [page.url, props.activeWorkspace.id, props.activePublication.id], cancelPendingItemFetch);
+
     // Switching publication keeps the page, so nothing typed for one publication may stay on screen
     // for the next one: its own unsaved draft comes back, and the other forms start empty.
     watch(
@@ -365,48 +395,67 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         router.post(mutationUrl(path + `/sequences/${sequence.id}/status`, 'workflows'), { status }, requestOptions());
     }
 
-    async function fetchCampaignContent(campaignId: string): Promise<EditedCampaign | null> {
-        if (busy.value) return null;
+    async function fetchScopedItem<T>(url: string, httpErrorKey: string, networkErrorKey: string): Promise<T | null> {
+        if (busy.value || disposed) return null;
+        const token = ++itemRequestToken;
+        const controller = new AbortController();
+        activeItemController = controller;
+        const expectedWorkspaceId = props.activeWorkspace.id;
+        const expectedPublicationId = props.activePublication.id;
+        const expectedUrl = page.url;
+        const isCurrent = () =>
+            !disposed &&
+            token === itemRequestToken &&
+            !controller.signal.aborted &&
+            props.activeWorkspace.id === expectedWorkspaceId &&
+            props.activePublication.id === expectedPublicationId &&
+            page.url === expectedUrl;
+
         loadingItem.value = true;
         loadError.value = '';
         try {
-            const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
-            const response = await fetch(`${path}/campaigns/${campaignId}/content?${query.toString()}`, {
+            const response = await fetch(url, {
                 headers: { Accept: 'application/json' },
+                signal: controller.signal,
             });
+            if (!isCurrent()) return null;
             if (!response.ok) {
-                loadError.value = ti('newsletters.errors.loadIssue');
+                loadError.value = ti(httpErrorKey);
                 return null;
             }
-            return (await response.json()) as EditedCampaign;
+            const data = (await response.json()) as T;
+            if (!isCurrent()) return null;
+            return data;
         } catch {
-            loadError.value = ti('newsletters.errors.loadIssueNetwork');
+            if (!isCurrent()) return null;
+            loadError.value = ti(networkErrorKey);
             return null;
         } finally {
-            loadingItem.value = false;
+            if (activeItemController === controller) {
+                activeItemController = null;
+            }
+            if (token === itemRequestToken) {
+                loadingItem.value = false;
+            }
         }
     }
 
+    async function fetchCampaignContent(campaignId: string): Promise<EditedCampaign | null> {
+        const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
+        return fetchScopedItem<EditedCampaign>(
+            `${path}/campaigns/${campaignId}/content?${query.toString()}`,
+            'newsletters.errors.loadIssue',
+            'newsletters.errors.loadIssueNetwork',
+        );
+    }
+
     async function fetchTemplate(templateId: string): Promise<Template | null> {
-        if (busy.value) return null;
-        loadingItem.value = true;
-        loadError.value = '';
-        try {
-            const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
-            const response = await fetch(`${path}/templates/${templateId}?${query.toString()}`, {
-                headers: { Accept: 'application/json' },
-            });
-            if (!response.ok) {
-                loadError.value = ti('newsletters.errors.loadTemplate');
-                return null;
-            }
-            return (await response.json()) as Template;
-        } catch {
-            loadError.value = ti('newsletters.errors.loadTemplateNetwork');
-            return null;
-        } finally {
-            loadingItem.value = false;
-        }
+        const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
+        return fetchScopedItem<Template>(
+            `${path}/templates/${templateId}?${query.toString()}`,
+            'newsletters.errors.loadTemplate',
+            'newsletters.errors.loadTemplateNetwork',
+        );
     }
 
     function clearErrors() {
