@@ -1,5 +1,133 @@
 {
     "language": "Language",
+    "dateTimePicker": {
+        "pickDate": "Pick a date",
+        "time": "Time",
+        "clearDate": "Clear date"
+    },
+    "theme": {
+        "change": "Change theme",
+        "label": "Theme",
+        "light": "Light",
+        "dark": "Dark",
+        "system": "System"
+    },
+    "calendar": {
+        "month": "Month",
+        "year": "Year"
+    },
+    "workspaceRoles": {
+        "owner": "owner",
+        "member": "member"
+    },
+    "navigation": {
+        "platformAdmin": "Platform admin",
+        "productRail": "Products",
+        "workspaceSettingsAndWorkspaces": "Workspace settings and workspaces",
+        "productNavigation": "Product navigation",
+        "openAccountMenu": "Open account menu",
+        "signOut": "Sign out",
+        "toggleNavigation": "Toggle navigation",
+        "products": {
+            "ideas": "Ideas",
+            "social": "Social",
+            "newsletters": "Newsletters",
+            "feedback": "Feedback",
+            "links": "Links"
+        },
+        "groups": {
+            "platform": "Platform",
+            "workspace": "Workspace",
+            "create": "Create",
+            "publish": "Publish",
+            "analyze": "Analyze",
+            "channels": "Channels",
+            "settings": "Settings",
+            "home": "Home",
+            "audience": "Audience",
+            "automation": "Automation",
+            "website": "Website",
+            "grow": "Grow",
+            "feedback": "Feedback",
+            "manage": "Manage",
+            "branding": "Branding",
+            "garden": "Content garden"
+        },
+        "items": {
+            "overview": "Overview",
+            "settings": "Settings",
+            "workspaces": "Workspaces",
+            "workspaceSettings": "Workspace settings",
+            "ideas": "Ideas",
+            "drafts": "Drafts",
+            "mediaLibrary": "Media Library",
+            "calendar": "Calendar",
+            "queue": "Queue",
+            "published": "Published",
+            "posts": "Posts",
+            "insights": "Insights",
+            "reports": "Reports",
+            "linkedin": "LinkedIn",
+            "threads": "Threads",
+            "channels": "Channels",
+            "preferences": "Preferences",
+            "issues": "Issues",
+            "templates": "Templates",
+            "subscribers": "Subscribers",
+            "segments": "Segments",
+            "forms": "Forms",
+            "workflows": "Workflows",
+            "sequences": "Sequences",
+            "pages": "Pages",
+            "appearance": "Appearance",
+            "recommendations": "Recommendations",
+            "referrals": "Referrals",
+            "analytics": "Analytics",
+            "deliverability": "Deliverability",
+            "sending": "Sending",
+            "domains": "Domains",
+            "shortLinks": "Short links",
+            "collections": "Collections",
+            "customDomains": "Custom domains"
+        }
+    },
+    "feedback": {
+        "description": "Collect and review feedback in your existing Margindrop workspace.",
+        "accountNotice": "Margindrop manages its own accounts and workspaces. You may need to sign in separately and choose the correct workspace.",
+        "open": "Open Margindrop",
+        "notConfigured": "The Margindrop connection has not been configured."
+    },
+    "errors": {
+        "title": "Request error",
+        "unauthorized": "Sign in to continue.",
+        "forbidden": "You don’t have permission to access this page.",
+        "notFound": "The page you requested could not be found.",
+        "expired": "Your session has expired. Sign in again to continue.",
+        "generic": "Something went wrong. Please try again later.",
+        "unavailable": "This service is temporarily unavailable."
+    },
+    "errorActions": {
+        "dashboard": "Go to dashboard",
+        "signIn": "Sign in",
+        "back": "Go back",
+        "tryAgain": "Try again"
+    },
+    "requestErrors": {
+        "sessionExpired": "Your session has expired. Refresh or sign in again to continue.",
+        "forbidden": "You do not have permission to perform this action.",
+        "notFound": "This item is no longer available. Refresh to see the latest state.",
+        "conflict": "This item changed since you loaded it. Refresh before trying again.",
+        "validation": "Check the details you entered and try again.",
+        "rateLimited": "Too many requests. Please wait a moment and try again.",
+        "unavailableUncertain": "This service is temporarily unavailable. Refresh to check whether the change went through.",
+        "unavailable": "This service is temporarily unavailable. Try again shortly.",
+        "serverUncertain": "Could not confirm the change because of a server error. Refresh before retrying.",
+        "server": "Something went wrong on the server. Try again shortly.",
+        "networkUncertain": "Could not reach the server to confirm the change. Refresh before retrying.",
+        "network": "Could not reach the server. Check your connection and try again.",
+        "unknownUncertain": "Could not confirm the change. Refresh before retrying.",
+        "unknown": "The request could not be completed. Try again."
+    },
     "confirm": {
         "cancel": "Cancel",
         "confirm": "Confirm",

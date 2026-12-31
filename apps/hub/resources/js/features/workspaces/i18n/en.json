@@ -1,0 +1,109 @@
+{
+    "title": "Workspaces",
+    "switch": "Switch workspace",
+    "choose": "Choose a workspace",
+    "add": "Add workspace",
+    "all": "All workspaces",
+    "create": {
+        "title": "Create workspace",
+        "description": "Start a new workspace for your team.",
+        "name": "New workspace name",
+        "submit": "Create workspace",
+        "new": "New workspace"
+    },
+    "table": {
+        "workspace": "Workspace",
+        "actions": "Actions",
+        "role": "Role",
+        "name": "Name",
+        "actionsFor": "Actions for {name}"
+    },
+    "archived": {
+        "title": "Archived workspaces",
+        "link": "Archived",
+        "recoverTitle": "Recover a workspace",
+        "recoverDescription": "An empty workspace can be restored for 30 days.",
+        "restore": "Restore",
+        "emptyTitle": "No recoverable workspaces",
+        "emptyDescription": "Archived workspaces you can restore will appear here."
+    },
+    "index": {
+        "description": "Manage the workspaces you belong to.",
+        "yours": "Your workspaces",
+        "yoursDescription": "Switch your current workspace or open its settings.",
+        "searchLabel": "Search workspaces",
+        "searchPlaceholder": "Search workspaces…",
+        "current": "Current",
+        "emptyTitle": "No workspaces found",
+        "emptySearch": "Try a different search.",
+        "emptyDescription": "Create a workspace or join one with an invitation."
+    },
+    "join": {
+        "title": "Join a workspace",
+        "description": "Use the invitation link shared with your verified account.",
+        "invitationLabel": "Invitation link or code",
+        "accept": "Accept invitation"
+    },
+    "invitations": {
+        "accepted": "Accepted",
+        "expired": "Expired",
+        "pending": "Pending",
+        "revoked": "Revoked"
+    },
+    "settings": {
+        "title": "Workspace settings",
+        "updated": "Workspace updated.",
+        "enterCurrentPassword": "Enter your current password.",
+        "personal": "Personal workspace",
+        "team": "Team workspace",
+        "sections": "Workspace settings sections",
+        "passwordConfirmation": "Password confirmation",
+        "tabs": {
+            "general": "General",
+            "members": "Members",
+            "invitations": "Invitations",
+            "danger": "Danger zone"
+        },
+        "details": {
+            "title": "Workspace details",
+            "description": "Manage the name displayed to workspace members.",
+            "name": "Workspace name",
+            "saveName": "Save name",
+            "ownerOnly": "Only the workspace owner can rename this workspace."
+        },
+        "members": {
+            "description": "Manage people who have access to this workspace.",
+            "you": "you",
+            "transferTitle": "Transfer ownership?",
+            "transferDescription": "This member will become the workspace owner and you will become a member.",
+            "transfer": "Transfer ownership",
+            "removeTitle": "Remove this member?",
+            "removeDescription": "They will lose access to this workspace.",
+            "remove": "Remove member"
+        },
+        "invitations": {
+            "description": "Create a single-use link and share it with the invited person.",
+            "email": "Invite email",
+            "generate": "Generate invitation link",
+            "copyLink": "Copy this link now.",
+            "table": {
+                "email": "Email",
+                "status": "Status"
+            },
+            "revokeTitle": "Revoke invitation?",
+            "revokeDescription": "The invitation link will no longer work.",
+            "revoke": "Revoke",
+            "empty": "No invitations yet."
+        },
+        "danger": {
+            "title": "Leave or delete workspace",
+            "description": "Transfer ownership before leaving if members remain. An empty workspace is archived for 30 days.",
+            "leaveTitle": "Leave workspace?",
+            "leaveDescription": "You will lose access to this workspace.",
+            "leave": "Leave workspace",
+            "deleteTitle": "Permanently delete workspace?",
+            "deleteDescription": "This cannot be undone. Enter your current password to confirm.",
+            "delete": "Permanently delete workspace"
+        }
+    }
+}

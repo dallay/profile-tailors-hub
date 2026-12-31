@@ -69,7 +69,10 @@
         "resetChannel": "Usar la publicación común",
         "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí.",
         "editChannel": "Editar la publicación de {network}",
-        "emptyChannel": "Todavía sin texto"
+        "emptyChannel": "Todavía sin texto",
+        "errors": {
+            "authorOnly": "Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla."
+        }
     },
     "calendar": {
         "weekly": "Calendario semanal de publicaciones",

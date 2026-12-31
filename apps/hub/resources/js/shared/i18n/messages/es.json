@@ -1,5 +1,133 @@
 {
     "language": "Idioma",
+    "dateTimePicker": {
+        "pickDate": "Elige una fecha",
+        "time": "Hora",
+        "clearDate": "Quitar fecha"
+    },
+    "theme": {
+        "change": "Cambiar tema",
+        "label": "Tema",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "system": "Sistema"
+    },
+    "calendar": {
+        "month": "Mes",
+        "year": "Año"
+    },
+    "workspaceRoles": {
+        "owner": "propietario",
+        "member": "miembro"
+    },
+    "navigation": {
+        "platformAdmin": "Administración de plataforma",
+        "productRail": "Productos",
+        "workspaceSettingsAndWorkspaces": "Configuración y espacios de trabajo",
+        "productNavigation": "Navegación del producto",
+        "openAccountMenu": "Abrir menú de cuenta",
+        "signOut": "Cerrar sesión",
+        "toggleNavigation": "Alternar navegación",
+        "products": {
+            "ideas": "Ideas",
+            "social": "Social",
+            "newsletters": "Newsletters",
+            "feedback": "Feedback",
+            "links": "Enlaces"
+        },
+        "groups": {
+            "platform": "Plataforma",
+            "workspace": "Espacio de trabajo",
+            "create": "Crear",
+            "publish": "Publicar",
+            "analyze": "Analizar",
+            "channels": "Canales",
+            "settings": "Configuración",
+            "home": "Inicio",
+            "audience": "Audiencia",
+            "automation": "Automatización",
+            "website": "Sitio web",
+            "grow": "Crecer",
+            "feedback": "Feedback",
+            "manage": "Administrar",
+            "branding": "Marca",
+            "garden": "Jardín de contenido"
+        },
+        "items": {
+            "overview": "Resumen",
+            "settings": "Configuración",
+            "workspaces": "Espacios de trabajo",
+            "workspaceSettings": "Configuración del espacio",
+            "ideas": "Ideas",
+            "drafts": "Borradores",
+            "mediaLibrary": "Biblioteca de medios",
+            "calendar": "Calendario",
+            "queue": "Cola",
+            "published": "Publicadas",
+            "posts": "Publicaciones",
+            "insights": "Estadísticas",
+            "reports": "Informes",
+            "linkedin": "LinkedIn",
+            "threads": "Threads",
+            "channels": "Canales",
+            "preferences": "Preferencias",
+            "issues": "Ediciones",
+            "templates": "Plantillas",
+            "subscribers": "Suscriptores",
+            "segments": "Segmentos",
+            "forms": "Formularios",
+            "workflows": "Flujos de trabajo",
+            "sequences": "Secuencias",
+            "pages": "Páginas",
+            "appearance": "Apariencia",
+            "recommendations": "Recomendaciones",
+            "referrals": "Referidos",
+            "analytics": "Analítica",
+            "deliverability": "Entregabilidad",
+            "sending": "Envío",
+            "domains": "Dominios",
+            "shortLinks": "Enlaces cortos",
+            "collections": "Colecciones",
+            "customDomains": "Dominios personalizados"
+        }
+    },
+    "feedback": {
+        "description": "Recoge y revisa comentarios en tu espacio actual de Margindrop.",
+        "accountNotice": "Margindrop gestiona sus propias cuentas y espacios. Puede que tengas que iniciar sesión por separado y elegir el espacio correcto.",
+        "open": "Abrir Margindrop",
+        "notConfigured": "La conexión con Margindrop no está configurada."
+    },
+    "errors": {
+        "title": "Error de solicitud",
+        "unauthorized": "Para continuar, inicia sesión.",
+        "forbidden": "No tienes permiso para acceder a esta página.",
+        "notFound": "No se encontró la página que solicitaste.",
+        "expired": "Tu sesión venció. Inicia sesión de nuevo para continuar.",
+        "generic": "Ocurrió un error. Vuelve a intentarlo más tarde.",
+        "unavailable": "Este servicio no está disponible temporalmente."
+    },
+    "errorActions": {
+        "dashboard": "Ir al panel",
+        "signIn": "Iniciar sesión",
+        "back": "Volver",
+        "tryAgain": "Intentar de nuevo"
+    },
+    "requestErrors": {
+        "sessionExpired": "Tu sesión venció. Actualiza o inicia sesión de nuevo para continuar.",
+        "forbidden": "No tienes permiso para realizar esta acción.",
+        "notFound": "Este elemento ya no está disponible. Actualiza para ver el estado más reciente.",
+        "conflict": "Este elemento cambió desde que lo cargaste. Actualiza antes de volver a intentarlo.",
+        "validation": "Revisa los datos que ingresaste e inténtalo de nuevo.",
+        "rateLimited": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+        "unavailableUncertain": "Este servicio no está disponible temporalmente. Actualiza para comprobar si el cambio se aplicó.",
+        "unavailable": "Este servicio no está disponible temporalmente. Inténtalo de nuevo en un momento.",
+        "serverUncertain": "No se pudo confirmar el cambio por un error del servidor. Actualiza antes de reintentar.",
+        "server": "Ocurrió un error en el servidor. Inténtalo de nuevo en un momento.",
+        "networkUncertain": "No se pudo conectar con el servidor para confirmar el cambio. Actualiza antes de reintentar.",
+        "network": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+        "unknownUncertain": "No se pudo confirmar el cambio. Actualiza antes de reintentar.",
+        "unknown": "No se pudo completar la solicitud. Inténtalo de nuevo."
+    },
     "confirm": {
         "cancel": "Cancelar",
         "confirm": "Confirmar",
