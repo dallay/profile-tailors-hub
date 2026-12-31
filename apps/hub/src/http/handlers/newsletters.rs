@@ -71,7 +71,7 @@ pub async fn index(
         publication_id: pages.publication_id,
         segment_id: pages.segment_id,
         sequence_id: pages.sequence_id,
-        tab: pages.tab.as_deref().unwrap_or("issues"),
+        tab: pages.tab.as_deref().unwrap_or("overview"),
         subscribers_page: pages.subscribers_page.unwrap_or(1),
         campaigns_page: pages.campaigns_page.unwrap_or(1),
     })

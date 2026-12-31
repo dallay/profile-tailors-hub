@@ -116,14 +116,15 @@ async fn only_workspace_owners_can_read_the_subscriber_list(app: Application) ->
         .await
         .assert_redirect();
 
-    let member_response = app.get(urls::newsletter_index(workspace)?).acting_as(&member).await;
+    let subscribers_url = format!("{}?tab=subscribers", urls::newsletter_index(workspace)?);
+    let member_response = app.get(&subscribers_url).acting_as(&member).await;
     member_response.assert_ok();
     assert!(
         !member_response.text().contains("private@example.test"),
         "a member must not receive subscriber data"
     );
 
-    let owner_response = app.get(urls::newsletter_index(workspace)?).acting_as(&owner).await;
+    let owner_response = app.get(&subscribers_url).acting_as(&owner).await;
     owner_response.assert_ok();
     assert!(
         owner_response.text().contains("private@example.test"),

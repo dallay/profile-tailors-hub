@@ -1,7 +1,21 @@
 use super::newsletters::{Item, NewsletterPages, Scope};
 use crate::{models::User, newsletters};
-use laravel::prelude::*;
-use laravel::routing::Params;
+use laravel::{
+    http::{IntoResponse, Json, Response},
+    prelude::*,
+    routing::Params,
+};
+
+pub(crate) async fn show(
+    Authenticated(user): Authenticated<User>,
+    Params(item): Params<Item>,
+    Query(pages): Query<NewsletterPages>,
+) -> laravel::Result<Response> {
+    let template = newsletters::templates::find(item.workspace, user.id, pages.publication_id, item.id).await?;
+    Ok(Json(template)
+        .into_response()
+        .with_header("cache-control", "private, no-store"))
+}
 
 pub(crate) async fn store(
     Authenticated(user): Authenticated<User>,

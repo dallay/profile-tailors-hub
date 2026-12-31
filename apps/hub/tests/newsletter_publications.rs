@@ -92,18 +92,32 @@ async fn newsletter_publications_isolate_issues_and_subscribers(app: Application
         .component("Newsletters")
         .equals("activePublication.id", first)
         .has_count("campaigns.data", 1)
-        .equals("campaigns.data.0.subject", "First issue")
-        .has_count("subscribers.data", 1)
-        .equals("subscribers.data.0.email", "reader@example.test");
+        .equals("campaigns.data.0.subject", "First issue");
+    app.get(format!(
+        "/w/{workspace}/newsletters?publicationId={first}&tab=subscribers"
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_inertia()
+    .equals("activePublication.id", first)
+    .has_count("subscribers.data", 1)
+    .equals("subscribers.data.0.email", "reader@example.test");
     app.get(format!("/w/{workspace}/newsletters?publicationId={second}&tab=drafts"))
         .acting_as(&owner)
         .await
         .assert_inertia()
         .equals("activePublication.id", second)
         .has_count("campaigns.data", 1)
-        .equals("campaigns.data.0.subject", "Second issue")
-        .has_count("subscribers.data", 1)
-        .equals("subscribers.data.0.email", "reader@example.test");
+        .equals("campaigns.data.0.subject", "Second issue");
+    app.get(format!(
+        "/w/{workspace}/newsletters?publicationId={second}&tab=subscribers"
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_inertia()
+    .equals("activePublication.id", second)
+    .has_count("subscribers.data", 1)
+    .equals("subscribers.data.0.email", "reader@example.test");
     app.get(format!(
         "/w/{workspace}/newsletters?publicationId={first}&tab=templates"
     ))

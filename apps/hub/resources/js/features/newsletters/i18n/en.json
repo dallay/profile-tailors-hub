@@ -1,4 +1,10 @@
 {
+    "errors": {
+        "loadIssue": "Could not load this issue. Refresh and try again.",
+        "loadIssueNetwork": "Could not load this issue. Check your connection and try again.",
+        "loadTemplate": "Could not load this template. Refresh and try again.",
+        "loadTemplateNetwork": "Could not load this template. Check your connection and try again."
+    },
     "tabs": {
         "overview": "Overview",
         "issues": "Issues",
@@ -221,7 +227,10 @@
         "previousDrafts": "Previous drafts",
         "previousIssues": "Previous issues",
         "moreDrafts": "More drafts",
-        "moreIssues": "More issues"
+        "moreIssues": "More issues",
+        "confirmDiscardTitle": "Discard unsaved draft changes?",
+        "confirmDiscardChanges": "Discard your unsaved draft changes and open this issue?",
+        "confirmDiscardAction": "Discard and open issue"
     },
     "recommendations": {
         "title": "Recommended newsletters",
