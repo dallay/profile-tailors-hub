@@ -13,7 +13,6 @@ export function refreshPublishingData(reload: (options: { only: string[] }) => v
             'driver',
             'deliveryTarget',
             'accounts',
-            'accountShares',
             'channels',
         ],
     });

@@ -168,7 +168,7 @@ pub(crate) async fn read(tx: &mut Transaction<'_>, key: Key<'_>, lock: bool) -> 
             user,
             network,
         } => {
-            let row = tx
+            let Some(row) = tx
                 .query(if lock {
                     "SELECT enabled,time_zone FROM social_posting_schedules
                      WHERE workspace_id=$1 AND user_id=$2 AND network=$3 FOR UPDATE"
@@ -180,7 +180,10 @@ pub(crate) async fn read(tx: &mut Transaction<'_>, key: Key<'_>, lock: bool) -> 
                 .bind(user)
                 .bind(network)
                 .select_one()
-                .await?;
+                .await?
+            else {
+                return Ok(Schedule::default());
+            };
             let slots = tx
                 .query(
                     "SELECT weekday,local_time FROM social_posting_schedule_slots
@@ -194,7 +197,7 @@ pub(crate) async fn read(tx: &mut Transaction<'_>, key: Key<'_>, lock: bool) -> 
             (row, slots)
         }
         Key::Account(account) => {
-            let row = tx
+            let Some(row) = tx
                 .query(if lock {
                     "SELECT enabled,time_zone FROM social_account_schedules WHERE account_id=$1 FOR UPDATE"
                 } else {
@@ -202,7 +205,10 @@ pub(crate) async fn read(tx: &mut Transaction<'_>, key: Key<'_>, lock: bool) -> 
                 })
                 .bind(account)
                 .select_one()
-                .await?;
+                .await?
+            else {
+                return Ok(Schedule::default());
+            };
             let slots = tx
                 .query(
                     "SELECT weekday,local_time FROM social_account_schedule_slots
@@ -213,9 +219,6 @@ pub(crate) async fn read(tx: &mut Transaction<'_>, key: Key<'_>, lock: bool) -> 
                 .await?;
             (row, slots)
         }
-    };
-    let Some(row) = row else {
-        return Ok(Schedule::default());
     };
     Ok(Schedule {
         enabled: row.try_get("enabled")?,

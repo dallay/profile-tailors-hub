@@ -396,8 +396,13 @@ test('marketing templates and styles bind CTAs and focus rings to brand-action a
         );
     }
 
+    const sharedCss = source('../../../../shared/assets/brand/accessibility.css');
     const globalCss = source('../../../../apps/marketing/src/styles/global.css');
-    assert.match(globalCss, /\.skip-link\s*\{[\s\S]*?background:\s*var\(--brand-action\)/);
+    assert.match(sharedCss, /\.skip-link\s*\{[\s\S]*?background:\s*var\(--brand-action\)/);
+    assert.match(
+        sharedCss,
+        /\.skip-link:focus\b[\s\S]*?\.skip-link:focus-visible\s*\{[\s\S]*?outline:\s*2px solid var\(--brand-focus\)/,
+    );
     assert.match(globalCss, /::selection\s*\{[\s\S]*?background-color:\s*var\(--brand-action\)/);
     assert.match(globalCss, /:focus-visible\s*\{[\s\S]*?outline:\s*2px solid var\(--brand-focus\)/);
 });
@@ -408,4 +413,36 @@ test('month calendar cells use opaque surface backgrounds over the grid border c
     assert.match(cell, /inCurrentMonth && 'bg-background'/);
     assert.match(cell, /!inCurrentMonth && 'bg-muted'/);
     assert.doesNotMatch(cell, /\bbg-muted\/\d+\b/);
+});
+
+test('workspace shell exposes a localized skip link and keeps header outside main', () => {
+    const inset = source('../../resources/js/components/ui/sidebar/SidebarInset.vue');
+    const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
+    const en = JSON.parse(source('../../resources/js/shared/i18n/messages/en.json'));
+    const es = JSON.parse(source('../../resources/js/shared/i18n/messages/es.json'));
+    const sharedCss = source('../../../../shared/assets/brand/accessibility.css');
+
+    assert.doesNotMatch(inset, /<main\b/, 'SidebarInset must not render a <main> landmark');
+    assert.match(inset, /<div\b[\s\S]*data-slot="sidebar-inset"/);
+    assert.match(inset, /peer-data-\[variant=inset\]/);
+
+    const skipLinkIndex = shell.indexOf('href="#main-content"');
+    const productRailIndex = shell.indexOf('<ProductRail');
+    const headerCloseIndex = shell.indexOf('</header>');
+    const mainOpenIndex = shell.indexOf('<main');
+
+    assert.notEqual(skipLinkIndex, -1, 'WorkspaceShell must render a skip link to #main-content');
+    assert.ok(skipLinkIndex < productRailIndex, 'Skip link must precede ProductRail');
+    assert.match(
+        shell,
+        /<a\b[^>]*class="skip-link"[^>]*href="#main-content"[^>]*>\{\{\s*t\('common\.navigation\.skipToMain'\)\s*\}\}<\/a>/,
+    );
+    assert.equal(shell.match(/<main\b/g)?.length, 1, 'WorkspaceShell must render exactly one <main> landmark');
+    assert.match(shell, /<main\b[^>]*\bid="main-content"[^>]*\btabindex="-1"/);
+    assert.ok(headerCloseIndex !== -1 && headerCloseIndex < mainOpenIndex, '<header> must close before <main> opens');
+
+    assert.equal(en.navigation.skipToMain, 'Skip to main content');
+    assert.equal(es.navigation.skipToMain, 'Ir al contenido principal');
+    assert.match(sharedCss, /\.skip-link\s*\{/);
+    assert.match(sharedCss, /\.skip-link:focus\b[\s\S]*\.skip-link:focus-visible\s*\{/);
 });

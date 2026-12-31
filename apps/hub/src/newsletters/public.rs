@@ -1,6 +1,12 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::{db, validation::Validate};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::delivery::{
+    DEFAULT_TICK_BUDGET, DISPATCH_CHUNK_SIZE, MAX_CONCURRENCY_PER_WORKSPACE, run_bounded_per_workspace,
+};
 use super::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 
 #[laravel::input]
@@ -168,6 +174,390 @@ fn confirmation_retry_delay_seconds(attempt: i32, retry_after_seconds: Option<i6
     retry_after_seconds.unwrap_or_default().max(backoff)
 }
 
+struct ClaimedConfirmation {
+    reference: String,
+    attempt: i32,
+    message: OutboundMessage,
+}
+
+#[derive(Serialize)]
+struct ConfirmationClaimUpdate {
+    provider_ref: String,
+    send_state: &'static str,
+    claimed_at: Option<i64>,
+    attempts: i32,
+    retry_at: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct ConfirmationFinalizeUpdate {
+    provider_ref: String,
+    send_state: &'static str,
+    retry_at: Option<i64>,
+    attempts: i32,
+}
+
+struct PendingConfirmationRow {
+    reference: String,
+    subscriber: Option<uuid::Uuid>,
+    recipient_encrypted: Option<String>,
+    confirmation_digest: Option<String>,
+    token_encrypted: Option<String>,
+    attempts: i32,
+}
+
+async fn claim_confirmation_chunk(limit: usize) -> laravel::Result<(usize, Vec<ClaimedConfirmation>)> {
+    let now = laravel::now().timestamp().as_second();
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let base_url = laravel::config().app.url.trim_end_matches('/').to_owned();
+    db::transaction(async move |tx| {
+        tx.query("SET LOCAL lock_timeout='250ms'").statement().await?;
+        let raw_rows = tx
+            .query(
+                "SELECT provider_ref,subscriber_id,recipient_encrypted,confirmation_digest,token_encrypted,attempts
+                 FROM newsletter_confirmation_messages
+                 WHERE send_state='pending' AND (retry_at IS NULL OR retry_at<=$1)
+                 ORDER BY provider_ref LIMIT $2 FOR UPDATE SKIP LOCKED",
+            )
+            .bind(now)
+            .bind(limit)
+            .select()
+            .await?;
+        if raw_rows.is_empty() {
+            return Ok((0, Vec::new()));
+        }
+        let count = raw_rows.len();
+        let mut rows = Vec::with_capacity(count);
+        let mut subscriber_ids = HashSet::new();
+        for row in raw_rows {
+            let subscriber: Option<uuid::Uuid> = row.try_get("subscriber_id")?;
+            if let Some(id) = subscriber {
+                subscriber_ids.insert(id);
+            }
+            rows.push(PendingConfirmationRow {
+                reference: row.try_get("provider_ref")?,
+                subscriber,
+                recipient_encrypted: row.try_get("recipient_encrypted")?,
+                confirmation_digest: row.try_get("confirmation_digest")?,
+                token_encrypted: row.try_get("token_encrypted")?,
+                attempts: row.try_get("attempts")?,
+            });
+        }
+
+        // Lock all referenced subscriber/workspace rows without waiting.
+        let mut locked_subscribers: HashMap<uuid::Uuid, String> = HashMap::new();
+        let mut existing_unacquired: HashSet<uuid::Uuid> = HashSet::new();
+        if !subscriber_ids.is_empty() {
+            let ids: Vec<uuid::Uuid> = subscriber_ids.iter().copied().collect();
+            let ids_json = serde_json::to_string(&ids).map_err(laravel::Error::from)?;
+            let locked_rows = tx
+                .query(
+                    "SELECT s.id,s.email
+                     FROM newsletter_subscribers s
+                     JOIN workspaces w ON w.id=s.workspace_id
+                     WHERE s.id IN (SELECT x::uuid FROM jsonb_array_elements_text($1::text::jsonb) AS x)
+                     ORDER BY s.id
+                     FOR UPDATE OF s SKIP LOCKED FOR SHARE OF w SKIP LOCKED",
+                )
+                .bind(ids_json)
+                .select()
+                .await?;
+            for row in locked_rows {
+                locked_subscribers.insert(row.try_get("id")?, row.try_get("email")?);
+            }
+            let missed_ids: Vec<uuid::Uuid> = subscriber_ids
+                .iter()
+                .copied()
+                .filter(|id| !locked_subscribers.contains_key(id))
+                .collect();
+            if !missed_ids.is_empty() {
+                let missed_json = serde_json::to_string(&missed_ids).map_err(laravel::Error::from)?;
+                let existing_rows = tx
+                    .query(
+                        "SELECT s.id
+                         FROM newsletter_subscribers s
+                         JOIN workspaces w ON w.id=s.workspace_id
+                         WHERE s.id IN (SELECT x::uuid FROM jsonb_array_elements_text($1::text::jsonb) AS x)",
+                    )
+                    .bind(missed_json)
+                    .select()
+                    .await?;
+                for row in existing_rows {
+                    existing_unacquired.insert(row.try_get("id")?);
+                }
+            }
+        }
+
+        // Acquire per-address advisory locks in deterministic sorted email order.
+        let mut locked_emails: HashSet<String> = HashSet::new();
+        if !locked_subscribers.is_empty() {
+            let mut emails: Vec<&str> = locked_subscribers.values().map(String::as_str).collect();
+            emails.sort_unstable();
+            emails.dedup();
+            let emails_json = serde_json::to_string(&emails).map_err(laravel::Error::from)?;
+            let addr_rows = tx
+                .query(
+                    "SELECT e AS email, pg_try_advisory_xact_lock(hashtextextended('newsletter-address:' || e, 0)) AS locked
+                     FROM (SELECT DISTINCT e FROM jsonb_array_elements_text($1::text::jsonb) AS t(e) ORDER BY e) AS sorted",
+                )
+                .bind(emails_json)
+                .select()
+                .await?;
+            for row in addr_rows {
+                if row.try_get::<bool>("locked")? {
+                    locked_emails.insert(row.try_get("email")?);
+                }
+            }
+        }
+
+        // Read fresh post-lock subscriber, workspace, suppression, and sender snapshots in one query.
+        let authorized_subscriber_ids: Vec<uuid::Uuid> = locked_subscribers
+            .iter()
+            .filter_map(|(id, email)| locked_emails.contains(email).then_some(*id))
+            .collect();
+        let mut snapshots = HashMap::new();
+        if !authorized_subscriber_ids.is_empty() {
+            let sub_json = serde_json::to_string(&authorized_subscriber_ids).map_err(laravel::Error::from)?;
+            let snap_rows = tx
+                .query(
+                    "SELECT s.id,s.status,s.confirmation_digest,s.confirmation_expires,s.workspace_id,s.publication_id,w.archived_at,
+                            (EXISTS(SELECT 1 FROM newsletter_global_suppressions g WHERE g.email=s.email)
+                             OR EXISTS(SELECT 1 FROM newsletter_provider_suppressions ps WHERE ps.workspace_id=s.workspace_id AND ps.subscriber_id=s.id)) AS suppressed,
+                            snd.from_name,snd.from_email,snd.domain_status
+                     FROM newsletter_subscribers s
+                     JOIN workspaces w ON w.id=s.workspace_id
+                     LEFT JOIN (
+                         SELECT ps.workspace_id,ps.publication_id,ps.from_name,ps.from_email,d.status AS domain_status
+                         FROM newsletter_publication_senders ps
+                         JOIN newsletter_domains d ON d.id=ps.domain_id AND d.workspace_id=ps.workspace_id
+                     ) snd ON snd.workspace_id=s.workspace_id AND snd.publication_id=s.publication_id
+                     WHERE s.id IN (SELECT x::uuid FROM jsonb_array_elements_text($1::text::jsonb) AS x)",
+                )
+                .bind(sub_json)
+                .select()
+                .await?;
+            for row in snap_rows {
+                snapshots.insert(row.try_get::<uuid::Uuid>("id")?, row);
+            }
+        }
+
+        let check_now = laravel::now().timestamp().as_second();
+        let mut updates = Vec::with_capacity(count);
+        let mut ready = Vec::new();
+        for row in rows {
+            let Some(subscriber) = row.subscriber else {
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "cancelled",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: None,
+                });
+                continue;
+            };
+            let Some(email) = locked_subscribers.get(&subscriber) else {
+                let (send_state, retry_at) = if existing_unacquired.contains(&subscriber) {
+                    ("pending", Some(check_now + BASE_CONFIRMATION_RETRY_SECONDS))
+                } else {
+                    ("cancelled", None)
+                };
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state,
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at,
+                });
+                continue;
+            };
+            if !locked_emails.contains(email) {
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "pending",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: Some(check_now + BASE_CONFIRMATION_RETRY_SECONDS),
+                });
+                continue;
+            }
+            let current = snapshots.get(&subscriber).ok_or_else(|| laravel::abort(500))?;
+            let current_digest: Option<String> = current.try_get("confirmation_digest")?;
+            let expires: Option<i64> = current.try_get("confirmation_expires")?;
+            let valid = current.try_get::<String>("status")? == "pending"
+                && current_digest.is_some()
+                && expires.is_some_and(|expires| expires > check_now)
+                && current.try_get::<Option<i64>>("archived_at")?.is_none()
+                && !current.try_get::<bool>("suppressed")?;
+            if !valid || (row.confirmation_digest.is_some() && row.confirmation_digest != current_digest) {
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "cancelled",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: None,
+                });
+                continue;
+            }
+            if row.confirmation_digest.is_none() {
+                tracing::warn!("Missing stored newsletter confirmation digest");
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "failed",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: None,
+                });
+                continue;
+            }
+            let (recipient, token) = match (
+                confirmation_secret(row.recipient_encrypted),
+                confirmation_secret(row.token_encrypted),
+            ) {
+                (Ok(recipient), Ok(token)) => (recipient, token),
+                (Err(ConfirmationSecretError::Invalid), _) | (_, Err(ConfirmationSecretError::Invalid)) => {
+                    tracing::warn!("Invalid stored newsletter confirmation payload");
+                    updates.push(ConfirmationClaimUpdate {
+                        provider_ref: row.reference,
+                        send_state: "failed",
+                        claimed_at: None,
+                        attempts: row.attempts,
+                        retry_at: None,
+                    });
+                    continue;
+                }
+                _ => {
+                    tracing::warn!("Newsletter confirmation payload unavailable for decryption");
+                    let retry_at = expires.unwrap_or(check_now).min(check_now + STALE_CONFIRMATION_CLAIM_SECONDS);
+                    updates.push(ConfirmationClaimUpdate {
+                        provider_ref: row.reference,
+                        send_state: "pending",
+                        claimed_at: None,
+                        attempts: row.attempts,
+                        retry_at: Some(retry_at),
+                    });
+                    continue;
+                }
+            };
+            if recipient != *email {
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "cancelled",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: None,
+                });
+                continue;
+            }
+            if row.confirmation_digest.as_deref() != Some(self::digest(&token).as_str()) {
+                tracing::warn!("Invalid stored newsletter confirmation digest");
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "failed",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: None,
+                });
+                continue;
+            }
+            let claimed_at = laravel::now().timestamp().as_second();
+            if expires.is_none_or(|expires| expires <= claimed_at) {
+                updates.push(ConfirmationClaimUpdate {
+                    provider_ref: row.reference,
+                    send_state: "cancelled",
+                    claimed_at: None,
+                    attempts: row.attempts,
+                    retry_at: None,
+                });
+                continue;
+            }
+            let workspace: uuid::Uuid = current.try_get("workspace_id")?;
+            let publication: uuid::Uuid = current.try_get("publication_id")?;
+            let from_name: Option<String> = current.try_get("from_name")?;
+            let from_email: Option<String> = current.try_get("from_email")?;
+            let domain_status: Option<String> = current.try_get("domain_status")?;
+            let sender_domain_verified = match domain_status.as_deref() {
+                Some(status) => status == "verified",
+                None => true,
+            };
+            let attempt = row.attempts.saturating_add(1);
+            updates.push(ConfirmationClaimUpdate {
+                provider_ref: row.reference.clone(),
+                send_state: "sending",
+                claimed_at: Some(claimed_at),
+                attempts: attempt,
+                retry_at: None,
+            });
+            let link = format!("{base_url}/newsletters/confirm/{token}");
+            ready.push(ClaimedConfirmation {
+                reference: row.reference.clone(),
+                attempt,
+                message: OutboundMessage {
+                    workspace_id: workspace,
+                    publication_id: publication,
+                    idempotency_key: format!("newsletter-confirmation-{}", row.reference),
+                    from_name,
+                    from_email,
+                    sender_domain_verified,
+                    recipient,
+                    subject: "Confirm your newsletter subscription".to_owned(),
+                    text: format!(
+                        "Confirm your subscription by opening this link:\n\n{link}\n\nIf you did not request this, ignore this message. The link expires in 24 hours."
+                    ),
+                    headers: Vec::new(),
+                    tags: vec![
+                        ("newsletter_delivery".to_owned(), row.reference),
+                        ("newsletter_confirmation".to_owned(), "public_signup".to_owned()),
+                    ],
+                },
+            });
+        }
+
+        let updates_json = serde_json::to_string(&updates).map_err(laravel::Error::from)?;
+        tx.query(
+            "UPDATE newsletter_confirmation_messages m
+             SET send_state=x.send_state,claimed_at=x.claimed_at,attempts=x.attempts,retry_at=x.retry_at
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(
+                 provider_ref text,
+                 send_state text,
+                 claimed_at bigint,
+                 attempts integer,
+                 retry_at bigint
+             )
+             WHERE m.provider_ref=x.provider_ref AND m.send_state='pending'",
+        )
+        .bind(updates_json)
+        .statement()
+        .await?;
+        Ok((count, ready))
+    })
+    .await
+}
+
+async fn finalize_confirmation_chunk(updates: Vec<ConfirmationFinalizeUpdate>) -> laravel::Result<()> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let json = serde_json::to_string(&updates).map_err(laravel::Error::from)?;
+    db::transaction(async move |tx| {
+        tx.query(
+            "UPDATE newsletter_confirmation_messages m
+             SET send_state=x.send_state,claimed_at=NULL,retry_at=x.retry_at
+             FROM jsonb_to_recordset($1::text::jsonb) AS x(
+                 provider_ref text,
+                 send_state text,
+                 retry_at bigint,
+                 attempts integer
+             )
+             WHERE m.provider_ref=x.provider_ref AND m.send_state IN ('sending','uncertain') AND m.attempts=x.attempts",
+        )
+        .bind(json)
+        .statement()
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
 pub(crate) async fn dispatch_pending_confirmations_with(mailer: &impl Mailer) -> laravel::Result<()> {
     let stale_before = laravel::now()
         .timestamp()
@@ -182,10 +572,51 @@ pub(crate) async fn dispatch_pending_confirmations_with(mailer: &impl Mailer) ->
     })
     .await?;
 
-    for _ in 0..100 {
-        if !dispatch_one_confirmation_with(None, mailer).await? {
+    let mut processed = 0;
+    while processed < DEFAULT_TICK_BUDGET {
+        let limit = DISPATCH_CHUNK_SIZE.min(DEFAULT_TICK_BUDGET - processed);
+        let (claimed_count, ready) = claim_confirmation_chunk(limit).await?;
+        if claimed_count == 0 {
             break;
         }
+        processed += claimed_count;
+        if ready.is_empty() {
+            continue;
+        }
+        let items: Vec<(uuid::Uuid, ClaimedConfirmation)> = ready
+            .into_iter()
+            .map(|item| (item.message.workspace_id, item))
+            .collect();
+        let outcomes = run_bounded_per_workspace(items, MAX_CONCURRENCY_PER_WORKSPACE, |item| async move {
+            let ClaimedConfirmation {
+                reference,
+                attempt,
+                message,
+            } = item;
+            let (send_state, retry_at) = match mailer.deliver(message, DeliveryMode::Immediate).await {
+                Ok(MailReceipt { .. }) => ("accepted", None),
+                Err(MailError::Rejected) => ("failed", None),
+                Err(MailError::Ambiguous) => ("uncertain", None),
+                Err(MailError::RateLimited { retry_after_seconds }) if attempt < MAX_CONFIRMATION_ATTEMPTS => (
+                    "pending",
+                    Some(
+                        laravel::now()
+                            .timestamp()
+                            .as_second()
+                            .saturating_add(confirmation_retry_delay_seconds(attempt, retry_after_seconds)),
+                    ),
+                ),
+                Err(MailError::RateLimited { .. }) => ("failed", None),
+            };
+            ConfirmationFinalizeUpdate {
+                provider_ref: reference,
+                send_state,
+                retry_at,
+                attempts: attempt,
+            }
+        })
+        .await;
+        finalize_confirmation_chunk(outcomes).await?;
     }
     Ok(())
 }
@@ -942,6 +1373,53 @@ mod tests {
             ("cancelled".to_owned(), 0, None)
         );
         assert_eq!(mailer.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn confirmation_dispatch_executes_multiple_mailer_calls_concurrently(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        struct ConcurrentConfirmationMailer {
+            sent: std::sync::atomic::AtomicUsize,
+            in_flight: std::sync::atomic::AtomicUsize,
+            max_in_flight: std::sync::atomic::AtomicUsize,
+        }
+
+        impl Mailer for ConcurrentConfirmationMailer {
+            async fn deliver(&self, _: OutboundMessage, _: DeliveryMode) -> Result<MailReceipt, MailError> {
+                let current = self.in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                self.max_in_flight
+                    .fetch_max(current, std::sync::atomic::Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                self.in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                self.sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(MailReceipt {
+                    provider_message_id: None,
+                })
+            }
+        }
+
+        let workspace = create_workspace().await?;
+        for index in 0..8 {
+            insert_pending_confirmation(
+                workspace,
+                &format!("concurrent-ref-{index}"),
+                &format!("concurrent-{index}@example.test"),
+            )
+            .await?;
+        }
+        let mailer = ConcurrentConfirmationMailer {
+            sent: std::sync::atomic::AtomicUsize::new(0),
+            in_flight: std::sync::atomic::AtomicUsize::new(0),
+            max_in_flight: std::sync::atomic::AtomicUsize::new(0),
+        };
+        dispatch_pending_confirmations_with(&mailer).await?;
+        assert_eq!(mailer.sent.load(std::sync::atomic::Ordering::SeqCst), 8);
+        assert!(
+            mailer.max_in_flight.load(std::sync::atomic::Ordering::SeqCst) >= 2,
+            "expected >= 2 concurrent confirmation sends in flight"
+        );
         Ok(())
     }
 }

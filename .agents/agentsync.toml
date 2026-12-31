@@ -28,10 +28,12 @@ merge_strategy = "merge"
 command = "pnpm"
 args = ["dlx", "shadcn-vue@latest", "mcp"]
 
-# Playwright Test agents (planner, generator, healer): browser and test tools.
+# Playwright Test agents (planner, generator, healer): browser and test tools. The smoke script
+# starts the disposable Hub services and the smoke environment playwright.config.mjs needs, serves
+# the MCP server on stdio, and removes the services when the client disconnects.
 [mcp_servers.playwright-test]
-command = "pnpm"
-args = ["exec", "playwright", "run-test-mcp-server"]
+command = "bash"
+args = ["scripts/pt-hub-smoke.sh", "--serve-mcp"]
 
 # =============================================================================
 # Agent Configurations

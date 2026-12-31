@@ -87,7 +87,7 @@ pub(crate) async fn list(workspace: uuid::Uuid, actor: uuid::Uuid) -> laravel::R
                 "SELECT t.id,t.title,t.icon,t.description,t.body,t.visibility,t.revision,t.updated_at,t.created_by,u.name AS author
                    FROM idea_templates t JOIN users u ON u.id=t.created_by
                   WHERE t.workspace_id=$1 AND (t.visibility='workspace' OR t.created_by=$2)
-                  ORDER BY t.updated_at DESC, t.id DESC LIMIT $3",
+                  ORDER BY t.change_order DESC LIMIT $3",
             )
             .bind(workspace)
             .bind(actor)
@@ -163,7 +163,7 @@ pub(crate) async fn update(
         }
         tx.query(
             "UPDATE idea_templates SET title=$2,icon=$3,description=$4,body=$5,revision=revision+1,updated_by=$6,
-                    updated_at=$7 WHERE id=$1",
+                    updated_at=$7,change_order=nextval('idea_templates_change_order') WHERE id=$1",
         )
         .bind(template)
         .bind(text.title)
@@ -217,11 +217,7 @@ fn text(
         invalid!(title => "Use a name on a single line.");
     }
     let icon = icon.map(|icon| icon.trim().to_owned()).filter(|icon| !icon.is_empty());
-    // An emoji, not a word: no letters, digits, spaces or control characters.
-    if icon.as_deref().is_some_and(|icon| {
-        icon.chars()
-            .any(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || c.is_control())
-    }) {
+    if icon.as_deref().is_some_and(|icon| !icon.chars().all(fits_an_icon)) {
         invalid!(icon => "Pick an emoji for the icon.");
     }
     let description = description.unwrap_or_default().trim().to_owned();
@@ -234,6 +230,13 @@ fn text(
         description,
         body: body.unwrap_or_default().trim_end().to_owned(),
     })
+}
+
+/// An emoji, not a word: no letters or digits in any script, spaces or control characters. Unicode
+/// calls some emoji letters (ℹ️, Ⓜ️, 🅰️), so letters in the symbol blocks emoji live in still fit.
+fn fits_an_icon(c: char) -> bool {
+    let emoji_block = matches!(c as u32, 0x2100..=0x2BFF | 0x1F000..=0x1FAFF);
+    !(c.is_whitespace() || c.is_control() || c.is_ascii_alphanumeric() || (c.is_alphanumeric() && !emoji_block))
 }
 
 /// Locks a template and returns who may see it and its revision; 404 when it is not the workspace's.

@@ -14,7 +14,7 @@ use laravel::{
 use super::{delivery, public};
 
 pub async fn dispatch() -> Result<()> {
-    let mailer = laravel_mail::LaravelMailer;
+    let mailer = laravel_mail::LaravelMailer::new();
     // The fallback outbox must not depend on unrelated campaign progress. Preserve
     // both lane errors for monitoring, including the second if both fail.
     let campaigns = delivery::dispatch_with(&mailer)
@@ -41,7 +41,7 @@ pub async fn dispatch_monitored() -> Result<()> {
 }
 
 pub async fn deliver_one() -> Result<bool> {
-    delivery::deliver_one_with(&laravel_mail::LaravelMailer).await
+    delivery::deliver_one_with(&laravel_mail::LaravelMailer::new()).await
 }
 
 #[derive(Queueable)]
@@ -52,7 +52,7 @@ pub struct DispatchConfirmation {
 #[job]
 impl DispatchConfirmation {
     pub async fn handle(self) -> Result<()> {
-        public::dispatch_confirmation_with(&self.reference, &laravel_mail::LaravelMailer).await
+        public::dispatch_confirmation_with(&self.reference, &laravel_mail::LaravelMailer::new()).await
     }
 }
 

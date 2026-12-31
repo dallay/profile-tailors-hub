@@ -16,6 +16,7 @@ const { t } = useI18n();
 <template>
     <Head><title>{{ escapeHeadText(title) }}</title></Head>
     <SidebarProvider class="flex-col md:flex-row" style="--sidebar-width: 14rem">
+        <a class="skip-link" href="#main-content">{{ t('common.navigation.skipToMain') }}</a>
         <ProductRail />
         <DashboardSidebar />
         <SidebarInset class="min-w-0">
@@ -31,9 +32,9 @@ const { t } = useI18n();
                     <ThemeSwitcher />
                 </div>
             </header>
-            <div class="@container/main flex min-w-0 flex-col gap-6 p-4 sm:p-6">
+            <main id="main-content" class="@container/main flex min-w-0 flex-col gap-6 p-4 sm:p-6" tabindex="-1">
                 <slot />
-            </div>
+            </main>
         </SidebarInset>
     </SidebarProvider>
 </template>

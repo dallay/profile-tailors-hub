@@ -3,13 +3,23 @@
 import {experimental_AstroContainer as AstroContainer} from "astro/container";
 import {describe, expect, it, vi} from "vitest";
 import {useTranslations} from "../i18n/utils";
+import AcceptableUsePage from "../pages/_AcceptableUsePage.astro";
+import AccessibilityPage from "../pages/_AccessibilityPage.astro";
+import ChangelogDetailPage from "../pages/_ChangelogDetailPage.astro";
 import ChangelogIndexPage from "../pages/_ChangelogIndexPage.astro";
+import CookiePolicyPage from "../pages/_CookiePolicyPage.astro";
+import HomePage from "../pages/_HomePage.astro";
+import PrivacyPolicyPage from "../pages/_PrivacyPolicy.astro";
+import TermsPage from "../pages/_TermsPage.astro";
 import {GET as getEnglishRss} from "../pages/changelog/rss.xml";
 import {GET as getSpanishRss} from "../pages/es/changelog/rss.xml";
 import Nav from "./Nav.astro";
 
 vi.mock("astro:content", () => ({
     getCollection: async () => [],
+    render: async () => ({
+        Content: Object.assign(() => "", {isAstroComponentFactory: true}),
+    }),
 }));
 
 describe("Nav language switch accessibility", () => {
@@ -97,4 +107,66 @@ describe("changelog index", () => {
         expect(alternate).toContain(`title="${title}"`);
         expect(alternate).toContain(`href="https://profiletailors.com${path}"`);
     });
+});
+
+describe("marketing landmarks and localized skip links", () => {
+    const sampleEntry = {
+        id: "en/sample-release",
+        collection: "changelog",
+        data: {
+            title: "Sample release",
+            summary: "A concise release summary for landmark testing.",
+            date: "2026-04-01",
+            slug: "sample-release",
+            locale: "en",
+            categories: ["feature"],
+        },
+    };
+
+    const pages = [
+        {name: "home", component: HomePage, extraProps: {}},
+        {name: "acceptable-use", component: AcceptableUsePage, extraProps: {}},
+        {name: "accessibility", component: AccessibilityPage, extraProps: {}},
+        {name: "terms", component: TermsPage, extraProps: {}},
+        {name: "privacy", component: PrivacyPolicyPage, extraProps: {}},
+        {name: "cookies", component: CookiePolicyPage, extraProps: {}},
+        {name: "changelog-index", component: ChangelogIndexPage, extraProps: {}},
+        {
+            name: "changelog-detail",
+            component: ChangelogDetailPage,
+            extraProps: {entry: sampleEntry, previousEntry: null, nextEntry: null},
+        },
+    ] as const;
+
+    it.each(
+        pages.flatMap((page) => [
+            {...page, locale: "en" as const, expectedSkip: "Skip to main content"},
+            {...page, locale: "es" as const, expectedSkip: "Ir al contenido principal"},
+        ]),
+    )(
+        "$name ($locale) renders localized skip link and keeps <nav> before <main id=\"main-content\">",
+        async ({component, extraProps, locale, expectedSkip}) => {
+            const container = await AstroContainer.create();
+            const html = await container.renderToString(component, {
+                props: {locale, ...extraProps},
+            });
+
+            const skipLink = html.match(/<a\b[^>]*class="skip-link"[^>]*>([\s\S]*?)<\/a>/);
+            expect(skipLink?.[0]).toContain('href="#main-content"');
+            expect(skipLink?.[1]?.trim()).toBe(expectedSkip);
+
+            const mainMatches = html.match(/<main\b[^>]*>/g) ?? [];
+            expect(mainMatches).toHaveLength(1);
+            expect(mainMatches[0]).toContain('id="main-content"');
+            expect(mainMatches[0]).toContain('tabindex="-1"');
+
+            const navCloseIndex = html.indexOf("</nav>");
+            const mainOpenIndex = html.indexOf("<main");
+            expect(navCloseIndex).toBeGreaterThan(-1);
+            expect(mainOpenIndex).toBeGreaterThan(navCloseIndex);
+
+            const mainContent = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
+            expect(mainContent).not.toMatch(/<nav\b/);
+        },
+    );
 });

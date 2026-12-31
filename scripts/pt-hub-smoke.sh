@@ -5,6 +5,15 @@ umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root="$PWD"
 
+# --serve-mcp starts the same disposable services, then serves the Playwright Test MCP server on
+# stdio instead of running the journeys, and cleans up when the client disconnects. Setup output
+# goes to stderr so it cannot corrupt the protocol on stdout.
+serve_mcp=""
+if [[ "${1:-}" == "--serve-mcp" ]]; then
+  serve_mcp=1
+  exec 3>&1 1>&2
+fi
+
 scratch="$(mktemp -d)"
 db_id=""
 app_pid=""
@@ -78,6 +87,8 @@ export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYP
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database
 # Pin Threads too: a developer's apps/hub/.env may point it at WireMock, and the suite expects it unset up.
 export THREADS_DRIVER=disabled
+# The feeds spec serves its RSS on loopback, which the app otherwise refuses to read.
+export IDEA_FEEDS_TRUSTED_HOST=127.0.0.1
 # SAAS_SMOKE_SOCIAL=wiremock points LinkedIn and Threads at the local WireMock container instead, for
 # e2e/social-wiremock.spec.mjs: run it with SAAS_SMOKE_GREP="WireMock" after `just infra-up`.
 if [[ "${SAAS_SMOKE_SOCIAL:-}" == "wiremock" ]]; then
@@ -141,6 +152,10 @@ for _ in {1..30}; do
   sleep 1
 done
 curl --silent --fail --max-time 2 "$MARKETING_SMOKE_URL/" >/dev/null
+if [[ -n "$serve_mcp" ]]; then
+  ./node_modules/.bin/playwright run-test-mcp-server --config "$root/playwright.config.mjs" >&3
+  exit 0
+fi
 if [[ -n "${SAAS_SMOKE_GREP:-}" ]]; then
   ./node_modules/.bin/playwright test --config "$root/playwright.config.mjs" --workers=1 --grep "$SAAS_SMOKE_GREP"
 else

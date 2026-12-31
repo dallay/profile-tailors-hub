@@ -139,3 +139,12 @@ export function moveIdea(
     });
     return last < 0 ? [...rest, moved] : [...rest.slice(0, last + 1), moved, ...rest.slice(last + 1)];
 }
+
+/** A new idea's starting text, link and image, such as an article saved from a feed. */
+export type IdeaDraft = {
+    title: string;
+    body: string;
+    sourceUrl: string | null;
+    /** Copies the source's image into the media library; null when there is none to copy. */
+    image: (() => Promise<string | null>) | null;
+};

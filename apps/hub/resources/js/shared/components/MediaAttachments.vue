@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useComposerUploads } from '@/features/social/composables/usePostComposer';
-import { imageFiles, uploadImage } from '@/features/social/domain/media';
+import { imageFiles, uploadImage } from '@/shared/media';
 import { cn } from '@/lib/utils';
 import MediaPickerDialog from './MediaPickerDialog.vue';
 
-/** The post's images, in order. */
+/** The attached images, in order: a post's or an idea's. */
 const images = defineModel<string[]>({ required: true });
+/** How many files are still uploading; a form waits for them before it saves. */
+const uploading = defineModel<number>('uploading', { default: 0 });
 const props = defineProps<{
     path: string;
     unsplash?: string;
@@ -25,8 +26,6 @@ const props = defineProps<{
 const { t } = useI18n();
 const pickerOpen = ref(false);
 const pickerSource = ref<'library' | 'unsplash'>('library');
-const uploading = ref(0);
-const composerUploads = useComposerUploads();
 const error = ref('');
 const room = computed(() => props.max - images.value.length);
 const dragging = ref<number | null>(null);
@@ -50,24 +49,22 @@ async function upload(list: File[]) {
     const files = imageFiles(list);
     error.value = '';
     if (!files.length) {
-        if (list.length) error.value = t('social.media.upload.onlyImages');
+        if (list.length) error.value = t('common.media.upload.onlyImages');
         return;
     }
     const fitting = files.slice(0, Math.max(room.value - uploading.value, 0));
     if (fitting.length < files.length) {
-        error.value = t('social.media.composer.tooMany', { max: props.max });
+        error.value = t('common.media.composer.tooMany', { max: props.max });
     }
     await Promise.all(
         fitting.map(async (file) => {
             uploading.value++;
-            if (composerUploads) composerUploads.value++;
             try {
                 add([await uploadImage(props.path, props.csrf, file)]);
             } catch {
-                error.value = t('social.media.upload.failed', { name: file.name });
+                error.value = t('common.media.upload.failed', { name: file.name });
             } finally {
                 uploading.value--;
-                if (composerUploads) composerUploads.value--;
             }
         }),
     );
@@ -103,7 +100,7 @@ function nudge(index: number, step: -1 | 1) {
 
 <template>
     <div class="flex min-w-0 flex-col gap-2">
-        <ul class="flex flex-wrap items-end gap-2" :aria-label="t('social.media.composer.images')">
+        <ul class="flex flex-wrap items-end gap-2" :aria-label="t('common.media.composer.images')">
             <li
                 v-for="(id, index) in images"
                 :key="id"
@@ -128,7 +125,7 @@ function nudge(index: number, step: -1 | 1) {
                 <template v-if="editable">
                     <button
                         v-if="images.length > 1"
-                        :aria-label="t('social.media.composer.position', { position: index + 1, total: images.length })"
+                        :aria-label="t('common.media.composer.position', { position: index + 1, total: images.length })"
                         class="absolute top-1 left-1 grid size-6 cursor-grab place-items-center rounded-md bg-background/85 text-muted-foreground opacity-0 transition group-hover/media:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         type="button"
                         @keydown.left.prevent="nudge(index, -1)"
@@ -137,7 +134,7 @@ function nudge(index: number, step: -1 | 1) {
                         <GripVertical class="size-3.5" />
                     </button>
                     <Button
-                        :aria-label="t('social.media.composer.remove')"
+                        :aria-label="t('common.media.composer.remove')"
                         class="absolute top-1 right-1 rounded-full"
                         size="icon-xs"
                         variant="secondary"
@@ -154,7 +151,7 @@ function nudge(index: number, step: -1 | 1) {
             >
                 <output
                     ><Spinner aria-hidden="true" /><span class="sr-only">{{
-                        t('social.media.composer.uploading')
+                        t('common.media.composer.uploading')
                     }}</span></output
                 >
             </li>
@@ -165,14 +162,14 @@ function nudge(index: number, step: -1 | 1) {
                     @click="openPicker('library')"
                 >
                     <ImagePlus aria-hidden="true" class="size-5" />
-                    {{ images.length ? t('social.media.composer.addMore') : t('social.media.addImage') }}
+                    {{ images.length ? t('common.media.composer.addMore') : t('common.media.addImage') }}
                 </button>
             </li>
             <li v-if="editable && unsplash && room > uploading" class="self-center">
                 <Tooltip>
                     <TooltipTrigger as-child>
                         <Button
-                            :aria-label="t('social.media.searchUnsplash')"
+                            :aria-label="t('common.media.searchUnsplash')"
                             size="icon-sm"
                             variant="ghost"
                             @click="openPicker('unsplash')"
@@ -182,7 +179,7 @@ function nudge(index: number, step: -1 | 1) {
                             </svg>
                         </Button>
                     </TooltipTrigger>
-                    <TooltipContent>{{ t('social.media.composer.unsplashTooltip') }}</TooltipContent>
+                    <TooltipContent>{{ t('common.media.composer.unsplashTooltip') }}</TooltipContent>
                 </Tooltip>
             </li>
         </ul>
