@@ -992,9 +992,16 @@ fn find_header_index(headers: &[String], target: &str) -> Option<usize> {
     headers.iter().position(|h| h.trim().to_ascii_lowercase() == lowered)
 }
 
+/// Writes one CSV field. The email column is raw text from an uploaded file, so a value that a
+/// spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab or CR first) gets a leading `'`
+/// and is quoted: it then opens as text, never as a formula or DDE link.
 fn push_csv_field(output: &mut String, value: &str) {
-    if value.contains([',', '"', '\n', '\r']) {
+    let formula = value.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    if formula || value.contains([',', '"', '\n', '\r']) {
         output.push('"');
+        if formula {
+            output.push('\'');
+        }
         for ch in value.chars() {
             if ch == '"' {
                 output.push('"');
@@ -1096,6 +1103,26 @@ mod tests {
         assert_eq!(rows[0], vec!["email", "status", "tier"]);
         assert_eq!(rows[1], vec!["Ada@Example.Test", "active", "free"]);
         assert_eq!(rows[2], vec!["bad,email", "paused", "\"quoted\""]);
+    }
+
+    fn csv_field(value: &str) -> String {
+        let mut output = String::new();
+        push_csv_field(&mut output, value);
+        output
+    }
+
+    #[test]
+    fn csv_fields_that_spreadsheets_would_evaluate_open_as_text() {
+        assert_eq!(csv_field("=2+5+cmd|' /C calc'!A0"), "\"'=2+5+cmd|' /C calc'!A0\"");
+        assert_eq!(csv_field("+1"), "\"'+1\"");
+        assert_eq!(csv_field("-1"), "\"'-1\"");
+        assert_eq!(csv_field("@SUM(A1)"), "\"'@SUM(A1)\"");
+        assert_eq!(csv_field("\tx"), "\"'\tx\"");
+        assert_eq!(csv_field("\rx"), "\"'\rx\"");
+        assert_eq!(csv_field("=\"a\",b"), "\"'=\"\"a\"\",b\"");
+        assert_eq!(csv_field("reader@example.test"), "reader@example.test");
+        assert_eq!(csv_field("a-b@example.test"), "a-b@example.test");
+        assert_eq!(csv_field("bad,email"), "\"bad,email\"");
     }
 
     #[test]
