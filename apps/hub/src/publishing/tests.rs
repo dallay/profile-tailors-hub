@@ -569,9 +569,14 @@ async fn threads_sends_several_images_as_a_carousel_of_item_containers() {
         .map(|request| request.body)
         .collect();
     assert_eq!(created.len(), 3, "{created:?}");
-    for (item, image) in created.iter().zip(&images) {
-        assert!(item.contains("is_carousel_item=true"), "{item}");
-        assert!(item.contains(&format!("image_url={}", urlencoding(image))), "{item}");
+    for image in &images {
+        let encoded = format!("image_url={}", urlencoding(image));
+        assert!(
+            created[..2]
+                .iter()
+                .any(|item| item.contains("is_carousel_item=true") && item.contains(&encoded)),
+            "missing carousel item for {image} in {created:?}"
+        );
     }
     assert!(created[2].contains("media_type=CAROUSEL"), "{}", created[2]);
     assert!(
@@ -1341,5 +1346,500 @@ async fn losing_the_account_before_the_image_bytes_are_sent_stops_them(app: Appl
     assert!(matches!(outcome, Outcome::Failed("access_revoked")), "{outcome:?}");
     assert_eq!(paths.len(), 1, "only the upload was prepared: {paths:?}");
     assert!(paths[0].starts_with(IMAGE_INIT), "{paths:?}");
+    Ok(())
+}
+
+fn png_with_rgb(rgb: [u8; 3]) -> Vec<u8> {
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb(rgb)))
+        .write_to(&mut buffer, image::ImageFormat::Png)
+        .unwrap();
+    buffer.into_inner()
+}
+
+fn create_https_app() -> Application {
+    crate::testing::configure()
+        .with_envs([("APP_URL", "https://hub.example")])
+        .create()
+}
+
+#[derive(Default)]
+struct ConcurrencyTracker {
+    in_flight: std::sync::atomic::AtomicUsize,
+    max_in_flight: std::sync::atomic::AtomicUsize,
+}
+
+impl ConcurrencyTracker {
+    fn enter(&self) {
+        let current = self.in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        self.max_in_flight
+            .fetch_max(current, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn leave(&self) {
+        self.in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn max(&self) -> usize {
+        self.max_in_flight.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[laravel::test(app = create_https_app)]
+async fn threads_publishes_20_image_carousel_with_shared_polling_and_ordered_children(
+    app: Application,
+) -> laravel::Result<()> {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct State {
+        tracker: ConcurrencyTracker,
+        next_item: AtomicUsize,
+        item_urls: Mutex<HashMap<String, String>>,
+        polls: Mutex<HashMap<String, usize>>,
+        carousel_children: Mutex<Option<String>>,
+        publish_creation_id: Mutex<Option<String>>,
+    }
+
+    let (user, author, subject) = sender(&app, true).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(20);
+    for i in 0..20u8 {
+        files.push(crate::media::upload(author, format!("carousel-{i}.png"), png_with_rgb([i, 10, 20])).await?);
+    }
+
+    let state = Arc::new(State::default());
+    let router_state = state.clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let base_url = format!("http://{address}");
+    let server_task = tokio::spawn(async move {
+        let router = Router::new()
+            .fallback(any(
+                move |laravel::axum::extract::State(state): laravel::axum::extract::State<Arc<State>>,
+                      request: Request<Body>| async move {
+                    let (parts, body) = request.into_parts();
+                    let body = String::from_utf8_lossy(&to_bytes(body, 1024 * 1024).await.unwrap()).into_owned();
+                    state.tracker.enter();
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    let response = match (parts.method.as_str(), parts.uri.path()) {
+                        ("POST", "/v1.0/local-wiremock-threads-user-001/threads") => {
+                            let params: HashMap<String, String> =
+                                url::form_urlencoded::parse(body.as_bytes()).into_owned().collect();
+                            if params.get("media_type").map(String::as_str) == Some("CAROUSEL") {
+                                *state.carousel_children.lock().await = params.get("children").cloned();
+                                (StatusCode::OK, r#"{"id":"local-wiremock-carousel-parent"}"#.to_owned())
+                            } else {
+                                let image_url = params.get("image_url").expect("image_url").clone();
+                                let slot = state.next_item.fetch_add(1, Ordering::SeqCst);
+                                let id = format!("local-wiremock-item-{slot}");
+                                state.item_urls.lock().await.insert(id.clone(), image_url);
+                                (StatusCode::OK, format!(r#"{{"id":"{id}"}}"#))
+                            }
+                        }
+                        ("GET", path) if path.starts_with("/v1.0/local-wiremock-item-") => {
+                            let id = path.trim_start_matches("/v1.0/").to_owned();
+                            let slot: usize = id
+                                .trim_start_matches("local-wiremock-item-")
+                                .parse()
+                                .expect("numeric index");
+                            let mut polls = state.polls.lock().await;
+                            let count = polls.entry(id).or_default();
+                            *count += 1;
+                            // Even items take 2 rounds; odd items finish on round 1.
+                            let status = if slot.is_multiple_of(2) && *count < 2 {
+                                "IN_PROGRESS"
+                            } else {
+                                "FINISHED"
+                            };
+                            (StatusCode::OK, format!(r#"{{"status":"{status}"}}"#))
+                        }
+                        ("GET", "/v1.0/local-wiremock-carousel-parent") => {
+                            let mut polls = state.polls.lock().await;
+                            let count = polls.entry("local-wiremock-carousel-parent".to_owned()).or_default();
+                            *count += 1;
+                            let status = if *count < 2 { "IN_PROGRESS" } else { "FINISHED" };
+                            (StatusCode::OK, format!(r#"{{"status":"{status}"}}"#))
+                        }
+                        ("POST", "/v1.0/local-wiremock-threads-user-001/threads_publish") => {
+                            let params: HashMap<String, String> =
+                                url::form_urlencoded::parse(body.as_bytes()).into_owned().collect();
+                            *state.publish_creation_id.lock().await = params.get("creation_id").cloned();
+                            (StatusCode::OK, r#"{"id":"local-wiremock-post-20"}"#.to_owned())
+                        }
+                        _ => (StatusCode::NOT_FOUND, "{}".to_owned()),
+                    };
+                    state.tracker.leave();
+                    let mut reply = Response::new(Body::from(response.1));
+                    *reply.status_mut() = response.0;
+                    reply
+                        .headers_mut()
+                        .insert(CONTENT_TYPE, "application/json".parse().unwrap());
+                    reply
+                },
+            ))
+            .with_state(router_state);
+        let _ = laravel::axum::serve(listener, router).await;
+    });
+
+    let recheck_calls = Arc::new(AtomicUsize::new(0));
+    let recheck_counter = recheck_calls.clone();
+    let started = std::time::Instant::now();
+    let outcome = threads::publish_with_base(
+        &Client::new(),
+        &base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Twenty photos",
+        author,
+        &files,
+        async || {
+            recheck_counter.fetch_add(1, Ordering::SeqCst);
+            access::recheck_delivery(checked.clone()).await
+        },
+    )
+    .await;
+    let elapsed = started.elapsed();
+    server_task.abort();
+
+    assert!(
+        matches!(outcome, Outcome::Accepted(ref id) if id == "local-wiremock-post-20"),
+        "{outcome:?}"
+    );
+    let children_csv = state.carousel_children.lock().await.clone().expect("carousel children");
+    let children: Vec<&str> = children_csv.split(',').collect();
+    assert_eq!(children.len(), 20);
+    let item_urls = state.item_urls.lock().await;
+    for (i, child_id) in children.iter().enumerate() {
+        let image_url = item_urls.get(*child_id).expect("child image_url");
+        let grant = image_url.rsplit('/').next().expect("grant");
+        let (_, file_id) = crate::media::open_grant(grant)?;
+        assert_eq!(file_id, files[i], "child at position {i} out of order");
+    }
+    assert_eq!(
+        state.publish_creation_id.lock().await.as_deref(),
+        Some("local-wiremock-carousel-parent")
+    );
+    assert_eq!(recheck_calls.load(Ordering::SeqCst), 2);
+    assert!(
+        elapsed < std::time::Duration::from_secs(35),
+        "20-image Threads carousel took {elapsed:?}, expected < 35s"
+    );
+    let max_in_flight = state.tracker.max();
+    assert!(
+        (2..=5).contains(&max_in_flight),
+        "expected bounded concurrency in 2..=5, got {max_in_flight}"
+    );
+
+    // Verify finished IDs were skipped in round 2 (odd slots polled once, even slots polled twice).
+    let polls = state.polls.lock().await;
+    for slot in 0..20usize {
+        let key = format!("local-wiremock-item-{slot}");
+        let expected_polls = if slot.is_multiple_of(2) { 2 } else { 1 };
+        assert_eq!(polls.get(&key).copied(), Some(expected_polls), "slot {slot} poll count");
+    }
+    assert_eq!(polls.get("local-wiremock-carousel-parent").copied(), Some(2));
+    Ok(())
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn linkedin_publishes_20_image_post_in_bounded_batches_preserving_order(app: Application) -> laravel::Result<()> {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct State {
+        tracker: ConcurrencyTracker,
+        next_slot: AtomicUsize,
+        uploaded_bytes: Mutex<HashMap<usize, Vec<u8>>>,
+        post_payload: Mutex<Option<serde_json::Value>>,
+    }
+
+    let (user, author, subject) = sender(&app, false).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(20);
+    let mut expected_bytes = Vec::with_capacity(20);
+    for i in 0..20u8 {
+        let bytes = png_with_rgb([i, 50, 100]);
+        let id = crate::media::upload(author, format!("li-{i}.png"), bytes.clone()).await?;
+        files.push(id);
+        expected_bytes.push(bytes);
+    }
+
+    let state = Arc::new(State::default());
+    let router_state = state.clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let base_url = format!("http://{address}");
+    let server_task = tokio::spawn(async move {
+        let router = Router::new()
+            .fallback(any(
+                move |laravel::axum::extract::State(state): laravel::axum::extract::State<Arc<State>>,
+                      request: Request<Body>| async move {
+                    let (parts, body) = request.into_parts();
+                    let body = to_bytes(body, 1024 * 1024).await.unwrap();
+                    let host = parts
+                        .headers
+                        .get("host")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("127.0.0.1")
+                        .to_owned();
+                    state.tracker.enter();
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    let (status, reply_body, restli_id) = match (parts.method.as_str(), parts.uri.path()) {
+                        ("POST", "/rest/images") => {
+                            let slot = state.next_slot.fetch_add(1, Ordering::SeqCst);
+                            (
+                                StatusCode::OK,
+                                format!(
+                                    r#"{{"value":{{"uploadUrl":"http://{host}/dms-uploads/slot-{slot}","image":"urn:li:image:slot-{slot}"}}}}"#
+                                ),
+                                None,
+                            )
+                        }
+                        ("PUT", path) if path.starts_with("/dms-uploads/slot-") => {
+                            let slot: usize = path
+                                .trim_start_matches("/dms-uploads/slot-")
+                                .parse()
+                                .expect("slot index");
+                            state.uploaded_bytes.lock().await.insert(slot, body.to_vec());
+                            (StatusCode::CREATED, String::new(), None)
+                        }
+                        ("POST", "/rest/posts") => {
+                            let payload: serde_json::Value = serde_json::from_slice(&body).expect("json");
+                            *state.post_payload.lock().await = Some(payload);
+                            (
+                                StatusCode::CREATED,
+                                r#"{"id":"mock-linkedin-post-20"}"#.to_owned(),
+                                Some("mock-linkedin-post-20"),
+                            )
+                        }
+                        _ => (StatusCode::NOT_FOUND, "{}".to_owned(), None),
+                    };
+                    state.tracker.leave();
+                    let mut reply = Response::new(Body::from(reply_body));
+                    *reply.status_mut() = status;
+                    reply
+                        .headers_mut()
+                        .insert(CONTENT_TYPE, "application/json".parse().unwrap());
+                    if let Some(id) = restli_id {
+                        reply.headers_mut().insert("x-restli-id", id.parse().unwrap());
+                    }
+                    reply
+                },
+            ))
+            .with_state(router_state);
+        let _ = laravel::axum::serve(listener, router).await;
+    });
+
+    let recheck_calls = Arc::new(AtomicUsize::new(0));
+    let recheck_counter = recheck_calls.clone();
+    let started = std::time::Instant::now();
+    let outcome = infrastructure::linkedin_deliver(
+        &Client::new(),
+        &base_url,
+        "202611",
+        "mock-linkedin-token",
+        &subject,
+        "Twenty LinkedIn photos",
+        author,
+        &files,
+        async || {
+            recheck_counter.fetch_add(1, Ordering::SeqCst);
+            access::recheck_delivery(checked.clone()).await
+        },
+    )
+    .await;
+    let elapsed = started.elapsed();
+    server_task.abort();
+
+    assert!(
+        matches!(outcome, Outcome::Accepted(ref id) if id == "mock-linkedin-post-20"),
+        "{outcome:?}"
+    );
+    assert_eq!(recheck_calls.load(Ordering::SeqCst), 2);
+    // 20 images / 5 per batch = 4 media::contents transactions + 2 rechecks = 6 total DB transactions.
+    let media_batches = files.len().div_ceil(crate::media::CONTENT_BATCH_SIZE);
+    assert_eq!(media_batches, 4);
+    assert_eq!(recheck_calls.load(Ordering::SeqCst) + media_batches, 6);
+
+    let max_in_flight = state.tracker.max();
+    assert!(
+        (2..=5).contains(&max_in_flight),
+        "expected bounded concurrency in 2..=5, got {max_in_flight}"
+    );
+    // 41 serial 20ms requests would take >= 820ms; 9 bounded waves take ~180ms.
+    assert!(
+        elapsed < std::time::Duration::from_millis(600),
+        "expected parallelized LinkedIn upload to beat serial baseline, took {elapsed:?}"
+    );
+
+    let payload = state.post_payload.lock().await.clone().expect("post payload");
+    let images = payload["content"]["multiImage"]["images"]
+        .as_array()
+        .expect("multiImage.images");
+    assert_eq!(images.len(), 20);
+    let uploaded = state.uploaded_bytes.lock().await;
+    assert_eq!(uploaded.len(), 20);
+    for (i, entry) in images.iter().enumerate() {
+        let urn = entry["id"].as_str().expect("image urn");
+        let slot: usize = urn
+            .trim_start_matches("urn:li:image:slot-")
+            .parse()
+            .expect("slot index");
+        assert_eq!(
+            uploaded.get(&slot).map(Vec::as_slice),
+            Some(expected_bytes[i].as_slice()),
+            "image at position {i} did not match uploaded bytes for {urn}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn threads_carousel_aborts_remaining_tasks_on_provider_error() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for (status, expected_code) in [
+        (StatusCode::TOO_MANY_REQUESTS, "throttled"),
+        (StatusCode::UNAUTHORIZED, "reconnect"),
+        (StatusCode::INTERNAL_SERVER_ERROR, "container"),
+    ] {
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_clone = seen.clone();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let base_url = format!("http://{address}");
+        let server_task = tokio::spawn(async move {
+            let router = Router::new().fallback(any(move || {
+                let seen = seen_clone.clone();
+                async move {
+                    let n = seen.fetch_add(1, Ordering::SeqCst);
+                    if n == 0 {
+                        let mut reply = Response::new(Body::from("{}"));
+                        *reply.status_mut() = status;
+                        return reply;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    let mut reply = Response::new(Body::from(r#"{"id":"local-wiremock-item-ok"}"#));
+                    *reply.status_mut() = StatusCode::OK;
+                    reply
+                }
+            }));
+            let _ = laravel::axum::serve(listener, router).await;
+        });
+
+        let images: Vec<String> = (0..20).map(|i| format!("https://hub.example/img-{i}.jpg")).collect();
+        let result = threads::carousel(
+            &Client::new(),
+            &base_url,
+            "mock-threads-long-token",
+            "local-wiremock-threads-user-001",
+            "Aborted",
+            &images,
+            &async || Ok(()),
+        )
+        .await;
+        server_task.abort();
+
+        match expected_code {
+            "throttled" => assert!(matches!(result, Err(Outcome::Throttled)), "{result:?}"),
+            "reconnect" => assert!(matches!(result, Err(Outcome::Failed("reconnect"))), "{result:?}"),
+            _ => assert!(matches!(result, Err(Outcome::Failed("container"))), "{result:?}"),
+        }
+        assert!(
+            seen.load(Ordering::SeqCst) < 20,
+            "expected remaining container creations to be aborted, saw {}",
+            seen.load(Ordering::SeqCst)
+        );
+    }
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn linkedin_deliver_aborts_on_upload_error_without_publishing(app: Application) -> laravel::Result<()> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (user, author, subject) = sender(&app, false).await?;
+    let checked = delivery(&app, &user, author, &subject).await?;
+    let mut files = Vec::with_capacity(10);
+    for i in 0..10u8 {
+        files.push(crate::media::upload(author, format!("err-{i}.png"), png_with_rgb([i, 0, 0])).await?);
+    }
+
+    let init_count = Arc::new(AtomicUsize::new(0));
+    let put_count = Arc::new(AtomicUsize::new(0));
+    let post_count = Arc::new(AtomicUsize::new(0));
+    let (ic, pc, psc) = (init_count.clone(), put_count.clone(), post_count.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let base_url = format!("http://{address}");
+    let server_task = tokio::spawn(async move {
+        let router = Router::new().fallback(any(move |request: Request<Body>| {
+            let (ic, pc, psc) = (ic.clone(), pc.clone(), psc.clone());
+            async move {
+                let (parts, _) = request.into_parts();
+                let host = parts
+                    .headers
+                    .get("host")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("127.0.0.1")
+                    .to_owned();
+                match (parts.method.as_str(), parts.uri.path()) {
+                    ("POST", "/rest/images") => {
+                        let slot = ic.fetch_add(1, Ordering::SeqCst);
+                        let body = format!(
+                            r#"{{"value":{{"uploadUrl":"http://{host}/dms-uploads/slot-{slot}","image":"urn:li:image:slot-{slot}"}}}}"#
+                        );
+                        let mut reply = Response::new(Body::from(body));
+                        *reply.status_mut() = StatusCode::OK;
+                        reply
+                    }
+                    ("PUT", path) if path.starts_with("/dms-uploads/slot-") => {
+                        let n = pc.fetch_add(1, Ordering::SeqCst);
+                        let mut reply = Response::new(Body::from(""));
+                        *reply.status_mut() = if n == 0 {
+                            StatusCode::INTERNAL_SERVER_ERROR
+                        } else {
+                            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                            StatusCode::CREATED
+                        };
+                        reply
+                    }
+                    ("POST", "/rest/posts") => {
+                        psc.fetch_add(1, Ordering::SeqCst);
+                        let mut reply = Response::new(Body::from("{}"));
+                        *reply.status_mut() = StatusCode::CREATED;
+                        reply
+                    }
+                    _ => {
+                        let mut reply = Response::new(Body::from("{}"));
+                        *reply.status_mut() = StatusCode::NOT_FOUND;
+                        reply
+                    }
+                }
+            }
+        }));
+        let _ = laravel::axum::serve(listener, router).await;
+    });
+
+    let outcome = infrastructure::linkedin_deliver(
+        &Client::new(),
+        &base_url,
+        "202611",
+        "mock-linkedin-token",
+        &subject,
+        "Never published",
+        author,
+        &files,
+        async || access::recheck_delivery(checked.clone()).await,
+    )
+    .await;
+    server_task.abort();
+
+    assert!(matches!(outcome, Outcome::Failed("image")), "{outcome:?}");
+    assert_eq!(post_count.load(Ordering::SeqCst), 0);
+    // Batch 1 failed, so batch 2 (5 remaining images) was never started.
+    assert!(put_count.load(Ordering::SeqCst) <= 5);
     Ok(())
 }

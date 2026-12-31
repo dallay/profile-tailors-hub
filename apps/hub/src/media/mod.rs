@@ -330,6 +330,9 @@ pub(crate) async fn remove(author: Author, id: uuid::Uuid) -> laravel::Result<()
     .await
 }
 
+/// Maximum number of blobs loaded in a single transaction (at most 5 * MAX_BYTES = 25 MiB).
+pub(crate) const CONTENT_BATCH_SIZE: usize = 5;
+
 pub(crate) async fn content(author: Author, id: uuid::Uuid) -> laravel::Result<(Vec<u8>, String)> {
     db::transaction(async move |tx| {
         let access = access::authorize(tx, author, Action::ReadMedia).await?;
@@ -344,6 +347,82 @@ pub(crate) async fn content(author: Author, id: uuid::Uuid) -> laravel::Result<(
             .await?
             .ok_or_else(|| laravel::abort(404))?;
         Ok((blob.try_get("content")?, blob.try_get("mime")?))
+    })
+    .await
+}
+
+/// Authorizes once and loads up to [`CONTENT_BATCH_SIZE`] blobs in a single transaction,
+/// preserving the input order of `ids`.
+pub(crate) async fn contents(author: Author, ids: &[uuid::Uuid]) -> laravel::Result<Vec<(Vec<u8>, String)>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    if ids.len() > CONTENT_BATCH_SIZE {
+        return Err(laravel::abort(422));
+    }
+    let ids = ids.to_vec();
+    db::transaction(async move |tx| {
+        let access = access::authorize(tx, author, Action::ReadMedia).await?;
+        let id_list = ids.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
+        let rows = tx
+            .query(
+                "SELECT id,created_by,visibility,digest FROM media_files
+                 WHERE workspace_id=$1 AND id=ANY(string_to_array($2,',')::uuid[])",
+            )
+            .bind(author.workspace)
+            .bind(id_list)
+            .select()
+            .await?;
+
+        let mut files = std::collections::HashMap::with_capacity(rows.len());
+        for found in rows {
+            let id: uuid::Uuid = found.try_get("id")?;
+            let row = Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?);
+            let digest: String = found.try_get("digest")?;
+            files.insert(id, (row, digest));
+        }
+
+        // Decide on every file row first, so a denied or missing file never reads image bytes.
+        let mut ordered_digests = Vec::with_capacity(ids.len());
+        let mut digest_counts = std::collections::HashMap::<String, usize>::with_capacity(ids.len());
+        for id in &ids {
+            let (file, digest) = files.get(id).ok_or_else(|| laravel::abort(404))?;
+            access.row(Action::ReadMedia, *file)?;
+            ordered_digests.push(digest.clone());
+            *digest_counts.entry(digest.clone()).or_default() += 1;
+        }
+
+        let digest_list = digest_counts.keys().cloned().collect::<Vec<_>>().join(",");
+        let blob_rows = tx
+            .query(
+                "SELECT digest,content,mime FROM media_blobs
+                 WHERE workspace_id=$1 AND digest=ANY(string_to_array($2,','))",
+            )
+            .bind(author.workspace)
+            .bind(digest_list)
+            .select()
+            .await?;
+
+        let mut blobs = std::collections::HashMap::with_capacity(blob_rows.len());
+        for blob in blob_rows {
+            let digest: String = blob.try_get("digest")?;
+            let content: Vec<u8> = blob.try_get("content")?;
+            let mime: String = blob.try_get("mime")?;
+            blobs.insert(digest, (content, mime));
+        }
+
+        let mut result = Vec::with_capacity(ordered_digests.len());
+        for digest in ordered_digests {
+            let remaining = digest_counts.get_mut(&digest).ok_or_else(|| laravel::abort(404))?;
+            let blob = if *remaining > 1 {
+                *remaining -= 1;
+                blobs.get(&digest).ok_or_else(|| laravel::abort(404))?.clone()
+            } else {
+                blobs.remove(&digest).ok_or_else(|| laravel::abort(404))?
+            };
+            result.push(blob);
+        }
+        Ok(result)
     })
     .await
 }
@@ -414,6 +493,75 @@ mod tests {
         app.get(format!("{path}a")).await.assert_not_found();
         app.travel(6.minutes());
         app.get(&path).await.assert_not_found();
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn contents_loads_a_bounded_batch_in_order_and_enforces_access(app: Application) -> laravel::Result<()> {
+        let owner = crate::models::User::factory().create().await?;
+        let other = crate::models::User::factory().create().await?;
+        app.post("/workspaces")
+            .acting_as(&owner)
+            .json(json!({"name":"Batch Media"}))
+            .await
+            .assert_ok();
+        let workspace = db::table("workspaces")
+            .filter(db::col("name").eq("Batch Media"))
+            .value::<uuid::Uuid>("id")
+            .await?
+            .unwrap();
+        let author = Author {
+            workspace,
+            user: owner.id,
+            threads: false,
+        };
+        let mut expected = Vec::new();
+        let mut ids = Vec::new();
+        for shade in 0..5u8 {
+            let mut cursor = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb([shade, shade, shade])))
+                .write_to(&mut cursor, ImageFormat::Png)
+                .unwrap();
+            let bytes = cursor.into_inner();
+            let id = upload(author, format!("img-{shade}.png"), bytes.clone()).await?;
+            ids.push(id);
+            expected.push(bytes);
+        }
+
+        // Empty slice returns empty without error.
+        assert!(contents(author, &[]).await?.is_empty());
+
+        // Preserves exact requested order (reversed).
+        let reversed: Vec<_> = ids.iter().copied().rev().collect();
+        let loaded = contents(author, &reversed).await?;
+        assert_eq!(loaded.len(), 5);
+        for (i, (bytes, mime)) in loaded.iter().enumerate() {
+            assert_eq!(mime, "image/png");
+            assert_eq!(bytes, &expected[4 - i]);
+        }
+
+        // Handles duplicate IDs in the same batch.
+        let duplicated = contents(author, &[ids[0], ids[2], ids[0]]).await?;
+        assert_eq!(duplicated.len(), 3);
+        assert_eq!(duplicated[0].0, expected[0]);
+        assert_eq!(duplicated[1].0, expected[2]);
+        assert_eq!(duplicated[2].0, expected[0]);
+
+        // Rejects batches larger than CONTENT_BATCH_SIZE.
+        let mut too_many = ids.clone();
+        too_many.push(ids[0]);
+        assert!(contents(author, &too_many).await.is_err());
+
+        // Rejects missing file IDs.
+        assert!(contents(author, &[ids[0], uuid::Uuid::new_v4()]).await.is_err());
+
+        // Rejects unauthorized user.
+        let outsider = Author {
+            workspace,
+            user: other.id,
+            threads: false,
+        };
+        assert!(contents(outsider, &[ids[0]]).await.is_err());
         Ok(())
     }
 }

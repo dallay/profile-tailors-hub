@@ -8,7 +8,13 @@ use super::{
 use crate::config::services::Threads;
 use reqwest::Client;
 use serde_json::Value;
+use std::time::Duration;
+use tokio::task::JoinSet;
 use url::Url;
+
+const MAX_CONCURRENCY: usize = 5;
+const POLL_ROUNDS: usize = 8;
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 pub(super) fn authorize(state: &str, target: &str, client_id: &str, redirect: &str) -> laravel::Result<String> {
     let config = laravel::config();
@@ -181,8 +187,8 @@ fn api_endpoint(base: &str, path: &str) -> Option<Url> {
     infrastructure::provider_endpoint(base, path, &["graph.threads.net"])
 }
 
-/// Creates a media container with `fields` and waits until Threads has processed it.
-async fn container(
+/// Creates a media container with `fields` and returns its validated container id.
+async fn create_container(
     http: &Client,
     base: &str,
     token: &str,
@@ -211,41 +217,107 @@ async fn container(
         _ => return Err(failure()),
     }
     let result = response.json::<Value>().await.map_err(|_| failure())?;
-    let id = result["id"]
+    result["id"]
         .as_str()
         .filter(|id| is_path_id(id, base))
-        .ok_or_else(failure)?;
-    for _ in 0..8 {
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let path = format!("v1.0/{id}");
-        let mut status_url = api_endpoint(base, &path).ok_or(Outcome::Failed("disabled"))?;
-        status_url
-            .query_pairs_mut()
-            .append_pair("fields", "status")
-            .append_pair("access_token", token);
-        let response = http
-            .get(status_url)
-            .bearer_auth(token)
-            .send()
-            .await
-            .map_err(|_| failure())?;
-        match response.status().as_u16() {
-            429 => return Err(Outcome::Throttled),
-            401 | 403 => return Err(Outcome::Failed("reconnect")),
-            200..=299 => {}
-            _ => return Err(failure()),
-        }
-        let status = response.json::<Value>().await.map_err(|_| failure())?;
-        match status["status"].as_str() {
-            Some("FINISHED") => return Ok(id.to_owned()),
-            Some("IN_PROGRESS") => continue,
-            _ => return Err(failure()),
-        }
-    }
-    Err(failure())
+        .map(str::to_owned)
+        .ok_or_else(failure)
 }
 
-/// A carousel: one item container per image, then the carousel that holds them and the text.
+/// Checks a single container's processing status, returning `Ok(true)` when `FINISHED`
+/// and `Ok(false)` while `IN_PROGRESS`.
+async fn poll_container_status(http: &Client, base: &str, token: &str, id: &str) -> Result<bool, Outcome> {
+    let failure = || Outcome::Failed("container");
+    let path = format!("v1.0/{id}");
+    let mut status_url = api_endpoint(base, &path).ok_or(Outcome::Failed("disabled"))?;
+    status_url
+        .query_pairs_mut()
+        .append_pair("fields", "status")
+        .append_pair("access_token", token);
+    let response = http
+        .get(status_url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|_| failure())?;
+    match response.status().as_u16() {
+        429 => return Err(Outcome::Throttled),
+        401 | 403 => return Err(Outcome::Failed("reconnect")),
+        200..=299 => {}
+        _ => return Err(failure()),
+    }
+    let status = response.json::<Value>().await.map_err(|_| failure())?;
+    match status["status"].as_str() {
+        Some("FINISHED") => Ok(true),
+        Some("IN_PROGRESS") => Ok(false),
+        _ => Err(failure()),
+    }
+}
+
+/// Waits for all `ids` to reach `FINISHED` in shared polling rounds with bounded concurrency,
+/// skipping IDs that already finished and aborting in-flight polls on the first error.
+async fn wait_for_containers(http: &Client, base: &str, token: &str, ids: &[String]) -> Result<(), Outcome> {
+    let mut pending = ids.to_vec();
+    if pending.is_empty() {
+        return Ok(());
+    }
+    for _ in 0..POLL_ROUNDS {
+        tokio::time::sleep(POLL_INTERVAL).await;
+        let mut next_pending = Vec::new();
+        let mut in_flight = JoinSet::new();
+        let mut iter = pending.into_iter();
+        loop {
+            while in_flight.len() < MAX_CONCURRENCY {
+                let Some(id) = iter.next() else {
+                    break;
+                };
+                let http = http.clone();
+                let base = base.to_owned();
+                let token = token.to_owned();
+                in_flight.spawn(async move {
+                    let finished = poll_container_status(&http, &base, &token, &id).await?;
+                    Ok::<(String, bool), Outcome>((id, finished))
+                });
+            }
+            let Some(joined) = in_flight.join_next().await else {
+                break;
+            };
+            match joined {
+                Ok(Ok((_, true))) => {}
+                Ok(Ok((id, false))) => next_pending.push(id),
+                Ok(Err(outcome)) => {
+                    in_flight.abort_all();
+                    return Err(outcome);
+                }
+                Err(_) => {
+                    in_flight.abort_all();
+                    return Err(Outcome::Failed("container"));
+                }
+            }
+        }
+        pending = next_pending;
+        if pending.is_empty() {
+            return Ok(());
+        }
+    }
+    Err(Outcome::Failed("container"))
+}
+
+/// Creates a media container with `fields` and waits until Threads has processed it.
+async fn container(
+    http: &Client,
+    base: &str,
+    token: &str,
+    user_id: &str,
+    fields: &[(&str, &str)],
+) -> Result<String, Outcome> {
+    let id = create_container(http, base, token, user_id, fields).await?;
+    wait_for_containers(http, base, token, std::slice::from_ref(&id)).await?;
+    Ok(id)
+}
+
+/// A carousel: one item container per image created and polled in bounded batches,
+/// then the carousel that holds them and the text.
 pub(super) async fn carousel(
     http: &Client,
     base: &str,
@@ -255,17 +327,50 @@ pub(super) async fn carousel(
     images: &[String],
     recheck: &impl AsyncFn() -> Result<(), &'static str>,
 ) -> Result<String, Outcome> {
-    let mut children = Vec::with_capacity(images.len());
-    for image in images {
-        // Each item takes a while to process, so access is asked again before the next one.
-        recheck().await.map_err(Outcome::Failed)?;
-        let item = [
-            ("media_type", "IMAGE"),
-            ("is_carousel_item", "true"),
-            ("image_url", image.as_str()),
-        ];
-        children.push(container(http, base, token, user_id, &item).await?);
+    recheck().await.map_err(Outcome::Failed)?;
+    let mut children: Vec<Option<String>> = vec![None; images.len()];
+    let mut in_flight = JoinSet::new();
+    let mut iter = images.iter().enumerate();
+    loop {
+        while in_flight.len() < MAX_CONCURRENCY {
+            let Some((index, image)) = iter.next() else {
+                break;
+            };
+            let http = http.clone();
+            let base = base.to_owned();
+            let token = token.to_owned();
+            let user_id = user_id.to_owned();
+            let image = image.clone();
+            in_flight.spawn(async move {
+                let item = [
+                    ("media_type", "IMAGE"),
+                    ("is_carousel_item", "true"),
+                    ("image_url", image.as_str()),
+                ];
+                let id = create_container(&http, &base, &token, &user_id, &item).await?;
+                Ok::<(usize, String), Outcome>((index, id))
+            });
+        }
+        let Some(joined) = in_flight.join_next().await else {
+            break;
+        };
+        match joined {
+            Ok(Ok((index, id))) => children[index] = Some(id),
+            Ok(Err(outcome)) => {
+                in_flight.abort_all();
+                return Err(outcome);
+            }
+            Err(_) => {
+                in_flight.abort_all();
+                return Err(Outcome::Failed("container"));
+            }
+        }
     }
+    let children: Vec<String> = children
+        .into_iter()
+        .map(|id| id.ok_or(Outcome::Failed("container")))
+        .collect::<Result<_, _>>()?;
+    wait_for_containers(http, base, token, &children).await?;
     let children = children.join(",");
     container(
         http,
