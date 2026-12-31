@@ -1,6 +1,11 @@
 name: Verify Docker Compose
 
-on: [push, pull_request]
+on:
+    push:
+        branches: [main, master, 0.x]
+    pull_request:
+    merge_group:
+        types: [checks_requested]
 
 permissions:
     contents: read
