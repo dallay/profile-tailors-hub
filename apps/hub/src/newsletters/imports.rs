@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::workflows::newsletter_subscriber_import::RunNewsletterSubscriberImport;
 
-use super::{Changed, Email, authorize_owner, lock_address, publications};
+use super::{Changed, Email, authorize_owner, publications};
 
 pub(crate) const MAX_CSV_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_CSV_ROWS: usize = 5_000;
@@ -371,6 +371,16 @@ pub(crate) async fn preview(
     db::transaction(async move |tx| {
         authorize_owner(tx, workspace, user).await?;
         purge_expired_for_publication(tx, pub_id).await?;
+        // One live preview per publication: a new one retires the others, so an owner cannot pile
+        // up staged rows and row errors, and an older token answers 409 like any stale preview.
+        tx.query(
+            "UPDATE newsletter_subscriber_imports
+             SET status='expired', staged_payload=NULL, row_errors='[]'::jsonb
+             WHERE publication_id=$1 AND status='previewed'",
+        )
+        .bind(pub_id)
+        .statement()
+        .await?;
 
         let (suppressed_set, existing_map) = load_existing_states(tx, pub_id, &unique_valid_emails).await?;
 
@@ -589,10 +599,13 @@ pub(crate) async fn commit(
             return Err(laravel::abort(409));
         }
         if !has_payload || preview_expires_at < now {
-            tx.query("UPDATE newsletter_subscriber_imports SET status='expired', staged_payload=NULL WHERE id=$1")
-                .bind(seal.import_id)
-                .statement()
-                .await?;
+            tx.query(
+                "UPDATE newsletter_subscriber_imports
+                 SET status='expired', staged_payload=NULL, row_errors='[]'::jsonb WHERE id=$1",
+            )
+            .bind(seal.import_id)
+            .statement()
+            .await?;
             return Err(laravel::abort(409));
         }
 
@@ -725,44 +738,73 @@ pub(crate) async fn process_chunk(
         let mut existing: i32 = 0;
         let mut unsubscribed: i32 = 0;
         let mut suppressed: i32 = 0;
-        let mut processed: i32 = 0;
+        let processed = i32::try_from(chunk.len()).map_err(|_| laravel::abort(500))?;
         let mut chunk_errors: Vec<RowError> = Vec::new();
 
-        for item in chunk {
-            processed += 1;
-            lock_address(tx, &item.email).await?;
+        // Lock every address of the chunk in one statement, in a fixed order, under the same keys
+        // as `lock_address`, then read their state and insert the eligible ones in one batch each:
+        // four statements a chunk instead of three per row, with the same recheck under the lock.
+        let emails: Vec<String> = chunk.iter().map(|item| item.email.clone()).collect();
+        let emails_json = serde_json::to_string(&emails).map_err(|_| laravel::abort(500))?;
+        tx.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:' || e, 0))
+             FROM (SELECT DISTINCT e FROM jsonb_array_elements_text($1::jsonb) AS t(e) ORDER BY e) AS sorted",
+        )
+        .bind(&emails_json)
+        .statement()
+        .await?;
+        let (suppressed_set, existing_map) = load_existing_states(tx, publication_id, &emails).await?;
 
-            let globally_suppressed = tx
-                .query("SELECT 1 FROM newsletter_global_suppressions WHERE email=$1")
-                .bind(&item.email)
-                .select_one()
-                .await?
-                .is_some();
-            if globally_suppressed {
+        let mut eligible: Vec<StagedRow> = Vec::new();
+        for item in chunk {
+            if suppressed_set.contains(&item.email) {
                 suppressed += 1;
                 chunk_errors.push(RowError {
                     row: item.row,
                     email: item.email,
                     reason: "globally_suppressed".to_owned(),
                 });
-                continue;
-            }
-
-            let existing_row = tx
-                .query("SELECT status FROM newsletter_subscribers WHERE publication_id=$1 AND email=$2")
-                .bind(publication_id)
-                .bind(&item.email)
-                .select_one()
-                .await?;
-            if let Some(existing_row) = existing_row {
-                let status: String = existing_row.try_get("status")?;
-                if status == "unsubscribed" {
+            } else if let Some(status) = existing_map.get(&item.email) {
+                let reason = if status == "unsubscribed" {
                     unsubscribed += 1;
-                    chunk_errors.push(RowError {
-                        row: item.row,
-                        email: item.email,
-                        reason: "unsubscribed".to_owned(),
-                    });
+                    "unsubscribed"
+                } else {
+                    existing += 1;
+                    "existing_subscriber"
+                };
+                chunk_errors.push(RowError {
+                    row: item.row,
+                    email: item.email,
+                    reason: reason.to_owned(),
+                });
+            } else {
+                eligible.push(item);
+            }
+        }
+
+        if !eligible.is_empty() {
+            let eligible_json = serde_json::to_string(&eligible.iter().map(|item| &item.email).collect::<Vec<_>>())
+                .map_err(|_| laravel::abort(500))?;
+            // Never trigger welcome sequences or send any emails on CSV import.
+            let inserted: HashSet<String> = tx
+                .query(
+                    "INSERT INTO newsletter_subscribers(workspace_id, publication_id, email, consent_source, consented_at, status)
+                     SELECT $1, $2, e, $3, $4, 'subscribed' FROM jsonb_array_elements_text($5::jsonb) AS t(e)
+                     ON CONFLICT(publication_id, email) DO NOTHING
+                     RETURNING email",
+                )
+                .bind(workspace_id)
+                .bind(publication_id)
+                .bind(&consent_source)
+                .bind(now)
+                .bind(&eligible_json)
+                .select_as::<String>()
+                .await?
+                .into_iter()
+                .collect();
+            for item in eligible {
+                if inserted.contains(&item.email) {
+                    imported += 1;
                 } else {
                     existing += 1;
                     chunk_errors.push(RowError {
@@ -771,36 +813,9 @@ pub(crate) async fn process_chunk(
                         reason: "existing_subscriber".to_owned(),
                     });
                 }
-                continue;
-            }
-
-            // Never trigger welcome sequences or send any emails on CSV import.
-            let inserted = tx
-                .query(
-                    "INSERT INTO newsletter_subscribers(workspace_id, publication_id, email, consent_source, consented_at, status)
-                     VALUES($1,$2,$3,$4,$5,'subscribed')
-                     ON CONFLICT(publication_id, email) DO NOTHING
-                     RETURNING id",
-                )
-                .bind(workspace_id)
-                .bind(publication_id)
-                .bind(&item.email)
-                .bind(&consent_source)
-                .bind(now)
-                .select_one()
-                .await?;
-
-            if inserted.is_some() {
-                imported += 1;
-            } else {
-                existing += 1;
-                chunk_errors.push(RowError {
-                    row: item.row,
-                    email: item.email,
-                    reason: "existing_subscriber".to_owned(),
-                });
             }
         }
+        chunk_errors.sort_by_key(|error| error.row);
 
         let errors_json = serde_json::to_string(&chunk_errors).map_err(|_| laravel::abort(500))?;
         tx.query(
@@ -877,10 +892,13 @@ pub(crate) async fn purge_expired() -> laravel::Result<u64> {
             .query(
                 "UPDATE newsletter_subscriber_imports
                  SET status = CASE WHEN status = 'previewed' THEN 'expired' ELSE status END,
-                     staged_payload = NULL
-                 WHERE staged_payload IS NOT NULL
-                   AND ((status = 'previewed' AND preview_expires_at < $1)
-                        OR status IN ('completed', 'failed', 'expired'))",
+                     staged_payload = NULL,
+                     row_errors = CASE WHEN status IN ('previewed', 'expired') THEN '[]'::jsonb
+                                       ELSE row_errors END
+                 WHERE (staged_payload IS NOT NULL
+                        AND ((status = 'previewed' AND preview_expires_at < $1)
+                             OR status IN ('completed', 'failed', 'expired')))
+                    OR (status = 'expired' AND row_errors <> '[]'::jsonb)",
             )
             .bind(now)
             .statement()
@@ -896,11 +914,14 @@ async fn purge_expired_for_publication(tx: &mut Transaction<'_>, publication_id:
     tx.query(
         "UPDATE newsletter_subscriber_imports
          SET status = CASE WHEN status = 'previewed' THEN 'expired' ELSE status END,
-             staged_payload = NULL
+             staged_payload = NULL,
+             row_errors = CASE WHEN status IN ('previewed', 'expired') THEN '[]'::jsonb
+                               ELSE row_errors END
          WHERE publication_id = $1
-           AND staged_payload IS NOT NULL
-           AND ((status = 'previewed' AND preview_expires_at < $2)
-                OR status IN ('completed', 'failed', 'expired'))",
+           AND ((staged_payload IS NOT NULL
+                 AND ((status = 'previewed' AND preview_expires_at < $2)
+                      OR status IN ('completed', 'failed', 'expired')))
+                OR (status = 'expired' AND row_errors <> '[]'::jsonb))",
     )
     .bind(publication_id)
     .bind(now)
