@@ -1,13 +1,13 @@
 <script lang="ts" setup>
 import { nextTick, ref, useId } from 'vue';
 import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { t } from '@/lib/locale';
 import {
     type Block,
     type BlockProblem,
@@ -28,53 +28,33 @@ const document = defineModel<NewsletterDocument>({ required: true });
 const props = defineProps<{ disabled: boolean; showProblems: boolean }>();
 
 const id = useId();
+const { t } = useI18n();
 const nextType = ref<BlockType>('paragraph');
 const status = ref('');
 
-const typeLabels: Record<BlockType, [string, string]> = {
-    paragraph: ['Paragraph', 'Párrafo'],
-    heading: ['Heading', 'Encabezado'],
-    list: ['List', 'Lista'],
-    quote: ['Quote', 'Cita'],
-    code: ['Code', 'Código'],
-    divider: ['Divider', 'Separador'],
-    image: ['Image', 'Imagen'],
-    link: ['Link', 'Enlace'],
-    button: ['Button', 'Botón'],
+const typeLabels: Record<BlockType, string> = {
+    paragraph: 'newsletters.blockEditor.types.paragraph',
+    heading: 'newsletters.blockEditor.types.heading',
+    list: 'newsletters.blockEditor.types.list',
+    quote: 'newsletters.blockEditor.types.quote',
+    code: 'newsletters.blockEditor.types.code',
+    divider: 'newsletters.blockEditor.types.divider',
+    image: 'newsletters.blockEditor.types.image',
+    link: 'newsletters.blockEditor.types.link',
+    button: 'newsletters.blockEditor.types.button',
 };
-const problemLabels: Record<BlockProblem, [string, string]> = {
-    text: [
-        'Write some text. Control characters are not allowed.',
-        'Escribe un texto. No se permiten caracteres de control.',
-    ],
-    items: [
-        'Write each list item on its own line, with no empty lines (up to 50).',
-        'Escribe cada elemento en su propia línea, sin líneas vacías (hasta 50).',
-    ],
-    alt: [
-        'Describe the image in one line for people who cannot see it.',
-        'Describe la imagen en una línea para quien no pueda verla.',
-    ],
-    caption: [
-        'Write the caption in one line of up to 200 characters, or leave it empty.',
-        'Escribe el pie de foto en una línea de hasta 200 caracteres, o déjalo vacío.',
-    ],
-    'url-length': [
-        'This address is too long. Use one of up to 2,048 bytes.',
-        'Esta dirección es demasiado larga. Usa una de hasta 2.048 bytes.',
-    ],
-    'image-url': [
-        'Use an image address that starts with https://.',
-        'Usa una dirección de imagen que empiece por https://.',
-    ],
-    label: ['Write the link text in one line.', 'Escribe el texto del enlace en una línea.'],
-    'link-url': [
-        'Use an address that starts with https:// or mailto:.',
-        'Usa una dirección que empiece por https:// o mailto:.',
-    ],
+const problemLabels: Record<BlockProblem, string> = {
+    text: 'newsletters.blockEditor.problems.text',
+    items: 'newsletters.blockEditor.problems.items',
+    alt: 'newsletters.blockEditor.problems.alt',
+    caption: 'newsletters.blockEditor.problems.caption',
+    'url-length': 'newsletters.blockEditor.problems.urlLength',
+    'image-url': 'newsletters.blockEditor.problems.imageUrl',
+    label: 'newsletters.blockEditor.problems.label',
+    'link-url': 'newsletters.blockEditor.problems.linkUrl',
 };
 
-const typeLabel = (type: BlockType) => t(...typeLabels[type]);
+const typeLabel = (type: BlockType) => t(typeLabels[type]);
 const field = (index: number, name: string) => `${id}-block-${index}-${name}`;
 const problemsOf = (block: Block) => (props.showProblems ? blockProblems(block) : []);
 
@@ -87,10 +67,7 @@ function add() {
     if (props.disabled || document.value.blocks.length >= maxBlocks) return;
     document.value.blocks.push(emptyBlock(nextType.value));
     const index = document.value.blocks.length - 1;
-    status.value = t(
-        `${typeLabel(nextType.value)} block added.`,
-        `Bloque de ${typeLabel(nextType.value).toLowerCase()} añadido.`,
-    );
+    status.value = t('newsletters.blockEditor.status.added', { type: typeLabel(nextType.value).toLowerCase() });
     void focus(nextType.value === 'divider' ? field(index, 'block') : field(index, 'first'));
 }
 
@@ -99,7 +76,7 @@ function move(index: number, offset: -1 | 1) {
     if (props.disabled || target < 0 || target >= document.value.blocks.length) return;
     const blocks = document.value.blocks;
     [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
-    status.value = t(`Block moved to position ${target + 1}.`, `Bloque movido a la posición ${target + 1}.`);
+    status.value = t('newsletters.blockEditor.status.moved', { position: target + 1 });
     // Keep focus on the same button unless the block reached the end it moved towards.
     const forward = offset === -1 ? 'up' : 'down';
     const backward = offset === -1 ? 'down' : 'up';
@@ -110,7 +87,7 @@ function move(index: number, offset: -1 | 1) {
 function remove(index: number) {
     if (props.disabled || document.value.blocks.length <= 1) return;
     document.value.blocks.splice(index, 1);
-    status.value = t('Block removed.', 'Bloque eliminado.');
+    status.value = t('newsletters.blockEditor.status.removed');
     // The block itself takes focus: a divider has no field, and its buttons can all be disabled.
     void focus(field(Math.min(index, document.value.blocks.length - 1), 'block'));
 }
@@ -132,14 +109,9 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
 
 <template>
     <fieldset :aria-describedby="`${id}-help`" class="grid gap-3">
-        <legend class="text-sm font-medium">{{ t('Content blocks', 'Bloques de contenido') }}</legend>
+        <legend class="text-sm font-medium">{{ t('newsletters.blockEditor.contentBlocks') }}</legend>
         <p :id="`${id}-help`" class="text-sm text-muted-foreground">
-            {{
-                t(
-                    'Each block is plain text. Pasted formatting is dropped; links and images get their own blocks.',
-                    'Cada bloque es texto sin formato. El formato pegado se descarta; los enlaces y las imágenes tienen sus propios bloques.',
-                )
-            }}
+            {{ t('newsletters.blockEditor.description') }}
         </p>
         <ol class="grid gap-3">
             <li
@@ -158,7 +130,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                     <div class="flex gap-1">
                         <Button
                             :id="field(index, 'up')"
-                            :aria-label="t(`Move block ${index + 1} up`, `Subir el bloque ${index + 1}`)"
+                            :aria-label="t('newsletters.blockEditor.moveUp', { index: index + 1 })"
                             :disabled="disabled || index === 0"
                             size="icon"
                             type="button"
@@ -169,7 +141,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         </Button>
                         <Button
                             :id="field(index, 'down')"
-                            :aria-label="t(`Move block ${index + 1} down`, `Bajar el bloque ${index + 1}`)"
+                            :aria-label="t('newsletters.blockEditor.moveDown', { index: index + 1 })"
                             :disabled="disabled || index === document.blocks.length - 1"
                             size="icon"
                             type="button"
@@ -180,7 +152,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         </Button>
                         <Button
                             :id="field(index, 'remove')"
-                            :aria-label="t(`Remove block ${index + 1}`, `Eliminar el bloque ${index + 1}`)"
+                            :aria-label="t('newsletters.blockEditor.remove', { index: index + 1 })"
                             :disabled="disabled || document.blocks.length <= 1"
                             size="icon"
                             type="button"
@@ -195,22 +167,19 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                 <template v-if="block.type === 'heading'">
                     <div class="grid gap-3 sm:grid-cols-[10rem_1fr]">
                         <Field>
-                            <FieldLabel :for="field(index, 'level')" :text="t('Size', 'Tamaño')" />
+                            <FieldLabel :for="field(index, 'level')" :text="t('newsletters.blockEditor.size')" />
                             <NativeSelect
                                 :id="field(index, 'level')"
                                 :disabled="disabled"
                                 :model-value="String(block.level)"
                                 @update:model-value="setLevel(block, $event)"
                             >
-                                <option value="2">{{ t('Heading', 'Encabezado') }}</option>
-                                <option value="3">{{ t('Subheading', 'Subencabezado') }}</option>
+                                <option value="2">{{ t('newsletters.blockEditor.types.heading') }}</option>
+                                <option value="3">{{ t('newsletters.blockEditor.subheading') }}</option>
                             </NativeSelect>
                         </Field>
                         <Field :data-invalid="problemsOf(block).length ? 'true' : undefined">
-                            <FieldLabel
-                                :for="field(index, 'first')"
-                                :text="t('Heading text', 'Texto del encabezado')"
-                            />
+                            <FieldLabel :for="field(index, 'first')" :text="t('newsletters.blockEditor.headingText')" />
                             <Input
                                 :id="field(index, 'first')"
                                 v-model="block.text"
@@ -230,10 +199,10 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         :for="field(index, 'first')"
                         :text="
                             block.type === 'code'
-                                ? t('Code', 'Código')
+                                ? t('newsletters.blockEditor.types.code')
                                 : block.type === 'quote'
-                                  ? t('Quoted text', 'Texto citado')
-                                  : t('Text', 'Texto')
+                                  ? t('newsletters.blockEditor.quotedText')
+                                  : t('newsletters.blockEditor.text')
                         "
                     />
                     <Textarea
@@ -248,7 +217,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
 
                 <template v-else-if="block.type === 'list'">
                     <Field :data-invalid="problemsOf(block).length ? 'true' : undefined">
-                        <FieldLabel :for="field(index, 'first')" :text="t('Items', 'Elementos')" />
+                        <FieldLabel :for="field(index, 'first')" :text="t('newsletters.blockEditor.items')" />
                         <Textarea
                             :id="field(index, 'first')"
                             :aria-describedby="field(index, 'items-help')"
@@ -259,17 +228,17 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             @update:model-value="setItems(block, $event)"
                         />
                         <FieldDescription :id="field(index, 'items-help')"
-                            >{{ t('One item per line.', 'Un elemento por línea.') }}
+                            >{{ t('newsletters.blockEditor.oneItemPerLine') }}
                         </FieldDescription>
                     </Field>
                     <div class="flex items-center gap-2 text-sm">
                         <Checkbox :id="field(index, 'ordered')" v-model="block.ordered" :disabled="disabled" />
-                        <label :for="field(index, 'ordered')">{{ t('Numbered list', 'Lista numerada') }}</label>
+                        <label :for="field(index, 'ordered')">{{ t('newsletters.blockEditor.numberedList') }}</label>
                     </div>
                 </template>
 
                 <p v-else-if="block.type === 'divider'" class="text-sm text-muted-foreground">
-                    {{ t('A horizontal line between sections.', 'Una línea horizontal entre secciones.') }}
+                    {{ t('newsletters.blockEditor.dividerDescription') }}
                 </p>
 
                 <div v-else-if="block.type === 'image'" class="grid gap-3">
@@ -280,10 +249,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                                 : undefined
                         "
                     >
-                        <FieldLabel
-                            :for="field(index, 'first')"
-                            :text="t('Image address (https)', 'Dirección de la imagen (https)')"
-                        />
+                        <FieldLabel :for="field(index, 'first')" :text="t('newsletters.blockEditor.imageAddress')" />
                         <Input
                             :id="field(index, 'first')"
                             v-model="block.src"
@@ -297,10 +263,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         />
                     </Field>
                     <Field :data-invalid="problemsOf(block).includes('alt') ? 'true' : undefined">
-                        <FieldLabel
-                            :for="field(index, 'alt')"
-                            :text="t('Image description (alt text)', 'Descripción de la imagen (texto alternativo)')"
-                        />
+                        <FieldLabel :for="field(index, 'alt')" :text="t('newsletters.blockEditor.imageAlt')" />
                         <Input
                             :id="field(index, 'alt')"
                             v-model="block.alt"
@@ -310,10 +273,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                         />
                     </Field>
                     <Field :data-invalid="problemsOf(block).includes('caption') ? 'true' : undefined">
-                        <FieldLabel
-                            :for="field(index, 'caption')"
-                            :text="t('Caption (optional)', 'Pie de foto (opcional)')"
-                        />
+                        <FieldLabel :for="field(index, 'caption')" :text="t('newsletters.blockEditor.caption')" />
                         <Input
                             :id="field(index, 'caption')"
                             :aria-invalid="problemsOf(block).includes('caption')"
@@ -331,8 +291,8 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                             :for="field(index, 'first')"
                             :text="
                                 block.type === 'button'
-                                    ? t('Button text', 'Texto del botón')
-                                    : t('Link text', 'Texto del enlace')
+                                    ? t('newsletters.blockEditor.buttonText')
+                                    : t('newsletters.blockEditor.linkText')
                             "
                         />
                         <Input
@@ -350,7 +310,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                                 : undefined
                         "
                     >
-                        <FieldLabel :for="field(index, 'href')" :text="t('Address', 'Dirección')" />
+                        <FieldLabel :for="field(index, 'href')" :text="t('newsletters.blockEditor.address')" />
                         <Input
                             :id="field(index, 'href')"
                             v-model="block.href"
@@ -367,13 +327,13 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
 
                 <FieldError
                     v-if="problemsOf(block).length"
-                    :errors="problemsOf(block).map((problem) => t(...problemLabels[problem]))"
+                    :errors="problemsOf(block).map((problem) => t(problemLabels[problem]))"
                 />
             </li>
         </ol>
         <div class="flex flex-wrap items-end gap-2">
             <Field class="w-48">
-                <FieldLabel :for="`${id}-next-type`" :text="t('New block', 'Nuevo bloque')" />
+                <FieldLabel :for="`${id}-next-type`" :text="t('newsletters.blockEditor.newBlock')" />
                 <NativeSelect :id="`${id}-next-type`" v-model="nextType" :disabled="disabled">
                     <option v-for="type in blockTypes" :key="type" :value="type">{{ typeLabel(type) }}</option>
                 </NativeSelect>
@@ -384,7 +344,7 @@ function setCaption(block: Extract<Block, { type: 'image' }>, value: string | nu
                 variant="outline"
                 @click="add"
             >
-                {{ t('Add block', 'Añadir bloque') }}
+                {{ t('newsletters.blockEditor.addBlock') }}
             </Button>
         </div>
         <output aria-live="polite" class="sr-only">{{ status }}</output>

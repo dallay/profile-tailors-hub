@@ -19,6 +19,7 @@ import {
     UsersRound,
 } from '@lucide/vue';
 import { type Component, computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import SidebarChannels from '@/features/social/components/SidebarChannels.vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
 import type { ChannelAccount } from '@/features/social/domain/account-shares';
@@ -55,7 +56,6 @@ import {
     productForUrl,
     publishingNetworkFromUrl,
 } from '@/lib/application-navigation';
-import { t } from '@/lib/locale';
 
 type Workspace = { id: string; name: string; role: string };
 type Publication = { id: string; name: string };
@@ -72,6 +72,7 @@ const page = usePage<{
     csrfToken: string;
 }>();
 const { isMobile, setOpenMobile } = useSidebar();
+const { t } = useI18n();
 const createOpen = ref(false);
 const busy = ref(false);
 const error = ref('');
@@ -145,7 +146,7 @@ async function selectWorkspace(id: string) {
                 <AlertDescription>{{ error }}</AlertDescription>
             </Alert>
         </SidebarHeader>
-        <SidebarContent :aria-label="t('Product navigation', 'Navegación del producto')" role="navigation">
+        <SidebarContent :aria-label="t('common.navigation.productNavigation')" role="navigation">
             <template v-for="group in groups" :key="group.id">
                 <SidebarChannels
                     v-if="group.id === 'channels' && page.props.accounts && page.props.activeWorkspace"
@@ -158,22 +159,22 @@ async function selectWorkspace(id: string) {
                     @navigate="setOpenMobile(false)"
                 />
                 <SidebarGroup v-else>
-                    <SidebarGroupLabel>{{ t(...group.label) }}</SidebarGroupLabel>
+                    <SidebarGroupLabel>{{ t(group.label) }}</SidebarGroupLabel>
                     <SidebarMenu>
                         <SidebarMenuItem v-for="item in group.items" :key="item.id">
                             <SidebarMenuButton
                                 :is-active="isContextItemActive(page.url, item)"
-                                :tooltip="t(...item.label)"
+                                :tooltip="t(item.label)"
                                 as-child
                             >
                                 <Link
                                     :aria-current="isContextItemActive(page.url, item) ? 'page' : undefined"
-                                    :aria-label="t(...item.label)"
+                                    :aria-label="t(item.label)"
                                     :href="item.href"
                                     :on-success="() => setOpenMobile(false)"
                                 >
                                     <component :is="icons[item.icon]" aria-hidden="true" />
-                                    <span>{{ t(...item.label) }}</span>
+                                    <span>{{ t(item.label) }}</span>
                                 </Link>
                             </SidebarMenuButton>
                         </SidebarMenuItem>
@@ -187,7 +188,7 @@ async function selectWorkspace(id: string) {
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
                             <SidebarMenuButton class="data-[state=open]:bg-sidebar-accent" size="lg">
-                                <span class="sr-only">{{ t('Open account menu', 'Abrir menú de cuenta') }}</span>
+                                <span class="sr-only">{{ t('common.navigation.openAccountMenu') }}</span>
                                 <Avatar class="size-8 rounded-lg">
                                     <AvatarFallback>{{ initials }}</AvatarFallback>
                                 </Avatar>
@@ -202,12 +203,12 @@ async function selectWorkspace(id: string) {
                                 <DropdownMenuItem v-if="platformAdminItem" as-child>
                                     <Link :href="platformAdminItem.href" :on-success="() => setOpenMobile(false)">
                                         <ShieldCheck aria-hidden="true" />
-                                        {{ t(...platformAdminItem.label) }}
+                                        {{ t(platformAdminItem.label) }}
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem @select="router.post('/logout')">
                                     <LogOut />
-                                    {{ t('Sign out', 'Cerrar sesión') }}
+                                    {{ t('common.navigation.signOut') }}
                                 </DropdownMenuItem>
                             </DropdownMenuGroup>
                         </DropdownMenuContent>

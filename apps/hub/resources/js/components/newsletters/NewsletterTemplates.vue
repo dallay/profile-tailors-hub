@@ -10,7 +10,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { type Template, useNewsletterWorkspace } from './workspace';
 
@@ -41,7 +40,7 @@ const confirmDialog = computed(() => {
 });
 const templateBodyError = computed(() =>
     templateBody.value && !isCampaignBodyWithinByteLimit(templateBody.value)
-        ? t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.')
+        ? tr('newsletters.templates.bodySizeError')
         : undefined,
 );
 
@@ -85,20 +84,13 @@ function confirmPendingAction() {
 
 <template>
     <header class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-lg font-semibold">{{ t('Saved templates', 'Plantillas guardadas') }}</h2>
-        <Button type="button" @click="templateDialog = true">{{ t('New template', 'Nueva plantilla') }}</Button>
+        <h2 class="text-lg font-semibold">{{ tr('newsletters.templates.title') }}</h2>
+        <Button type="button" @click="templateDialog = true">{{ tr('newsletters.templates.new') }}</Button>
     </header>
     <Empty v-if="!templates.length">
         <EmptyHeader>
-            <EmptyTitle>{{ t('No templates yet', 'Todavía no hay plantillas') }}</EmptyTitle>
-            <EmptyDescription
-                >{{
-                    t(
-                        'Save reusable subject and body content for this publication.',
-                        'Guarda asuntos y contenido reutilizables para esta publicación.',
-                    )
-                }}
-            </EmptyDescription>
+            <EmptyTitle>{{ tr('newsletters.templates.emptyTitle') }}</EmptyTitle>
+            <EmptyDescription>{{ tr('newsletters.templates.emptyDescription') }} </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -115,7 +107,7 @@ function confirmPendingAction() {
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
                     <Button size="sm" type="button" @click="useTemplate(template)"
-                        >{{ t('Use template', 'Usar plantilla') }}
+                        >{{ tr('newsletters.templates.use') }}
                     </Button>
                     <Button
                         v-if="isOwner"
@@ -125,7 +117,7 @@ function confirmPendingAction() {
                         variant="outline"
                         @click="requestDeleteTemplate(template)"
                     >
-                        {{ t('Delete', 'Eliminar') }}
+                        {{ tr('newsletters.templates.delete') }}
                     </Button>
                 </CardFooter>
             </Card>
@@ -134,15 +126,8 @@ function confirmPendingAction() {
     <Dialog v-model:open="templateDialog">
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>{{ t('New template', 'Nueva plantilla') }}</DialogTitle>
-                <DialogDescription
-                    >{{
-                        t(
-                            'Templates can be used to start a new issue.',
-                            'Las plantillas permiten iniciar una edición nueva.',
-                        )
-                    }}
-                </DialogDescription>
+                <DialogTitle>{{ tr('newsletters.templates.new') }}</DialogTitle>
+                <DialogDescription>{{ tr('newsletters.templates.dialogDescription') }} </DialogDescription>
             </DialogHeader>
             <Form
                 v-slot="{ errors, processing }"
@@ -155,11 +140,7 @@ function confirmPendingAction() {
                 "
             >
                 <Field :data-invalid="errors.name ? 'true' : undefined">
-                    <FieldLabel
-                        id="template-name-label"
-                        :text="t('Template name', 'Nombre de la plantilla')"
-                        for="template-name"
-                    />
+                    <FieldLabel id="template-name-label" :text="tr('newsletters.templates.name')" for="template-name" />
                     <Input
                         id="template-name"
                         :aria-invalid="Boolean(errors.name)"
@@ -172,7 +153,11 @@ function confirmPendingAction() {
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <Field :data-invalid="errors.subject ? 'true' : undefined">
-                    <FieldLabel id="template-subject-label" :text="t('Subject', 'Asunto')" for="template-subject" />
+                    <FieldLabel
+                        id="template-subject-label"
+                        :text="tr('newsletters.templates.subject')"
+                        for="template-subject"
+                    />
                     <Input
                         id="template-subject"
                         :aria-invalid="Boolean(errors.subject)"
@@ -185,7 +170,11 @@ function confirmPendingAction() {
                     <FieldError v-if="errors.subject" :errors="[errors.subject]" />
                 </Field>
                 <Field :data-invalid="Boolean(errors.body) || Boolean(templateBodyError) ? 'true' : undefined">
-                    <FieldLabel id="template-body-label" :text="t('Content', 'Contenido')" for="template-body" />
+                    <FieldLabel
+                        id="template-body-label"
+                        :text="tr('newsletters.templates.content')"
+                        for="template-body"
+                    />
                     <Textarea
                         id="template-body"
                         v-model="templateBody"
@@ -199,7 +188,7 @@ function confirmPendingAction() {
                     <FieldError v-if="errors.body || templateBodyError" :errors="[errors.body ?? templateBodyError]" />
                 </Field>
                 <Button :disabled="processing || Boolean(templateBodyError)" type="submit">
-                    {{ t('Save template', 'Guardar plantilla') }}
+                    {{ tr('newsletters.templates.save') }}
                 </Button>
             </Form>
         </DialogContent>

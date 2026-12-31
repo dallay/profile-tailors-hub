@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { escapeHeadText } from '@/lib/head-text';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
-import { t } from '@/lib/locale';
+const { t } = useI18n();
 const props = defineProps<{
     mode: 'subscribe' | 'confirm';
     value: string;
@@ -17,13 +18,8 @@ const page = usePage();
 const form = useForm({ email: '', consent: false });
 const feedback = computed(() => {
     const flash = readNewsletterFlash(page.flash.newsletter);
-    if (flash?.code === 'subscription_requested')
-        return t(
-            'If this address can subscribe, a confirmation email will be sent.',
-            'Si esta dirección puede suscribirse, recibirá un correo de confirmación.',
-        );
-    if (flash?.code === 'subscription_confirmed')
-        return t('Your subscription is confirmed.', 'Tu suscripción está confirmada.');
+    if (flash?.code === 'subscription_requested') return t('newsletters.public.subscriptionRequested');
+    if (flash?.code === 'subscription_confirmed') return t('newsletters.public.subscriptionConfirmed');
     return undefined;
 });
 
@@ -46,8 +42,8 @@ function submit() {
             {{
                 escapeHeadText(
                     mode === 'subscribe'
-                        ? t('Subscribe', 'Suscribirse')
-                        : t('Confirm subscription', 'Confirmar suscripción'),
+                        ? t('newsletters.public.subscribe')
+                        : t('newsletters.public.confirmSubscription'),
                 )
             }}
         </title>
@@ -56,23 +52,20 @@ function submit() {
         <h1 class="text-2xl font-semibold">
             {{
                 mode === 'subscribe'
-                    ? t('Subscribe to ', 'Suscribirse a ') + (publicationName ?? t('the newsletter', 'el boletín'))
-                    : t('Confirm subscription', 'Confirmar suscripción')
+                    ? t('newsletters.public.subscribeTo', {
+                          publication: publicationName ?? t('newsletters.public.newsletter'),
+                      })
+                    : t('newsletters.public.confirmSubscription')
             }}
         </h1>
         <output v-if="feedback">{{ feedback }}</output>
         <p v-else-if="mode === 'subscribe' && !publicationId" class="rounded-lg border p-4 text-sm">
-            {{
-                t(
-                    'This publication does not have an active signup form.',
-                    'Esta publicación no tiene un formulario de suscripción activo.',
-                )
-            }}
+            {{ t('newsletters.public.noForm') }}
         </p>
         <form v-else class="grid gap-4" @submit.prevent="submit">
             <template v-if="mode === 'subscribe'">
                 <label class="grid gap-1"
-                    >{{ t('Email', 'Correo electrónico')
+                    >{{ t('newsletters.public.email')
                     }}<input
                         v-model="form.email"
                         type="email"
@@ -86,18 +79,16 @@ function submit() {
                 </p>
                 <label class="flex gap-2"
                     ><input v-model="form.consent" type="checkbox" required :disabled="form.processing" />{{
-                        t('I agree to receive this newsletter.', 'Acepto recibir este boletín.')
+                        t('newsletters.public.consent')
                     }}</label
                 >
             </template>
             <p v-else>
-                {{
-                    t('Confirm that you want to receive this newsletter.', 'Confirma que quieres recibir este boletín.')
-                }}
+                {{ t('newsletters.public.confirmDescription') }}
             </p>
             <p v-if="form.hasErrors" role="alert">{{ Object.values(form.errors)[0] }}</p>
             <Button class="w-fit" :disabled="form.processing" type="submit">{{
-                mode === 'subscribe' ? t('Subscribe', 'Suscribirse') : t('Confirm', 'Confirmar')
+                mode === 'subscribe' ? t('newsletters.public.subscribe') : t('newsletters.public.confirm')
             }}</Button>
         </form>
     </main>

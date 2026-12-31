@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
-import { t } from '@/lib/locale';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { blockProblems, fitsInBlocks, isDocumentReady, maxBlocks } from '@/lib/newsletter-document';
 import type { EditedCampaign } from '@/lib/newsletter-draft-memory';
@@ -10,6 +10,7 @@ import NewsletterBlockEditor from './NewsletterBlockEditor.vue';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
+const { t } = useI18n();
 const { campaignForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
 const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
 const composerId = useId();
@@ -18,35 +19,22 @@ const showBlockProblems = ref(false);
 const documentError = ref('');
 /** The server renders the document and is the only judge of its size; it reports it on `document`. */
 const sizeError = computed(() =>
-    (campaignForm.errors as { document?: string }).document
-        ? t(
-              'This issue is over 100,000 bytes as plain text or email HTML. Shorten it and save again.',
-              'Esta edición supera los 100.000 bytes como texto plano o HTML de correo. Acórtala y vuelve a guardar.',
-          )
-        : '',
+    (campaignForm.errors as { document?: string }).document ? t('newsletters.posts.sizeError') : '',
 );
-const blockLimitMessage = () =>
-    t(
-        `A block issue holds up to ${maxBlocks} blocks. Join or shorten paragraphs first; nothing was changed.`,
-        `Una edición en bloques admite hasta ${maxBlocks} bloques. Une o acorta párrafos primero; no se cambió nada.`,
-    );
+const blockLimitMessage = () => t('newsletters.posts.blockLimit', { max: maxBlocks });
 const { campaigns } = toRefs(workspace.props);
 const campaignHeading = computed(() =>
     editing.value
-        ? t('Edit issue', 'Editar edición')
+        ? t('newsletters.posts.editIssue')
         : tab.value === 'drafts'
-          ? t('New draft', 'Nuevo borrador')
-          : t('New issue', 'Nueva edición'),
+          ? t('newsletters.posts.newDraft')
+          : t('newsletters.posts.newIssue'),
 );
 const campaignEmptyState = computed(() =>
-    tab.value === 'drafts'
-        ? t('No drafts yet.', 'Todavía no hay borradores.')
-        : t('No issues yet.', 'Todavía no hay ediciones.'),
+    tab.value === 'drafts' ? t('newsletters.posts.noDrafts') : t('newsletters.posts.noIssues'),
 );
 const campaignBodyError = computed(() =>
-    isCampaignBodyWithinByteLimit(campaignForm.body)
-        ? undefined
-        : t('Content must be 100,000 UTF-8 bytes or less.', 'El contenido no puede superar 100.000 bytes UTF-8.'),
+    isCampaignBodyWithinByteLimit(campaignForm.body) ? undefined : t('newsletters.posts.bodySizeError'),
 );
 
 function edit(campaign?: EditedCampaign) {
@@ -115,7 +103,7 @@ function review(campaign: EditedCampaign) {
     <form class="grid max-w-2xl gap-3 rounded-lg border p-4" @submit.prevent="saveCampaign">
         <h2 class="font-semibold">{{ campaignHeading }}</h2>
         <label class="grid gap-1 text-sm"
-            >{{ t('Subject', 'Asunto')
+            >{{ t('newsletters.posts.subject')
             }}<input
                 v-model="campaignForm.subject"
                 :disabled="busy"
@@ -128,7 +116,7 @@ function review(campaign: EditedCampaign) {
         </p>
         <template v-if="campaignForm.format === 'text'">
             <label class="grid gap-1 text-sm"
-                >{{ t('Content', 'Contenido')
+                >{{ t('newsletters.posts.content')
                 }}<textarea
                     v-model="campaignForm.body"
                     :disabled="busy"
@@ -148,14 +136,9 @@ function review(campaign: EditedCampaign) {
                     type="button"
                     variant="outline"
                     @click="chooseBlocks"
-                    >{{ t('Use blocks', 'Usar bloques') }}
+                    >{{ t('newsletters.posts.useBlocks') }}
                 </Button>
-                <span :id="`${composerId}-blocks-help`">{{
-                    t(
-                        'Turns each paragraph into a block. Nothing changes until you save, and a block issue stays in blocks.',
-                        'Convierte cada párrafo en un bloque. No cambia nada hasta que guardes, y una edición en bloques se queda en bloques.',
-                    )
-                }}</span>
+                <span :id="`${composerId}-blocks-help`">{{ t('newsletters.posts.useBlocksDescription') }}</span>
             </div>
         </template>
         <div v-else-if="campaignForm.document" :id="`${composerId}-blocks`" class="outline-none" tabindex="-1">
@@ -170,7 +153,7 @@ function review(campaign: EditedCampaign) {
         </p>
         <div class="flex gap-2">
             <Button :disabled="busy || editing?.state === 'queued'" type="submit"
-                >{{ t('Save draft', 'Guardar borrador') }}
+                >{{ t('newsletters.posts.saveDraft') }}
             </Button>
             <Button
                 v-if="isOwner && editing && editing.state === 'draft'"
@@ -178,7 +161,7 @@ function review(campaign: EditedCampaign) {
                 type="button"
                 variant="outline"
                 @click="review(editing)"
-                >{{ t('Review and send', 'Revisar y enviar') }}
+                >{{ t('newsletters.posts.reviewAndSend') }}
             </Button>
             <Button
                 v-if="editing || campaignHasUnsavedChanges"
@@ -186,14 +169,14 @@ function review(campaign: EditedCampaign) {
                 type="button"
                 variant="outline"
                 @click="edit()"
-                >{{ editing ? t('Cancel', 'Cancelar') : t('Discard', 'Descartar') }}
+                >{{ editing ? t('newsletters.posts.cancel') : t('newsletters.posts.discard') }}
             </Button>
         </div>
         <p
             v-if="editing && editing.state === 'draft' && campaignHasUnsavedChanges"
             class="text-sm text-muted-foreground"
         >
-            {{ t('Save your changes before sending.', 'Guarda los cambios antes de enviar.') }}
+            {{ t('newsletters.posts.saveBeforeSending') }}
         </p>
     </form>
     <section class="max-w-2xl divide-y rounded-lg border">
@@ -204,32 +187,35 @@ function review(campaign: EditedCampaign) {
             <button :disabled="busy" class="block min-w-0 flex-1 p-4 text-left" @click="edit(campaign)">
                 <span class="font-medium">{{ campaign.subject }}</span
                 ><span class="block text-sm text-muted-foreground"
-                    >{{ campaign.state === 'queued' ? t('Queued', 'En cola') : t('Draft', 'Borrador')
+                    >{{ campaign.state === 'queued' ? t('newsletters.posts.queued') : t('newsletters.posts.draft')
                     }}<template v-if="campaign.state === 'queued'">
-                        · {{ campaign.sent }} {{ t('accepted for delivery', 'aceptados para entrega') }} ·
-                        {{ campaign.pending }} {{ t('pending', 'pendientes') }} · {{ campaign.uncertain }}
-                        {{ t('uncertain', 'inciertos') }} · {{ campaign.failed }} {{ t('failed', 'fallidos') }} ·
-                        {{ campaign.suppressed }}
-                        {{ t('suppressed', 'excluidos') }}</template
+                        ·
+                        {{
+                            t('newsletters.posts.deliveryCounts', {
+                                sent: campaign.sent,
+                                pending: campaign.pending,
+                                uncertain: campaign.uncertain,
+                                failed: campaign.failed,
+                                suppressed: campaign.suppressed,
+                            })
+                        }}</template
                     >
                     · {{ new Date(campaign.updated_at * 1000).toLocaleString() }}</span
                 >
             </button>
             <Link
                 :aria-disabled="busy"
-                :aria-label="`${t('Details', 'Detalles')}: ${campaign.subject}`"
+                :aria-label="t('newsletters.posts.detailsLabel', { subject: campaign.subject })"
                 :href="`${path}/campaigns/${campaign.id}`"
                 :on-before="() => !busy"
                 class="shrink-0 p-4 text-sm text-brand-red-text underline-offset-4 hover:underline aria-disabled:opacity-50"
-                >{{ t('Details', 'Detalles') }}
+                >{{ t('newsletters.posts.details') }}
             </Link>
         </div>
     </section>
     <nav
         v-if="campaigns.previous_page_url || campaigns.next_page_url"
-        :aria-label="
-            tab === 'drafts' ? t('Draft pages', 'Páginas de borradores') : t('Issue pages', 'Páginas de ediciones')
-        "
+        :aria-label="tab === 'drafts' ? t('newsletters.posts.draftPages') : t('newsletters.posts.issuePages')"
         class="flex max-w-2xl justify-between"
     >
         <Link
@@ -238,11 +224,7 @@ function review(campaign: EditedCampaign) {
             class="text-brand-red-text underline"
             preserve-state
         >
-            {{
-                tab === 'drafts'
-                    ? t('Previous drafts', 'Borradores anteriores')
-                    : t('Previous issues', 'Ediciones anteriores')
-            }}
+            {{ tab === 'drafts' ? t('newsletters.posts.previousDrafts') : t('newsletters.posts.previousIssues') }}
         </Link>
         <span v-else />
         <Link
@@ -251,7 +233,7 @@ function review(campaign: EditedCampaign) {
             class="text-brand-red-text underline"
             preserve-state
         >
-            {{ tab === 'drafts' ? t('More drafts', 'Más borradores') : t('More issues', 'Más ediciones') }}
+            {{ tab === 'drafts' ? t('newsletters.posts.moreDrafts') : t('newsletters.posts.moreIssues') }}
         </Link>
     </nav>
 </template>

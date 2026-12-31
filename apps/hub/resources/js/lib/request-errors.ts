@@ -1,9 +1,8 @@
 export type RequestErrorRecovery = 'retry' | 'refresh' | 'none';
-export type BilingualText = readonly [string, string];
-export type Translator = (en: string, es: string) => string;
+export type Translator = (key: string) => string;
 
 export type MappedRequestError = {
-    message: BilingualText;
+    message: string;
     recovery: RequestErrorRecovery;
 };
 
@@ -26,7 +25,7 @@ export type ErrorPageActionKind = 'link' | 'back' | 'reload';
 
 export type ErrorPageAction = {
     kind: ErrorPageActionKind;
-    label: BilingualText;
+    label: string;
     primary: boolean;
     href?: string;
 };
@@ -45,7 +44,7 @@ function requestErrorStatus(error: unknown): number | null {
 }
 
 /**
- * Maps a `RequestError` (or network/unknown error) to bilingual copy and a safe recovery mode.
+ * Maps a `RequestError` (or network/unknown error) to a message key and a safe recovery mode.
  */
 export function mapRequestError(error: unknown, options: RequestErrorOptions = {}): MappedRequestError {
     const status = requestErrorStatus(error);
@@ -55,113 +54,69 @@ export function mapRequestError(error: unknown, options: RequestErrorOptions = {
 
     if (status === 401 || status === 419) {
         mapped = {
-            message: [
-                'Your session has expired. Refresh or sign in again to continue.',
-                'Tu sesión venció. Actualiza o inicia sesión de nuevo para continuar.',
-            ],
+            message: 'common.requestErrors.sessionExpired',
             recovery: 'refresh',
         };
     } else if (status === 403) {
         mapped = {
-            message: [
-                'You do not have permission to perform this action.',
-                'No tienes permiso para realizar esta acción.',
-            ],
+            message: 'common.requestErrors.forbidden',
             recovery: 'none',
         };
     } else if (status === 404) {
         mapped = {
-            message: [
-                'This item is no longer available. Refresh to see the latest state.',
-                'Este elemento ya no está disponible. Actualiza para ver el estado más reciente.',
-            ],
+            message: 'common.requestErrors.notFound',
             recovery: 'refresh',
         };
     } else if (status === 409) {
         mapped = {
-            message: [
-                'This item changed since you loaded it. Refresh before trying again.',
-                'Este elemento cambió desde que lo cargaste. Actualiza antes de volver a intentarlo.',
-            ],
+            message: 'common.requestErrors.conflict',
             recovery: 'refresh',
         };
     } else if (status === 422) {
         mapped = {
-            message: [
-                'Check the details you entered and try again.',
-                'Revisa los datos que ingresaste e inténtalo de nuevo.',
-            ],
+            message: 'common.requestErrors.validation',
             recovery: 'none',
         };
     } else if (status === 429) {
         mapped = {
-            message: [
-                'Too many requests. Please wait a moment and try again.',
-                'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
-            ],
+            message: 'common.requestErrors.rateLimited',
             recovery: 'retry',
         };
     } else if (status !== null && status >= 500 && status <= 599) {
         if (status === 503) {
             mapped = uncertain
                 ? {
-                      message: [
-                          'This service is temporarily unavailable. Refresh to check whether the change went through.',
-                          'Este servicio no está disponible temporalmente. Actualiza para comprobar si el cambio se aplicó.',
-                      ],
+                      message: 'common.requestErrors.unavailableUncertain',
                       recovery: 'refresh',
                   }
                 : {
-                      message: [
-                          'This service is temporarily unavailable. Try again shortly.',
-                          'Este servicio no está disponible temporalmente. Inténtalo de nuevo en un momento.',
-                      ],
+                      message: 'common.requestErrors.unavailable',
                       recovery: 'retry',
                   };
         } else {
             mapped = uncertain
                 ? {
-                      message: [
-                          'Could not confirm the change because of a server error. Refresh before retrying.',
-                          'No se pudo confirmar el cambio por un error del servidor. Actualiza antes de reintentar.',
-                      ],
+                      message: 'common.requestErrors.serverUncertain',
                       recovery: 'refresh',
                   }
                 : {
-                      message: [
-                          'Something went wrong on the server. Try again shortly.',
-                          'Ocurrió un error en el servidor. Inténtalo de nuevo en un momento.',
-                      ],
+                      message: 'common.requestErrors.server',
                       recovery: 'retry',
                   };
         }
     } else if (status === null) {
         mapped = uncertain
             ? {
-                  message: [
-                      'Could not reach the server to confirm the change. Refresh before retrying.',
-                      'No se pudo conectar con el servidor para confirmar el cambio. Actualiza antes de reintentar.',
-                  ],
+                  message: 'common.requestErrors.networkUncertain',
                   recovery: 'refresh',
               }
             : {
-                  message: [
-                      'Could not reach the server. Check your connection and try again.',
-                      'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
-                  ],
+                  message: 'common.requestErrors.network',
                   recovery: 'retry',
               };
     } else {
         mapped = {
-            message: uncertain
-                ? [
-                      'Could not confirm the change. Refresh before retrying.',
-                      'No se pudo confirmar el cambio. Actualiza antes de reintentar.',
-                  ]
-                : [
-                      'The request could not be completed. Try again.',
-                      'No se pudo completar la solicitud. Inténtalo de nuevo.',
-                  ],
+            message: uncertain ? 'common.requestErrors.unknownUncertain' : 'common.requestErrors.unknown',
             recovery: uncertain ? 'refresh' : 'retry',
         };
     }
@@ -175,7 +130,7 @@ export function mapRequestError(error: unknown, options: RequestErrorOptions = {
 }
 
 /**
- * Formats a mapped request error using the provided translator (`t(en, es)`).
+ * Formats a mapped request error using the provided vue-i18n translator.
  */
 export function formatRequestError(
     error: unknown,
@@ -184,7 +139,7 @@ export function formatRequestError(
 ): FormattedRequestError {
     const mapped = mapRequestError(error, options);
     return {
-        message: translate(mapped.message[0], mapped.message[1]),
+        message: translate(mapped.message),
         recovery: mapped.recovery,
     };
 }
@@ -194,24 +149,24 @@ export function formatRequestError(
  */
 export function errorPageActions(status: number, signedIn: boolean, canGoBack: boolean): ErrorPageAction[] {
     const homeAction: ErrorPageAction = signedIn
-        ? { kind: 'link', href: '/', label: ['Go to dashboard', 'Ir al panel'], primary: true }
-        : { kind: 'link', href: '/login', label: ['Sign in', 'Iniciar sesión'], primary: true };
+        ? { kind: 'link', href: '/', label: 'common.errorActions.dashboard', primary: true }
+        : { kind: 'link', href: '/login', label: 'common.errorActions.signIn', primary: true };
 
     if (status === 401 || status === 419) {
-        return [{ kind: 'link', href: '/login', label: ['Sign in', 'Iniciar sesión'], primary: true }];
+        return [{ kind: 'link', href: '/login', label: 'common.errorActions.signIn', primary: true }];
     }
 
     if (status === 403 || status === 404) {
         const actions: ErrorPageAction[] = [homeAction];
         if (canGoBack) {
-            actions.push({ kind: 'back', label: ['Go back', 'Volver'], primary: false });
+            actions.push({ kind: 'back', label: 'common.errorActions.back', primary: false });
         }
         return actions;
     }
 
     if (status >= 500 && status <= 599) {
         return [
-            { kind: 'reload', label: ['Try again', 'Intentar de nuevo'], primary: true },
+            { kind: 'reload', label: 'common.errorActions.tryAgain', primary: true },
             { ...homeAction, primary: false },
         ];
     }
