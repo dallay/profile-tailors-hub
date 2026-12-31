@@ -7,10 +7,14 @@ import {test} from 'node:test';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-test('PostgreSQL joins the host-accessible development network', () => {
-    const compose = readFileSync(join(root, 'infra/postgres/compose.yaml'), 'utf8');
+test('PostgreSQL stays isolated from profiletailors and uses the dedicated host-access network', () => {
+    const postgresCompose = readFileSync(join(root, 'infra/postgres/compose.yaml'), 'utf8');
+    const hubCompose = readFileSync(join(root, 'infra/apps/hub/compose.yaml'), 'utf8');
 
-    assert.match(compose, /networks:\s*\n\s*- database\s*\n\s*- profiletailors/);
+    assert.match(postgresCompose, /networks:\s*\n\s*- database\s*\n\s*\n/);
+    assert.doesNotMatch(postgresCompose, /networks:[\s\S]*-\s+profiletailors/);
+    assert.match(hubCompose, /db:[\s\S]*?networks:\s*\n\s*database:\s*\{\}\s*\n\s*postgres-host-access:\s*\{\}/);
+    assert.doesNotMatch(hubCompose, /profiletailors/);
 });
 
 test('local Compose helpers preserve credentials and expose development logs safely', async (suite) => {
