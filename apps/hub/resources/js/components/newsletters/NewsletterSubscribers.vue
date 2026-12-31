@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref, toRefs } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { I18nT, useI18n } from 'vue-i18n';
 import { Link } from '@inertiajs/vue3';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
@@ -46,14 +46,12 @@ function confirmUnsubscribe() {
 
 <template>
     <div v-if="activeSegment" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
-        <p class="text-sm">
-            {{
-                t('newsletters.subscribers.segmentCount', {
-                    name: activeSegment.name,
-                    count: activeSegment.subscriberCount,
-                })
-            }}
-        </p>
+        <I18nT class="text-sm" keypath="newsletters.subscribers.segmentCount" scope="global" tag="p">
+            <template #name>
+                <span class="font-medium">{{ activeSegment.name }}</span>
+            </template>
+            <template #count>{{ activeSegment.subscriberCount }}</template>
+        </I18nT>
         <Button as-child size="sm" variant="outline">
             <Link :href="allSubscribersUrl">{{ t('newsletters.subscribers.clearSegment') }}</Link>
         </Button>

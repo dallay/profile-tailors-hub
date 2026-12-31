@@ -38,6 +38,7 @@
     },
     "domains": {
         "add": "Add domain",
+        "addCustom": "Add custom domain",
         "title": "Custom domains",
         "description": "Verified domains work for every active link in this workspace.",
         "cnameInstruction": "Point each custom domain to {target} with a CNAME record.",
