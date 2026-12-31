@@ -29,7 +29,8 @@
         "renameTitle": "Cambiar nombre del grupo",
         "name": "Nombre",
         "save": "Guardar",
-        "empty": "Suelta ideas aquí"
+        "empty": "Suelta ideas aquí",
+        "nameDescription": "Una columna del tablero, como una etapa de tu trabajo."
     },
     "tags": {
         "filter": "Etiquetas",
@@ -71,7 +72,12 @@
         "deleteTitle": "¿Eliminar esta idea?",
         "deleteDescription": "Desaparece del tablero para todas las personas que pueden verla.",
         "loading": "Cargando la idea…",
-        "source": "De {source}"
+        "source": "De {source}",
+        "noTags": "Aún no hay etiquetas. Crea la primera abajo.",
+        "newTagPlaceholder": "Nombre de la etiqueta",
+        "insertEmoji": "Emoji",
+        "images": "Imágenes",
+        "privateWithImages": "Quita las imágenes para que solo la veas tú: las imágenes subidas se comparten con el workspace."
     },
     "errors": {
         "conflict": "Alguien cambió esta idea mientras la editabas. Vuelve a cargarla para ver su versión.",
@@ -90,5 +96,71 @@
         "blue": "Azul",
         "violet": "Violeta",
         "pink": "Rosa"
+    },
+    "templates": {
+        "title": "Plantillas",
+        "description": "Puntos de partida reutilizables para las ideas que escribes una y otra vez.",
+        "new": "Nueva plantilla",
+        "search": "Buscar plantillas",
+        "results": "Ninguna plantilla coincide | 1 plantilla | {count} plantillas",
+        "noMatch": "Ninguna plantilla coincide con «{query}».",
+        "truncated": "Esta página muestra las 500 plantillas modificadas más recientemente.",
+        "use": "Usar como idea",
+        "useNamed": "Usar {template} como idea",
+        "empty": {
+            "title": "Todavía no hay plantillas",
+            "description": "Guarda un formato que reutilizas, como un hilo de lanzamiento o un resumen semanal.",
+            "action": "Crear una plantilla"
+        },
+        "editor": {
+            "createTitle": "Nueva plantilla",
+            "editTitle": "Editar plantilla",
+            "description": "Escribe lo que se repite; completa el resto cada vez que la uses.",
+            "title": "Nombre",
+            "titlePlaceholder": "Consejo semanal",
+            "body": "Texto",
+            "bodyPlaceholder": "Gancho, estructura, huecos como [resultado]…",
+            "create": "Guardar plantilla",
+            "delete": "Eliminar plantilla",
+            "deleteTitle": "¿Eliminar esta plantilla?",
+            "deleteDescription": "Desaparece para todas las personas que pueden verla. Las ideas creadas a partir de ella se conservan.",
+            "descriptionLabel": "Descripción",
+            "descriptionPlaceholder": "Una línea para recordar cuándo usarla",
+            "visibility": "Quién puede verla",
+            "workspace": "Todo el workspace",
+            "visibilityHint": "Las plantillas privadas quedan ocultas para tu equipo.",
+            "visibilityFixed": "Quién puede verla se decide al crear la plantilla."
+        },
+        "errors": {
+            "conflict": "Alguien cambió esta plantilla mientras la editabas. Ciérrala y vuelve a abrirla para ver su versión.",
+            "forbidden": "Solo su autor o un propietario pueden hacerlo.",
+            "notFound": "Esta plantilla ya no está disponible.",
+            "invalid": "Revisa lo que escribiste e inténtalo de nuevo.",
+            "generic": "No ha funcionado. Inténtalo de nuevo."
+        },
+        "icons": {
+            "choose": "Elegir un icono",
+            "change": "Cambiar el icono {icon}",
+            "none": "Sin icono"
+        }
+    },
+    "images": {
+        "drop": "Arrastra imágenes aquí o elige archivos. Hasta 5 MB cada una.",
+        "choose": "Elegir archivos",
+        "uploading": "Subiendo…",
+        "alt": "Imagen {number}",
+        "remove": "Quitar la imagen {number}",
+        "notImage": "{name} no es una imagen. Elige un archivo PNG, JPEG, GIF o WebP.",
+        "tooLarge": "{name} pesa más de 5 MB. Elige una imagen más pequeña.",
+        "failed": "No se pudo subir {name}. Inténtalo de nuevo.",
+        "failedGeneric": "No se pudo subir la imagen. Inténtalo de nuevo.",
+        "privateUnavailable": "Las ideas privadas no pueden llevar imágenes, porque las imágenes subidas se comparten con el workspace."
+    },
+    "emoji": {
+        "writing": "Escritura",
+        "work": "Trabajo",
+        "people": "Personas",
+        "learning": "Aprendizaje",
+        "nature": "Naturaleza"
     }
 }

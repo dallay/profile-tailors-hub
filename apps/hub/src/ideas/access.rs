@@ -1,7 +1,7 @@
 //! Who may do what in the content garden (`docs/architecture/ideas-content-garden.md`).
 //!
-//! Ideas follow Social's ownership rules: an idea is shared with its workspace or private to its
-//! author, and another author's private idea answers 404 for everyone, owners included. Groups and
+//! Ideas and templates follow Social's ownership rules: each is shared with its workspace or private
+//! to its author, and another author's private one answers 404 for everyone, owners included. Groups and
 //! tags belong to the workspace: anyone may add or rename one, and only whoever added it or an
 //! owner may delete it.
 
@@ -16,11 +16,12 @@ use laravel::db::Transaction;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
-    /// Read the board or an idea on it.
+    /// Read the board, an idea or a template.
     View,
-    /// Write an idea, move it, or tag it.
-    EditIdea,
-    DeleteIdea,
+    /// Write an idea or a template; move or tag an idea.
+    Edit,
+    /// Delete an idea or a template.
+    Delete,
     /// Add or rename a group or a tag.
     EditBoard,
     /// Delete a group or a tag.
@@ -33,8 +34,8 @@ pub(crate) fn decide(actor: uuid::Uuid, role: Role, action: Action, row: Option<
         return Decision::Hidden;
     }
     let allowed = match action {
-        Action::View | Action::EditIdea | Action::EditBoard => true,
-        Action::DeleteIdea | Action::DeleteBoardItem => own || role == Role::Owner,
+        Action::View | Action::Edit | Action::EditBoard => true,
+        Action::Delete | Action::DeleteBoardItem => own || role == Role::Owner,
     };
     if allowed { Decision::Allow } else { Decision::Forbidden }
 }
@@ -95,7 +96,7 @@ mod tests {
 
     #[test]
     fn another_authors_private_idea_is_hidden_even_from_owners() {
-        for action in [Action::View, Action::EditIdea, Action::DeleteIdea] {
+        for action in [Action::View, Action::Edit, Action::Delete] {
             assert_eq!(
                 decide(ME, Role::Owner, action, row(OTHER, Visibility::Private)),
                 Decision::Hidden
@@ -106,14 +107,11 @@ mod tests {
     #[test]
     fn members_edit_shared_ideas_but_delete_only_their_own() {
         let shared = row(OTHER, Visibility::Workspace);
-        assert_eq!(decide(ME, Role::Member, Action::EditIdea, shared), Decision::Allow);
+        assert_eq!(decide(ME, Role::Member, Action::Edit, shared), Decision::Allow);
+        assert_eq!(decide(ME, Role::Member, Action::Delete, shared), Decision::Forbidden);
+        assert_eq!(decide(ME, Role::Owner, Action::Delete, shared), Decision::Allow);
         assert_eq!(
-            decide(ME, Role::Member, Action::DeleteIdea, shared),
-            Decision::Forbidden
-        );
-        assert_eq!(decide(ME, Role::Owner, Action::DeleteIdea, shared), Decision::Allow);
-        assert_eq!(
-            decide(ME, Role::Member, Action::DeleteIdea, row(ME, Visibility::Private)),
+            decide(ME, Role::Member, Action::Delete, row(ME, Visibility::Private)),
             Decision::Allow
         );
     }

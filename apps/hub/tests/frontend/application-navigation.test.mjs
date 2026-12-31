@@ -126,6 +126,9 @@ test('active product and contextual item follow route and supported query state'
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=month', itemFor('social', 'calendar')), true);
     assert.equal(navigation.productForUrl('/w/42/ideas'), 'ideas');
     assert.equal(navigation.isContextItemActive('/w/42/ideas', itemFor('ideas', 'ideas')), true);
+    assert.equal(navigation.productForUrl('/w/42/ideas/templates'), 'ideas');
+    assert.equal(navigation.isContextItemActive('/w/42/ideas/templates', itemFor('ideas', 'templates')), true);
+    assert.equal(navigation.isContextItemActive('/w/42/ideas/templates', itemFor('ideas', 'ideas')), false);
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=queue', itemFor('social', 'queue')), true);
     assert.equal(
         navigation.isContextItemActive('/w/42/publishing?view=preferences', itemFor('social', 'preferences')),

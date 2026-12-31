@@ -19,6 +19,9 @@ const imports = {
     'vue-i18n': stub('export const useI18n = () => ({ t: (key) => key });'),
     '@/features/ideas/domain/board': new URL('features/ideas/domain/board.ts', app).href,
     '@/lib/workspace-requests': requests,
+    '@/features/ideas/composables/useRequestErrors': stub(
+        'export const useRequestErrors = () => ({ explain: () => "failed" });',
+    ),
 };
 const hooks = registerHooks({
     resolve(specifier, context, next) {

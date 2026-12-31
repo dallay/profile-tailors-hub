@@ -204,6 +204,12 @@ export function contextNavigation(
                             href: `${base}/ideas`,
                             icon: 'lightbulb',
                         },
+                        {
+                            id: 'templates',
+                            label: 'common.navigation.items.ideaTemplates',
+                            href: `${base}/ideas/templates`,
+                            icon: 'file',
+                        },
                     ],
                 },
             ];

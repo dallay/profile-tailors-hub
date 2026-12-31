@@ -2,6 +2,7 @@ import { router } from '@inertiajs/vue3';
 import { computed, ref, watch, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { moveIdea, type IdeaBoard, type IdeaCard, type IdeaGroup, type TagColor } from '@/features/ideas/domain/board';
+import { useRequestErrors } from '@/features/ideas/composables/useRequestErrors';
 import { post, RequestError } from '@/lib/workspace-requests';
 
 /** What the editor saves; `revision` is set when it changes an idea that exists. */
@@ -9,6 +10,8 @@ export type IdeaInput = {
     title: string;
     body: string;
     tagIds: string[];
+    mediaIds: string[];
+    /** The column: always for a new idea, and for an edit only when it moves there. */
     groupId?: string | null;
     private?: boolean;
     revision?: number;
@@ -41,22 +44,7 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
     );
     const shown = computed<IdeaBoard>(() => ({ ...board.value, ideas: ideas.value }));
     const base = computed(() => `/w/${workspaceId.value}/ideas`);
-
-    function explain(reason: unknown): string {
-        const status = reason instanceof RequestError ? reason.status : 0;
-        if (status === 409) return t('ideas.errors.conflict');
-        if (status === 403) return t('ideas.errors.forbidden');
-        if (status === 404) return t('ideas.errors.notFound');
-        if (status === 422) return firstError(reason) ?? t('ideas.errors.invalid');
-        return t('ideas.errors.generic');
-    }
-
-    function firstError(reason: unknown): string | undefined {
-        const body = reason instanceof RequestError ? reason.body : undefined;
-        const errors = (body as { errors?: Record<string, string[] | string> } | undefined)?.errors;
-        const first = errors && Object.values(errors)[0];
-        return Array.isArray(first) ? first[0] : first;
-    }
+    const { explain } = useRequestErrors('ideas.errors');
 
     /** Asks the server for the board again; false when no new board arrived. */
     function reload(): Promise<boolean> {
@@ -115,9 +103,15 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
     let creationAttempt: { fingerprint: string; key: string } | undefined;
 
     function save(id: string | null, input: IdeaInput, editorSession: number) {
-        const data = { title: input.title, body: input.body, tag_ids: input.tagIds };
-        return run(() => {
-            if (id) return send(`/${id}`, { ...data, revision: input.revision });
+        const data = { title: input.title, body: input.body, tag_ids: input.tagIds, media_ids: input.mediaIds };
+        return run(async () => {
+            if (id) {
+                await send(`/${id}`, { ...data, revision: input.revision });
+                // Moving is its own request: it goes to the end of the new column.
+                if (input.groupId !== undefined)
+                    await send(`/${id}/placement`, { group_id: input.groupId, before: null });
+                return;
+            }
 
             const creation = { ...data, group_id: input.groupId ?? null, private: input.private ?? false };
             const fingerprint = JSON.stringify([workspaceId.value, editorSession, creation]);

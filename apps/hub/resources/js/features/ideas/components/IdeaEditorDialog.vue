@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import { Plus, Trash2 } from '@lucide/vue';
-import { computed, ref, useId, watch } from 'vue';
+import { Smile, Trash2 } from '@lucide/vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -17,11 +17,14 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
+import EmojiGrid from '@/features/ideas/components/EmojiGrid.vue';
+import IdeaImages from '@/features/ideas/components/IdeaImages.vue';
 import TagBadge from '@/features/ideas/components/TagBadge.vue';
+import TagPicker from '@/features/ideas/components/TagPicker.vue';
 import type { IdeaDetail, IdeaInput } from '@/features/ideas/composables/useIdeaBoard';
-import { tagColors, type IdeaTag, type TagColor } from '@/features/ideas/domain/board';
-import { cn } from '@/lib/utils';
+import type { IdeaTag, TagColor } from '@/features/ideas/domain/board';
 
 const props = defineProps<{
     open: boolean;
@@ -34,6 +37,8 @@ const props = defineProps<{
     destinations: { id: string | null; label: string }[];
     busy: boolean;
     error: string | null;
+    workspaceId: string;
+    csrfToken: string;
     load: (id: string) => Promise<IdeaDetail | null>;
     createTag: (name: string, color: TagColor) => Promise<string | null>;
 }>();
@@ -45,22 +50,26 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const ids = { title: useId(), body: useId(), group: useId(), private: useId(), tag: useId(), color: useId() };
+const ids = { title: useId(), body: useId(), group: useId(), private: useId() };
 
 const loading = ref(false);
 const title = ref('');
 const body = ref('');
 const tagIds = ref<string[]>([]);
+const mediaIds = ref<string[]>([]);
 const group = ref<string>('');
+const startingGroup = ref<string>('');
 const hidden = ref(false);
 const revision = ref<number | undefined>();
 const source = ref<string | null>(null);
-const newTag = ref('');
-const newColor = ref<TagColor>('blue');
 const confirming = ref(false);
+const emojiOpen = ref(false);
+const notes = ref<{ $el: HTMLTextAreaElement } | null>(null);
+const titleField = ref<{ $el: HTMLInputElement } | null>(null);
 
 const editing = computed(() => props.ideaId !== null);
 const empty = computed(() => !title.value.trim() && !body.value.trim());
+const chosenTags = computed(() => props.tags.filter((tag) => tagIds.value.includes(tag.id)));
 const sourceHost = computed(() => {
     try {
         return source.value ? new URL(source.value).host : null;
@@ -81,11 +90,12 @@ watch(
         title.value = '';
         body.value = '';
         tagIds.value = [];
+        mediaIds.value = [];
         group.value = props.groupId ?? '';
+        startingGroup.value = group.value;
         hidden.value = false;
         revision.value = undefined;
         source.value = null;
-        newTag.value = '';
         if (!id) return;
         loading.value = true;
         const idea = await props.load(id);
@@ -95,11 +105,32 @@ watch(
         title.value = idea.title;
         body.value = idea.body;
         tagIds.value = [...idea.tagIds];
+        mediaIds.value = [...idea.mediaIds];
+        group.value = idea.groupId ?? '';
+        startingGroup.value = group.value;
+        hidden.value = idea.visibility === 'private';
         revision.value = idea.revision;
         source.value = idea.sourceUrl;
     },
     { immediate: true },
 );
+
+// The dialog would focus its first control (the column, or Delete when editing); writing starts at
+// the title, once an idea being edited has loaded.
+watch(
+    () => props.open && !loading.value,
+    async (ready) => {
+        if (!ready) return;
+        await nextTick();
+        titleField.value?.$el.focus();
+    },
+);
+
+/** Keeps focus inside the dialog until the title can take it; the page behind is hidden. */
+function holdFocus(event: Event) {
+    event.preventDefault();
+    (event.target as HTMLElement | null)?.focus();
+}
 
 // A tag someone deleted meanwhile leaves the selection, or every save would be refused.
 watch(
@@ -110,27 +141,34 @@ watch(
     },
 );
 
-function toggle(id: string) {
-    tagIds.value = tagIds.value.includes(id) ? tagIds.value.filter((tag) => tag !== id) : [...tagIds.value, id];
+async function createTag(name: string, color: TagColor) {
+    const current = session;
+    const id = await props.createTag(name, color);
+    return current === session ? id : null;
 }
 
-async function addTag() {
-    const name = newTag.value.trim();
-    if (!name) return;
-    const current = session;
-    const id = await props.createTag(name, newColor.value);
-    if (!id || current !== session) return;
-    tagIds.value = [...tagIds.value, id];
-    newTag.value = '';
+/** Puts the emoji where the cursor is in the notes, and leaves the cursor after it. */
+async function insertEmoji(emoji: string) {
+    emojiOpen.value = false;
+    const field = notes.value?.$el;
+    const start = field?.selectionStart ?? body.value.length;
+    const end = field?.selectionEnd ?? start;
+    body.value = body.value.slice(0, start) + emoji + body.value.slice(end);
+    await nextTick();
+    field?.focus();
+    field?.setSelectionRange(start + emoji.length, start + emoji.length);
 }
 
 function submit() {
     if (empty.value || props.busy || loading.value) return;
+    const moved = group.value !== startingGroup.value;
     emit('save', {
         title: title.value.trim(),
         body: body.value,
         tagIds: tagIds.value,
-        groupId: group.value || null,
+        mediaIds: mediaIds.value,
+        // A new idea always names its column; an edit only when it moves.
+        groupId: !editing.value || moved ? group.value || null : undefined,
         private: hidden.value,
         revision: revision.value,
     });
@@ -139,10 +177,32 @@ function submit() {
 
 <template>
     <Dialog :open="open" @update:open="emit('update:open', $event)">
-        <DialogContent class="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-            <DialogHeader class="border-b px-5 py-4 pr-12">
-                <DialogTitle>{{ editing ? t('ideas.editor.editTitle') : t('ideas.editor.createTitle') }}</DialogTitle>
-                <DialogDescription>{{ t('ideas.editor.description') }}</DialogDescription>
+        <DialogContent
+            class="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+            @open-auto-focus="holdFocus"
+        >
+            <DialogHeader class="flex-row flex-wrap items-center gap-3 border-b px-5 py-3 pr-12">
+                <div class="mr-auto">
+                    <DialogTitle>{{
+                        editing ? t('ideas.editor.editTitle') : t('ideas.editor.createTitle')
+                    }}</DialogTitle>
+                    <DialogDescription class="sr-only">{{ t('ideas.editor.description') }}</DialogDescription>
+                </div>
+                <template v-if="!loading">
+                    <Field class="w-auto">
+                        <FieldLabel :for="ids.group" :text="t('ideas.editor.group')" class="sr-only" />
+                        <NativeSelect :id="ids.group" v-model="group" size="sm">
+                            <NativeSelectOption
+                                v-for="place in destinations"
+                                :key="place.id ?? ''"
+                                :value="place.id ?? ''"
+                            >
+                                {{ place.label }}
+                            </NativeSelectOption>
+                        </NativeSelect>
+                    </Field>
+                    <TagPicker v-model="tagIds" :create-tag="createTag" :tags="tags" />
+                </template>
             </DialogHeader>
             <div :aria-busy="loading" class="grid gap-5 overflow-y-auto px-5 py-4">
                 <p v-if="loading" aria-live="polite" class="text-sm text-muted-foreground">
@@ -153,104 +213,83 @@ function submit() {
                         <FieldLabel :for="ids.title" :text="t('ideas.editor.title')" />
                         <Input
                             :id="ids.title"
+                            ref="titleField"
                             v-model="title"
                             :placeholder="t('ideas.editor.titlePlaceholder')"
                             autocomplete="off"
                             maxlength="200"
                             @keydown.enter.prevent="submit"
                         />
+                        <ul
+                            v-if="chosenTags.length"
+                            :aria-label="t('ideas.editor.tags')"
+                            class="flex flex-wrap gap-1.5"
+                        >
+                            <li v-for="tag in chosenTags" :key="tag.id">
+                                <TagBadge :color="tag.color" :name="tag.name" />
+                            </li>
+                        </ul>
                     </Field>
                     <Field>
                         <FieldLabel :for="ids.body" :text="t('ideas.editor.body')" />
                         <Textarea
                             :id="ids.body"
+                            ref="notes"
                             v-model="body"
                             :placeholder="t('ideas.editor.bodyPlaceholder')"
-                            class="min-h-40"
+                            class="min-h-48"
                             maxlength="20000"
                         />
-                        <FieldDescription v-if="sourceHost">
+                        <div class="flex items-center gap-2">
+                            <Popover v-model:open="emojiOpen">
+                                <PopoverTrigger as-child>
+                                    <Button size="sm" type="button" variant="ghost">
+                                        <Smile data-icon="inline-start" />{{ t('ideas.editor.insertEmoji') }}
+                                    </Button>
+                                </PopoverTrigger>
+                                <PopoverContent align="start" class="w-auto">
+                                    <EmojiGrid @pick="insertEmoji" />
+                                </PopoverContent>
+                            </Popover>
                             <a
+                                v-if="sourceHost"
                                 :href="source ?? undefined"
-                                class="underline underline-offset-2"
+                                class="ml-auto text-sm text-muted-foreground underline underline-offset-2"
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >
                                 {{ t('ideas.editor.source', { source: sourceHost }) }}
                             </a>
-                        </FieldDescription>
+                        </div>
                     </Field>
                     <FieldSet>
-                        <FieldLegend variant="label">{{ t('ideas.editor.tags') }}</FieldLegend>
-                        <div v-if="tags.length" class="flex flex-wrap gap-1.5">
-                            <button
-                                v-for="tag in tags"
-                                :key="tag.id"
-                                :aria-pressed="tagIds.includes(tag.id)"
-                                :class="
-                                    cn(
-                                        'rounded-md ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                                        tagIds.includes(tag.id) && 'ring-2 ring-primary ring-offset-1',
-                                        !tagIds.includes(tag.id) && 'opacity-60 hover:opacity-100',
-                                    )
-                                "
-                                type="button"
-                                @click="toggle(tag.id)"
-                            >
-                                <TagBadge :color="tag.color" :name="tag.name" />
-                            </button>
-                        </div>
-                        <div class="flex flex-wrap items-end gap-2">
-                            <Field class="min-w-40 flex-1">
-                                <FieldLabel :for="ids.tag" :text="t('ideas.editor.newTag')" class="sr-only" />
-                                <Input
-                                    :id="ids.tag"
-                                    v-model="newTag"
-                                    :placeholder="t('ideas.editor.newTag')"
-                                    maxlength="40"
-                                    @keydown.enter.prevent="addTag"
-                                />
-                            </Field>
-                            <Field class="w-36">
-                                <FieldLabel :for="ids.color" :text="t('ideas.editor.tagColor')" class="sr-only" />
-                                <NativeSelect :id="ids.color" v-model="newColor">
-                                    <NativeSelectOption v-for="color in tagColors" :key="color" :value="color">
-                                        {{ t(`ideas.colors.${color}`) }}
-                                    </NativeSelectOption>
-                                </NativeSelect>
-                            </Field>
-                            <Button :disabled="!newTag.trim()" type="button" variant="outline" @click="addTag">
-                                <Plus data-icon="inline-start" />{{ t('ideas.editor.addTag') }}
-                            </Button>
-                        </div>
+                        <FieldLegend variant="label">{{ t('ideas.editor.images') }}</FieldLegend>
+                        <IdeaImages
+                            v-model="mediaIds"
+                            :csrf-token="csrfToken"
+                            :unavailable="hidden ? t('ideas.images.privateUnavailable') : null"
+                            :workspace-id="workspaceId"
+                        />
                     </FieldSet>
-                    <template v-if="!editing">
-                        <Field>
-                            <FieldLabel :for="ids.group" :text="t('ideas.editor.group')" />
-                            <NativeSelect :id="ids.group" v-model="group">
-                                <NativeSelectOption
-                                    v-for="place in destinations"
-                                    :key="place.id ?? ''"
-                                    :value="place.id ?? ''"
-                                >
-                                    {{ place.label }}
-                                </NativeSelectOption>
-                            </NativeSelect>
-                        </Field>
-                        <Field orientation="horizontal">
-                            <Checkbox :id="ids.private" v-model="hidden" />
-                            <div class="grid gap-1">
-                                <FieldLabel :for="ids.private" :text="t('ideas.editor.private')" class="font-normal" />
-                                <FieldDescription>{{ t('ideas.editor.privateHint') }}</FieldDescription>
-                            </div>
-                        </Field>
-                    </template>
+                    <Field v-if="!editing" orientation="horizontal">
+                        <Checkbox :id="ids.private" v-model="hidden" :disabled="mediaIds.length > 0" />
+                        <div class="grid gap-1">
+                            <FieldLabel :for="ids.private" :text="t('ideas.editor.private')" class="font-normal" />
+                            <FieldDescription>
+                                {{
+                                    mediaIds.length
+                                        ? t('ideas.editor.privateWithImages')
+                                        : t('ideas.editor.privateHint')
+                                }}
+                            </FieldDescription>
+                        </div>
+                    </Field>
                 </FieldGroup>
                 <Alert v-if="error" variant="destructive">
                     <AlertDescription>{{ error }}</AlertDescription>
                 </Alert>
             </div>
-            <DialogFooter class="border-t px-5 py-3 sm:justify-between">
+            <DialogFooter class="m-0 border-t px-5 py-3 sm:justify-between">
                 <Button
                     v-if="editing && canDelete"
                     :aria-label="t('ideas.editor.delete')"
