@@ -29,9 +29,8 @@ const langLabel = t.nav.langSwitchLabel;
         includeAppJsonLd
         surface="marketing-home"
 >
+    <Nav langSwitch={t.nav.langSwitch} langHref={langHref} langLabel={langLabel} locale={locale}/>
     <main id="main-content" class="relative" data-surface="marketing-home" tabindex="-1">
-        <Nav langSwitch={t.nav.langSwitch} langHref={langHref} langLabel={langLabel} locale={locale}/>
-
         <Hero locale={locale}/>
 
         <Features locale={locale} id="product" title={t.features.title} items={t.features.items}/>
