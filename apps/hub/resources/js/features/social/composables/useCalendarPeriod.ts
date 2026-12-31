@@ -21,12 +21,6 @@ export function useCalendarPeriod(view: Ref<PublishingView>, zone: Ref<string>) 
     const todayDate = computed(() => calendarDate(today.value));
     const cursor = shallowRef(calendarDate(today.value));
     const dates = computed(() => plannerDates(cursor.value, view.value === 'month' ? 'month' : 'week'));
-    /**
-     * Set while a visit to another view is on its way. That visit carries its own window, so the
-     * calendar must not chase the cursor it moved: from the month, opening a day of the next month
-     * would otherwise load that month and cancel the visit to the week.
-     */
-    const navigating = shallowRef(false);
 
     function format(date: CalendarDate, options: Intl.DateTimeFormatOptions) {
         return formatCalendarDate(date, locale.value, options);
@@ -53,7 +47,7 @@ export function useCalendarPeriod(view: Ref<PublishingView>, zone: Ref<string>) 
     let calendarRequest: { cancel: () => void } | undefined;
     watch(
         () =>
-            !navigating.value && (view.value === 'week' || view.value === 'month')
+            view.value === 'week' || view.value === 'month'
                 ? { ...calendarWindow(dates.value, zone.value), zone: zone.value, url: page.url }
                 : null,
         (window) => {
@@ -118,7 +112,6 @@ export function useCalendarPeriod(view: Ref<PublishingView>, zone: Ref<string>) 
     return {
         cursor,
         dates,
-        navigating,
         periodLabel,
         loading,
         tick,
