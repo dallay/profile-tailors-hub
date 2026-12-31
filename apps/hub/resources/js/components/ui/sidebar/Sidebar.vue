@@ -17,12 +17,13 @@ const props = withDefaults(defineProps<SidebarProps>(), {
     collapsible: 'offcanvas',
 });
 
-const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+const { isMobile, state, openMobile, setOpenMobile, sidebarId } = useSidebar();
 </script>
 
 <template>
     <div
         v-if="collapsible === 'none'"
+        :id="sidebarId"
         :class="cn('bg-sidebar text-sidebar-foreground flex w-(--sidebar-width) flex-col', props.class)"
         data-slot="sidebar"
         v-bind="$attrs"
@@ -32,6 +33,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
     <Sheet v-else-if="isMobile" :open="openMobile" v-bind="$attrs" @update:open="setOpenMobile">
         <SheetContent
+            :id="sidebarId"
             :side="side"
             :style="{
                 '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
@@ -75,6 +77,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
             data-slot="sidebar-gap"
         />
         <div
+            :id="sidebarId"
             :class="
                 cn(
                     'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex',

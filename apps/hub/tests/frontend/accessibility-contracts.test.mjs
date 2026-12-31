@@ -203,3 +203,55 @@ test('platform admin exposes delivery health as unavailable without blocking oth
     assert.match(platformAdmin, /<section v-else-if="deliveryHealth"/);
     assert.match(platformAdmin, /<output v-else/);
 });
+
+test('sidebar primitives expose expanded state and controls linkage without permanent hover fill', () => {
+    const provider = source('../../resources/js/components/ui/sidebar/SidebarProvider.vue');
+    const utils = source('../../resources/js/components/ui/sidebar/utils.ts');
+    const sidebar = source('../../resources/js/components/ui/sidebar/Sidebar.vue');
+    const trigger = source('../../resources/js/components/ui/sidebar/SidebarTrigger.vue');
+
+    assert.match(utils, /\bsidebarId: string;/);
+    assert.match(provider, /\bconst sidebarId = useId\(\);/);
+    assert.match(provider, /provideSidebarContext\(\{[\s\S]*?\bsidebarId\b[\s\S]*?\}\)/);
+    assert.equal(sidebar.match(/:id="sidebarId"/g)?.length, 3);
+    assert.match(trigger, /:aria-controls="sidebarId"/);
+    assert.match(trigger, /:aria-expanded="isMobile \? openMobile : open"/);
+    assert.match(trigger, /aria-expanded:bg-transparent/);
+});
+
+test('weekly publishing calendar exposes ARIA grid roles and forced-colors-safe inset focus ring', () => {
+    const calendar = source('../../resources/js/features/social/components/PublishingWeekCalendar.vue');
+
+    assert.match(calendar, /<table\b[^>]*\brole="grid"/);
+    assert.match(calendar, /<thead\b[^>]*\brole="rowgroup"/);
+    assert.match(calendar, /<tbody\b[^>]*\brole="rowgroup"/);
+    assert.match(calendar, /<tr\b[\s\S]*?\brole="row"/);
+    assert.match(calendar, /<th\b[^>]*\brole="columnheader"/);
+    assert.match(calendar, /<th\b[\s\S]*?\brole="rowheader"/);
+    assert.match(calendar, /<td\b[\s\S]*?\brole="gridcell"/);
+    assert.match(
+        calendar,
+        /focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-transparent/,
+    );
+});
+
+test('workspace tour dialog links title and description via stable IDs with fallback label', () => {
+    const tour = source('../../resources/js/components/dashboard/WorkspaceTour.vue');
+
+    assert.match(tour, /\bconst tourId = useId\(\);/);
+    assert.match(tour, /title\.id = titleId;/);
+    assert.match(tour, /description\.id = descriptionId;/);
+    assert.match(tour, /wrapper\.setAttribute\('aria-labelledby', titleId\)/);
+    assert.match(tour, /wrapper\.setAttribute\('aria-describedby', descriptionId\)/);
+    assert.match(tour, /wrapper\.setAttribute\('aria-label', t\('dashboard\.tour\.launch'\)\)/);
+});
+
+test('error page sets an escaped localized title and app.html defines a fallback inertia title', () => {
+    const errorPage = source('../../resources/js/pages/Error.vue');
+    const rootHtml = source('../../resources/views/app.html');
+
+    assert.match(errorPage, /import \{ Head, Link, usePage \} from '@inertiajs\/vue3';/);
+    assert.match(errorPage, /import \{ escapeHeadText \} from '@\/lib\/head-text';/);
+    assert.match(errorPage, /<Head><title>\{\{ escapeHeadText\(pageTitle\) \}\}<\/title><\/Head>/);
+    assert.match(rootHtml, /<title inertia>Profile Tailors Hub<\/title>/);
+});

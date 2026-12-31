@@ -10,12 +10,19 @@ const props = defineProps<{
     class?: HTMLAttributes['class'];
 }>();
 
-const { toggleSidebar } = useSidebar();
+const { isMobile, open, openMobile, sidebarId, toggleSidebar } = useSidebar();
 </script>
 
 <template>
     <Button
-        :class="cn('', props.class)"
+        :aria-controls="sidebarId"
+        :aria-expanded="isMobile ? openMobile : open"
+        :class="
+            cn(
+                'aria-expanded:bg-transparent aria-expanded:text-current hover:aria-expanded:bg-muted hover:aria-expanded:text-foreground dark:hover:aria-expanded:bg-muted/50',
+                props.class,
+            )
+        "
         data-sidebar="trigger"
         data-slot="sidebar-trigger"
         size="icon-sm"
