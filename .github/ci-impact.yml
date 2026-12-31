@@ -1,0 +1,24 @@
+# Unknown, shared, and root build inputs match all filters. Only proven
+# independent paths may be excluded; app Markdown is intentionally not excluded.
+integration: &non_docs
+    - '**'
+    - '!README.md'
+    - '!CONTRIBUTING.md'
+    - '!SECURITY.md'
+    - '!CODE_OF_CONDUCT.md'
+    - '!ACCESSIBILITY.md'
+    - '!docs/README.md'
+    - '!docs/threat-model.md'
+    - '!docs/architecture/**/*.md'
+    - '!docs/testing/**/*.md'
+    - '!docs/evidence/**/*.md'
+    - '!docs/brand/*.md'
+rust:
+    - *non_docs
+    - '!apps/marketing/**'
+    - '!shared/web/**'
+marketing:
+    - *non_docs
+    - '!apps/hub/**'
+    - '!apps/links-redirect/**'
+    - '!crates/**'

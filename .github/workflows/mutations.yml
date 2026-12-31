@@ -5,6 +5,8 @@ on:
         branches: [main]
     # Required by the main ruleset; do not skip the workflow by path.
     pull_request:
+    merge_group:
+        types: [checks_requested]
     workflow_dispatch:
         inputs:
             scope:
@@ -51,23 +53,35 @@ jobs:
             CARGO_TERM_COLOR: always
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Plan affected checks
+              id: impact
+              uses: ./.github/actions/ci-impact
 
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+              if: steps.impact.outputs.rust == 'true'
               with:
                   rust-version: "1.99.0"
                   components: ""
                   cache: "false"
 
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+              if: steps.impact.outputs.rust == 'true'
               with:
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
             - name: Install cargo-mutants
+              if: steps.impact.outputs.rust == 'true'
               uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
               with:
                   tool: cargo-mutants@27.1.0
 
             - name: Run the selected domain mutation scope
+              if: steps.impact.outputs.rust == 'true'
               env:
                   MUTATION_SCOPE: ${{ inputs.scope || 'critical' }}
               shell: bash
@@ -86,7 +100,7 @@ jobs:
                 cargo mutants "${args[@]}" --in-place
 
             - name: Upload mutation evidence
-              if: always()
+              if: always() && steps.impact.outputs.rust == 'true'
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: domain-mutation-results
