@@ -13,9 +13,12 @@ use laravel::db::{FromRow, Transaction};
 use serde::Serialize;
 
 pub(crate) const PAGE_SIZE: usize = 50;
-/// The widest calendar window a request may ask for: a month view with its leading and trailing
-/// weeks spans at most 42 days, plus a day either side for any time zone.
-const MAX_WINDOW: i64 = 44 * 86_400;
+/// The widest window a month view may ask for: with its leading and trailing weeks it spans at
+/// most 42 days, plus a day either side for any time zone.
+const MAX_MONTH_WINDOW: i64 = 44 * 86_400;
+/// The widest window a week view may ask for: 7 days plus a day either side. A week lists up to
+/// [`WEEK_PER_DAY`] posts a day, so a month-wide week window would return thousands of bodies.
+const MAX_WEEK_WINDOW: i64 = 9 * 86_400;
 /// Posts shown per local day: a month cell lists three, a week column more before it says how
 /// many it left out.
 const MONTH_PER_DAY: i64 = 3;
@@ -102,11 +105,15 @@ impl Window {
                     let (Some(from), Some(to)) = (instant(from), instant(to)) else {
                         return Err(invalid());
                     };
+                    let (max, per_day) = if view == "month" {
+                        (MAX_MONTH_WINDOW, MONTH_PER_DAY)
+                    } else {
+                        (MAX_WEEK_WINDOW, WEEK_PER_DAY)
+                    };
                     let span = to.checked_sub(from);
-                    if !known || !span.is_some_and(|span| (1..=MAX_WINDOW).contains(&span)) {
+                    if !known || !span.is_some_and(|span| (1..=max).contains(&span)) {
                         return Err(invalid());
                     }
-                    let per_day = if view == "month" { MONTH_PER_DAY } else { WEEK_PER_DAY };
                     Ok(Self::Calendar {
                         from,
                         to,
