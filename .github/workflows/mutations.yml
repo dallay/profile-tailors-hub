@@ -29,13 +29,13 @@ jobs:
             postgres:
                 image: postgres:18-alpine
                 env:
-                    POSTGRES_DB: laravel
+                    POSTGRES_DB: profiletailors
                     POSTGRES_USER: postgres
                     POSTGRES_PASSWORD: postgres
                 ports:
                     - 5433:5432
                 options: >-
-                  --health-cmd "pg_isready -U postgres -d laravel"
+                  --health-cmd "pg_isready -U postgres -d profiletailors"
                   --health-interval 5s
                   --health-timeout 5s
                   --health-retries 10

@@ -1,0 +1,192 @@
+import type { Hold } from './queue';
+
+export type PublishingChannelKey = 'linkedin' | 'threads';
+export type PublishingNetworkFilter = PublishingChannelKey | 'all';
+/** When the composer sends a post: now, in the next free queue slot, or at a chosen time. */
+export type ScheduleMode = 'now' | 'next' | 'custom';
+export type DeliveryTarget = 'live' | 'wiremock' | 'simulated' | null;
+
+/** What the server says a network accepts; see `domain::Capability`. */
+export type PublishingCapability = {
+    network: PublishingChannelKey;
+    maxCharacters: number;
+    characterCount: 'unicode_scalar_values';
+    maxMedia?: number;
+    mediaTypes?: string[];
+    maxMediaBytes?: number;
+    maxMediaPixels?: number;
+};
+
+export type ChannelSchedule = {
+    enabled: boolean;
+    timeZone: string;
+    slots: { weekday: number; localTime: string }[];
+};
+
+export type ChannelMetadata = {
+    network: PublishingChannelKey;
+    connected: boolean;
+    /** The account the reader's posts on this channel go out through unless they pick another. */
+    account?: string | null;
+    /** Whether the reader may change that account's posting schedule. */
+    scheduleEditable?: boolean;
+    driver: string;
+    deliveryTarget: DeliveryTarget;
+    schedule: ChannelSchedule;
+    upcomingSlots: number[];
+    heldSlots: Hold[];
+    capabilities: PublishingCapability;
+};
+
+export type ChannelMap = Record<PublishingChannelKey, ChannelMetadata>;
+
+export type PostTextStatus = { count: number; max: number; empty: boolean; over: boolean };
+
+/** What one channel's post carries of its own; anything left out follows the shared post. */
+export type ChannelDraft = { body?: string; mediaIds?: string[] };
+
+export type MediaStatus = { count: number; max: number; over: boolean };
+
+/** One channel's post as it will be sent, measured against that channel's own rules. */
+export type ChannelEvaluation = {
+    network: PublishingChannelKey;
+    body: string;
+    mediaIds: string[];
+    customized: boolean;
+    status: PostTextStatus;
+    media: MediaStatus;
+};
+
+const networkNames: Record<string, string> = { linkedin: 'LinkedIn', threads: 'Threads' };
+
+/** A new post goes to every channel it can, unless it was started from one chosen channel. */
+export function defaultChannels<T extends string>(selectable: readonly T[], chosen: string | null): T[] {
+    const only = selectable.filter((network) => network === chosen);
+    return only.length ? only : [...selectable];
+}
+
+export function channelDisplayName(network: string): string {
+    return networkNames[network] ?? network.charAt(0).toUpperCase() + network.slice(1);
+}
+
+/** The networks the server offers, in its order: a network it adds appears without a client change. */
+export function channelNetworks(channels: Partial<ChannelMap>): PublishingChannelKey[] {
+    return Object.keys(channels) as PublishingChannelKey[];
+}
+
+/** Networks the platform has set up that the reader has not connected yet: what "Connect" offers. */
+export function connectableNetworks(channels: Partial<ChannelMap>): PublishingChannelKey[] {
+    return channelNetworks(channels).filter((network) => {
+        const channel = channels[network];
+        return channel !== undefined && channel.driver !== 'disabled' && !channel.connected;
+    });
+}
+
+/** The networks the reader has connected a profile for. */
+export function connectedNetworks(channels: ChannelMap): PublishingChannelKey[] {
+    return channelNetworks(channels).filter((network) => channels[network].connected);
+}
+
+/**
+ * Measures post text the way the server validates it: surrounding whitespace is trimmed and
+ * characters are Unicode scalar values, so an emoji counts once, not as two UTF-16 units.
+ */
+export function postText(text: string, capability: Pick<PublishingCapability, 'maxCharacters'>): PostTextStatus {
+    // Code points on purpose: the server counts Rust `char`s, not graphemes or UTF-16 units.
+    let count = 0;
+    for (const _ of text.trim()) count++;
+    return {
+        count,
+        max: capability.maxCharacters,
+        empty: count === 0,
+        over: count > capability.maxCharacters,
+    };
+}
+
+/** Resolves the text one channel sends: its own, or the shared text when it has none. */
+export function effectiveChannelBody(
+    sharedBody: string,
+    drafts: Partial<Record<PublishingChannelKey, ChannelDraft>>,
+    channel: PublishingChannelKey,
+): string {
+    return drafts[channel]?.body ?? sharedBody;
+}
+
+/** Measures each selected channel's post, text and images, against that channel's limits. */
+export function evaluateChannels(
+    selected: readonly PublishingChannelKey[],
+    shared: { body: string; mediaIds: readonly string[] },
+    drafts: Partial<Record<PublishingChannelKey, ChannelDraft>>,
+    capabilities: Partial<Record<PublishingChannelKey, Pick<PublishingCapability, 'maxCharacters' | 'maxMedia'>>>,
+): ChannelEvaluation[] {
+    return selected.flatMap((network) => {
+        const capability = capabilities[network];
+        if (!capability) return [];
+        const draft = drafts[network];
+        const body = effectiveChannelBody(shared.body, drafts, network);
+        const mediaIds = [...(draft?.mediaIds ?? shared.mediaIds)];
+        const max = capability.maxMedia ?? 1;
+        return [
+            {
+                network,
+                body,
+                mediaIds,
+                customized: draft?.body !== undefined || draft?.mediaIds !== undefined,
+                status: postText(body, capability),
+                media: { count: mediaIds.length, max, over: mediaIds.length > max },
+            },
+        ];
+    });
+}
+
+/** Returns selected channels that are not yet connected. */
+export function disconnectedChannels(
+    selected: readonly PublishingChannelKey[],
+    channels: Record<PublishingChannelKey, Pick<ChannelMetadata, 'connected'>>,
+): PublishingChannelKey[] {
+    return selected.filter((network) => !channels[network].connected);
+}
+
+/** Returns selected channels that have no free queue slot in the next 14 days. */
+export function unqueueableChannels(
+    selected: readonly PublishingChannelKey[],
+    channels: Record<PublishingChannelKey, Pick<ChannelMetadata, 'upcomingSlots' | 'heldSlots'>>,
+    editingId?: string,
+): PublishingChannelKey[] {
+    return selected.filter((network) => {
+        const taken = new Set(
+            channels[network].heldSlots.filter((hold) => !editingId || hold.post !== editingId).map((hold) => hold.at),
+        );
+        return !channels[network].upcomingSlots.some((slot) => !taken.has(slot));
+    });
+}
+
+/** Only a live delivery target creates a public post, so only that path asks before sending. */
+export function confirmsBeforePublishing(target: DeliveryTarget): boolean {
+    return target === 'live';
+}
+
+export function anyChannelConfirmsPublish(
+    selected: readonly PublishingChannelKey[],
+    channels: Record<PublishingChannelKey, Pick<ChannelMetadata, 'deliveryTarget'>>,
+): boolean {
+    return selected.some((network) => confirmsBeforePublishing(channels[network].deliveryTarget));
+}
+
+export function formatBatchErrors(body: unknown): string | null {
+    if (!body || typeof body !== 'object') return null;
+    const errors = (body as { errors?: unknown }).errors;
+    if (!errors || typeof errors !== 'object') return null;
+    const parts: string[] = [];
+    for (const [key, value] of Object.entries(errors as Record<string, unknown>)) {
+        const prefix = key === 'linkedin' ? 'LinkedIn: ' : key === 'threads' ? 'Threads: ' : '';
+        if (Array.isArray(value)) {
+            for (const item of value) {
+                if (typeof item === 'string' && item.trim()) parts.push(`${prefix}${item}`);
+            }
+        } else if (typeof value === 'string' && value.trim()) {
+            parts.push(`${prefix}${value}`);
+        }
+    }
+    return parts.length ? parts.join(' ') : null;
+}

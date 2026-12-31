@@ -62,6 +62,10 @@ pub(crate) struct Hold {
 pub(crate) struct ChannelSummary {
     pub network: &'static str,
     pub connected: bool,
+    /// The account the reader's posts on this channel go out through unless they pick another.
+    pub account: Option<uuid::Uuid>,
+    /// Whether the reader may change that account's posting schedule.
+    pub schedule_editable: bool,
     pub driver: &'static str,
     pub delivery_target: Option<&'static str>,
     pub schedule: Schedule,
@@ -141,6 +145,8 @@ pub(crate) struct Listed {
     created_by: uuid::Uuid,
     #[serde(skip)]
     scheduled_by: Option<uuid::Uuid>,
+    /// The account it goes out through, once scheduled; editing it keeps that account.
+    account_id: Option<uuid::Uuid>,
 }
 
 /// A post on the posts page, with what the reader may do to it. The flags only shape the page;
@@ -237,21 +243,31 @@ impl Author {
         current: i64,
     ) -> laravel::Result<ChannelSummary> {
         let target = infrastructure::delivery_target(self.threads);
-        let connected = match target {
-            Some(target) => accounts::usable(tx, self, target).await?.is_some(),
-            None => false,
+        // The profile this reader's posts on the channel go out through: their own, or a shared one.
+        let account = accounts::resolve(tx, access, self, None, Lock::Share).await?;
+        let connected = match (&account, target) {
+            (Some(account), Some(target)) => account.delivers(self, target),
+            _ => false,
         };
-        let schedule = schedule::read(tx, self.own_schedule(), false).await?;
+        let schedule_key = account
+            .as_ref()
+            .map_or_else(|| self.own_schedule(), |account| account.schedule(self.workspace));
+        let schedule = schedule::read(tx, schedule_key, false).await?;
         let upcoming_slots = schedule.upcoming_slots(current, QUEUE_HORIZON_DAYS);
-        let held_slots = match accounts::resolve(tx, access, self, None, Lock::Share).await? {
+        let held_slots = match &account {
             Some(account) if !upcoming_slots.is_empty() => {
-                Self::holds(tx, (&account, self.workspace), &upcoming_slots, None, self.user).await?
+                Self::holds(tx, (account, self.workspace), &upcoming_slots, None, self.user).await?
             }
             _ => Vec::new(),
         };
+        let schedule_editable = account
+            .as_ref()
+            .is_none_or(|account| access.allows(Action::EditSchedule, account.grant.row()));
         Ok(ChannelSummary {
             network: self.network(),
             connected,
+            account: account.as_ref().map(|account| account.id),
+            schedule_editable,
             driver: driver(self.threads),
             delivery_target: target,
             schedule,
@@ -302,6 +318,24 @@ impl Author {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, Action::View).await?;
             accounts::remove(tx, access, self.workspace, id).await
+        })
+        .await
+    }
+
+    /// Asks for an early look at an account's profile, as when its picture no longer loads.
+    pub async fn refresh_account_profile(self, id: uuid::Uuid) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            super::profiles::request_refresh(tx, access, (self.workspace, id)).await
+        })
+        .await
+    }
+
+    /// Makes a shared account private to its connector again.
+    pub async fn unshare_account(self, id: uuid::Uuid) -> laravel::Result<()> {
+        db::transaction(async move |tx| {
+            let access = access::authorize(tx, self, Action::View).await?;
+            accounts::unshare(tx, access, self.user, (self.workspace, id)).await
         })
         .await
     }
@@ -670,7 +704,10 @@ pub(crate) async fn read_page(scope: NetworkScope, window: Window) -> laravel::R
         };
         let linkedin = linkedin_author.channel_summary(tx, access, current).await?;
         let threads = threads_author.channel_summary(tx, access, current).await?;
-        let accounts = accounts::visible(tx, access, base.user, base.workspace).await?;
+        let mut accounts = accounts::visible(tx, access, base.user, base.workspace).await?;
+        for account in &mut accounts {
+            account.mark_posting([linkedin.account, threads.account]);
+        }
         let shared = (
             accounts.iter().any(|account| account.shared_for("linkedin")),
             accounts.iter().any(|account| account.shared_for("threads")),
@@ -728,6 +765,8 @@ pub(crate) struct BatchChannel {
     pub driver: Option<String>,
     pub expected_delivery_target: Option<String>,
     pub account: Option<uuid::Uuid>,
+    /// Images for this channel alone; without it the channel uses the batch's shared images.
+    pub media_ids: Option<Vec<uuid::Uuid>>,
 }
 
 #[laravel::input]
@@ -780,6 +819,7 @@ struct PreparedChannel {
     zone: String,
     target: Option<&'static str>,
     account: Option<Account>,
+    images: Vec<uuid::Uuid>,
 }
 
 fn push_error(errors: &mut BTreeMap<String, Vec<String>>, key: &str, message: impl Into<String>) {
@@ -836,7 +876,25 @@ pub(crate) async fn batch_create(
     channels.sort_by(|left, right| left.network.cmp(&right.network));
     let action = input.action;
     let shared_body = input.body;
-    let images = input.media_ids.unwrap_or_else(|| input.media_id.into_iter().collect());
+    let shared_images = input.media_ids.unwrap_or_else(|| input.media_id.into_iter().collect());
+    // The images each channel actually attaches: its own list, or the shared one when it has none.
+    // Shared images every channel replaced are not attached anywhere, so they are not checked.
+    let attached: Vec<&Vec<uuid::Uuid>> = channels
+        .iter()
+        .map(|channel| channel.media_ids.as_ref().unwrap_or(&shared_images))
+        .collect();
+    // Every attached image, each once, so one lookup checks them all.
+    let images: Vec<uuid::Uuid> = attached
+        .iter()
+        .copied()
+        .flatten()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let repeated = attached
+        .iter()
+        .any(|list| list.iter().collect::<BTreeSet<_>>().len() != list.len());
     let image_list = images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
     let requested_due = input.due;
     let requested_zone = input.zone.unwrap_or_else(|| String::from("UTC"));
@@ -868,8 +926,7 @@ pub(crate) async fn batch_create(
             author: user,
             visibility: Visibility::Workspace,
         };
-        let unique: std::collections::HashSet<_> = images.iter().collect();
-        if unique.len() != images.len() {
+        if repeated {
             has_validation = true;
             push_error(&mut errors, "media_ids", "Each image can be attached only once.");
         } else if !images.is_empty() {
@@ -911,6 +968,7 @@ pub(crate) async fn batch_create(
             };
             let net = ch_author.network();
             let cap = capability(threads);
+            let images = channel.media_ids.clone().unwrap_or_else(|| shared_images.clone());
             if images.len() > cap.max_media {
                 has_validation = true;
                 push_error(
@@ -1043,6 +1101,7 @@ pub(crate) async fn batch_create(
                 zone: ch_zone,
                 target,
                 account,
+                images,
             });
         }
 
@@ -1071,7 +1130,7 @@ pub(crate) async fn batch_create(
                 .bind(&item.body)
                 .bind(&item.request_key)
                 .bind(net)
-                .bind(images.first().copied())
+                .bind(item.images.first().copied())
                 .bind(action == "idea")
                 .scalar()
                 .await?;
@@ -1091,14 +1150,15 @@ pub(crate) async fn batch_create(
                 }
                 return Err(laravel::abort(409));
             };
-            if !images.is_empty() {
+            if !item.images.is_empty() {
+                let post_images = item.images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
                 tx.query(
                     "INSERT INTO post_media(post_id,workspace_id,media_id,position)
                      SELECT $1,$2,media::uuid,(position-1)::smallint FROM unnest(string_to_array($3,',')) WITH ORDINALITY AS i(media,position)",
                 )
                 .bind(id)
                 .bind(workspace)
-                .bind(&image_list)
+                .bind(&post_images)
                 .statement()
                 .await?;
             }
@@ -1159,7 +1219,7 @@ pub(crate) async fn overview(
         user,
         threads: false,
     };
-    access::authorize(tx, actor, Action::View).await?;
+    access::authorize_read(tx, actor).await?;
 
     let drafts = tx
         .query(

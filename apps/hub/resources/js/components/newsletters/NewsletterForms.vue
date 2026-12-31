@@ -1,31 +1,25 @@
 <script lang="ts" setup>
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { t } from '@/lib/locale';
 import { useNewsletterWorkspace } from './workspace';
 
 const { publicFormUrl } = useNewsletterWorkspace();
+const { t } = useI18n();
 </script>
 
 <template>
     <article class="max-w-2xl">
         <Card>
             <CardHeader>
-                <CardTitle>{{ t('Public signup form', 'Formulario público de suscripción') }}</CardTitle>
-                <CardDescription
-                    >{{
-                        t(
-                            'This hosted form belongs to the active publication and requires consent and email confirmation.',
-                            'Este formulario alojado pertenece a la publicación activa y requiere consentimiento y confirmación por correo.',
-                        )
-                    }}
-                </CardDescription>
+                <CardTitle>{{ t('newsletters.forms.title') }}</CardTitle>
+                <CardDescription>{{ t('newsletters.forms.description') }} </CardDescription>
             </CardHeader>
             <CardContent>
                 <p class="mb-3 break-all text-sm text-muted-foreground">{{ publicFormUrl }}</p>
                 <Button as-child variant="outline">
                     <a :href="publicFormUrl" rel="noopener noreferrer" target="_blank"
-                        >{{ t('Open public form', 'Abrir formulario público') }}
+                        >{{ t('newsletters.forms.open') }}
                     </a>
                 </Button>
             </CardContent>

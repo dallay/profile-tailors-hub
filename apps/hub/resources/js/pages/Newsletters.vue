@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { type Component, computed, ref } from 'vue';
 import { Form, router, usePage } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -26,12 +27,12 @@ import {
     type NewsletterPageProps,
     provideNewsletterWorkspace,
 } from '@/components/newsletters/workspace';
-import { t } from '@/lib/locale';
 import { readNewsletterFlash } from '@/lib/newsletter-flash';
 import type { NewsletterTab } from '@/lib/application-navigation';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 
 const props = defineProps<NewsletterPageProps>();
+const { t } = useI18n();
 const workspace = createNewsletterWorkspace(props);
 provideNewsletterWorkspace(workspace);
 const { path, tab, isOwner, busy, loadError, campaignForm, subscriberForm, sendForm, actionForm } = workspace;
@@ -57,26 +58,26 @@ const screens: Record<NewsletterTab, Component> = {
     analytics: NewsletterAnalytics,
     deliverability: NewsletterDeliverability,
 };
-const pageTitles: Record<NewsletterTab, [string, string]> = {
-    overview: ['Overview', 'Resumen'],
-    issues: ['Issues', 'Ediciones'],
-    drafts: ['Drafts', 'Borradores'],
-    templates: ['Templates', 'Plantillas'],
-    subscribers: ['Subscribers', 'Suscriptores'],
-    segments: ['Segments', 'Segmentos'],
-    forms: ['Forms', 'Formularios'],
-    workflows: ['Workflows', 'Flujos de trabajo'],
-    sequences: ['Sequences', 'Secuencias'],
-    pages: ['Pages', 'Páginas'],
-    appearance: ['Appearance', 'Apariencia'],
-    recommendations: ['Recommendations', 'Recomendaciones'],
-    referrals: ['Referrals', 'Referidos'],
-    sending: ['Sending', 'Envío'],
-    domains: ['Domains', 'Dominios'],
-    analytics: ['Analytics', 'Analítica'],
-    deliverability: ['Deliverability', 'Entregabilidad'],
+const pageTitles: Record<NewsletterTab, string> = {
+    overview: 'newsletters.tabs.overview',
+    issues: 'newsletters.tabs.issues',
+    drafts: 'newsletters.tabs.drafts',
+    templates: 'newsletters.tabs.templates',
+    subscribers: 'newsletters.tabs.subscribers',
+    segments: 'newsletters.tabs.segments',
+    forms: 'newsletters.tabs.forms',
+    workflows: 'newsletters.tabs.workflows',
+    sequences: 'newsletters.tabs.sequences',
+    pages: 'newsletters.tabs.pages',
+    appearance: 'newsletters.tabs.appearance',
+    recommendations: 'newsletters.tabs.recommendations',
+    referrals: 'newsletters.tabs.referrals',
+    sending: 'newsletters.tabs.sending',
+    domains: 'newsletters.tabs.domains',
+    analytics: 'newsletters.tabs.analytics',
+    deliverability: 'newsletters.tabs.deliverability',
 };
-const pageTitle = computed(() => t(...pageTitles[tab.value]));
+const pageTitle = computed(() => t(pageTitles[tab.value]));
 const screen = computed(() => screens[tab.value]);
 const createPublicationOpen = ref(false);
 
@@ -105,10 +106,10 @@ const feedback = computed(() => {
     const flash = readNewsletterFlash(page.flash.newsletter);
     if (!flash) return undefined;
     const messages: Partial<Record<typeof flash.code, string>> = {
-        campaign_queued: t('Campaign queued.', 'Campaña puesta en cola.'),
-        campaign_saved: t('Draft saved.', 'Borrador guardado.'),
-        subscriber_added: t('Subscriber added.', 'Suscriptor añadido.'),
-        subscriber_unsubscribed: t('Subscriber unsubscribed.', 'Suscriptor dado de baja.'),
+        campaign_queued: t('newsletters.flash.campaignQueued'),
+        campaign_saved: t('newsletters.flash.campaignSaved'),
+        subscriber_added: t('newsletters.flash.subscriberAdded'),
+        subscriber_unsubscribed: t('newsletters.flash.subscriberUnsubscribed'),
     };
     return messages[flash.code];
 });
@@ -132,15 +133,19 @@ const formError = computed(
             <div>
                 <h1 class="text-2xl font-semibold">{{ pageTitle }}</h1>
                 <p class="mt-1 text-sm text-muted-foreground">
-                    {{ t('Manage newsletters for ', 'Administra los boletines de ') }}{{ activeWorkspace.name }} ·
-                    {{ activePublication.name }}
+                    {{
+                        t('newsletters.workspaceDescription', {
+                            workspace: activeWorkspace.name,
+                            publication: activePublication.name,
+                        })
+                    }}
                 </p>
             </div>
             <div class="flex flex-wrap items-end gap-2">
                 <Field>
                     <FieldLabel
                         id="newsletter-publication-label"
-                        :text="t('Publication', 'Publicación')"
+                        :text="t('newsletters.publication')"
                         for="newsletter-publication"
                     />
                     <select
@@ -161,22 +166,15 @@ const formError = computed(
                     </select>
                 </Field>
                 <Button v-if="isOwner" :disabled="busy" type="button" @click="createPublicationOpen = true"
-                    >{{ t('New publication', 'Nueva publicación') }}
+                    >{{ t('newsletters.newPublication') }}
                 </Button>
             </div>
         </header>
         <Dialog v-model:open="createPublicationOpen">
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{{ t('New publication', 'Nueva publicación') }}</DialogTitle>
-                    <DialogDescription
-                        >{{
-                            t(
-                                'Create a separate newsletter audience and issue space.',
-                                'Crea un espacio separado para suscriptores y ediciones.',
-                            )
-                        }}
-                    </DialogDescription>
+                    <DialogTitle>{{ t('newsletters.newPublication') }}</DialogTitle>
+                    <DialogDescription>{{ t('newsletters.createPublicationDescription') }} </DialogDescription>
                 </DialogHeader>
                 <Form
                     v-slot="{ errors, processing }"
@@ -188,7 +186,7 @@ const formError = computed(
                     <Field :data-invalid="errors.name ? 'true' : undefined">
                         <FieldLabel
                             id="publication-name-label"
-                            :text="t('Publication name', 'Nombre de la publicación')"
+                            :text="t('newsletters.publicationName')"
                             for="publication-name"
                         />
                         <Input
@@ -202,34 +200,22 @@ const formError = computed(
                         />
                         <FieldError v-if="errors.name" :errors="[errors.name]" />
                     </Field>
-                    <Button :disabled="processing" type="submit"
-                        >{{ t('Create publication', 'Crear publicación') }}
-                    </Button>
+                    <Button :disabled="processing" type="submit">{{ t('newsletters.createPublication') }} </Button>
                 </Form>
             </DialogContent>
         </Dialog>
         <p v-if="mailDriver === 'log'" class="rounded-lg border p-4 text-sm">
-            {{
-                t(
-                    'Email delivery is in log-only mode. Newsletter messages are not sent to subscribers.',
-                    'El envío de correo está en modo de solo registro. Los mensajes del boletín no se envían a los suscriptores.',
-                )
-            }}
+            {{ t('newsletters.logOnlyWarning') }}
         </p>
         <p class="rounded-lg border p-4 text-sm">
-            {{
-                t(
-                    'Each publication has its own issues, subscribers, and consent records.',
-                    'Cada publicación tiene sus propias ediciones, suscriptores y registros de consentimiento.',
-                )
-            }}
+            {{ t('newsletters.publicationIsolation') }}
         </p>
         <output v-if="feedback" class="text-sm text-muted-foreground">{{ feedback }}</output>
         <p v-if="formError" class="text-sm text-destructive" role="alert">{{ formError }}</p>
         <!-- Screen-local state, such as an open dialog's fields, belongs to one publication. -->
         <component :is="screen" :key="activePublication.id" />
         <p class="text-xs text-muted-foreground">
-            {{ t('Each list shows up to 50 records per page.', 'Cada lista muestra hasta 50 registros por página.') }}
+            {{ t('newsletters.pageSize') }}
         </p>
     </WorkspaceShell>
 </template>

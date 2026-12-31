@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { ref, toRefs, watch } from 'vue';
 import { Form } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
@@ -8,7 +9,6 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { t } from '@/lib/locale';
 import { useNewsletterWorkspace } from './workspace';
 
 const workspace = useNewsletterWorkspace();
@@ -20,6 +20,7 @@ const appearanceAccentColor = ref(activePublication.value.accentColor);
 const appearancePublicEnabled = ref(activePublication.value.publicEnabled);
 const appearanceLanguage = ref(activePublication.value.language ?? '');
 const appearanceSaved = ref(false);
+const { t } = useI18n();
 
 watch(activePublication, (publication) => {
     appearanceName.value = publication.name;
@@ -36,16 +37,9 @@ watch(activePublication, (publication) => {
         <Card>
             <CardHeader>
                 <CardTitle id="publication-appearance-title" as="h2"
-                    >{{ t('Publication appearance', 'Apariencia de la publicación') }}
+                    >{{ t('newsletters.appearance.title') }}
                 </CardTitle>
-                <CardDescription
-                    >{{
-                        t(
-                            'These details appear at the top of the public archive.',
-                            'Estos datos aparecen al inicio del archivo público.',
-                        )
-                    }}
-                </CardDescription>
+                <CardDescription>{{ t('newsletters.appearance.description') }} </CardDescription>
             </CardHeader>
             <CardContent>
                 <Form
@@ -61,7 +55,7 @@ watch(activePublication, (publication) => {
                     <Field :data-invalid="errors.name ? 'true' : undefined">
                         <FieldLabel
                             id="appearance-name-label"
-                            :text="t('Publication name', 'Nombre de la publicación')"
+                            :text="t('newsletters.appearance.publicationName')"
                             for="appearance-name"
                         />
                         <Input
@@ -79,7 +73,7 @@ watch(activePublication, (publication) => {
                     <Field :data-invalid="errors.description ? 'true' : undefined">
                         <FieldLabel
                             id="appearance-description-label"
-                            :text="t('Description', 'Descripción')"
+                            :text="t('newsletters.appearance.descriptionLabel')"
                             for="appearance-description"
                         />
                         <Textarea
@@ -99,7 +93,7 @@ watch(activePublication, (publication) => {
                             <Field>
                                 <FieldLabel
                                     id="appearance-accent-picker-label"
-                                    :text="t('Accent color picker', 'Selector de color de acento')"
+                                    :text="t('newsletters.appearance.accentPicker')"
                                     for="appearance-accent-picker"
                                 />
                                 <Input
@@ -117,7 +111,7 @@ watch(activePublication, (publication) => {
                             <Field>
                                 <FieldLabel
                                     id="appearance-accent-color-label"
-                                    :text="t('Accent color hex', 'Color de acento hexadecimal')"
+                                    :text="t('newsletters.appearance.accentHex')"
                                     for="appearance-accent-color"
                                 />
                                 <Input
@@ -138,12 +132,7 @@ watch(activePublication, (publication) => {
                             </Field>
                         </div>
                         <FieldDescription id="appearance-accent-help"
-                            >{{
-                                t(
-                                    'Use a six-digit hex value. The accent is decorative; text keeps accessible theme colors.',
-                                    'Usa un valor hexadecimal de seis dígitos. El acento es decorativo; el texto conserva los colores accesibles del tema.',
-                                )
-                            }}
+                            >{{ t('newsletters.appearance.accentHelp') }}
                         </FieldDescription>
                         <FieldError
                             v-if="errors.accent_color"
@@ -154,7 +143,7 @@ watch(activePublication, (publication) => {
                     <Field :data-invalid="errors.language ? 'true' : undefined">
                         <FieldLabel
                             id="appearance-language-label"
-                            :text="t('Language of the issues', 'Idioma de las ediciones')"
+                            :text="t('newsletters.appearance.languageLabel')"
                             for="appearance-language"
                         />
                         <NativeSelect
@@ -167,17 +156,12 @@ watch(activePublication, (publication) => {
                             :disabled="processing || !isOwner"
                             name="language"
                         >
-                            <NativeSelectOption value="">{{ t('Not set', 'Sin definir') }}</NativeSelectOption>
+                            <NativeSelectOption value="">{{ t('newsletters.appearance.notSet') }}</NativeSelectOption>
                             <NativeSelectOption value="en">English</NativeSelectOption>
                             <NativeSelectOption value="es">Español</NativeSelectOption>
                         </NativeSelect>
                         <FieldDescription id="appearance-language-help"
-                            >{{
-                                t(
-                                    'Email apps and screen readers use it to read the issues aloud correctly. It does not translate anything.',
-                                    'Las aplicaciones de correo y los lectores de pantalla lo usan para leer bien las ediciones en voz alta. No traduce nada.',
-                                )
-                            }}
+                            >{{ t('newsletters.appearance.languageHelp') }}
                         </FieldDescription>
                         <FieldError v-if="errors.language" id="appearance-language-error" :errors="[errors.language]" />
                     </Field>
@@ -188,21 +172,19 @@ watch(activePublication, (publication) => {
                             :disabled="processing || !isOwner"
                             aria-describedby="appearance-public-help"
                         />
-                        <FieldLabel :text="t('Publish archive', 'Publicar archivo')" for="appearance-public-enabled" />
+                        <FieldLabel
+                            :text="t('newsletters.appearance.publishArchive')"
+                            for="appearance-public-enabled"
+                        />
                         <FieldDescription id="appearance-public-help"
-                            >{{
-                                t(
-                                    'Disabled archives return not found.',
-                                    'Los archivos desactivados devuelven no encontrado.',
-                                )
-                            }}
+                            >{{ t('newsletters.appearance.archiveDisabled') }}
                         </FieldDescription>
                     </Field>
                     <Button v-if="isOwner" :disabled="processing" type="submit"
-                        >{{ t('Save appearance', 'Guardar apariencia') }}
+                        >{{ t('newsletters.appearance.save') }}
                     </Button>
                     <output v-if="appearanceSaved" class="text-sm text-muted-foreground"
-                        >{{ t('Appearance saved.', 'Apariencia guardada.') }}
+                        >{{ t('newsletters.appearance.saved') }}
                     </output>
                 </Form>
             </CardContent>

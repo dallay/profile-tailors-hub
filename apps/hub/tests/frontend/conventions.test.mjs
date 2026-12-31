@@ -505,26 +505,27 @@ test('detector::identical_translation_calls', () => {
     assert.deepEqual(identicalTranslationCalls('{{ obj.t(x, x) }}'), []);
 });
 
-function importsLocale(source) {
-    return /from\s+["']@\/lib\/locale["']/.test(stripComments(source));
+function importsVueI18n(source) {
+    return /from\s+["']vue-i18n["']/.test(stripComments(source));
 }
 
-test('conventions::pages_import_locale', () => {
+test('conventions::translated_pages_use_vue_i18n', () => {
     const missing = [];
     for (const file of walk('apps/hub/resources/js/pages', '.vue')) {
-        if (!importsLocale(read(file))) {
+        const source = read(file);
+        if (/(?<![\w$.])t\s*\(/.test(stripComments(source)) && !importsVueI18n(source)) {
             missing.push(relative(root, join(root, file)));
         }
     }
 
-    assert.deepEqual(missing, [], 'Every page under apps/hub/resources/js/pages/ must import @/lib/locale.');
+    assert.deepEqual(missing, [], 'Pages that translate copy must import useI18n from vue-i18n.');
 });
 
-test('detector::imports_locale', () => {
-    assert.equal(importsLocale("import { t } from '@/lib/locale';"), true);
-    assert.equal(importsLocale('import { language, t } from "@/lib/locale";'), true);
-    assert.equal(importsLocale("// import { t } from '@/lib/locale';"), false);
-    assert.equal(importsLocale("import { Button } from '@/components/ui/button';"), false);
+test('detector::imports_vue_i18n', () => {
+    assert.equal(importsVueI18n("import { useI18n } from 'vue-i18n';"), true);
+    assert.equal(importsVueI18n('import { useI18n } from "vue-i18n";'), true);
+    assert.equal(importsVueI18n("// import { useI18n } from 'vue-i18n';"), false);
+    assert.equal(importsVueI18n("import { Button } from '@/components/ui/button';"), false);
 });
 
 function headWithoutTitle(source) {

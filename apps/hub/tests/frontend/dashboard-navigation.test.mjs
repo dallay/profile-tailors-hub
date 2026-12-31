@@ -10,7 +10,7 @@ function source(path) {
 }
 
 const applicationNavigation = await import('../../resources/js/lib/application-navigation.ts').catch(() => ({}));
-const publishingDeliveryTarget = await import('../../resources/js/lib/publishing-delivery-target.ts');
+const publishingDeliveryTarget = await import('../../resources/js/features/social/domain/delivery-target.ts');
 
 test('workspace settings use the product rail and platform controls stay account scoped', () => {
     const navigation = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
@@ -21,9 +21,9 @@ test('workspace settings use the product rail and platform controls stay account
         applicationNavigation.productRailItems(42).find(({ id }) => id === 'settings')?.href,
         '/workspaces/42',
     );
-    assert.match(switcher, /t\('Switch workspace', 'Cambiar de espacio'\)/);
+    assert.match(switcher, /t\('workspaces\.switch'\)/);
     assert.match(switcher, /isMobile \? 'bottom' : 'right'/);
-    assert.match(navigation, /t\('Open account menu', 'Abrir menú de cuenta'\)/);
+    assert.match(navigation, /t\('common\.navigation\.openAccountMenu'\)/);
     assert.match(navigation, /platformAdminNavigationItem\(page\.props\.platformAdmin === true\)/);
     assert.match(navigation, /v-if="platformAdminItem"/);
     assert.equal(applicationNavigation.platformAdminNavigationItem(false), undefined);
@@ -36,7 +36,7 @@ test('dashboard exposes responsive product sections with accessible headings', (
     const dashboard = source('../../resources/js/pages/Dashboard.vue');
     const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
     assert.match(shell, /SidebarProvider/);
-    assert.match(shell, /:aria-label="t\('Toggle navigation', 'Alternar navegación'\)"/);
+    assert.match(shell, /:aria-label="t\('common\.navigation\.toggleNavigation'\)"/);
     assert.match(dashboard, /id="quick-actions-title"/);
     assert.match(dashboard, /id="workspace-metrics-title"/);
     assert.match(dashboard, /@lg\/main:grid-cols-2/);
@@ -50,24 +50,27 @@ test('workspace shell separates the product rail from contextual navigation', ()
     assert.match(shell, /<ProductRail\s*\/>/);
     assert.match(sidebar, /contextNavigation\(/);
     assert.match(sidebar, /isContextItemActive\(/);
-    assert.match(sidebar, /<SidebarGroup v-for=/);
+    assert.match(sidebar, /v-for="group in groups"/);
 });
 
 test('Social and Newsletters side navigation stays synced with supported URL state', () => {
-    const publishing = source('../../resources/js/pages/Publishing.vue');
+    const publishing = source('../../resources/js/features/social/pages/Publishing.vue');
+    const publishingView = source('../../resources/js/features/social/composables/usePublishingView.ts');
     const newsletters = source('../../resources/js/components/newsletters/workspace.ts');
     assert.match(publishing, /WorkspaceShell :title="pageTitle"/);
-    assert.match(publishing, /publishingViewFromUrl\(page\.url\)/);
-    assert.match(publishing, /watch\(\s*\(\) => page\.url/);
+    assert.match(publishing, /usePublishingView\(/);
+    assert.match(publishingView, /publishingViewFromUrl\(page\.url\)/);
+    assert.match(publishingView, /watch\(\s*\(\) => page\.url/);
     // The active tab is derived from the URL on every visit, so it cannot drift from the sidebar.
     assert.match(newsletters, /computed\(\(\) => newsletterTabFromUrl\(page\.url\)\)/);
 });
 
 test('Publishing refreshes and submits the current delivery target', async () => {
-    const publishing = source('../../resources/js/pages/Publishing.vue');
-    assert.match(publishing, /refreshPublishingData\(\(options\) => router\.reload\(options\)\)/);
+    const navigation = source('../../resources/js/features/social/composables/usePublishingNavigation.ts');
+    const composer = source('../../resources/js/features/social/composables/usePostComposer.ts');
+    assert.match(navigation, /refreshPublishingData\(\(options\) => router\.reload\(options\)\)/);
     assert.match(
-        publishing,
+        composer,
         /submitPublishingRequest\(\s*\(payload\) => post\([\s\S]*?payload,\s*props\.csrfToken\),\s*data,\s*props\.deliveryTarget,?\s*\)/,
     );
 
@@ -105,9 +108,8 @@ test('Publishing refreshes and submits the current delivery target', async () =>
     );
 });
 
-test('error page translates common failures and uses shared theme colors', () => {
+test('error page uses shared error keys and theme colors', () => {
     const error = source('../../resources/js/pages/Error.vue');
-    assert.match(error, /The page you requested could not be found\./);
-    assert.match(error, /No se encontró la página que solicitaste\./);
+    assert.match(error, /common\.errors\.notFound/);
     assert.match(error, /bg-background.*text-foreground/);
 });

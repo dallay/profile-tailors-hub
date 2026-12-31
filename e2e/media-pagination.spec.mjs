@@ -84,6 +84,9 @@ test("Media library pages and restores a selected older image", async ({page}) =
     await expect(page.getByRole("button", {name: "Next page", exact: true})).toBeDisabled();
     await retryFailedPageNavigation(page, endpoint, "Previous page", (route) => route.abort("failed"));
 
+    // A post, even an idea, goes to a connected channel.
+    await page.getByRole("button", {name: "Connect simulator", exact: true}).click();
+    await expect(page.getByRole("button", {name: "Disconnect", exact: true})).toBeVisible();
     await page.getByRole("button", {name: "New post", exact: true}).click();
     const editor = page.getByRole("dialog");
     await editor.getByLabel("Post text", {exact: true}).fill("Older image draft");

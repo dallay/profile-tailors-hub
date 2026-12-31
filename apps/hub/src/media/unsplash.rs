@@ -16,6 +16,9 @@ use url::Url;
 
 const API: &str = "https://api.unsplash.com";
 const IMAGES_HOST: &str = "images.unsplash.com";
+const SITE_HOST: &str = "unsplash.com";
+/// The largest API answer read: a page of 24 photos is a few tens of KiB.
+const MAX_API_BYTES: u64 = 1024 * 1024;
 const PER_PAGE: u32 = 24;
 /// Longest side of an imported photo, under the library's pixel limit and well under its size limit.
 const IMPORT_WIDTH: &str = "2048";
@@ -81,7 +84,10 @@ impl Api {
             .await
             .map_err(|_| laravel::abort(502))?;
         match response.status().as_u16() {
-            200..=299 => response.json().await.map_err(|_| laravel::abort(502)),
+            200..=299 => {
+                let body = read_capped(response, MAX_API_BYTES, 502).await?;
+                serde_json::from_slice(&body).map_err(|_| laravel::abort(502))
+            }
             403 | 429 => Err(laravel::abort(429)),
             404 => Err(laravel::abort(404)),
             _ => Err(laravel::abort(502)),
@@ -102,6 +108,30 @@ impl Api {
             .append_pair("q", "80");
         Some(url)
     }
+
+    /// A link the page may render or follow: `https` on `host`, or the local mock's origin in tests.
+    fn trusted_link(&self, raw: &str, host: &str) -> Option<String> {
+        let url = Url::parse(raw).ok()?;
+        let real = url.scheme() == "https" && url.host_str() == Some(host);
+        let mock = self.base.scheme() == "http" && url.origin() == self.base.origin();
+        (real || mock).then(|| raw.to_owned())
+    }
+}
+
+/// Reads at most `max` bytes of `response`, and answers `too_large` past that. A declared
+/// `Content-Length` can be absent or wrong, so the body is cut while it streams, not after.
+async fn read_capped(mut response: reqwest::Response, max: u64, too_large: u16) -> laravel::Result<Vec<u8>> {
+    if response.content_length().is_some_and(|length| length > max) {
+        return Err(laravel::abort(too_large));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| laravel::abort(502))? {
+        if (body.len() + chunk.len()) as u64 > max {
+            return Err(laravel::abort(too_large));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 fn credit_url(profile: &str) -> String {
@@ -109,19 +139,21 @@ fn credit_url(profile: &str) -> String {
     format!("{profile}{separator}{REFERRAL}")
 }
 
-fn photo(value: &Value) -> Option<Photo> {
+/// A result the picker can show. The thumbnail and the photographer's page are rendered as an
+/// image and a link, so both must point at Unsplash: anything else drops the result.
+fn photo(api: &Api, value: &Value) -> Option<Photo> {
     Some(Photo {
         id: value["id"].as_str()?.to_owned(),
         description: value["alt_description"]
             .as_str()
             .or(value["description"].as_str())
             .map(str::to_owned),
-        thumb: value["urls"]["small"].as_str()?.to_owned(),
+        thumb: api.trusted_link(value["urls"]["small"].as_str()?, IMAGES_HOST)?,
         width: value["width"].as_u64()?,
         height: value["height"].as_u64()?,
         color: value["color"].as_str().map(str::to_owned),
         credit_name: value["user"]["name"].as_str()?.to_owned(),
-        credit_url: credit_url(value["user"]["links"]["html"].as_str()?),
+        credit_url: credit_url(&api.trusted_link(value["user"]["links"]["html"].as_str()?, SITE_HOST)?),
     })
 }
 
@@ -156,7 +188,12 @@ async fn search_with(api: &Api, author: Author, query: &str, page: u32) -> larav
             .await?;
         results["results"].clone()
     };
-    Ok(found.as_array().into_iter().flatten().filter_map(photo).collect())
+    Ok(found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|value| photo(api, value))
+        .collect())
 }
 
 /// Copies photo `id` into `author`'s library and returns the new file.
@@ -177,7 +214,7 @@ async fn import_with(api: &Api, author: Author, id: &str) -> laravel::Result<uui
         .await?;
     let http = client()?;
     let found = api.get(&http, &format!("photos/{id}"), &[]).await?;
-    let photo = photo(&found).ok_or_else(|| laravel::abort(502))?;
+    let photo = photo(api, &found).ok_or_else(|| laravel::abort(502))?;
     let source = found["urls"]["raw"]
         .as_str()
         .and_then(|raw| api.image_url(raw))
@@ -201,13 +238,7 @@ async fn import_with(api: &Api, author: Author, id: &str) -> laravel::Result<uui
     if !response.status().is_success() {
         return Err(laravel::abort(502));
     }
-    if response
-        .content_length()
-        .is_some_and(|length| length > super::MAX_BYTES)
-    {
-        return Err(laravel::abort(422));
-    }
-    let bytes = response.bytes().await.map_err(|_| laravel::abort(502))?.to_vec();
+    let bytes = read_capped(response, super::MAX_BYTES, 422).await?;
     let credit = Credit {
         provider: "unsplash",
         provider_id: photo.id.clone(),
@@ -244,6 +275,11 @@ mod tests {
     /// A stand-in for the Unsplash API and image host. `image_base` is where the photo's bytes
     /// claim to live.
     async fn mock(image_base: Option<&str>) -> (Api, Seen) {
+        mock_with(image_base, "https://unsplash.com/@ana").await
+    }
+
+    /// [`mock`], with the photographer's profile link the API reports.
+    async fn mock_with(image_base: Option<&str>, profile: &str) -> (Api, Seen) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let images = image_base.unwrap_or(&base).to_owned();
@@ -251,7 +287,7 @@ mod tests {
             "id": "abc-123", "width": 4000, "height": 3000, "color": "#aabbcc",
             "alt_description": "A quiet lake",
             "urls": {"small": format!("{images}/small.jpg"), "raw": format!("{images}/raw.jpg?ixid=1")},
-            "user": {"name": "Ana Photographer", "links": {"html": "https://unsplash.com/@ana"}},
+            "user": {"name": "Ana Photographer", "links": {"html": profile}},
             "links": {"download_location": format!("{base}/photos/abc-123/download?ixid=1")}
         });
         let seen = Seen::default();
@@ -367,5 +403,62 @@ mod tests {
         assert!(import_with(&api, author, "../secrets").await.is_err());
         app.assert_database_count("media_files", 0).await;
         Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_result_whose_links_leave_unsplash_is_dropped(app: Application) -> laravel::Result<()> {
+        let author = author(&app).await?;
+        for profile in [
+            "javascript:alert(1)",
+            "http://unsplash.com/@ana",
+            "https://evil.test/@ana",
+        ] {
+            let (api, _) = mock_with(None, profile).await;
+            assert!(search_with(&api, author, "lake", 1).await?.is_empty(), "{profile}");
+            assert!(import_with(&api, author, "abc-123").await.is_err(), "{profile}");
+        }
+        let (api, _) = mock(Some("https://evil.test")).await;
+        assert!(search_with(&api, author, "lake", 1).await?.is_empty());
+        app.assert_database_count("media_files", 0).await;
+        Ok(())
+    }
+
+    /// A server that answers one request with `size` bytes in chunks and no `Content-Length`.
+    async fn chunked(size: usize) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0; 1024];
+            let _ = socket.read(&mut request).await;
+            let head = "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n";
+            if socket.write_all(head.as_bytes()).await.is_err() {
+                return;
+            }
+            let chunk = vec![b'x'; 4096];
+            let mut sent = 0;
+            while sent < size {
+                let part = &chunk[..chunk.len().min(size - sent)];
+                let frame = [format!("{:x}\r\n", part.len()).as_bytes(), part, b"\r\n"].concat();
+                if socket.write_all(&frame).await.is_err() {
+                    return;
+                }
+                sent += part.len();
+            }
+            let _ = socket.write_all(b"0\r\n\r\n").await;
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn a_body_without_a_declared_length_is_cut_at_the_cap() {
+        let http = client().unwrap();
+        let big = http.get(chunked(64 * 1024).await).send().await.unwrap();
+        assert!(big.content_length().is_none());
+        let error = read_capped(big, 16 * 1024, 422).await.unwrap_err();
+        assert_eq!(error.status().as_u16(), 422);
+        let small = http.get(chunked(8 * 1024).await).send().await.unwrap();
+        assert_eq!(read_capped(small, 16 * 1024, 422).await.unwrap().len(), 8 * 1024);
     }
 }

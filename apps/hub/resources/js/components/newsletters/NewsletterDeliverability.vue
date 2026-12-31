@@ -1,43 +1,32 @@
 <script lang="ts" setup>
 import { toRefs } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { t } from '@/lib/locale';
 import { useNewsletterWorkspace } from './workspace';
 
 const { analytics, deliverability } = toRefs(useNewsletterWorkspace().props);
+const { t } = useI18n();
 </script>
 
 <template>
     <header class="grid gap-1">
-        <h2 class="text-lg font-semibold">{{ t('Deliverability', 'Entregabilidad') }}</h2>
+        <h2 class="text-lg font-semibold">{{ t('newsletters.deliverability.title') }}</h2>
         <p class="text-sm text-muted-foreground">
-            {{
-                t(
-                    'Only provider outcomes and suppression states are shown.',
-                    'Solo se muestran resultados del proveedor y estados de supresión.',
-                )
-            }}
+            {{ t('newsletters.deliverability.description') }}
         </p>
     </header>
     <Empty v-if="analytics.sent === 0 && deliverability.bounced === 0 && deliverability.complained === 0">
         <EmptyHeader>
-            <EmptyTitle>{{ t('No delivery outcomes yet', 'Todavía no hay resultados de entrega') }}</EmptyTitle>
-            <EmptyDescription
-                >{{
-                    t(
-                        'Results will appear after email deliveries are recorded.',
-                        'Los resultados aparecerán cuando se registren entregas de correo.',
-                    )
-                }}
-            </EmptyDescription>
+            <EmptyTitle>{{ t('newsletters.deliverability.emptyTitle') }}</EmptyTitle>
+            <EmptyDescription>{{ t('newsletters.deliverability.emptyDescription') }} </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-3">
         <article>
             <Card>
                 <CardHeader>
-                    <CardTitle>{{ t('Bounced', 'Rebotados') }}</CardTitle>
+                    <CardTitle>{{ t('newsletters.deliverability.bounced') }}</CardTitle>
                 </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
@@ -49,7 +38,7 @@ const { analytics, deliverability } = toRefs(useNewsletterWorkspace().props);
         <article>
             <Card>
                 <CardHeader>
-                    <CardTitle>{{ t('Complaints', 'Quejas') }}</CardTitle>
+                    <CardTitle>{{ t('newsletters.deliverability.complaints') }}</CardTitle>
                 </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
@@ -61,7 +50,7 @@ const { analytics, deliverability } = toRefs(useNewsletterWorkspace().props);
         <article>
             <Card>
                 <CardHeader>
-                    <CardTitle>{{ t('Suppressed', 'Suprimidos') }}</CardTitle>
+                    <CardTitle>{{ t('newsletters.deliverability.suppressed') }}</CardTitle>
                 </CardHeader>
                 <CardContent
                     ><p class="text-3xl font-semibold tabular-nums">
@@ -72,11 +61,6 @@ const { analytics, deliverability } = toRefs(useNewsletterWorkspace().props);
         </article>
     </div>
     <p class="text-sm text-muted-foreground">
-        {{
-            t(
-                'Open and click metrics are not available in the current provider data.',
-                'No hay métricas de aperturas y clics en los datos actuales del proveedor.',
-            )
-        }}
+        {{ t('newsletters.deliverability.metricsUnavailable') }}
     </p>
 </template>

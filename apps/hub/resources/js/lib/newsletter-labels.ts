@@ -1,13 +1,12 @@
-const SEQUENCE_RUN_STATUS_LABELS: Record<string, readonly [string, string]> = {
-    queued: ['Queued', 'En cola'],
-    running: ['Running', 'En curso'],
-    waiting: ['Waiting', 'En espera'],
-    completed: ['Completed', 'Completada'],
-    cancelled: ['Cancelled', 'Cancelada'],
-    failed: ['Failed', 'Fallida'],
+const SEQUENCE_RUN_STATUS_KEYS: Record<string, string> = {
+    queued: 'newsletters.workflows.status.queued',
+    running: 'newsletters.workflows.status.running',
+    waiting: 'newsletters.workflows.status.waiting',
+    completed: 'newsletters.workflows.status.completed',
+    cancelled: 'newsletters.workflows.status.cancelled',
+    failed: 'newsletters.workflows.status.failed',
 };
 
-export function sequenceRunStatusLabel(status: string, translate: (en: string, es: string) => string): string {
-    const label = Object.hasOwn(SEQUENCE_RUN_STATUS_LABELS, status) ? SEQUENCE_RUN_STATUS_LABELS[status] : undefined;
-    return label ? translate(...label) : status;
+export function sequenceRunStatusKey(status: string): string {
+    return Object.hasOwn(SEQUENCE_RUN_STATUS_KEYS, status) ? SEQUENCE_RUN_STATUS_KEYS[status] : status;
 }

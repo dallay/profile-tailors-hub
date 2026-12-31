@@ -1,0 +1,588 @@
+{
+    "channels": {
+        "title": "Channels",
+        "connect": "Connect a channel",
+        "connectMore": "Connect more channels",
+        "connectNetwork": "Connect {network}",
+        "reconnect": "Reconnect",
+        "settings": "Channel settings"
+    },
+    "composer": {
+        "noChannels": {
+            "title": "Connect a channel to create posts",
+            "description": "Posts are sent through your own connected profiles. Connect LinkedIn or Threads to start writing."
+        },
+        "schedule": {
+            "trigger": "{mode}, choose when to publish",
+            "now": "Publish now",
+            "next": "Next free slot",
+            "custom": "Pick a date",
+            "time": "Time",
+            "more": "More posting actions",
+            "done": "Done"
+        },
+        "mocked": "Test mode accepted this post; no public post was created.",
+        "incomplete": "Provider configuration is incomplete.",
+        "testOnly": "Test mode only; no public post will be created.",
+        "simulationOnly": "Simulation only",
+        "publicOn": "Public post on {channels}",
+        "runTest": "Run test post",
+        "publishNow": "Publish now",
+        "queueTest": "Queue test post",
+        "addToQueue": "Add to queue",
+        "scheduleAction": "Schedule",
+        "sendsNow": "Sends to {channels} right away.",
+        "nextFreeSlot": "Next free slot: {slots}",
+        "noFreeSlot": "No free posting slot in the next 14 days. Pick a date instead.",
+        "needsTimes": "The queue needs posting times for every selected channel. Set them in Preferences.",
+        "overLimit": "{count} character over the {network} limit | {count} characters over the {network} limit",
+        "editIdea": "Edit idea",
+        "editPost": "Edit post · {state}",
+        "createPost": "Create post",
+        "panels": "Composer panels",
+        "edit": "Edit",
+        "preview": "Preview",
+        "selectChannel": "Select at least one channel.",
+        "customize": "Customize for each network",
+        "dropImages": "Drop images to add them",
+        "postText": "Post text",
+        "channelPostText": "{network} post text",
+        "placeholder": "What would you like to share?",
+        "selectPreview": "Select a channel to see its preview.",
+        "onlyAuthor": "Only {author} can send this post, through their own connection.",
+        "channelSeparator": " & ",
+        "connectToSend": "Connect {channels} to publish, queue, or schedule. You can still save as an idea or draft.",
+        "deleteIdea": "Delete idea",
+        "deleteDraft": "Delete draft",
+        "cancelDelivery": "Cancel delivery",
+        "saveIdea": "Save idea",
+        "saveDraft": "Save draft",
+        "scheduleFor": "Schedule for",
+        "confirm": {
+            "title": "Publish on {channels} now?",
+            "description": "This creates a public post on your profile. It cannot be recalled from here once it is sent.",
+            "keep": "Keep editing",
+            "publish": "Publish now"
+        },
+        "back": "Back",
+        "customizeHint": "Each network gets its own text and images, checked against its own limits. Changes here apply only to that network.",
+        "channelPost": "{network} post",
+        "customized": "Customized",
+        "resetChannel": "Use the shared post",
+        "mediaOver": "{network} takes up to {max} image. Remove some here. | {network} takes up to {max} images. Remove some here.",
+        "editChannel": "Edit the {network} post",
+        "emptyChannel": "No text yet",
+        "errors": {
+            "authorOnly": "Only its author can send this post, and only its author or an owner can cancel or delete it."
+        }
+    },
+    "calendar": {
+        "weekly": "Weekly publishing calendar",
+        "time": "Time",
+        "new": "New",
+        "createAt": "{day} at {time}: New",
+        "showFewer": "Show fewer",
+        "moreScheduled": "+{count} more scheduled posts",
+        "loading": "Loading this period…",
+        "empty": "No scheduled posts in this period.",
+        "partialLabel": "Days not fully listed",
+        "partialDay": "{day}: showing the first {shown} of {total} posts.",
+        "openAll": "Open All posts to see every post, page by page",
+        "monthly": "Monthly publishing calendar",
+        "more": "+{count} more",
+        "moreOpenWeek": " posts on {day}; open the week",
+        "createOn": "{day}: New",
+        "undated": {
+            "count": "{count} draft without a date. | {count} drafts without a date.",
+            "open": "Open Drafts"
+        },
+        "locked": "Connect a channel to plan posts on the calendar."
+    },
+    "post": {
+        "card": {
+            "emptyPost": "Empty post",
+            "byAuthor": "· By {author}",
+            "simulation": "Simulation",
+            "private": "Private",
+            "seeMore": "see more",
+            "seeLess": "see less",
+            "createdByYou": "You created this",
+            "createdBy": "Created by {author}",
+            "edit": "Edit"
+        },
+        "preview": {
+            "yourProfile": "Your {network} profile",
+            "like": "Like",
+            "comment": "Comment",
+            "repost": "Repost",
+            "send": "Send",
+            "region": "Preview on {network}",
+            "nowLinkedin": "Now",
+            "nowThreads": "now",
+            "more": "more",
+            "placeholder": "Your post preview appears here.",
+            "heading": "Post previews",
+            "info": "Approximate layout. Each network decides how the post finally looks.",
+            "empty": "See your post's preview here",
+            "networkHeading": "{network} preview"
+        },
+        "timeline": {
+            "unscheduled": "Unscheduled",
+            "today": "Today",
+            "tomorrow": "Tomorrow",
+            "noTime": "No time",
+            "draft": "Draft"
+        },
+        "published": {
+            "label": "Published post by {author}, {when}",
+            "state": "Published",
+            "details": "Open the full post",
+            "live": "Go to live post"
+        },
+        "details": {
+            "label": "Post by {author}, {when}",
+            "noTime": "No time set",
+            "scheduledFor": "Scheduled for {when}",
+            "publishedOn": "Published {when}",
+            "reschedule": "Reschedule",
+            "rescheduleTitle": "Pick a new time",
+            "back": "Back",
+            "saveTime": "Reschedule",
+            "publishNow": "Publish now",
+            "edit": "Edit post",
+            "more": "More actions",
+            "moveToDrafts": "Move to drafts",
+            "duplicate": "Duplicate post",
+            "cancel": "Cancel sending",
+            "delete": "Delete post"
+        }
+    },
+    "queue": {
+        "createPost": "Create a post",
+        "configureTimes": "Configure posting times",
+        "region": "Queue by day",
+        "needsTimes": "Add to queue needs posting times. Open slots appear here once they are set in {preferences}.",
+        "preferences": "Preferences",
+        "today": "Today",
+        "newPostFor": "New post for {day}, {time}",
+        "new": "New",
+        "emptyTitle": "Nothing in the queue",
+        "emptyDescription": "Posts waiting to publish will appear here."
+    },
+    "preferences": {
+        "title": "Posting schedule",
+        "intro": "Queue selects the next enabled local time. Nonexistent or repeated daylight-saving times are skipped.",
+        "weekly": "Weekly schedule",
+        "weeklyHelp": "Choose the days and local times available to Queue.",
+        "enable": "Enable posting schedule",
+        "enableHelp": "Queue uses these slots for this channel and workspace member.",
+        "timeZone": "Time zone",
+        "timeZoneHelp": "Enter an IANA time zone such as America/Los_Angeles.",
+        "slots": "Posting slots",
+        "slotsHelp": "Each slot can be used once per week.",
+        "emptyTitle": "No posting times yet",
+        "emptyDescription": "Add a day and time before enabling Queue.",
+        "addSlot": "Add time slot",
+        "slot": "Slot {number}",
+        "weekday": "Day of week",
+        "localTime": "Local time",
+        "removeSlot": "Remove slot {number}",
+        "remove": "Remove",
+        "saving": "Saving schedule…",
+        "save": "Save schedule",
+        "saved": "Schedule saved.",
+        "weekdays": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+        },
+        "ownerOnly": "Only workspace owners change the posting schedule of a shared account."
+    },
+    "delivery": {
+        "access_check": "The Hub could not confirm access before sending. Nothing was published; queue it again.",
+        "access_revoked": "Access to this workspace ended before the post was sent. Nothing was published.",
+        "author_left": "Its author left the workspace before it was sent. Nothing was published.",
+        "check_provider": "The result is unknown. Check the network before sending it again.",
+        "container": "The network could not prepare the post.",
+        "disabled": "Publishing to this network is not set up.",
+        "https_required": "Images need the Hub to be served over HTTPS.",
+        "image": "The network did not accept the image.",
+        "rate_limit": "The network limited how often you can post.",
+        "reconnect": "The connection is no longer valid. Reconnect the channel.",
+        "rejected": "The network rejected the post.",
+        "target_changed": "Delivery target changed; review and queue again."
+    },
+    "accountSharing": {
+        "title": "Channel accounts",
+        "description": {
+            "owner": "An account you connect is private to you. Share it so the workspace can publish through it; members publish through it only once you allow them.",
+            "member": "An account you connect is private to you. You can ask an owner to share it with the workspace; you can always disconnect it."
+        },
+        "yourAccounts": "Your accounts",
+        "noOwnAccounts": "You have no connected accounts here. Use Connect at the top of this page.",
+        "sharedWithWorkspace": "Shared with the workspace",
+        "privateToYou": "Private to you",
+        "withdrawRequest": "Withdraw request",
+        "shareWithWorkspace": "Share with workspace",
+        "askOwnerToShare": "Ask an owner to share",
+        "sharedAccounts": "Shared accounts",
+        "noSharedAccounts": "This workspace shares no accounts yet.",
+        "membersCanPublishThrough": "Members can publish through {name}",
+        "ownersAlwaysCan": "Owners always can. When this is off, posts members scheduled through it are not sent.",
+        "memberRequests": "Requests from members",
+        "noRequestsWaiting": "No requests are waiting.",
+        "yourRequests": "Your requests",
+        "asked": "Asked {date}",
+        "answered": "Answered {date}",
+        "approve": "Approve",
+        "reject": "Reject",
+        "confirm": {
+            "title": "Share {name} with the workspace?",
+            "description": "Owners can publish through it right away. Members can publish through it only once you allow them. Its posting schedule moves with it, and the person who connected it can still disconnect it.",
+            "keepPrivate": "Keep private",
+            "share": "Share"
+        },
+        "notice": {
+            "requestSent": "Request sent. An owner of this workspace decides.",
+            "shared": "The account is now shared.",
+            "rejected": "Request rejected. The account stays private.",
+            "withdrawn": "Request withdrawn. The account stays private.",
+            "unshared": "The account is private to the person who connected it again."
+        },
+        "name": {
+            "profile": "{name}",
+            "provider": "{provider} account",
+            "disconnected": "A disconnected account"
+        },
+        "status": {
+            "pending": "Waiting for an owner",
+            "approved": "Shared",
+            "rejected": "Rejected",
+            "withdrawn": "Withdrawn",
+            "cancelled": "Cancelled: the account was disconnected"
+        },
+        "failure": {
+            "conflict": "This changed in the meantime, or the workspace already shares this profile. The list now shows where it stands.",
+            "forbidden": "Only a workspace owner can do this.",
+            "missing": "This account or request is no longer available.",
+            "other": "The request could not be completed. Try again.",
+            "unshareConflict": "The person who connected it has another account on this network. They need to disconnect one of them first."
+        },
+        "rule": {
+            "members": "Members can publish through it",
+            "owners": "Only owners publish through it"
+        },
+        "switched": {
+            "members": "Members can now publish through {name}.",
+            "owners": "Only owners can publish through {name} now. Posts members scheduled through it will not be sent."
+        },
+        "stop": {
+            "action": "Stop sharing",
+            "title": "Stop sharing {name}?",
+            "description": "It becomes private to the person who connected it, with its posting schedule. Posts that someone else wrote or scheduled through it are cancelled; that person's own posts keep their time. A post already being sent cannot be stopped.",
+            "confirm": "Stop sharing",
+            "keep": "Keep shared"
+        }
+    },
+    "workspaceSharing": {
+        "title": "Workspace sharing",
+        "description": "Posts, ideas and images you made before sharing existed are private to you, owners included. You can share them with this workspace.",
+        "noPrivate": "You have no private posts, ideas or images here.",
+        "askedToShare": "You asked to share {summary}.",
+        "whatToShare": "What to share",
+        "kinds": {
+            "posts": "Posts",
+            "ideas": "Ideas",
+            "media": "Images"
+        },
+        "moves": "Moves: {summary}",
+        "connectionsStayPrivate": "Your connections and posting schedules stay private until channel accounts arrive.",
+        "ownerApproves": "A workspace owner approves before anything moves.",
+        "preview": "Preview",
+        "shareWithWorkspace": "Share with workspace",
+        "askToShare": "Ask to share",
+        "requests": "Sharing requests",
+        "you": "You",
+        "asked": "Asked {date}",
+        "approve": "Approve",
+        "reject": "Reject",
+        "undo": "Undo",
+        "undoDialog": {
+            "title": "Make these private again?",
+            "privateAgainForYou": "Private again for you: {items}.",
+            "privateAgainFor": "Private again for {author}: {items}.",
+            "keepShared": "Keep shared",
+            "makePrivate": "Make private"
+        },
+        "failure": {
+            "blocked": "This request cannot be approved yet. {blockers}",
+            "requestChanged": "This request changed in the meantime. The list now shows where it stands.",
+            "previewChanged": "Something changed since the preview. Preview again before sharing.",
+            "forbidden": "Only a workspace owner can do this.",
+            "other": "The request could not be completed."
+        },
+        "count": {
+            "posts": "1 post | {count} posts",
+            "ideas": "1 idea | {count} ideas",
+            "media": "1 image | {count} images",
+            "items": "1 item | {count} items"
+        },
+        "nothing": "Nothing",
+        "blocker": {
+            "posts_need_images": "1 post uses a private image you did not select. Select images too. | {count} posts use a private image you did not select. Select images too.",
+            "images_used_elsewhere": "1 image is used by private posts or ideas you did not select. Select those too. | {count} images are used by private posts or ideas you did not select. Select those too.",
+            "nothing_to_share": "Select at least one kind that has private items.",
+            "author_left": "Its author has left the workspace, so these items stay shared."
+        },
+        "status": {
+            "pending": "Waiting for an owner",
+            "rejected": "Rejected",
+            "cancelled": "Cancelled",
+            "applied": "Shared",
+            "undone": "Undone"
+        },
+        "kept": {
+            "changed": "1 item was changed since and stays shared. | {count} items were changed since and stay shared.",
+            "missing": "1 item no longer exists. | {count} items no longer exist."
+        }
+    },
+    "media": {
+        "upload": {
+            "onlyImages": "Only JPEG and PNG images.",
+            "failed": "{name} could not be uploaded. Use JPEG or PNG up to 5 MiB and 4096 px per side."
+        },
+        "retry": "Retry",
+        "cancel": "Cancel",
+        "searchUnsplash": "Search Unsplash",
+        "loadingImages": "Loading images…",
+        "noImagesYet": "No images yet",
+        "addImage": "Add image",
+        "library": {
+            "title": "Image library",
+            "fileToUpload": "Image file to upload",
+            "upload": "Upload image",
+            "merged": "Merged {count} duplicate image. | Merged {count} duplicate images.",
+            "loadFailed": "Could not load images. Try again.",
+            "duplicate": "You already had this image, so the existing one is used.",
+            "uploadFailed": "Upload failed. Choose a valid JPEG or PNG up to 5 MiB and 4096 px per side.",
+            "confirmRemove": "Remove this image?",
+            "removeFailed": "Cannot remove this file. Check whether it is in use.",
+            "identicalTitle": "You have identical images",
+            "identicalDescription": "Some images in your library are exact copies. Review them to keep one; posts keep looking the same.",
+            "pagination": "Image library pagination",
+            "previousPage": "Previous page",
+            "page": "Page {page}",
+            "nextPage": "Next page",
+            "selectedGone": "The selected image is no longer available.",
+            "emptyPage": "No images on this page",
+            "shared": "Images shared with this workspace",
+            "credit": "Photo by {name} on {unsplash}",
+            "pinned": "Selected from another page",
+            "visibility": {
+                "private": "Private",
+                "shared": "Shared",
+                "author": "By {author}"
+            },
+            "reviewCopies": "Review {count} identical copies of {name}",
+            "copies": "{count} copies",
+            "inUse": "In use",
+            "remove": "Remove {name}"
+        },
+        "merge": {
+            "title": "These images are identical",
+            "description": "Choose the one to keep. Posts that use the others will use it instead and look exactly the same; the others are removed from your library.",
+            "loading": "Loading…",
+            "keep": "Image to keep",
+            "posts": "Not in any post | In {count} post | In {count} posts",
+            "submit": "Keep this one and merge",
+            "loadFailed": "Could not load the copies.",
+            "sending": "A post with one of these images is being sent right now. Try again in a minute.",
+            "failed": "Could not merge the images."
+        },
+        "picker": {
+            "title": "Add images",
+            "room": "You can add up to {room} more.",
+            "full": "This post has all the images it can take.",
+            "library": "Library",
+            "filesToUpload": "Image files to upload",
+            "uploadFromComputer": "Upload from computer",
+            "loadFailed": "Could not load images.",
+            "emptyDescription": "Upload from your computer or drop images on the post.",
+            "inPost": "In post",
+            "loadMore": "Load more",
+            "searchPlaceholder": "Search free photos",
+            "limited": "Unsplash is busy for this workspace. Try again in a few minutes.",
+            "unavailable": "Unsplash did not answer. Try again.",
+            "adding": "Adding…",
+            "searching": "Searching…",
+            "credit": "Photos from {unsplash}.",
+            "copyNotice": "Choosing one copies it to your library with its author’s credit.",
+            "over": "Choose at most {room}.",
+            "selected": "{count} selected",
+            "add": "Add image | Add image | Add {count} images"
+        },
+        "composer": {
+            "tooMany": "This post takes up to {max} images.",
+            "images": "Post images",
+            "position": "Image {position} of {total}. Use the arrow keys to move it.",
+            "remove": "Remove image",
+            "uploading": "Uploading…",
+            "addMore": "Add more",
+            "unsplashTooltip": "Free photos from Unsplash"
+        },
+        "grid": {
+            "images": "{count} image | {count} images"
+        }
+    },
+    "page": {
+        "allChannels": "All channels",
+        "postsAcross": "Posts across all channels",
+        "postsOn": "Posts on {network}",
+        "title": {
+            "ideas": "Ideas",
+            "drafts": "Drafts",
+            "media": "Media Library",
+            "queue": "Queue",
+            "published": "Published",
+            "attention": "Needs attention",
+            "preferences": "Preferences",
+            "insights": "Insights",
+            "reports": "Reports",
+            "calendar": "Calendar",
+            "channels": "Channels"
+        },
+        "newPost": "New post",
+        "driver": {
+            "simulated": "Simulation · nothing is sent",
+            "disabled": "Drafts only",
+            "public": "Public visibility"
+        },
+        "connected": "Connected",
+        "notConnected": "Not connected",
+        "disconnect": "Disconnect",
+        "connectSimulator": "Connect simulator",
+        "connectNetwork": "Connect {network}",
+        "postLists": "Post lists",
+        "previous": "Previous",
+        "next": "Next",
+        "today": "Today",
+        "channelFilter": "Channel filter",
+        "calendarView": "Calendar view",
+        "timeZone": "Time zone",
+        "tabs": {
+            "queue": "Queue",
+            "drafts": "Drafts",
+            "published": "Sent",
+            "attention": "Needs attention",
+            "list": "All posts"
+        },
+        "empty": {
+            "ideas": {
+                "title": "No ideas yet",
+                "description": "Save an idea to keep it for later."
+            },
+            "drafts": {
+                "title": "No drafts yet",
+                "description": "Drafts you save appear here."
+            },
+            "queue": {
+                "title": "Nothing in the queue",
+                "description": "Posts waiting to publish will appear here."
+            },
+            "published": {
+                "title": "No published posts yet",
+                "description": "Published posts will appear here."
+            },
+            "attention": {
+                "title": "Nothing needs attention",
+                "description": "Posts that failed or whose result is unknown will appear here."
+            },
+            "list": {
+                "title": "No posts yet",
+                "description": "Posts you create appear here."
+            }
+        },
+        "emptyActions": {
+            "idea": "Save an idea",
+            "draft": "Create a draft",
+            "post": "Create a post",
+            "simulator": "Set up simulator",
+            "connect": "Connect a profile"
+        },
+        "attentionHelp": "A failed post can be edited and scheduled again. When the result is unknown, check the network first: the Hub never sends it again on its own.",
+        "pagination": {
+            "label": "Post pages",
+            "previous": "Previous page",
+            "next": "Next page",
+            "showing": "Showing {shown} of {total} posts"
+        },
+        "recovery": {
+            "refresh": "Refresh",
+            "retry": "Try again"
+        },
+        "futureTime": "Choose an unambiguous future time.",
+        "confirmDisconnect": "Disconnect and cancel pending posts?",
+        "confirmDelete": "Delete this draft?"
+    },
+    "insights": {
+        "title": "Publishing activity",
+        "description": "Historical totals for {network}",
+        "emptyTitle": "No publishing data yet",
+        "emptyDescription": "Metrics appear when this channel has posts.",
+        "queue": "Posts in queue",
+        "published": "Published posts",
+        "drafts": "Drafts"
+    },
+    "reports": {
+        "title": "Post outcomes",
+        "description": "Counts from this workspace and channel only.",
+        "emptyTitle": "No report data yet",
+        "emptyDescription": "Post outcomes will appear when this channel has activity.",
+        "caption": "Post outcome counts for {network}",
+        "state": "State",
+        "posts": "Posts",
+        "rows": {
+            "drafts": "Drafts",
+            "scheduled": "Scheduled",
+            "queued": "Queued",
+            "published": "Published",
+            "failed": "Failed",
+            "uncertain": "Uncertain"
+        }
+    },
+    "states": {
+        "ideas": "Ideas",
+        "media": "Media",
+        "draft": "Draft",
+        "drafts": "Drafts",
+        "queue": "Queue",
+        "scheduled": "Scheduled",
+        "published": "Published",
+        "mocked": "Test mode",
+        "queued": "Queued",
+        "publishing": "Publishing",
+        "failed": "Failed",
+        "uncertain": "Check network",
+        "cancelled": "Cancelled",
+        "list": "List",
+        "week": "Week",
+        "month": "Month"
+    },
+    "channelSettings": {
+        "title": "Channels",
+        "description": "The social profiles this workspace posts through. You connect one profile of your own per network; connecting another replaces it, and posts waiting on the old one then ask you to reconnect it.",
+        "connect": "Connect channel",
+        "connected": "No channels connected | {count} channel connected | {count} channels connected",
+        "empty": "No channel is connected yet. Connect one to plan and publish posts.",
+        "profile": "{network} profile",
+        "shared": "Shared with the workspace",
+        "schedule": "Posting schedule for {name}",
+        "actions": "More actions for {name}",
+        "postingSchedule": "Posting schedule",
+        "available": "Available to connect"
+    }
+}

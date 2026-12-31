@@ -1,13 +1,46 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const { accountName, membersRule, shareFailure, shareStatusText, switchNotice, waitingFor } =
-    await import('../../resources/js/lib/publishing-account-shares.ts');
+const {
+    accountName,
+    channelAccount,
+    membersRule,
+    postAccount,
+    shareFailure,
+    shareStatusText,
+    switchNotice,
+    waitingFor,
+} = await import('../../resources/js/features/social/domain/account-shares.ts');
+
+const catalogs = Object.fromEntries(
+    ['en', 'es'].map((locale) => [
+        locale,
+        JSON.parse(
+            readFileSync(new URL(`../../resources/js/features/social/i18n/${locale}.json`, import.meta.url), 'utf8'),
+        ),
+    ]),
+);
+
+/** Reads a message the way vue-i18n does for these files: `{name}` params, no plurals. */
+function read(locale, { key, params = {} }) {
+    const message = key
+        .replace(/^social\./, '')
+        .split('.')
+        .reduce((node, part) => node?.[part], catalogs[locale]);
+    assert.equal(typeof message, 'string', `${locale}: ${key} must exist`);
+    return message.replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
+}
+
+const both = (message) => [read('en', message), read('es', message)];
 
 test('an account is named by its profile, or by its provider when the profile has no name', () => {
-    assert.deepEqual(accountName({ provider: 'linkedin', displayName: 'Ana Pérez' }), ['Ana Pérez', 'Ana Pérez']);
-    assert.deepEqual(accountName({ provider: 'threads', displayName: null }), ['Threads account', 'Cuenta de Threads']);
-    assert.deepEqual(accountName({ provider: null, displayName: null }), [
+    assert.deepEqual(both(accountName({ provider: 'linkedin', displayName: 'Ana Pérez' })), ['Ana Pérez', 'Ana Pérez']);
+    assert.deepEqual(both(accountName({ provider: 'threads', displayName: null })), [
+        'Threads account',
+        'Cuenta de Threads',
+    ]);
+    assert.deepEqual(both(accountName({ provider: null, displayName: null })), [
         'A disconnected account',
         'Una cuenta desconectada',
     ]);
@@ -15,7 +48,7 @@ test('an account is named by its profile, or by its provider when the profile ha
 
 test('every request status reads as words in English and Spanish', () => {
     for (const status of ['pending', 'approved', 'rejected', 'withdrawn', 'cancelled']) {
-        const [english, spanish] = shareStatusText(status);
+        const [english, spanish] = both(shareStatusText(status));
         assert.ok(english && spanish && english !== spanish, status);
     }
 });
@@ -50,24 +83,57 @@ test('only the reader’s own waiting request for that account counts', () => {
 });
 
 test('a conflict, a refusal, a missing row and anything else each say what happened', () => {
-    const answers = [409, 403, 404, 0, 500].map((status) => shareFailure(status));
+    const answers = [409, 403, 404, 0, 500].map((status) => both(shareFailure(status)));
     for (const [english, spanish] of answers) assert.ok(english && spanish && english !== spanish);
     assert.equal(new Set(answers.slice(0, 4).map(([english]) => english)).size, 4);
-    assert.deepEqual(shareFailure(500), shareFailure(0));
+    assert.deepEqual(answers[4], answers[3]);
 });
 
 test('the switch reads as a rule for members and as a notice for the owner, in both languages', () => {
     for (const on of [true, false]) {
-        const [english, spanish] = membersRule(on);
+        const [english, spanish] = both(membersRule(on));
         assert.ok(english && spanish && english !== spanish);
     }
-    assert.notDeepEqual(membersRule(true), membersRule(false));
-    const name = ['LinkedIn account', 'Cuenta de LinkedIn'];
-    assert.deepEqual(switchNotice(true, name), [
+    assert.notDeepEqual(both(membersRule(true)), both(membersRule(false)));
+    assert.deepEqual(both(switchNotice(true, 'LinkedIn account')), [
         'Members can now publish through LinkedIn account.',
-        'Los miembros ya pueden publicar a través de Cuenta de LinkedIn.',
+        'Los miembros ya pueden publicar a través de LinkedIn account.',
     ]);
-    const [english, spanish] = switchNotice(false, name);
-    assert.match(english, /^Only owners can publish through LinkedIn account now\. .*will not be sent\.$/);
+    const [english, spanish] = both(switchNotice(false, 'Cuenta de LinkedIn'));
+    assert.match(english, /^Only owners can publish through Cuenta de LinkedIn now\. .*will not be sent\.$/);
     assert.match(spanish, /Cuenta de LinkedIn.*no se enviarán\.$/);
+});
+
+test('a channel posts through the account the server marked, and a scheduled post keeps its own', () => {
+    const own = { id: 'own', provider: 'linkedin', mine: true, visibility: 'private', posting: false };
+    const shared = { id: 'shared', provider: 'linkedin', mine: false, visibility: 'workspace', posting: true };
+    const threads = { id: 'threads', provider: 'threads', mine: true, visibility: 'private', posting: true };
+    const accounts = [own, shared, threads];
+
+    assert.equal(channelAccount(accounts, 'linkedin'), shared);
+    assert.equal(channelAccount(accounts, 'threads'), threads);
+    assert.equal(channelAccount([own], 'linkedin'), undefined, 'nothing marked: not connected');
+
+    const waiting = { network: 'linkedin', state: 'scheduled' };
+    assert.equal(postAccount(accounts, { ...waiting, mine: false, account_id: 'own' }), own);
+    assert.equal(postAccount(accounts, { ...waiting, mine: true, account_id: null }), shared);
+    assert.equal(postAccount(accounts, { ...waiting, mine: false }), undefined, "a teammate's draft");
+    assert.equal(postAccount(accounts, { ...waiting, mine: false, account_id: 'gone' }), undefined);
+    assert.equal(postAccount(accounts, { ...waiting, state: 'published', mine: true, account_id: 'own' }), own);
+    // Cancelled when its account stopped being shared: it goes out through the channel's account.
+    assert.equal(
+        postAccount(accounts, { network: 'linkedin', state: 'cancelled', mine: true, account_id: 'own' }),
+        shared,
+    );
+});
+
+test('stopping sharing has its words in every locale', () => {
+    for (const locale of ['en', 'es']) {
+        for (const key of ['action', 'title', 'description', 'confirm', 'keep']) {
+            read(locale, { key: `social.accountSharing.stop.${key}`, params: { name: 'Ada' } });
+        }
+        read(locale, { key: 'social.accountSharing.notice.unshared' });
+        read(locale, { key: 'social.accountSharing.failure.unshareConflict' });
+        read(locale, { key: 'social.preferences.ownerOnly' });
+    }
 });

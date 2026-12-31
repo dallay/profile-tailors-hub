@@ -12,6 +12,9 @@ fn development_origins() -> Option<(String, String)> {
 
 /// The content security policy for a request, which names the nonce that the page's scripts
 /// carry.
+///
+/// Images may come from any `https://` origin: members' pictures are served from each social
+/// network's own media hosts.
 fn content_security_policy(nonce: &str) -> String {
     let mut connect = String::from("'self'");
     let mut font = String::from("'self' data: https://fonts.bunny.net");
@@ -27,7 +30,7 @@ fn content_security_policy(nonce: &str) -> String {
     format!(
         "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; \
          form-action 'self'; script-src 'self' 'nonce-{nonce}' 'strict-dynamic'; \
-         style-src {style}; img-src 'self' data: blob:; \
+         style-src {style}; img-src 'self' data: blob: https:; \
          font-src {font}; connect-src {connect}"
     )
 }

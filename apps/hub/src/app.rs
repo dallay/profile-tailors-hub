@@ -1,3 +1,4 @@
+use laravel::config::app::Environment;
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
@@ -41,7 +42,12 @@ pub fn configure() -> ApplicationBuilder {
         .with_errors(|errors, _| {
             errors.dont_flash(["invite_token", "token"]);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            // Local HTTPS goes through portless on this machine (infra/README.md). Production keeps
+            // the framework default, which on Laravel Cloud already trusts the platform proxy.
+            if config.app.env == Environment::Local {
+                middleware.trust_proxies(["127.0.0.1", "::1"]);
+            }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware)

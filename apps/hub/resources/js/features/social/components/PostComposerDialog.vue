@@ -1,0 +1,215 @@
+<script lang="ts" setup>
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import ComposerChannelPicker from '@/features/social/components/ComposerChannelPicker.vue';
+import ComposerChannelSummary from '@/features/social/components/ComposerChannelSummary.vue';
+import ComposerChannelEditor from '@/features/social/components/ComposerChannelEditor.vue';
+import ComposerEditor from '@/features/social/components/ComposerEditor.vue';
+import ComposerFooter from '@/features/social/components/ComposerFooter.vue';
+import ComposerNoChannels from '@/features/social/components/ComposerNoChannels.vue';
+import ComposerPreviewPane from '@/features/social/components/ComposerPreviewPane.vue';
+import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
+import { usePostLabels } from '@/features/social/composables/usePostLabels';
+import {
+    boundAccount,
+    channelAccount,
+    postAccount,
+    type ChannelAccount,
+} from '@/features/social/domain/account-shares';
+import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
+import { previewAuthor } from '@/features/social/domain/preview';
+import { cn } from '@/lib/utils';
+import SegmentedControl from '@/shared/components/SegmentedControl.vue';
+
+const props = defineProps<{
+    accounts: ChannelAccount[];
+    csrf: string;
+    mediaBase: string;
+    /** The Unsplash search path, when the server can search it. */
+    unsplash?: string;
+    invalidateMedia: (path: string) => void;
+}>();
+
+const { t } = useI18n();
+const { stateLabel, errorText } = usePostLabels();
+const {
+    open,
+    busy,
+    selected,
+    selectedChannels,
+    composerChannels,
+    selectableChannels,
+    connectableChannels,
+    nothingToPostTo,
+    step,
+    multiChannel,
+    sharedTextStatus,
+    channelEvaluations,
+    composerDescription,
+    composerPanel,
+    body,
+    mediaIds,
+    maxMedia,
+    authorName,
+    previewWhen,
+    editable,
+    zone,
+    toggleChannel,
+    setChannelBody,
+    setChannelMedia,
+    resetChannel,
+    connect,
+    uploads,
+} = usePostComposerContext();
+
+/** The profile a channel's post goes out as: the account it goes through, or the post's author. */
+function authorFor(evaluation: ChannelEvaluation) {
+    const entry = selected.value;
+    const usePostProfile = entry && (!editable.value || Boolean(boundAccount(entry)));
+    const account =
+        entry && usePostProfile
+            ? postAccount(props.accounts, entry)
+            : channelAccount(props.accounts, entry?.network ?? evaluation.network);
+    const profile =
+        entry && !entry.mine && !usePostProfile && account?.visibility !== 'workspace' ? undefined : account;
+    const name = profile?.displayName || authorName.value || channelDisplayName(evaluation.network);
+    return previewAuthor(name, profile?.avatarUrl);
+}
+/** While customizing, one channel's post is open; the others fold to a line. */
+const openChannel = ref<string>();
+watch(
+    () => [step.value, channelEvaluations.value.map((item) => item.network).join()] as const,
+    () => {
+        const networks = channelEvaluations.value.map((item) => item.network);
+        if (!openChannel.value || !networks.includes(openChannel.value as never)) openChannel.value = networks[0];
+    },
+    { immediate: true },
+);
+/** The preview follows the channel being customized; writing once previews every channel. */
+const previewed = computed(() =>
+    step.value === 'customize'
+        ? channelEvaluations.value.filter((item) => item.network === openChannel.value)
+        : channelEvaluations.value,
+);
+
+const panels = computed(() => [
+    { value: 'edit' as const, label: t('social.composer.edit') },
+    { value: 'preview' as const, label: t('social.composer.preview') },
+]);
+</script>
+
+<template>
+    <Dialog v-model:open="open">
+        <DialogContent
+            class="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl lg:h-[min(92dvh,48rem)]"
+        >
+            <DialogHeader class="border-b px-5 py-4 pr-12">
+                <DialogTitle
+                    >{{
+                        selected
+                            ? selected.idea
+                                ? t('social.composer.editIdea')
+                                : t('social.composer.editPost', { state: stateLabel(selected.state) })
+                            : t('social.composer.createPost')
+                    }}
+                </DialogTitle>
+                <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription>
+            </DialogHeader>
+            <SegmentedControl
+                v-model="composerPanel"
+                :label="t('social.composer.panels')"
+                :options="panels"
+                class="flex gap-1 border-b px-4 py-2 lg:hidden"
+            />
+            <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden">
+                <div
+                    :class="
+                        cn(
+                            'flex min-w-0 flex-col gap-4 p-5 lg:overflow-y-auto',
+                            composerPanel !== 'edit' && 'hidden lg:flex',
+                        )
+                    "
+                >
+                    <ComposerNoChannels
+                        v-if="nothingToPostTo"
+                        :busy="busy"
+                        :connectable="connectableChannels"
+                        @connect="connect"
+                    />
+                    <template v-else>
+                        <div class="flex flex-col gap-2">
+                            <ComposerChannelPicker
+                                :accounts="accounts"
+                                :busy="busy"
+                                :channels="selected ? [selected.network] : selectableChannels"
+                                :connectable="connectableChannels"
+                                :locked="!!selected"
+                                :selected="composerChannels"
+                                @connect="connect"
+                                @toggle="toggleChannel"
+                            />
+                            <p v-if="!selected && !selectedChannels.length" class="text-xs text-muted-foreground">
+                                {{ t('social.composer.selectChannel') }}
+                            </p>
+                        </div>
+                        <template v-if="step === 'customize'">
+                            <p class="text-sm text-muted-foreground">{{ t('social.composer.customizeHint') }}</p>
+                            <template v-for="evaluation in channelEvaluations" :key="evaluation.network">
+                                <ComposerChannelSummary
+                                    v-if="evaluation.network !== openChannel"
+                                    :disabled="uploads > 0"
+                                    :evaluation="evaluation"
+                                    :media-base="mediaBase"
+                                    @open="openChannel = evaluation.network"
+                                />
+                                <ComposerChannelEditor
+                                    v-else
+                                    :author="authorFor(evaluation)"
+                                    :csrf="csrf"
+                                    :editable="editable"
+                                    :uploading="uploads > 0"
+                                    :evaluation="evaluation"
+                                    :invalidate="invalidateMedia"
+                                    :media-base="mediaBase"
+                                    :unsplash="unsplash"
+                                    @body="(value) => setChannelBody(evaluation.network, value)"
+                                    @media="(ids) => setChannelMedia(evaluation.network, ids)"
+                                    @reset="resetChannel(evaluation.network)"
+                                />
+                            </template>
+                        </template>
+                        <ComposerEditor
+                            v-else
+                            v-model:media-ids="mediaIds"
+                            v-model:text="body"
+                            :csrf="csrf"
+                            :editable="editable"
+                            :invalidate="invalidateMedia"
+                            :label="t('social.composer.postText')"
+                            :max-media="maxMedia"
+                            :media="multiChannel ? undefined : channelEvaluations[0]?.media"
+                            :media-base="mediaBase"
+                            :network="multiChannel ? undefined : composerChannels[0]"
+                            :status="sharedTextStatus"
+                            :unsplash="unsplash"
+                            count-id="post-text-count"
+                        />
+                    </template>
+                    <Alert v-if="selected?.error" variant="destructive">
+                        <AlertDescription>{{ errorText(selected.error) }}</AlertDescription>
+                    </Alert>
+                </div>
+                <ComposerPreviewPane
+                    :active="composerPanel === 'preview'"
+                    :author-for="authorFor"
+                    :evaluations="previewed"
+                    :media-base="mediaBase"
+                    :when="previewWhen"
+                />
+            </div>
+            <ComposerFooter />
+        </DialogContent>
+    </Dialog>
+</template>

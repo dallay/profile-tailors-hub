@@ -18,10 +18,7 @@
       "id": "local-wiremock-threads-user-001",
       "username": "wiremock_threads_user",
       "name": "WireMock Threads User",
-      "threads_profile_picture_url": "{{request.baseUrl}}/threads-profile-pic.svg"
-    },
-    "transformers": [
-      "response-template"
-    ]
+      "threads_profile_picture_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImIiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmNDcyYjYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3YzNhZWQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIGZpbGw9InVybCgjYikiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjM5IiByPSIxNiIgZmlsbD0iI2YxYzdhMyIvPjxwYXRoIGQ9Ik0zMCA0MmMtMi0xNSA3LTI0IDE4LTI0czIwIDkgMTggMjRjLTMtOC05LTEyLTE4LTEycy0xNSA0LTE4IDEyeiIgZmlsbD0iIzExMTgyNyIvPjxwYXRoIGQ9Ik0xNCA5NmMzLTE5IDE3LTMwIDM0LTMwczMxIDExIDM0IDMweiIgZmlsbD0iIzExMTgyNyIvPjwvc3ZnPgo="
+    }
   }
 }

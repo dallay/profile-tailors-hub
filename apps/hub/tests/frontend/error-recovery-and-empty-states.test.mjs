@@ -20,27 +20,22 @@ function readVue(relativePath) {
     return { source, descriptor };
 }
 
-test('mapRequestError maps every handled HTTP status and network error to distinct bilingual copy', () => {
+test('mapRequestError maps handled HTTP statuses and network errors to distinct message keys', () => {
     const statuses = [403, 404, 409, 422, 429, 500, 503];
-    const englishMessages = new Set();
-    const spanishMessages = new Set();
+    const messages = new Set();
 
     for (const status of statuses) {
         const mapped = mapRequestError(requestError(status, 'raw'));
-        const [en, es] = mapped.message;
-        assert.ok(en.length > 0 && es.length > 0, `status ${status} has both languages`);
-        assert.notEqual(en, es, `status ${status} translates to Spanish`);
-        englishMessages.add(en);
-        spanishMessages.add(es);
+        assert.match(mapped.message, /^common\.requestErrors\.[a-zA-Z]+$/);
+        messages.add(mapped.message);
     }
 
-    assert.equal(englishMessages.size, statuses.length, 'each status has distinct English copy');
-    assert.equal(spanishMessages.size, statuses.length, 'each status has distinct Spanish copy');
+    assert.equal(messages.size, statuses.length, 'each status has a distinct message key');
 
     const network = mapRequestError(new TypeError('Failed to fetch'));
-    assert.notEqual(network.message[0], network.message[1]);
+    assert.equal(network.message, 'common.requestErrors.network');
     assert.equal(network.recovery, 'retry');
-    assert.ok(!englishMessages.has(network.message[0]), 'network error has distinct English copy');
+    assert.ok(!messages.has(network.message), 'network error has a distinct key');
 });
 
 test('mapRequestError selects safe recovery modes and switches 5xx/network to refresh when delivery is uncertain', () => {
@@ -61,19 +56,19 @@ test('mapRequestError selects safe recovery modes and switches 5xx/network to re
 });
 
 test('formatRequestError applies translator and status overrides', () => {
-    const en = (english) => english;
-    const es = (_english, spanish) => spanish;
+    const en = (key) => `en:${key}`;
+    const es = (key) => `es:${key}`;
     const override = {
         403: {
-            message: ['Only its author can send this post.', 'Solo su autor puede enviar esta publicación.'],
+            message: 'social.composer.errors.authorOnly',
             recovery: 'none',
         },
     };
 
     const english = formatRequestError(requestError(403, ''), en, { overrides: override });
     const spanish = formatRequestError(requestError(403, ''), es, { overrides: override });
-    assert.deepEqual(english, { message: 'Only its author can send this post.', recovery: 'none' });
-    assert.deepEqual(spanish, { message: 'Solo su autor puede enviar esta publicación.', recovery: 'none' });
+    assert.deepEqual(english, { message: 'en:social.composer.errors.authorOnly', recovery: 'none' });
+    assert.deepEqual(spanish, { message: 'es:social.composer.errors.authorOnly', recovery: 'none' });
 });
 
 test('errorPageActions returns status-aware recovery actions for 401, 403, 404, 419, 500, and 503', () => {
@@ -84,7 +79,7 @@ test('errorPageActions returns status-aware recovery actions for 401, 403, 404, 
             assert.equal(actions[0].kind, 'link');
             assert.equal(actions[0].href, '/login');
             assert.equal(actions[0].primary, true);
-            assert.notEqual(actions[0].label[0], actions[0].label[1]);
+            assert.equal(actions[0].label, 'common.errorActions.signIn');
         }
     }
 
@@ -147,19 +142,25 @@ test('Error.vue reads shared accountName and wires recovery actions', () => {
 });
 
 test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState with calm attention zero-state', () => {
-    const publishing = readVue('../../resources/js/pages/Publishing.vue');
-    assert.match(publishing.source, /formatRequestError\(reason, t,/);
-    assert.match(publishing.source, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
-    assert.match(publishing.source, /Only its author can send this post/);
+    const publishing = readVue('../../resources/js/features/social/pages/Publishing.vue');
+    const composer = readFileSync(
+        new URL('../../resources/js/features/social/composables/usePostComposer.ts', import.meta.url),
+        'utf8',
+    );
+    const composerFooter = readVue('../../resources/js/features/social/components/ComposerFooter.vue');
+    const listPanel = readVue('../../resources/js/features/social/components/PostListPanel.vue');
+    assert.match(composer, /formatRequestError\(reason, \(key\) => t\(key\),/);
+    assert.match(composer, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
+    assert.match(composer, /social\.composer\.errors\.authorOnly/);
     assert.match(publishing.source, /<ActionAlert[\s\S]*v-if="error && !open"/);
-    assert.match(publishing.source, /<ActionAlert[\s\S]*v-if="error"/);
+    assert.match(composerFooter.source, /<ActionAlert[\s\S]*v-if="error"/);
     assert.doesNotMatch(publishing.source, /<p v-if="error && !open" role="alert">/);
-    assert.match(publishing.source, /if \(view\.value === 'attention'\) return \[\];/);
-    assert.match(publishing.source, /<ActionEmptyState[\s\S]*:actions="emptyListActions"/);
+    assert.match(listPanel.source, /if \(props\.view === 'attention'\) return \[\];/);
+    assert.match(listPanel.source, /<ActionEmptyState[\s\S]*:actions="emptyListActions"/);
 });
 
 test('PublishingQueue, Dashboard, and Links adopt ActionEmptyState and respect permissions and calm states', () => {
-    const queue = readVue('../../resources/js/components/publishing/PublishingQueue.vue');
+    const queue = readVue('../../resources/js/features/social/components/PublishingQueue.vue');
     assert.match(queue.source, /<ActionEmptyState/);
     assert.match(queue.source, /props\.scheduleEnabled/);
     assert.match(queue.source, /props\.preferencesHref/);

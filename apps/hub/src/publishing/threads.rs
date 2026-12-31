@@ -1,4 +1,10 @@
-use super::{accounts::Profile, application::Author, domain::Outcome, infrastructure, now};
+use super::{
+    accounts::Profile,
+    application::Author,
+    domain::Outcome,
+    infrastructure::{self, ProfileLookup},
+    now,
+};
 use crate::config::services::Threads;
 use reqwest::Client;
 use serde_json::Value;
@@ -40,8 +46,73 @@ pub(super) async fn exchange(
     let settings = config.section::<Threads>();
     let base = infrastructure::threads_api_base(settings.api_base_url.as_deref())?;
     let (subject, token, expires_in) = exchange_with_base(&http, code, &base, client_id, secret, redirect).await?;
-    // Threads reports no profile or scopes in this exchange.
-    Some(Profile::bare(subject, token, now().checked_add(expires_in)?))
+    let mut profile = Profile::bare(subject, token, now().checked_add(expires_in)?);
+    if let Some((name, avatar)) = profile_details(&http, &base, &profile.token).await {
+        profile.display_name = name;
+        profile.avatar_url = avatar;
+    }
+    Some(profile)
+}
+
+/// The member's name and picture. The token exchange reports neither, and a connection
+/// still succeeds when this lookup fails.
+pub(super) async fn profile_details(
+    http: &Client,
+    base: &str,
+    token: &str,
+) -> Option<(Option<String>, Option<String>)> {
+    match lookup_profile(http, base, token).await {
+        ProfileLookup::Found { name, picture } => Some((name, picture)),
+        ProfileLookup::Rejected | ProfileLookup::Unavailable => None,
+    }
+}
+
+/// The current name and picture of a connected profile, on the configured Threads API.
+pub(super) async fn current_profile(http: &Client, token: &str) -> ProfileLookup {
+    let config = laravel::config();
+    let settings = config.section::<Threads>();
+    match infrastructure::threads_api_base(settings.api_base_url.as_deref()) {
+        Some(base) => lookup_profile(http, &base, token).await,
+        None => ProfileLookup::Unavailable,
+    }
+}
+
+/// Meta answers an expired or revoked token with OAuth error 190.
+const INVALID_TOKEN: i64 = 190;
+
+pub(super) async fn lookup_profile(http: &Client, base: &str, token: &str) -> ProfileLookup {
+    let Some(mut url) = api_endpoint(base, "v1.0/me") else {
+        return ProfileLookup::Unavailable;
+    };
+    url.query_pairs_mut()
+        .append_pair("fields", "id,username,name,threads_profile_picture_url")
+        .append_pair("access_token", token);
+    let Ok(response) = http.get(url).send().await else {
+        return ProfileLookup::Unavailable;
+    };
+    let status = response.status();
+    let Ok(profile) = response.json::<Value>().await else {
+        return ProfileLookup::Unavailable;
+    };
+    if !status.is_success() {
+        let rejected =
+            status == reqwest::StatusCode::UNAUTHORIZED || profile["error"]["code"].as_i64() == Some(INVALID_TOKEN);
+        return if rejected {
+            ProfileLookup::Rejected
+        } else {
+            ProfileLookup::Unavailable
+        };
+    }
+    let text = |key: &str| {
+        profile[key]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    ProfileLookup::Found {
+        name: text("name").or_else(|| text("username")),
+        picture: infrastructure::profile_picture(text("threads_profile_picture_url"), base),
+    }
 }
 
 pub(super) async fn exchange_with_base(

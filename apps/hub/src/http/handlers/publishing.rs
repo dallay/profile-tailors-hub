@@ -52,9 +52,10 @@ impl Channel {
         Ok(author)
     }
 
+    /// What a page lists: every channel unless the address names one.
     pub(super) fn network_scope(self, scope: Scope, user: &User) -> laravel::Result<NetworkScope> {
         match self.network.as_deref() {
-            Some("all") => Ok(NetworkScope::All {
+            None | Some("all") => Ok(NetworkScope::All {
                 workspace: scope.workspace,
                 user: user.id,
             }),
@@ -124,7 +125,7 @@ pub(crate) async fn index(
     };
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
-        "Publishing",
+        "social/Publishing",
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
             csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(base_author.threads),deliveryTarget=>page.target,network=>network_scope.network_name(),channels=>page.channels,transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(base_author.threads),unsplash=>crate::media::unsplash::enabled(),
