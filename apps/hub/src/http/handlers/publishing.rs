@@ -3,7 +3,7 @@ use crate::{
     models::User,
     publishing::{
         accounts::Profile,
-        application::{self, Author, BatchCreate, Edit, NetworkScope},
+        application::{self, Author, BatchCreate, Edit, NetworkScope, PageSections},
         infrastructure::{self, driver},
         listing::Window,
         now,
@@ -21,6 +21,7 @@ use laravel::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::HashSet;
 
 #[derive(Deserialize)]
 pub(crate) struct Scope {
@@ -89,6 +90,67 @@ fn bounds(request: &Request) -> (Option<String>, Option<String>, Option<String>)
     bounds
 }
 
+const PUBLISHING_COMPONENT: &str = "social/Publishing";
+
+/// The top-level prop names requested by a partial Inertia reload for `social/Publishing`.
+fn partial_props(request: &Request) -> Option<HashSet<&str>> {
+    if request.header("x-inertia-partial-component") != Some(PUBLISHING_COMPONENT) {
+        return None;
+    }
+    let raw = request.header("x-inertia-partial-data")?;
+    let props: HashSet<&str> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| entry.split('.').next().unwrap_or(entry))
+        .collect();
+    (!props.is_empty()).then_some(props)
+}
+
+fn page_sections(
+    network_scope: NetworkScope,
+    preferences: bool,
+    partial: Option<&HashSet<&str>>,
+) -> (bool, PageSections) {
+    let Some(only) = partial else {
+        return (true, PageSections::full(preferences));
+    };
+    let wants = |name: &str| only.contains(name);
+    let need_workspaces = wants("workspaces") || wants("activeWorkspace");
+    let is_threads_single = matches!(network_scope, NetworkScope::Single(author) if author.threads);
+    let is_linkedin_single = matches!(network_scope, NetworkScope::Single(author) if !author.threads);
+    let need_linkedin_schedule = wants("channels")
+        || (wants("schedule") && !is_threads_single)
+        || (wants("upcomingSlots") && is_linkedin_single);
+    let need_threads_schedule =
+        wants("channels") || ((wants("schedule") || wants("upcomingSlots")) && is_threads_single);
+    let need_linkedin_holds = wants("channels") || (wants("heldSlots") && is_linkedin_single);
+    let need_threads_holds = wants("channels") || (wants("heldSlots") && is_threads_single);
+    let need_listing =
+        wants("posts") || wants("nextCursor") || wants("prevCursor") || wants("postCounts") || wants("calendar");
+    let need_accounts = wants("accounts")
+        || wants("channels")
+        || wants("connected")
+        || wants("posts")
+        || need_linkedin_schedule
+        || need_threads_schedule
+        || need_linkedin_holds
+        || need_threads_holds;
+    (
+        need_workspaces,
+        PageSections {
+            listing: need_listing,
+            accounts: need_accounts,
+            linkedin_schedule: need_linkedin_schedule,
+            threads_schedule: need_threads_schedule,
+            linkedin_holds: need_linkedin_holds,
+            threads_holds: need_threads_holds,
+            transfers: wants("transfers"),
+            account_shares: wants("accountShares"),
+        },
+    )
+}
+
 pub(crate) async fn index(
     Authenticated(user): Authenticated<User>,
     Params(scope): Params<Scope>,
@@ -107,21 +169,32 @@ pub(crate) async fn index(
         (listing.after.as_deref(), listing.before.as_deref()),
         (from.as_deref(), to.as_deref(), zone.as_deref()),
     )?;
-    let spaces = laravel_adapter::list(user.id).await?;
-    let active = spaces
-        .iter()
-        .find(|s| s.id == scope.workspace)
-        .ok_or_else(|| laravel::abort(404))?;
     let network_scope = channel.network_scope(
         Scope {
             workspace: scope.workspace,
         },
         &user,
     )?;
+    let preferences = listing.view.as_deref() == Some("preferences");
+    let partial = partial_props(&request);
+    let (need_workspaces, sections) = page_sections(network_scope, preferences, partial.as_ref());
+    let spaces = if need_workspaces {
+        laravel_adapter::list(user.id).await?
+    } else {
+        Vec::new()
+    };
+    let active = if need_workspaces {
+        Some(
+            spaces
+                .iter()
+                .find(|s| s.id == scope.workspace)
+                .ok_or_else(|| laravel::abort(404))?,
+        )
+    } else {
+        None
+    };
     let base_author = network_scope.base_author();
-    let page = application::read_page(network_scope, window).await?;
-    let transfers = crate::publishing::transfer::overview(base_author).await?;
-    let account_shares = crate::publishing::account_shares::list(base_author).await?;
+    let page = application::read_page_sections(network_scope, window, sections).await?;
     let upcoming_slots = match network_scope {
         NetworkScope::Single(author) if author.threads => page.channels.threads.upcoming_slots.clone(),
         NetworkScope::Single(_) => page.channels.linkedin.upcoming_slots.clone(),
@@ -129,10 +202,10 @@ pub(crate) async fn index(
     };
     session.put(SELECTED, scope.workspace);
     Ok(inertia::render(
-        "social/Publishing",
+        PUBLISHING_COMPONENT,
         props! {
             activeWorkspace=>active,workspaces=>&spaces,
-            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(base_author.threads),deliveryTarget=>page.target,network=>network_scope.network_name(),channels=>page.channels,transfers=>transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(base_author.threads),unsplash=>crate::media::unsplash::enabled(),
+            csrfToken=>laravel::session::csrf_token()?,posts=>page.posts,nextCursor=>page.next_cursor,prevCursor=>page.prev_cursor,postCounts=>page.counts,calendar=>page.calendar,heldSlots=>page.held_slots,connected=>page.connected,driver=>driver(base_author.threads),deliveryTarget=>page.target,network=>network_scope.network_name(),channels=>page.channels,transfers=>page.transfers,schedule=>page.schedule,accounts=>page.accounts,accountShares=>page.account_shares,upcomingSlots=>upcoming_slots,capabilities=>crate::publishing::capability(base_author.threads),unsplash=>crate::media::unsplash::enabled(),
         },
     )
     .into_response())

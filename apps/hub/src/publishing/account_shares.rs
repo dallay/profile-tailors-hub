@@ -111,45 +111,58 @@ pub(crate) async fn ask(
     })
 }
 
+/// Bounds the share request history rendered in Preferences; newest rows come first.
+const MAX_LISTED_REQUESTS: i64 = 100;
+
 /// The requests the reader may see: every one for an owner, their own for a member.
+pub(crate) async fn list_in_tx(
+    tx: &mut Transaction<'_>,
+    access: Access,
+    actor: Author,
+) -> laravel::Result<Vec<Listed>> {
+    let rows = tx
+        .query(
+            "SELECT r.id,r.account_id,a.provider,a.display_name,u.name,r.requested_by,r.status,
+                    r.requested_at,r.decided_at
+               FROM social_account_share_requests r
+               JOIN users u ON u.id=r.requested_by
+               LEFT JOIN social_accounts a ON a.id=r.account_id
+              WHERE r.workspace_id=$1 AND (r.requested_by=$2 OR $3)
+              ORDER BY r.requested_at DESC, r.id DESC
+              LIMIT $4",
+        )
+        .bind(actor.workspace)
+        .bind(actor.user)
+        .bind(access.is_owner())
+        .bind(MAX_LISTED_REQUESTS)
+        .select()
+        .await?;
+    rows.iter()
+        .map(|row| {
+            let requester: uuid::Uuid = row.try_get("requested_by")?;
+            let status: String = row.try_get("status")?;
+            let pending = status == "pending";
+            Ok(Listed {
+                id: row.try_get("id")?,
+                account: row.try_get("account_id")?,
+                provider: row.try_get("provider")?,
+                display_name: row.try_get("display_name")?,
+                requester: row.try_get("name")?,
+                mine: requester == actor.user,
+                can_decide: pending && access.allows(Action::DecideAccountShare, shown(requester)),
+                can_withdraw: pending && access.allows(Action::WithdrawAccountShare, shown(requester)),
+                status,
+                requested_at: row.try_get("requested_at")?,
+                decided_at: row.try_get("decided_at")?,
+            })
+        })
+        .collect()
+}
+
 pub(crate) async fn list(actor: Author) -> laravel::Result<Vec<Listed>> {
     db::transaction(async move |tx| {
         let access = access::authorize_read(tx, actor).await?;
-        let rows = tx
-            .query(
-                "SELECT r.id,r.account_id,a.provider,a.display_name,u.name,r.requested_by,r.status,
-                        r.requested_at,r.decided_at
-                   FROM social_account_share_requests r
-                   JOIN users u ON u.id=r.requested_by
-                   LEFT JOIN social_accounts a ON a.id=r.account_id
-                  WHERE r.workspace_id=$1 AND (r.requested_by=$2 OR $3)
-                  ORDER BY r.requested_at DESC, r.id DESC",
-            )
-            .bind(actor.workspace)
-            .bind(actor.user)
-            .bind(access.is_owner())
-            .select()
-            .await?;
-        rows.iter()
-            .map(|row| {
-                let requester: uuid::Uuid = row.try_get("requested_by")?;
-                let status: String = row.try_get("status")?;
-                let pending = status == "pending";
-                Ok(Listed {
-                    id: row.try_get("id")?,
-                    account: row.try_get("account_id")?,
-                    provider: row.try_get("provider")?,
-                    display_name: row.try_get("display_name")?,
-                    requester: row.try_get("name")?,
-                    mine: requester == actor.user,
-                    can_decide: pending && access.allows(Action::DecideAccountShare, shown(requester)),
-                    can_withdraw: pending && access.allows(Action::WithdrawAccountShare, shown(requester)),
-                    status,
-                    requested_at: row.try_get("requested_at")?,
-                    decided_at: row.try_get("decided_at")?,
-                })
-            })
-            .collect()
+        list_in_tx(tx, access, actor).await
     })
     .await
 }

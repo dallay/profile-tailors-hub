@@ -793,9 +793,15 @@ async fn a_member_shares_their_account_only_once_an_owner_approves(app: Applicat
     assert_eq!(mine[0]["canWithdraw"], true);
     let owners = requests(&app, &team.owner, team.workspace).await;
     assert_eq!(owners[0]["canDecide"], true);
-    // The Publishing page carries the same list as its `accountShares` prop.
-    let page = app
+    // The Publishing page carries the same list as its `accountShares` prop on Preferences,
+    // and returns an empty default on other views.
+    let default_page = app
         .get(format!("/w/{}/publishing", team.workspace))
+        .acting_as(&team.owner)
+        .await;
+    assert_eq!(default_page.assert_inertia().prop("accountShares"), Some(&json!([])));
+    let page = app
+        .get(format!("/w/{}/publishing?view=preferences", team.workspace))
         .acting_as(&team.owner)
         .await;
     assert_eq!(page.assert_inertia().prop("accountShares"), Some(&owners));
