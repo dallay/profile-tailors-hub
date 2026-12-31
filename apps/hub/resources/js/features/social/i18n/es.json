@@ -36,7 +36,6 @@
         "noFreeSlot": "No hay huecos libres en los próximos 14 días. Elige una fecha.",
         "needsTimes": "La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.",
         "overLimit": "{count} carácter por encima del límite de {network} | {count} caracteres por encima del límite de {network}",
-        "editIdea": "Editar idea",
         "editPost": "Editar publicación · {state}",
         "createPost": "Crear publicación",
         "panels": "Paneles del editor",
@@ -52,7 +51,6 @@
         "onlyAuthor": "Solo {author} puede enviar esta publicación, con su propia conexión.",
         "channelSeparator": " y ",
         "connectToSend": "Conecta {channels} para publicar, encolar o programar. Aún puedes guardar como idea o borrador.",
-        "deleteIdea": "Eliminar idea",
         "deleteDraft": "Eliminar borrador",
         "cancelDelivery": "Cancelar envío",
         "saveIdea": "Guardar idea",
@@ -443,7 +441,6 @@
         "postsAcross": "Publicaciones en todos los canales",
         "postsOn": "Publicaciones en {network}",
         "title": {
-            "ideas": "Ideas",
             "drafts": "Borradores",
             "media": "Biblioteca de medios",
             "queue": "Cola",
@@ -481,10 +478,6 @@
             "list": "Todas"
         },
         "empty": {
-            "ideas": {
-                "title": "Todavía no hay ideas",
-                "description": "Guarda una idea para retomarla después."
-            },
             "drafts": {
                 "title": "Todavía no hay borradores",
                 "description": "Los borradores que guardes aparecerán aquí."
@@ -507,7 +500,6 @@
             }
         },
         "emptyActions": {
-            "idea": "Guardar una idea",
             "draft": "Crear un borrador",
             "post": "Crear una publicación",
             "simulator": "Configurar simulador",

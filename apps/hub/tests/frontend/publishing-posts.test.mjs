@@ -26,7 +26,7 @@ test('a post without a public address has no live link', () => {
     assert.equal(livePostUrl({ state: 'mocked', external_id: 'urn:li:share:1' }), null);
 });
 
-const allowed = { idea: false, can_publish: true, can_cancel: true, can_delete: true };
+const allowed = { can_publish: true, can_cancel: true, can_delete: true };
 const enabled = (actions) => Object.keys(actions).filter((name) => actions[name]);
 
 test('a scheduled post can go out now, move, be edited, go back to drafts or be cancelled', () => {
@@ -78,7 +78,6 @@ test('a scheduler who cannot publish can still edit or cancel a scheduled post',
 
 test('the reader permissions narrow what the state allows', () => {
     const actions = postActions({
-        idea: false,
         can_publish: false,
         can_cancel: false,
         can_delete: false,

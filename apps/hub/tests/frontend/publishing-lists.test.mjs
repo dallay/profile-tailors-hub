@@ -4,19 +4,17 @@ import { test } from 'node:test';
 const { postList, postListTabs } = await import('../../resources/js/features/social/domain/lists.ts');
 
 const posts = [
-    { id: 'idea', idea: true, state: 'draft' },
-    { id: 'draft', idea: false, state: 'draft' },
-    { id: 'scheduled', idea: false, state: 'scheduled' },
-    { id: 'queued', idea: false, state: 'queued' },
-    { id: 'sending', idea: false, state: 'publishing' },
-    { id: 'sent', idea: false, state: 'published' },
-    { id: 'failed', idea: false, state: 'failed' },
-    { id: 'uncertain', idea: false, state: 'uncertain' },
+    { id: 'draft', state: 'draft' },
+    { id: 'scheduled', state: 'scheduled' },
+    { id: 'queued', state: 'queued' },
+    { id: 'sending', state: 'publishing' },
+    { id: 'sent', state: 'published' },
+    { id: 'failed', state: 'failed' },
+    { id: 'uncertain', state: 'uncertain' },
 ];
 const ids = (list) => list.map((post) => post.id);
 
 test('each list holds the posts its view shows', () => {
-    assert.deepEqual(ids(postList(posts, 'ideas')), ['idea']);
     assert.deepEqual(ids(postList(posts, 'drafts')), ['draft']);
     assert.deepEqual(ids(postList(posts, 'queue')), ['scheduled', 'queued', 'sending']);
     assert.deepEqual(ids(postList(posts, 'published')), ['sent']);
@@ -34,7 +32,6 @@ test('each list holds the posts its view shows', () => {
 
 test('tabs show the counts the server keeps for the whole channel', () => {
     const counts = {
-        ideas: 4,
         drafts: 106,
         queue: 3,
         published: 9,

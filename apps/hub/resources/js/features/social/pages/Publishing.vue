@@ -127,12 +127,9 @@ const pendingConfirmDialog = computed(() => {
         };
     }
     if (pendingConfirm.value === 'delete') {
-        const idea = Boolean(selected.value?.idea);
         return {
-            title: idea ? t('common.confirm.publishing.deleteIdeaTitle') : t('social.page.confirmDelete'),
-            description: idea
-                ? t('common.confirm.publishing.deleteIdeaDescription')
-                : t('common.confirm.publishing.deleteDraftDescription'),
+            title: t('social.page.confirmDelete'),
+            description: t('common.confirm.publishing.deleteDraftDescription'),
             confirmLabel: t('common.confirm.publishing.deleteConfirm'),
         };
     }

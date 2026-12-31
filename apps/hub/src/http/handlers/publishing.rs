@@ -97,6 +97,10 @@ pub(crate) async fn index(
     session: Session,
     request: Request,
 ) -> laravel::Result<Response> {
+    // Ideas moved to their own board; old links and bookmarks land there.
+    if listing.view.as_deref() == Some("ideas") {
+        return Ok(Redirect::to(format!("/w/{}/ideas", scope.workspace)).into_response());
+    }
     let (from, to, zone) = bounds(&request);
     let window = Window::parse(
         listing.view.as_deref(),

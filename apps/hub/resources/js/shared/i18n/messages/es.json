@@ -29,6 +29,7 @@
         "signOut": "Cerrar sesión",
         "toggleNavigation": "Alternar navegación",
         "products": {
+            "ideas": "Ideas",
             "social": "Social",
             "newsletters": "Newsletters",
             "feedback": "Feedback",
@@ -49,7 +50,8 @@
             "grow": "Crecer",
             "feedback": "Feedback",
             "manage": "Administrar",
-            "branding": "Marca"
+            "branding": "Marca",
+            "garden": "Jardín de contenido"
         },
         "items": {
             "overview": "Resumen",
@@ -136,8 +138,6 @@
             "disconnectConfirm": "Desconectar",
             "deleteDraftTitle": "¿Eliminar este borrador?",
             "deleteDraftDescription": "Esto elimina el borrador de forma permanente y no se puede deshacer.",
-            "deleteIdeaTitle": "¿Eliminar esta idea?",
-            "deleteIdeaDescription": "Esto elimina la idea de forma permanente y no se puede deshacer.",
             "deleteConfirm": "Eliminar"
         },
         "media": {

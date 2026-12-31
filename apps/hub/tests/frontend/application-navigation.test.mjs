@@ -17,12 +17,13 @@ test('global product rail points to the existing workspace routes', () => {
     const items = navigation.productRailItems(42);
     assert.deepEqual(
         items.map(({ id }) => id),
-        ['overview', 'social', 'newsletters', 'feedback', 'links', 'settings', 'workspaces'],
+        ['overview', 'ideas', 'social', 'newsletters', 'feedback', 'links', 'settings', 'workspaces'],
     );
     assert.deepEqual(
         items.map(({ href }) => href),
         [
             '/',
+            '/w/42/ideas',
             '/w/42/publishing',
             '/w/42/newsletters',
             '/w/42/feedback',
@@ -50,7 +51,6 @@ test('context navigation contains only supported product views', () => {
     assert.deepEqual(
         social.map(({ id, href }) => [id, href]),
         [
-            ['ideas', '/w/42/publishing?view=ideas'],
             ['drafts', '/w/42/publishing?view=drafts'],
             ['media', '/w/42/publishing?view=media'],
             ['calendar', '/w/42/publishing?view=week'],
@@ -124,7 +124,8 @@ test('active product and contextual item follow route and supported query state'
     assert.equal(navigation.isContextItemActive('/w/42/publishing', itemFor('social', 'posts')), true);
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=week', itemFor('social', 'calendar')), true);
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=month', itemFor('social', 'calendar')), true);
-    assert.equal(navigation.isContextItemActive('/w/42/publishing?view=ideas', itemFor('social', 'ideas')), true);
+    assert.equal(navigation.productForUrl('/w/42/ideas'), 'ideas');
+    assert.equal(navigation.isContextItemActive('/w/42/ideas', itemFor('ideas', 'ideas')), true);
     assert.equal(navigation.isContextItemActive('/w/42/publishing?view=queue', itemFor('social', 'queue')), true);
     assert.equal(
         navigation.isContextItemActive('/w/42/publishing?view=preferences', itemFor('social', 'preferences')),
@@ -211,7 +212,8 @@ test('product view state is parsed safely from the current URL', () => {
 
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=week'), 'week');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=month'), 'month');
-    assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=ideas'), 'ideas');
+    // Ideas left Social for their own product; an old link shows the post list.
+    assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=ideas'), 'list');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=drafts'), 'drafts');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=media'), 'media');
     assert.equal(navigation.publishingViewFromUrl('/w/42/publishing?view=queue'), 'queue');
@@ -242,7 +244,7 @@ test('product view state is parsed safely from the current URL', () => {
 test('UUID workspace routes keep the active product', () => {
     assert.equal(navigation.productForUrl('/workspaces/archived'), 'overview');
     const id = '01944387-9325-7f07-bbc5-9d8bd4b94962';
-    for (const product of ['social', 'newsletters', 'links', 'settings']) {
+    for (const product of ['ideas', 'social', 'newsletters', 'links', 'settings']) {
         const { href } = navigation.productRailItems(id).find((item) => item.id === product);
         assert.equal(navigation.productForUrl(href), product);
     }
@@ -259,7 +261,7 @@ test('social sections show every channel; only preferences keep the one being lo
 
     const items = navigation.contextNavigation('social', 42, undefined, 'threads').flatMap((group) => group.items);
     const hrefs = Object.fromEntries(items.map(({ id, href }) => [id, href]));
-    assert.equal(hrefs.ideas, '/w/42/publishing?view=ideas');
+    assert.equal(hrefs.ideas, undefined);
     assert.equal(hrefs.calendar, '/w/42/publishing?view=week');
     assert.equal(hrefs.queue, '/w/42/publishing?view=queue');
     assert.equal(hrefs.preferences, '/w/42/publishing?view=preferences&network=threads');

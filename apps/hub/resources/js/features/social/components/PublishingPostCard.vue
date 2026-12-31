@@ -10,7 +10,6 @@ import PublishingImageGrid from './PublishingImageGrid.vue';
 
 export type PostCardEntry = {
     id: string;
-    idea: boolean;
     body: string;
     state: string;
     error: string | null;
@@ -88,7 +87,7 @@ const badgeVariant = computed(() => {
                     <Lock aria-hidden="true" />
                     {{ t('social.post.card.private') }}
                 </Badge>
-                <Badge :variant="badgeVariant">{{ entry.idea ? 'Idea' : stateLabel(entry.state) }}</Badge>
+                <Badge :variant="badgeVariant">{{ stateLabel(entry.state) }}</Badge>
             </header>
             <p v-if="text" class="text-sm leading-relaxed break-words whitespace-pre-line">
                 {{ visible }}

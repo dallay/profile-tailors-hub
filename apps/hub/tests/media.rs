@@ -103,7 +103,7 @@ async fn an_author_uploading_the_same_image_again_gets_their_existing_file(app: 
 }
 
 #[laravel::test]
-async fn ideas_with_images_can_be_published_to_threads(app: Application) -> laravel::Result<()> {
+async fn drafts_with_images_can_be_published_to_threads(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     app.post("/workspaces")
         .acting_as(&user)
@@ -129,10 +129,10 @@ async fn ideas_with_images_can_be_published_to_threads(app: Application) -> lara
     let posts = format!("{root}/publishing/posts?network=threads");
     app.post(&posts)
         .acting_as(&user)
-        .json(json!({"action":"idea","request_key":"test","body":"Idea","media_ids":[file]}))
+        .json(json!({"action":"save","request_key":"test","body":"Draft","media_ids":[file]}))
         .await
         .assert_ok();
-    app.assert_database_has("posts", json!({"idea":true,"network":"threads","media_id":file}))
+    app.assert_database_has("posts", json!({"network":"threads","media_id":file}))
         .await;
     app.post(format!("{root}/media/{file}/delete"))
         .acting_as(&user)
@@ -162,8 +162,7 @@ async fn ideas_with_images_can_be_published_to_threads(app: Application) -> lara
         .await
         .assert_not_found();
     app.post(&posts).acting_as(&user).json(input).await.assert_ok();
-    app.assert_database_has("posts", json!({"id":id,"idea":false,"media_id":file}))
-        .await;
+    app.assert_database_has("posts", json!({"id":id,"media_id":file})).await;
     app.assert_database_has("publications", json!({"post_id":id,"state":"published"}))
         .await;
     Ok(())

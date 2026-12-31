@@ -112,7 +112,6 @@ async fn batch_creates_independent_posts_with_overrides_shared_media_and_allows_
             "body": "Long form LinkedIn launch update",
             "media_id": media_id,
             "request_key": "launch-announcement:linkedin",
-            "idea": false,
         }),
     )
     .await;
@@ -124,7 +123,6 @@ async fn batch_creates_independent_posts_with_overrides_shared_media_and_allows_
             "body": "Short Threads launch update",
             "media_id": media_id,
             "request_key": "launch-announcement:threads",
-            "idea": false,
         }),
     )
     .await;
@@ -251,7 +249,7 @@ async fn batch_rolls_back_completely_when_any_channel_fails_validation_or_connec
         .acting_as(&owner)
         .json(json!({
             "request_key": "dup-channel",
-            "action": "idea",
+            "action": "save",
             "channels": [
                 { "network": "linkedin", "body": "First" },
                 { "network": "linkedin", "body": "Second" }

@@ -2,7 +2,6 @@ import type { PublishingChannelKey } from '@/features/social/domain/composer';
 
 /** A post as the publishing page receives it: a page of a list, or the calendar's visible days. */
 export type PublishingPost = {
-    idea: boolean;
     media_ids: string[];
     id: string;
     network: PublishingChannelKey;
@@ -60,16 +59,16 @@ const SENDABLE = new Set(['draft', 'cancelled', 'failed', 'scheduled']);
  * reader may do. A published post, or one on its way out, allows none but duplicating it.
  */
 export function postActions(
-    post: Pick<PublishingPost, 'state' | 'idea' | 'can_publish' | 'can_cancel' | 'can_delete'>,
+    post: Pick<PublishingPost, 'state' | 'can_publish' | 'can_cancel' | 'can_delete'>,
 ): PostActions {
     // Changing a waiting post takes it off the queue, which only who may cancel it can do.
     const waiting = ['scheduled', 'queued'].includes(post.state);
     const changeable = !waiting || post.can_cancel;
-    const sendable = !post.idea && SENDABLE.has(post.state) && changeable;
+    const sendable = SENDABLE.has(post.state) && changeable;
     return {
         publish: sendable && post.can_publish,
         reschedule: sendable && post.can_publish,
-        edit: sendable || (post.state === 'draft' && post.idea),
+        edit: sendable,
         moveToDrafts: ['cancelled', 'failed', 'scheduled', 'queued'].includes(post.state) && changeable,
         duplicate: true,
         cancel: waiting && post.can_cancel,

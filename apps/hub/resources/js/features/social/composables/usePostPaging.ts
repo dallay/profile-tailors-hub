@@ -15,7 +15,6 @@ export function usePostPaging(props: PagedPosts, listView: ComputedRef<ListView>
     const listTotal = computed(() => {
         const counts = props.postCounts;
         const totals: Record<ListView, number> = {
-            ideas: counts.ideas,
             drafts: counts.drafts,
             queue: counts.queue,
             published: counts.published,
