@@ -26,7 +26,6 @@ import type { PublishingPost } from '@/features/social/domain/posts';
 import { nextFreeSlot as queueSlotAfter } from '@/features/social/domain/queue';
 import { instant, wallTime } from '@/features/social/domain/time';
 import type { PublishingView } from '@/lib/application-navigation';
-import { t as legacyT } from '@/lib/locale';
 import { formatRequestError, type RequestErrorRecovery } from '@/lib/request-errors';
 import { post, RequestError } from '@/lib/workspace-requests';
 
@@ -485,14 +484,11 @@ export function usePostComposer(
         if (batchDetail) {
             error.value = { message: batchDetail, recovery: 'none' };
         } else {
-            const mapped = formatRequestError(reason, legacyT, {
+            const mapped = formatRequestError(reason, (key) => t(key), {
                 uncertainDelivery: ['publish', 'queue', 'schedule'].includes(action),
                 overrides: {
                     403: {
-                        message: [
-                            'Only its author can send this post, and only its author or an owner can cancel or delete it.',
-                            'Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla.',
-                        ],
+                        message: 'social.composer.errors.authorOnly',
                         recovery: 'none',
                     },
                 },

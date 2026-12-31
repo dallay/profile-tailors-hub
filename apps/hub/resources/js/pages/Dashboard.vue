@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import WorkspaceTour from '@/components/dashboard/WorkspaceTour.vue';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +10,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
-import { language, t } from '@/lib/locale';
 
 type SuiteProduct = 'social' | 'newsletters' | 'links' | 'feedback';
 type AttentionItem =
@@ -65,29 +65,30 @@ const props = defineProps<{
         };
     };
 }>();
+const { t, locale } = useI18n();
 
-const actions: Record<string, [string, string]> = {
-    subscriber_added: ['Newsletter subscriber added', 'Suscriptor de boletín añadido'],
-    subscriber_unsubscribed: ['Newsletter unsubscribe recorded', 'Baja de boletín registrada'],
-    newsletter_draft_saved: ['Newsletter draft saved', 'Borrador de boletín guardado'],
-    created: ['Workspace created', 'Espacio de trabajo creado'],
-    renamed: ['Workspace renamed', 'Nombre del espacio actualizado'],
-    member_removed: ['Member removed', 'Miembro eliminado'],
-    ownership_transferred: ['Ownership transferred', 'Propiedad transferida'],
-    member_left: ['Member left the workspace', 'Miembro salió del espacio'],
-    archived: ['Workspace archived', 'Espacio archivado'],
-    recovered: ['Workspace restored', 'Espacio restaurado'],
-    invitation_issued: ['Invitation created', 'Invitación creada'],
-    invitation_accepted: ['Invitation accepted', 'Invitación aceptada'],
-    invitation_revoked: ['Invitation revoked', 'Invitación revocada'],
-    account_registered: ['Personal workspace provisioned', 'Espacio personal creado'],
+const actions: Record<string, string> = {
+    subscriber_added: 'dashboard.activity.subscriberAdded',
+    subscriber_unsubscribed: 'dashboard.activity.subscriberUnsubscribed',
+    newsletter_draft_saved: 'dashboard.activity.newsletterDraftSaved',
+    created: 'dashboard.activity.created',
+    renamed: 'dashboard.activity.renamed',
+    member_removed: 'dashboard.activity.memberRemoved',
+    ownership_transferred: 'dashboard.activity.ownershipTransferred',
+    member_left: 'dashboard.activity.memberLeft',
+    archived: 'dashboard.activity.archived',
+    recovered: 'dashboard.activity.recovered',
+    invitation_issued: 'dashboard.activity.invitationIssued',
+    invitation_accepted: 'dashboard.activity.invitationAccepted',
+    invitation_revoked: 'dashboard.activity.invitationRevoked',
+    account_registered: 'dashboard.activity.accountRegistered',
 };
 
-const productLabels: Record<SuiteProduct, [string, string]> = {
-    social: ['Social', 'Social'],
-    newsletters: ['Newsletters', 'Newsletters'],
-    links: ['Links', 'Enlaces'],
-    feedback: ['Feedback', 'Feedback'],
+const productLabels: Record<SuiteProduct, string> = {
+    social: 'dashboard.products.social',
+    newsletters: 'dashboard.products.newsletters',
+    links: 'dashboard.products.links',
+    feedback: 'dashboard.products.feedback',
 };
 const attentionLabels: Record<
     | 'social:failed'
@@ -96,79 +97,79 @@ const attentionLabels: Record<
     | 'social:threads_disconnected'
     | 'newsletters:failed'
     | 'newsletters:uncertain',
-    [string, string]
+    string
 > = {
-    'social:failed': ['Failed social posts', 'Publicaciones sociales fallidas'],
-    'social:uncertain': ['Social posts to review', 'Publicaciones sociales por revisar'],
-    'social:linkedin_disconnected': ['LinkedIn disconnected', 'LinkedIn desconectado'],
-    'social:threads_disconnected': ['Threads disconnected', 'Threads desconectado'],
-    'newsletters:failed': ['Failed newsletter deliveries', 'Entregas de boletines fallidas'],
-    'newsletters:uncertain': ['Newsletter deliveries to review', 'Entregas de boletines por revisar'],
+    'social:failed': 'dashboard.attention.socialFailed',
+    'social:uncertain': 'dashboard.attention.socialUncertain',
+    'social:linkedin_disconnected': 'dashboard.attention.linkedinDisconnected',
+    'social:threads_disconnected': 'dashboard.attention.threadsDisconnected',
+    'newsletters:failed': 'dashboard.attention.newsletterFailed',
+    'newsletters:uncertain': 'dashboard.attention.newsletterUncertain',
 };
-const metricLabels: Record<ProductMetric['id'], [string, string]> = {
-    'social-published': ['Posts published', 'Publicaciones enviadas'],
-    'newsletter-sent': ['Newsletter deliveries sent', 'Entregas de boletines enviadas'],
-    'links-clicks': ['Link clicks', 'Clics en enlaces'],
+const metricLabels: Record<ProductMetric['id'], string> = {
+    'social-published': 'dashboard.metrics.socialPublished',
+    'newsletter-sent': 'dashboard.metrics.newsletterSent',
+    'links-clicks': 'dashboard.metrics.linksClicks',
 };
-const quickActionLabels: Record<QuickAction['id'], [string, string]> = {
-    'new-social-post': ['Create social post', 'Crear publicación social'],
-    'new-newsletter': ['Create newsletter', 'Crear boletín'],
-    'create-link': ['Create short link', 'Crear enlace corto'],
-    'open-feedback': ['Open Margindrop', 'Abrir Margindrop'],
+const quickActionLabels: Record<QuickAction['id'], string> = {
+    'new-social-post': 'dashboard.quickActions.createSocialPost',
+    'new-newsletter': 'dashboard.quickActions.createNewsletter',
+    'create-link': 'dashboard.quickActions.createShortLink',
+    'open-feedback': 'dashboard.quickActions.openFeedback',
 };
 
-const dateFormat = computed(() => new Intl.DateTimeFormat(language.value, { dateStyle: 'medium', timeStyle: 'short' }));
+const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }));
 function formatActivityTime(timestamp: number) {
     return dateFormat.value.format(new Date(timestamp * 1000));
 }
 function activityLabel(action: string) {
     const labels = actions[action];
-    return labels ? t(...labels) : t('Workspace activity', 'Actividad del espacio');
+    return labels ? t(labels) : t('dashboard.activity.fallback');
 }
 function productLabel(product: SuiteProduct) {
-    return t(...productLabels[product]);
+    return t(productLabels[product]);
 }
 function attentionLabel(item: AttentionItem) {
-    if (item.product !== 'social') return t(...attentionLabels[`newsletters:${item.kind}`]);
-    const label = t(...attentionLabels[`social:${item.kind}`]);
+    if (item.product !== 'social') return t(attentionLabels[`newsletters:${item.kind}`]);
+    const label = t(attentionLabels[`social:${item.kind}`]);
     return item.network ? `${label} · ${item.network === 'threads' ? 'Threads' : 'LinkedIn'}` : label;
 }
 function metricLabel(metric: ProductMetric) {
-    return t(...metricLabels[metric.id]);
+    return t(metricLabels[metric.id]);
 }
 function metricPeriod(period: ProductMetric['period']) {
-    return period === 'last_7_days' ? t('Last 7 days', 'Últimos 7 días') : t('All time', 'Todo el período');
+    return period === 'last_7_days' ? t('dashboard.metrics.lastSevenDays') : t('dashboard.metrics.allTime');
 }
 function quickActionLabel(action: QuickAction) {
-    return t(...quickActionLabels[action.id]);
+    return t(quickActionLabels[action.id]);
 }
 function quickActionHref(id: QuickAction['id']): string | undefined {
     return props.overview.suite.quickActions.find((action) => action.id === id)?.href;
 }
-function linkAction(id: QuickAction['id'], en: string, es: string): EmptyStateAction[] {
+function linkAction(id: QuickAction['id'], label: string): EmptyStateAction[] {
     const href = quickActionHref(id);
-    return href ? [{ label: t(en, es), href }] : [];
+    return href ? [{ label: t(label), href }] : [];
 }
 const upcomingEmptyActions = computed<EmptyStateAction[]>(() =>
-    linkAction('new-social-post', 'Schedule a post', 'Programar publicación'),
+    linkAction('new-social-post', 'dashboard.emptyActions.schedulePost'),
 );
 const draftsEmptyActions = computed<EmptyStateAction[]>(() => [
-    ...linkAction('new-social-post', 'New social post', 'Nueva publicación social'),
-    ...linkAction('new-newsletter', 'New newsletter', 'Nuevo boletín'),
+    ...linkAction('new-social-post', 'dashboard.emptyActions.newSocialPost'),
+    ...linkAction('new-newsletter', 'dashboard.emptyActions.newNewsletter'),
 ]);
 const performanceEmptyActions = computed<EmptyStateAction[]>(() => [
-    ...linkAction('create-link', 'Create a short link', 'Crear enlace corto'),
-    ...linkAction('new-social-post', 'Create a social post', 'Crear una publicación'),
+    ...linkAction('create-link', 'dashboard.emptyActions.createShortLink'),
+    ...linkAction('new-social-post', 'dashboard.emptyActions.createSocialPost'),
 ]);
 function formatScheduledTime(timestamp: number, timeZone: string | null) {
     const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
     if (timeZone) options.timeZone = timeZone;
-    return new Intl.DateTimeFormat(language.value, options).format(new Date(timestamp * 1000));
+    return new Intl.DateTimeFormat(locale.value, options).format(new Date(timestamp * 1000));
 }
 </script>
 
 <template>
-    <WorkspaceShell :title="t('Workspace overview', 'Resumen del espacio')">
+    <WorkspaceShell :title="t('dashboard.title')">
         <template #toolbar>
             <div class="flex flex-wrap items-center gap-2">
                 <WorkspaceTour :account-id="tourAccountId" />
@@ -176,10 +177,10 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
         </template>
 
         <header class="flex flex-col gap-1">
-            <h1 class="text-2xl font-semibold tracking-tight">{{ t('Overview', 'Resumen') }}</h1>
+            <h1 class="text-2xl font-semibold tracking-tight">{{ t('dashboard.overview.title') }}</h1>
             <p data-workspace-tour="workspace" class="text-sm text-muted-foreground">
                 {{ activeWorkspace.name }} ·
-                {{ t('What needs your attention today?', '¿Qué necesita tu atención hoy?') }}
+                {{ t('dashboard.overview.subtitle') }}
             </p>
         </header>
 
@@ -187,21 +188,14 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
             <article>
                 <Card class="h-full">
                     <CardHeader>
-                        <CardTitle as="h2">{{ t('Needs attention', 'Requiere atención') }}</CardTitle>
-                        <CardDescription>{{
-                            t('Items that may need your review.', 'Elementos que pueden necesitar revisión.')
-                        }}</CardDescription>
+                        <CardTitle as="h2">{{ t('dashboard.attention.title') }}</CardTitle>
+                        <CardDescription>{{ t('dashboard.attention.description') }}</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <ActionEmptyState
                             v-if="!overview.suite.attention.length"
-                            :title="t('Nothing needs attention', 'Nada requiere atención')"
-                            :description="
-                                t(
-                                    'Failed or uncertain work will appear here.',
-                                    'El trabajo fallido o incierto aparecerá aquí.',
-                                )
-                            "
+                            :title="t('dashboard.attention.emptyTitle')"
+                            :description="t('dashboard.attention.emptyDescription')"
                         />
                         <ul v-else class="grid gap-2">
                             <li v-for="item in overview.suite.attention" :key="item.id">
@@ -221,21 +215,14 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
             <article>
                 <Card class="h-full">
                     <CardHeader>
-                        <CardTitle as="h2">{{ t('Upcoming', 'Próximamente') }}</CardTitle>
-                        <CardDescription>{{
-                            t('Scheduled work in this workspace.', 'Contenido programado en este espacio.')
-                        }}</CardDescription>
+                        <CardTitle as="h2">{{ t('dashboard.upcoming.title') }}</CardTitle>
+                        <CardDescription>{{ t('dashboard.upcoming.description') }}</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <ActionEmptyState
                             v-if="!overview.suite.upcoming.length"
-                            :title="t('No upcoming activity', 'No hay actividad próxima')"
-                            :description="
-                                t(
-                                    'Scheduled Social posts will appear here.',
-                                    'Las publicaciones sociales programadas aparecerán aquí.',
-                                )
-                            "
+                            :title="t('dashboard.upcoming.emptyTitle')"
+                            :description="t('dashboard.upcoming.emptyDescription')"
                             :actions="upcomingEmptyActions"
                         />
                         <ul v-else class="grid gap-2">
@@ -258,21 +245,14 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
             <article>
                 <Card class="h-full">
                     <CardHeader>
-                        <CardTitle as="h2">{{ t('Continue working', 'Continuar trabajando') }}</CardTitle>
-                        <CardDescription>{{
-                            t('Drafts from products in this workspace.', 'Borradores de los productos de este espacio.')
-                        }}</CardDescription>
+                        <CardTitle as="h2">{{ t('dashboard.drafts.title') }}</CardTitle>
+                        <CardDescription>{{ t('dashboard.drafts.description') }}</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <ActionEmptyState
                             v-if="!overview.suite.drafts.length"
-                            :title="t('No drafts yet', 'Todavía no hay borradores')"
-                            :description="
-                                t(
-                                    'Social and Newsletter drafts will appear here.',
-                                    'Los borradores de Social y Newsletters aparecerán aquí.',
-                                )
-                            "
+                            :title="t('dashboard.drafts.emptyTitle')"
+                            :description="t('dashboard.drafts.emptyDescription')"
                             :actions="draftsEmptyActions"
                         />
                         <ul v-else class="grid gap-2">
@@ -293,24 +273,14 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
             <article>
                 <Card class="h-full">
                     <CardHeader>
-                        <CardTitle as="h2">{{ t('Performance', 'Rendimiento') }}</CardTitle>
-                        <CardDescription>{{
-                            t(
-                                'Real product metrics and their reporting periods.',
-                                'Métricas reales de los productos y sus períodos.',
-                            )
-                        }}</CardDescription>
+                        <CardTitle as="h2">{{ t('dashboard.performance.title') }}</CardTitle>
+                        <CardDescription>{{ t('dashboard.performance.description') }}</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <ActionEmptyState
                             v-if="!overview.suite.performance.length"
-                            :title="t('No performance data yet', 'Todavía no hay datos de rendimiento')"
-                            :description="
-                                t(
-                                    'Performance data will appear when products have activity.',
-                                    'Los datos aparecerán cuando los productos tengan actividad.',
-                                )
-                            "
+                            :title="t('dashboard.performance.emptyTitle')"
+                            :description="t('dashboard.performance.emptyDescription')"
                             :actions="performanceEmptyActions"
                         />
                         <dl v-else class="grid gap-4 sm:grid-cols-2">
@@ -333,7 +303,7 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
 
         <div class="grid gap-3">
             <h2 id="quick-actions-title" class="text-lg font-semibold">
-                {{ t('Quick actions', 'Acciones rápidas') }}
+                {{ t('dashboard.quickActions.title') }}
             </h2>
             <ul class="grid gap-2 sm:grid-cols-2 @4xl/main:grid-cols-4">
                 <li v-for="action in overview.suite.quickActions" :key="action.id">
@@ -350,52 +320,54 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
 
         <div class="grid gap-4">
             <h2 id="workspace-metrics-title" class="text-lg font-semibold">
-                {{ t('Workspace context', 'Contexto del espacio') }}
+                {{ t('dashboard.workspaceContext.title') }}
             </h2>
             <div class="grid min-w-0 gap-4 @lg/main:grid-cols-2 @4xl/main:grid-cols-4">
                 <article>
                     <Card class="bg-gradient-to-t from-primary/5 to-card">
                         <CardHeader>
-                            <CardDescription>{{ t('Members', 'Miembros') }}</CardDescription>
+                            <CardDescription>{{ t('dashboard.workspaceContext.members') }}</CardDescription>
                             <CardTitle class="text-3xl tabular-nums">{{ overview.memberCount }}</CardTitle>
                         </CardHeader>
                         <CardFooter class="text-sm text-muted-foreground">{{
-                            t('People with access', 'Personas con acceso')
+                            t('dashboard.workspaceContext.peopleWithAccess')
                         }}</CardFooter>
                     </Card>
                 </article>
                 <article v-if="overview.pendingInvites !== null">
                     <Card class="bg-gradient-to-t from-primary/5 to-card">
                         <CardHeader>
-                            <CardDescription>{{ t('Open invitations', 'Invitaciones pendientes') }}</CardDescription>
+                            <CardDescription>{{ t('dashboard.workspaceContext.openInvitations') }}</CardDescription>
                             <CardTitle class="text-3xl tabular-nums">{{ overview.pendingInvites }}</CardTitle>
                         </CardHeader>
                         <CardFooter class="text-sm text-muted-foreground">{{
-                            t('Waiting for a response', 'Esperando respuesta')
+                            t('dashboard.workspaceContext.waitingForResponse')
                         }}</CardFooter>
                     </Card>
                 </article>
                 <article>
                     <Card class="bg-gradient-to-t from-primary/5 to-card">
                         <CardHeader>
-                            <CardDescription>{{ t('Recent events', 'Eventos recientes') }}</CardDescription>
+                            <CardDescription>{{ t('dashboard.workspaceContext.recentEvents') }}</CardDescription>
                             <CardTitle class="text-3xl tabular-nums">{{ overview.recentActivity.length }}</CardTitle>
                         </CardHeader>
                         <CardFooter class="text-sm text-muted-foreground">{{
-                            t('Activity shown below', 'Actividad más abajo')
+                            t('dashboard.workspaceContext.activityBelow')
                         }}</CardFooter>
                     </Card>
                 </article>
                 <article>
                     <Card class="bg-gradient-to-t from-primary/5 to-card">
                         <CardHeader>
-                            <CardDescription>{{ t('Your role', 'Tu rol') }}</CardDescription>
+                            <CardDescription>{{ t('dashboard.workspaceContext.yourRole') }}</CardDescription>
                             <CardTitle class="text-3xl capitalize">{{
-                                activeWorkspace.role === 'owner' ? t('Owner', 'Propietario') : t('Member', 'Miembro')
+                                activeWorkspace.role === 'owner'
+                                    ? t('common.workspaceRoles.owner')
+                                    : t('common.workspaceRoles.member')
                             }}</CardTitle>
                         </CardHeader>
                         <CardFooter class="text-sm text-muted-foreground">{{
-                            t('In this workspace', 'En este espacio')
+                            t('dashboard.workspaceContext.inThisWorkspace')
                         }}</CardFooter>
                     </Card>
                 </article>
@@ -405,17 +377,15 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
         <article>
             <Card>
                 <CardHeader>
-                    <CardTitle as="h2">{{ t('Recent activity', 'Actividad reciente') }}</CardTitle>
-                    <CardDescription>{{
-                        t('Events from this workspace only', 'Solo eventos de este espacio')
-                    }}</CardDescription>
+                    <CardTitle as="h2">{{ t('dashboard.recentActivity.title') }}</CardTitle>
+                    <CardDescription>{{ t('dashboard.recentActivity.description') }}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Table v-if="overview.recentActivity.length">
                         <TableHeader>
                             <TableRow>
-                                <TableHead>{{ t('Activity', 'Actividad') }}</TableHead>
-                                <TableHead>{{ t('Time', 'Hora') }}</TableHead>
+                                <TableHead>{{ t('dashboard.recentActivity.activity') }}</TableHead>
+                                <TableHead>{{ t('dashboard.recentActivity.time') }}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -431,13 +401,8 @@ function formatScheduledTime(timestamp: number, timeZone: string | null) {
                     </Table>
                     <Empty v-else>
                         <EmptyHeader>
-                            <EmptyTitle>{{ t('No activity yet', 'Todavía no hay actividad') }}</EmptyTitle>
-                            <EmptyDescription>{{
-                                t(
-                                    'New changes appear when events are processed.',
-                                    'Los cambios aparecerán al procesarse los eventos.',
-                                )
-                            }}</EmptyDescription>
+                            <EmptyTitle>{{ t('dashboard.recentActivity.emptyTitle') }}</EmptyTitle>
+                            <EmptyDescription>{{ t('dashboard.recentActivity.emptyDescription') }}</EmptyDescription>
                         </EmptyHeader>
                     </Empty>
                 </CardContent>

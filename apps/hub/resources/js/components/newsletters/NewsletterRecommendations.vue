@@ -10,7 +10,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { t } from '@/lib/locale';
 import { type Recommendation, useNewsletterWorkspace } from './workspace';
 
 const { t: tr } = useI18n();
@@ -35,40 +34,23 @@ function confirmDeleteRecommendation() {
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold">
-                {{ t('Recommended newsletters', 'Boletines recomendados') }}
+                {{ tr('newsletters.recommendations.title') }}
             </h2>
             <p class="text-sm text-muted-foreground">
-                {{
-                    t(
-                        'Add HTTPS links that appear on this publication’s archive.',
-                        'Añade enlaces HTTPS que aparecerán en el archivo de esta publicación.',
-                    )
-                }}
+                {{ tr('newsletters.recommendations.description') }}
             </p>
         </div>
         <Button v-if="isOwner" type="button" @click="recommendationDialog = true"
-            >{{ t('Add recommendation', 'Añadir recomendación') }}
+            >{{ tr('newsletters.recommendations.add') }}
         </Button>
     </header>
     <p v-if="!isOwner" class="rounded-lg border p-4 text-sm text-muted-foreground">
-        {{
-            t(
-                'Only workspace owners can manage recommendations.',
-                'Solo los propietarios del espacio pueden gestionar recomendaciones.',
-            )
-        }}
+        {{ tr('newsletters.recommendations.ownerOnly') }}
     </p>
     <Empty v-else-if="!recommendations.length">
         <EmptyHeader>
-            <EmptyTitle>{{ t('No recommendations yet', 'Todavía no hay recomendaciones') }}</EmptyTitle>
-            <EmptyDescription
-                >{{
-                    t(
-                        'Add an HTTPS newsletter link for your readers.',
-                        'Añade un enlace HTTPS a un boletín para tus lectores.',
-                    )
-                }}
-            </EmptyDescription>
+            <EmptyTitle>{{ tr('newsletters.recommendations.emptyTitle') }}</EmptyTitle>
+            <EmptyDescription>{{ tr('newsletters.recommendations.emptyDescription') }} </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -96,7 +78,7 @@ function confirmDeleteRecommendation() {
                         variant="outline"
                         @click="pendingDelete = recommendation"
                     >
-                        {{ t('Remove recommendation', 'Quitar recomendación') }}
+                        {{ tr('newsletters.recommendations.remove') }}
                     </Button>
                 </CardFooter>
             </Card>
@@ -105,12 +87,8 @@ function confirmDeleteRecommendation() {
     <Dialog v-model:open="recommendationDialog">
         <DialogContent>
             <DialogHeader>
-                <DialogTitle id="recommendation-dialog-title"
-                    >{{ t('Add recommendation', 'Añadir recomendación') }}
-                </DialogTitle>
-                <DialogDescription
-                    >{{ t('Only HTTPS newsletter links are accepted.', 'Solo se aceptan enlaces HTTPS a boletines.') }}
-                </DialogDescription>
+                <DialogTitle id="recommendation-dialog-title">{{ tr('newsletters.recommendations.add') }} </DialogTitle>
+                <DialogDescription>{{ tr('newsletters.recommendations.httpsOnly') }} </DialogDescription>
             </DialogHeader>
             <Form
                 v-slot="{ errors, processing }"
@@ -123,7 +101,7 @@ function confirmDeleteRecommendation() {
                 <Field :data-invalid="errors.name ? 'true' : undefined">
                     <FieldLabel
                         id="recommendation-name-label"
-                        :text="t('Newsletter name', 'Nombre del boletín')"
+                        :text="tr('newsletters.recommendations.name')"
                         for="recommendation-name"
                     />
                     <Input
@@ -140,7 +118,7 @@ function confirmDeleteRecommendation() {
                 <Field :data-invalid="errors.url ? 'true' : undefined">
                     <FieldLabel
                         id="recommendation-url-label"
-                        :text="t('HTTPS URL', 'URL HTTPS')"
+                        :text="tr('newsletters.recommendations.url')"
                         for="recommendation-url"
                     />
                     <Input
@@ -159,7 +137,7 @@ function confirmDeleteRecommendation() {
                 <Field :data-invalid="errors.description ? 'true' : undefined">
                     <FieldLabel
                         id="recommendation-description-label"
-                        :text="t('Description', 'Descripción')"
+                        :text="tr('newsletters.recommendations.descriptionLabel')"
                         for="recommendation-description"
                     />
                     <Textarea
@@ -176,9 +154,7 @@ function confirmDeleteRecommendation() {
                 <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">
                     {{ errors.newsletter }}
                 </p>
-                <Button :disabled="processing" type="submit"
-                    >{{ t('Save recommendation', 'Guardar recomendación') }}
-                </Button>
+                <Button :disabled="processing" type="submit">{{ tr('newsletters.recommendations.save') }} </Button>
             </Form>
         </DialogContent>
     </Dialog>

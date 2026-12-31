@@ -6,7 +6,6 @@ import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { post } from '@/lib/workspace-requests';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
-import { language, t } from '@/lib/locale';
 
 type Entry = {
     id: string;
@@ -44,7 +43,7 @@ const props = defineProps<{
     deliveryHealth: DeliveryHealth | null;
     csrfToken: string;
 }>();
-const { t: tr } = useI18n();
+const { t, locale } = useI18n();
 const error = ref(''),
     busy = ref(false),
     tab = ref('waitlist');
@@ -58,10 +57,7 @@ async function change(entry: Entry, action: string) {
         await post('/platform/waitlist/' + entry.id, { action }, props.csrfToken);
         router.reload({ only: ['waitlist', 'audit'] });
     } catch {
-        error.value = t(
-            'Could not update the entry. Refresh and try again.',
-            'No se pudo actualizar la solicitud. Actualiza e inténtalo de nuevo.',
-        );
+        error.value = t('platform-admin.updateError');
     } finally {
         busy.value = false;
     }
@@ -75,42 +71,37 @@ async function confirmDelete() {
 }
 
 function tabLabel(value: string) {
-    const labels: Record<string, [string, string]> = {
-        accounts: ['Accounts', 'Cuentas'],
-        audit: ['Audit', 'Auditoría'],
-        waitlist: ['Waitlist', 'Lista de espera'],
-        deliveries: ['Newsletter delivery', 'Envíos de newsletters'],
+    const labels: Record<string, string> = {
+        accounts: 'platform-admin.tabs.accounts',
+        audit: 'platform-admin.tabs.audit',
+        waitlist: 'platform-admin.tabs.waitlist',
+        deliveries: 'platform-admin.tabs.deliveries',
     };
     const label = labels[value];
-    return label ? t(...label) : value;
+    return label ? t(label) : value;
 }
 
 function formatTime(value: number | null) {
-    return value === null ? t('Not recorded', 'Sin registro') : new Date(value * 1000).toLocaleString(language.value);
+    return value === null ? t('platform-admin.notRecorded') : new Date(value * 1000).toLocaleString(locale.value);
 }
 
 function statusLabel(value: string) {
-    const labels: Record<string, [string, string]> = {
-        invited: ['Invited', 'Invitado'],
-        waiting: ['Waiting', 'En espera'],
+    const labels: Record<string, string> = {
+        invited: 'platform-admin.status.invited',
+        waiting: 'platform-admin.status.waiting',
     };
     const label = labels[value];
-    return label ? t(...label) : value;
+    return label ? t(label) : value;
 }
 </script>
 <template>
-    <WorkspaceShell :title="t('Platform administration', 'Administración de plataforma')">
+    <WorkspaceShell :title="t('platform-admin.title')">
         <div>
             <h1 class="text-2xl font-semibold">
-                {{ t('Platform administration', 'Administración de plataforma') }}
+                {{ t('platform-admin.title') }}
             </h1>
             <p class="text-sm text-muted-foreground">
-                {{
-                    t(
-                        'Review early access, accounts and operator activity.',
-                        'Revisa el acceso anticipado, las cuentas y la actividad de operadores.',
-                    )
-                }}
+                {{ t('platform-admin.description') }}
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -125,7 +116,7 @@ function statusLabel(value: string) {
         <p v-if="error" class="text-destructive" role="alert">{{ error }}</p>
         <div v-if="tab === 'waitlist'" class="divide-y rounded-lg border">
             <p v-if="!waitlist.length" class="p-6 text-muted-foreground">
-                {{ t('No waitlist entries yet.', 'Todavía no hay solicitudes.') }}
+                {{ t('platform-admin.waitlist.empty') }}
             </p>
             <div
                 v-for="entry in waitlist"
@@ -136,10 +127,14 @@ function statusLabel(value: string) {
                     <p class="break-all font-medium">{{ entry.email }}</p>
                     <p class="text-sm text-muted-foreground">
                         {{ statusLabel(entry.status) }} · {{ entry.locale }} ·
-                        {{ t('marketing request', 'solicitud de marketing') }}
-                        {{ entry.marketing_requested ? t('received', 'recibida') : t('not received', 'no recibida') }}
+                        {{ t('platform-admin.waitlist.marketingRequest') }}
+                        {{
+                            entry.marketing_requested
+                                ? t('platform-admin.waitlist.received')
+                                : t('platform-admin.waitlist.notReceived')
+                        }}
                         ·
-                        {{ new Date(entry.requested_at * 1000).toLocaleDateString(language) }}
+                        {{ new Date(entry.requested_at * 1000).toLocaleDateString(locale) }}
                     </p>
                 </div>
                 <div class="flex gap-2">
@@ -150,12 +145,12 @@ function statusLabel(value: string) {
                         @click="change(entry, entry.status === 'waiting' ? 'invited' : 'waiting')"
                         >{{
                             entry.status === 'waiting'
-                                ? t('Mark invited', 'Marcar como invitado')
-                                : t('Mark waiting', 'Marcar en espera')
+                                ? t('platform-admin.waitlist.markInvited')
+                                : t('platform-admin.waitlist.markWaiting')
                         }}
                     </Button>
                     <Button :disabled="busy" size="sm" variant="ghost" @click="pendingDelete = entry"
-                        >{{ t('Delete', 'Eliminar') }}
+                        >{{ t('platform-admin.waitlist.delete') }}
                     </Button>
                 </div>
             </div>
@@ -165,115 +160,98 @@ function statusLabel(value: string) {
                 <p class="font-medium">{{ account.name }}</p>
                 <p class="break-all text-sm text-muted-foreground">
                     {{ account.email }} ·
-                    {{ account.verified ? t('verified', 'verificado') : t('unverified', 'sin verificar')
-                    }}{{ account.admin ? ' · ' + t('platform administrator', 'administrador de plataforma') : '' }}
+                    {{
+                        account.verified
+                            ? t('platform-admin.accounts.verified')
+                            : t('platform-admin.accounts.unverified')
+                    }}{{ account.admin ? ' · ' + t('platform-admin.accounts.administrator') : '' }}
                 </p>
             </div>
         </div>
         <div v-else-if="tab === 'audit'" class="divide-y rounded-lg border">
             <p v-if="!audit.length" class="p-6 text-muted-foreground">
-                {{ t('No activity yet.', 'Todavía no hay actividad.') }}
+                {{ t('platform-admin.audit.empty') }}
             </p>
             <div v-for="event in audit" :key="event.id" class="p-4 text-sm">
-                {{ event.action }} · {{ new Date(event.occurred_at * 1000).toLocaleString() }} ·
+                {{ event.action }} · {{ new Date(event.occurred_at * 1000).toLocaleString(locale) }} ·
                 {{ event.actor_id ?? 'CLI' }} · {{ event.subject_id }}
             </div>
         </div>
         <section v-else-if="deliveryHealth" aria-labelledby="delivery-heading" class="space-y-4 rounded-lg border p-4">
             <div>
                 <h2 id="delivery-heading" class="font-semibold">
-                    {{ t('Newsletter delivery', 'Envíos de newsletters') }}
+                    {{ t('platform-admin.tabs.deliveries') }}
                 </h2>
                 <p class="text-sm text-muted-foreground">
-                    {{
-                        t(
-                            'Current delivery states across all workspaces. Refresh to update.',
-                            'Estados actuales de envío de todos los espacios. Actualiza para ver los cambios.',
-                        )
-                    }}
+                    {{ t('platform-admin.delivery.description') }}
                 </p>
             </div>
             <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                    <dt>{{ t('Pending', 'Pendientes') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.pending') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.pending }}</dd>
                 </div>
                 <div>
-                    <dt>{{ t('Sending', 'Enviando') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.sending') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.sending }}</dd>
                 </div>
                 <div>
-                    <dt>{{ t('Sending over 5 minutes', 'Enviando más de 5 minutos') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.staleSending') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.stale_sending }}</dd>
                 </div>
                 <div>
-                    <dt>{{ t('Uncertain', 'Inciertos') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.uncertain') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.uncertain }}</dd>
                 </div>
                 <div>
-                    <dt>{{ t('Ambiguous matches', 'Coincidencias ambiguas') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.ambiguous') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.ambiguous }}</dd>
                 </div>
                 <div>
-                    <dt>{{ t('Failed', 'Fallidos') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.failed') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.failed }}</dd>
                 </div>
                 <div>
-                    <dt>{{ t('Suppressed', 'Suprimidos') }}</dt>
+                    <dt>{{ t('platform-admin.delivery.suppressed') }}</dt>
                     <dd class="font-semibold">{{ deliveryHealth.suppressed }}</dd>
                 </div>
             </dl>
             <dl class="space-y-1 text-sm">
                 <div>
-                    <dt class="inline">{{ t('Oldest uncertain claim', 'Envío incierto más antiguo') }}:</dt>
+                    <dt class="inline">{{ t('platform-admin.delivery.oldestUncertainClaim') }}:</dt>
                     <dd class="inline">{{ formatTime(deliveryHealth.oldest_uncertain_claimed_at) }}</dd>
                 </div>
                 <div>
-                    <dt class="inline">{{ t('Last dispatch started', 'Último despacho iniciado') }}:</dt>
+                    <dt class="inline">{{ t('platform-admin.delivery.lastStarted') }}:</dt>
                     <dd class="inline">{{ formatTime(deliveryHealth.last_started_at) }}</dd>
                 </div>
                 <div>
-                    <dt class="inline">{{ t('Last dispatch completed', 'Último despacho completado') }}:</dt>
+                    <dt class="inline">{{ t('platform-admin.delivery.lastCompleted') }}:</dt>
                     <dd class="inline">{{ formatTime(deliveryHealth.last_succeeded_at) }}</dd>
                 </div>
                 <div>
-                    <dt class="inline">{{ t('Last dispatch error', 'Último error de despacho') }}:</dt>
+                    <dt class="inline">{{ t('platform-admin.delivery.lastError') }}:</dt>
                     <dd class="inline">{{ formatTime(deliveryHealth.last_failed_at) }}</dd>
                 </div>
             </dl>
             <p class="text-sm text-muted-foreground">
-                {{
-                    t(
-                        'A completed dispatch does not mean every message was delivered. Never automatically resend an uncertain delivery.',
-                        'Un despacho completado no significa que se hayan entregado todos los mensajes. No reenvíes automáticamente una entrega incierta.',
-                    )
-                }}
+                {{ t('platform-admin.delivery.warning') }}
             </p>
         </section>
         <output v-else class="rounded-lg border p-4 text-sm text-muted-foreground">
-            {{
-                t(
-                    'Newsletter delivery health is temporarily unavailable.',
-                    'La salud de los envíos no está disponible temporalmente.',
-                )
-            }}
+            {{ t('platform-admin.delivery.unavailable') }}
         </output>
         <p v-if="tab === 'waitlist'" class="text-xs text-muted-foreground">
-            {{
-                t(
-                    'Showing the latest 200 records. Marking invited does not send an invitation.',
-                    'Se muestran los últimos 200 registros. Marcar como invitado no envía una invitación.',
-                )
-            }}
+            {{ t('platform-admin.waitlist.limitNotice') }}
         </p>
         <ConfirmActionDialog
             :busy="busy"
-            :confirm-label="tr('common.confirm.platformAdmin.deleteWaitlistConfirm')"
-            :description="tr('common.confirm.platformAdmin.deleteWaitlistDescription')"
+            :confirm-label="t('common.confirm.platformAdmin.deleteWaitlistConfirm')"
+            :description="t('common.confirm.platformAdmin.deleteWaitlistDescription')"
             :open="Boolean(pendingDelete)"
             :title="
                 pendingDelete
-                    ? tr('common.confirm.platformAdmin.deleteWaitlistTitle', { email: pendingDelete.email })
+                    ? t('common.confirm.platformAdmin.deleteWaitlistTitle', { email: pendingDelete.email })
                     : ''
             "
             confirm-variant="destructive"

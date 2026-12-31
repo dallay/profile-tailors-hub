@@ -1,0 +1,120 @@
+{
+    "title": "Workspace overview",
+    "overview": {
+        "title": "Overview",
+        "subtitle": "What needs your attention today?"
+    },
+    "activity": {
+        "subscriberAdded": "Newsletter subscriber added",
+        "subscriberUnsubscribed": "Newsletter unsubscribe recorded",
+        "newsletterDraftSaved": "Newsletter draft saved",
+        "created": "Workspace created",
+        "renamed": "Workspace renamed",
+        "memberRemoved": "Member removed",
+        "ownershipTransferred": "Ownership transferred",
+        "memberLeft": "Member left the workspace",
+        "archived": "Workspace archived",
+        "recovered": "Workspace restored",
+        "invitationIssued": "Invitation created",
+        "invitationAccepted": "Invitation accepted",
+        "invitationRevoked": "Invitation revoked",
+        "accountRegistered": "Personal workspace provisioned",
+        "fallback": "Workspace activity"
+    },
+    "products": {
+        "social": "Social",
+        "newsletters": "Newsletters",
+        "links": "Links",
+        "feedback": "Feedback"
+    },
+    "attention": {
+        "title": "Needs attention",
+        "description": "Items that may need your review.",
+        "emptyTitle": "Nothing needs attention",
+        "emptyDescription": "Failed or uncertain work will appear here.",
+        "socialFailed": "Failed social posts",
+        "socialUncertain": "Social posts to review",
+        "linkedinDisconnected": "LinkedIn disconnected",
+        "threadsDisconnected": "Threads disconnected",
+        "newsletterFailed": "Failed newsletter deliveries",
+        "newsletterUncertain": "Newsletter deliveries to review"
+    },
+    "upcoming": {
+        "title": "Upcoming",
+        "description": "Scheduled work in this workspace.",
+        "emptyTitle": "No upcoming activity",
+        "emptyDescription": "Scheduled Social posts will appear here."
+    },
+    "drafts": {
+        "title": "Continue working",
+        "description": "Drafts from products in this workspace.",
+        "emptyTitle": "No drafts yet",
+        "emptyDescription": "Social and Newsletter drafts will appear here."
+    },
+    "performance": {
+        "title": "Performance",
+        "description": "Real product metrics and their reporting periods.",
+        "emptyTitle": "No performance data yet",
+        "emptyDescription": "Performance data will appear when products have activity."
+    },
+    "metrics": {
+        "socialPublished": "Posts published",
+        "newsletterSent": "Newsletter deliveries sent",
+        "linksClicks": "Link clicks",
+        "lastSevenDays": "Last 7 days",
+        "allTime": "All time"
+    },
+    "quickActions": {
+        "title": "Quick actions",
+        "createSocialPost": "Create social post",
+        "createNewsletter": "Create newsletter",
+        "createShortLink": "Create short link",
+        "openFeedback": "Open Margindrop"
+    },
+    "emptyActions": {
+        "schedulePost": "Schedule a post",
+        "newSocialPost": "New social post",
+        "newNewsletter": "New newsletter",
+        "createShortLink": "Create a short link",
+        "createSocialPost": "Create a social post"
+    },
+    "workspaceContext": {
+        "title": "Workspace context",
+        "members": "Members",
+        "peopleWithAccess": "People with access",
+        "openInvitations": "Open invitations",
+        "waitingForResponse": "Waiting for a response",
+        "recentEvents": "Recent events",
+        "activityBelow": "Activity shown below",
+        "yourRole": "Your role",
+        "inThisWorkspace": "In this workspace"
+    },
+    "recentActivity": {
+        "title": "Recent activity",
+        "description": "Events from this workspace only",
+        "activity": "Activity",
+        "time": "Time",
+        "emptyTitle": "No activity yet",
+        "emptyDescription": "New changes appear when events are processed."
+    },
+    "tour": {
+        "workspace": {
+            "title": "Your workspace",
+            "description": "This is your workspace overview. Find recent activity and see who has access."
+        },
+        "publishing": {
+            "title": "Plan a publication",
+            "description": "Open Publishing to work on drafts and plan your posts. This tour won’t publish anything."
+        },
+        "settings": {
+            "title": "Manage your workspace",
+            "description": "Open workspace settings to see your team and the options available to your role."
+        },
+        "progress": "{current} of {total}",
+        "next": "Next",
+        "previous": "Previous",
+        "finish": "Finish tour",
+        "close": "Close tour",
+        "launch": "Guided tour"
+    }
+}

@@ -12,5 +12,5 @@ test('platform admin shows the waitlist marketing request, not a consent', () =>
     assert.match(source, /requested_at: number;/);
     assert.doesNotMatch(source, /marketing_consent/);
     assert.doesNotMatch(source, /consented_at/);
-    assert.match(source, /t\('marketing request', 'solicitud de marketing'\)/);
+    assert.match(source, /t\('platform-admin\.waitlist\.marketingRequest'\)/);
 });

@@ -10,7 +10,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { t } from '@/lib/locale';
 import { type Segment, useNewsletterWorkspace } from './workspace';
 
 const { t: tr } = useI18n();
@@ -29,12 +28,12 @@ function segmentHref(segment: Segment) {
 function segmentDescription(segment: Segment) {
     const status = segment.status
         ? segment.status === 'subscribed'
-            ? t('Subscribed', 'Suscrito')
+            ? tr('newsletters.segments.status.subscribed')
             : segment.status === 'pending'
-              ? t('Pending', 'Pendiente')
-              : t('Unsubscribed', 'Dado de baja')
-        : t('Any status', 'Cualquier estado');
-    const source = segment.consentSource || t('Any consent source', 'Cualquier fuente de consentimiento');
+              ? tr('newsletters.segments.status.pending')
+              : tr('newsletters.segments.status.unsubscribed')
+        : tr('newsletters.segments.status.any');
+    const source = segment.consentSource || tr('newsletters.segments.anyConsentSource');
     return `${status} · ${source}`;
 }
 
@@ -52,39 +51,22 @@ function confirmDeleteSegment() {
 <template>
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-lg font-semibold">{{ t('Saved segments', 'Segmentos guardados') }}</h2>
+            <h2 class="text-lg font-semibold">{{ tr('newsletters.segments.title') }}</h2>
             <p class="text-sm text-muted-foreground">
-                {{
-                    t(
-                        'Segments use subscriber status and consent source.',
-                        'Los segmentos usan el estado del suscriptor y la fuente de consentimiento.',
-                    )
-                }}
+                {{ tr('newsletters.segments.description') }}
             </p>
         </div>
         <Button v-if="isOwner" type="button" @click="segmentDialog = true"
-            >{{ t('New segment', 'Nuevo segmento') }}
+            >{{ tr('newsletters.segments.new') }}
         </Button>
     </header>
     <p v-if="!isOwner" class="rounded-lg border p-4 text-sm text-muted-foreground">
-        {{
-            t(
-                'Only workspace owners can manage saved segments.',
-                'Solo los propietarios del espacio pueden administrar segmentos guardados.',
-            )
-        }}
+        {{ tr('newsletters.segments.ownerOnly') }}
     </p>
     <Empty v-else-if="!segments.length">
         <EmptyHeader>
-            <EmptyTitle>{{ t('No saved segments yet', 'Todavía no hay segmentos') }}</EmptyTitle>
-            <EmptyDescription
-                >{{
-                    t(
-                        'Save a status or consent-source filter for this publication.',
-                        'Guarda un filtro de estado o fuente de consentimiento para esta publicación.',
-                    )
-                }}
-            </EmptyDescription>
+            <EmptyTitle>{{ tr('newsletters.segments.emptyTitle') }}</EmptyTitle>
+            <EmptyDescription>{{ tr('newsletters.segments.emptyDescription') }} </EmptyDescription>
         </EmptyHeader>
     </Empty>
     <div v-else class="grid min-w-0 gap-4 @lg/main:grid-cols-2">
@@ -97,15 +79,15 @@ function confirmDeleteSegment() {
                 <CardContent>
                     <p class="text-2xl font-semibold tabular-nums">{{ segment.subscriberCount }}</p>
                     <p class="text-sm text-muted-foreground">
-                        {{ t('Matching subscribers', 'Suscriptores coincidentes') }}
+                        {{ tr('newsletters.segments.matchingSubscribers') }}
                     </p>
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
                     <Button as-child size="sm" variant="outline">
-                        <Link :href="segmentHref(segment)">{{ t('View subscribers', 'Ver suscriptores') }}</Link>
+                        <Link :href="segmentHref(segment)">{{ tr('newsletters.segments.viewSubscribers') }}</Link>
                     </Button>
                     <Button :disabled="busy" size="sm" type="button" variant="ghost" @click="pendingDelete = segment">
-                        {{ t('Delete', 'Eliminar') }}
+                        {{ tr('newsletters.segments.delete') }}
                     </Button>
                 </CardFooter>
             </Card>
@@ -114,15 +96,8 @@ function confirmDeleteSegment() {
     <Dialog v-model:open="segmentDialog">
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>{{ t('New segment', 'Nuevo segmento') }}</DialogTitle>
-                <DialogDescription
-                    >{{
-                        t(
-                            'Filter by the consent fields already recorded for subscribers.',
-                            'Filtra con los datos de consentimiento ya registrados.',
-                        )
-                    }}
-                </DialogDescription>
+                <DialogTitle>{{ tr('newsletters.segments.new') }}</DialogTitle>
+                <DialogDescription>{{ tr('newsletters.segments.formDescription') }} </DialogDescription>
             </DialogHeader>
             <Form
                 v-slot="{ errors, processing }"
@@ -136,11 +111,7 @@ function confirmDeleteSegment() {
                 "
             >
                 <Field :data-invalid="errors.name ? 'true' : undefined">
-                    <FieldLabel
-                        id="segment-name-label"
-                        :text="t('Segment name', 'Nombre del segmento')"
-                        for="segment-name"
-                    />
+                    <FieldLabel id="segment-name-label" :text="tr('newsletters.segments.name')" for="segment-name" />
                     <Input
                         id="segment-name"
                         :aria-invalid="Boolean(errors.name)"
@@ -153,7 +124,7 @@ function confirmDeleteSegment() {
                     <FieldError v-if="errors.name" :errors="[errors.name]" />
                 </Field>
                 <Field :data-invalid="errors.status ? 'true' : undefined">
-                    <FieldLabel :text="t('Subscriber status', 'Estado del suscriptor')" for="segment-status" />
+                    <FieldLabel :text="tr('newsletters.segments.subscriberStatus')" for="segment-status" />
                     <NativeSelect
                         id="segment-status"
                         v-model="segmentStatus"
@@ -162,19 +133,19 @@ function confirmDeleteSegment() {
                         :required="!segmentConsentSource.trim()"
                         name="status"
                     >
-                        <option value="">{{ t('Any status', 'Cualquier estado') }}</option>
-                        <option value="subscribed">{{ t('Subscribed', 'Suscrito') }}</option>
+                        <option value="">{{ tr('newsletters.segments.status.any') }}</option>
+                        <option value="subscribed">{{ tr('newsletters.segments.status.subscribed') }}</option>
                         <option value="pending">
-                            {{ t('Pending confirmation', 'Pendiente de confirmación') }}
+                            {{ tr('newsletters.segments.status.pendingConfirmation') }}
                         </option>
-                        <option value="unsubscribed">{{ t('Unsubscribed', 'Dado de baja') }}</option>
+                        <option value="unsubscribed">{{ tr('newsletters.segments.status.unsubscribed') }}</option>
                     </NativeSelect>
                     <FieldError v-if="errors.status" :errors="[errors.status]" />
                 </Field>
                 <Field :data-invalid="errors.consent_source ? 'true' : undefined">
                     <FieldLabel
                         id="segment-consent-source-label"
-                        :text="t('Consent source', 'Fuente de consentimiento')"
+                        :text="tr('newsletters.segments.consentSource')"
                         for="segment-consent-source"
                     />
                     <Input
@@ -188,7 +159,7 @@ function confirmDeleteSegment() {
                     />
                     <FieldError v-if="errors.consent_source" :errors="[errors.consent_source]" />
                 </Field>
-                <Button :disabled="processing" type="submit">{{ t('Save segment', 'Guardar segmento') }}</Button>
+                <Button :disabled="processing" type="submit">{{ tr('newsletters.segments.save') }}</Button>
             </Form>
         </DialogContent>
     </Dialog>
