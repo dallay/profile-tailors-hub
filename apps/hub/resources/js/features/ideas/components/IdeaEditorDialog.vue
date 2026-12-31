@@ -64,9 +64,12 @@ const revision = ref<number | undefined>();
 const source = ref<string | null>(null);
 const confirming = ref(false);
 const emojiOpen = ref(false);
+const uploading = ref(false);
 const notes = ref<{ $el: HTMLTextAreaElement } | null>(null);
 const titleField = ref<{ $el: HTMLInputElement } | null>(null);
 
+/** The server's limit on an idea's notes. */
+const NOTES_MAX = 20000;
 const editing = computed(() => props.ideaId !== null);
 const empty = computed(() => !title.value.trim() && !body.value.trim());
 const chosenTags = computed(() => props.tags.filter((tag) => tagIds.value.includes(tag.id)));
@@ -91,6 +94,7 @@ watch(
         body.value = '';
         tagIds.value = [];
         mediaIds.value = [];
+        uploading.value = false;
         group.value = props.groupId ?? '';
         startingGroup.value = group.value;
         hidden.value = false;
@@ -154,14 +158,17 @@ async function insertEmoji(emoji: string) {
     const field = notes.value?.$el;
     const start = field?.selectionStart ?? body.value.length;
     const end = field?.selectionEnd ?? start;
-    body.value = body.value.slice(0, start) + emoji + body.value.slice(end);
+    const next = body.value.slice(0, start) + emoji + body.value.slice(end);
+    // Assigning skips the textarea's maxlength, so the limit is checked here.
+    if (next.length > NOTES_MAX) return;
+    body.value = next;
     await nextTick();
     field?.focus();
     field?.setSelectionRange(start + emoji.length, start + emoji.length);
 }
 
 function submit() {
-    if (empty.value || props.busy || loading.value) return;
+    if (empty.value || props.busy || loading.value || uploading.value) return;
     const moved = group.value !== startingGroup.value;
     emit('save', {
         title: title.value.trim(),
@@ -239,7 +246,7 @@ function submit() {
                             v-model="body"
                             :placeholder="t('ideas.editor.bodyPlaceholder')"
                             class="min-h-48"
-                            maxlength="20000"
+                            :maxlength="NOTES_MAX"
                         />
                         <div class="flex items-center gap-2">
                             <Popover v-model:open="emojiOpen">
@@ -267,13 +274,14 @@ function submit() {
                         <FieldLegend variant="label">{{ t('ideas.editor.images') }}</FieldLegend>
                         <IdeaImages
                             v-model="mediaIds"
+                            v-model:uploading="uploading"
                             :csrf-token="csrfToken"
                             :unavailable="hidden ? t('ideas.images.privateUnavailable') : null"
                             :workspace-id="workspaceId"
                         />
                     </FieldSet>
                     <Field v-if="!editing" orientation="horizontal">
-                        <Checkbox :id="ids.private" v-model="hidden" :disabled="mediaIds.length > 0" />
+                        <Checkbox :id="ids.private" v-model="hidden" :disabled="mediaIds.length > 0 || uploading" />
                         <div class="grid gap-1">
                             <FieldLabel :for="ids.private" :text="t('ideas.editor.private')" class="font-normal" />
                             <FieldDescription>
@@ -306,7 +314,7 @@ function submit() {
                     <Button :disabled="busy" variant="ghost" @click="emit('update:open', false)">
                         {{ t('ideas.editor.cancel') }}
                     </Button>
-                    <Button :disabled="busy || loading || empty" @click="submit">
+                    <Button :disabled="busy || loading || uploading || empty" @click="submit">
                         {{ editing ? t('ideas.editor.save') : t('ideas.editor.create') }}
                     </Button>
                 </div>

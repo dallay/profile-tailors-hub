@@ -44,7 +44,8 @@ pub(crate) async fn index(
             activeWorkspace=>active,workspaces=>&spaces,csrfToken=>laravel::session::csrf_token()?,board=>board,
         },
     )
-    .into_response())
+    .into_response()
+    .with_header("cache-control", "private, no-store"))
 }
 
 pub(crate) async fn show(

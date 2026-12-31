@@ -145,12 +145,12 @@
         }
     },
     "images": {
-        "drop": "Drag images here or choose files. Up to 5 MB each.",
+        "drop": "Drag JPEG or PNG images here or choose files. Up to 5 MB each.",
         "choose": "Choose files",
         "uploading": "Uploading…",
         "alt": "Image {number}",
         "remove": "Remove image {number}",
-        "notImage": "{name} is not an image. Choose a PNG, JPEG, GIF or WebP file.",
+        "notImage": "{name} is not a JPEG or PNG image. Choose a JPEG or PNG file.",
         "tooLarge": "{name} is larger than 5 MB. Choose a smaller image.",
         "failed": "{name} could not be uploaded. Try again.",
         "failedGeneric": "The image could not be uploaded. Try again.",
