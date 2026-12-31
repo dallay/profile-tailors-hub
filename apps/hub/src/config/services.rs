@@ -106,3 +106,11 @@ pub struct Unsplash {
     #[env("UNSPLASH_API_BASE_URL")]
     pub api_base_url: Option<String>,
 }
+
+/// Feeds are fetched from public addresses only. Tests and local runs serve fixtures on this one
+/// address; production ignores it.
+#[derive(Clone, Section)]
+pub struct IdeaFeeds {
+    #[env("IDEA_FEEDS_TRUSTED_HOST")]
+    pub trusted_host: Option<String>,
+}

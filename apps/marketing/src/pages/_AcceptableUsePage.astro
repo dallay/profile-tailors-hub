@@ -43,8 +43,8 @@ function renderLegalText(text: string): string {
         noindex={!publicationApproved}
         includeStructuredData={publicationApproved}
 >
+    <Nav langSwitch={t.nav.langSwitch} langHref={langHref} langLabel={langLabel} locale={locale}/>
     <main id="main-content" class="fade-in" tabindex="-1">
-        <Nav langSwitch={t.nav.langSwitch} langHref={langHref} langLabel={langLabel} locale={locale}/>
         {publicationApproved ? (
                 <article class="max-w-3xl mx-auto px-6 py-16 sm:py-24">
                     <header class="mb-12">

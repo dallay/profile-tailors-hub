@@ -1,7 +1,7 @@
 # Ideas: the content garden
 
-**Status:** Phases 1–2 (the board and templates) are implemented. Feeds and idea-to-post remain
-planned, with each remaining phase landing in its own pull request after the previous one is merged.
+**Status:** Phases 1–3 (the board, templates and feeds) are implemented. The idea-to-post hand-off
+remains planned.
 **Scope:** the Ideas bounded context: the idea board (groups, tags, images), templates, feeds,
 and the hand-off from an idea to a Social post.
 
@@ -90,14 +90,47 @@ cursor. Uploaded images are shared with the workspace, and an idea's images must
 visibility, so a private idea cannot take new images and an idea with images cannot be made
 private from the editor.
 
-### Remaining phases
+### Feeds (phase 3)
 
-- **Phase 3 — Feeds:** RSS and Atom subscriptions refreshed by a scheduled command. Fetching
-  user-supplied URLs is new attack surface: only http and https, every resolved address and every
-  redirect checked against non-public ranges, a timeout, a body cap, conditional requests, and
-  retention of the newest items per feed.
-- **Phase 4 — Idea to post:** the Social composer opens prefilled from an idea, a feed item or a
-  template.
+`idea_feeds` and `idea_feed_items` store workspace-wide RSS and Atom subscriptions and their items
+(`2027_01_06_000000_idea_feeds`). A workspace can follow up to 50 feeds. Any member can follow a
+feed; the member who added it or an owner can unfollow it. Following reads the submitted address
+once. If it is a web page, the app follows its declared RSS or Atom alternate link.
+
+Fetching user-supplied addresses is new attack surface. Only HTTP and HTTPS addresses without
+credentials are allowed. The app checks every resolved address and each of up to three redirects
+against non-public ranges, then pins the request to a checked address. The overall feed-read
+deadline is 15 seconds; the HTTP client has a 5-second connection timeout and a 10-second request
+timeout. Response bodies are capped at 2 MiB while streaming. In local and test environments only,
+`IDEA_FEEDS_TRUSTED_HOST` can allow one configured non-public address for local fixtures.
+
+Refreshes use `ETag` and `Last-Modified` conditional requests. The `ideas:refresh-feeds` command
+runs every five minutes without overlap. Each run claims up to 20 due feeds, reads up to 10 at a
+time, and records each result separately from network I/O. A successful read schedules the next
+one after 30 minutes. Scheduled failures back off exponentially, starting at one hour and capped
+at 24 hours. A workspace's manual refresh skips feeds fetched within the last minute.
+
+Articles are deduplicated by entry identifier within each feed, and only the 200 newest are retained
+per feed. The reader shows up to 100 newest articles across the workspace or for one selected feed.
+Titles and summaries are stored as plain text; article links allow only HTTP or HTTPS, and image
+links require HTTPS.
+
+"Save as idea" opens the idea editor filled from the article: its title, its summary and link as
+notes, its link as the idea's source, and its image. The image is copied into the workspace media
+library through the same fetcher (public addresses only, 5 MiB, JPEG or PNG only), so the idea does
+not depend on the publisher keeping the file; copying the same image again reuses the stored file.
+A copy left behind by a cancelled editor stays in the library, like any upload. A failed read tells
+the person the cause (missing feed, readers refused, rate limited, server error, unknown domain or
+timeout) instead of a generic error; the app never guesses another address on its own.
+
+The idea editor and the post composer share one image component (`shared/components/`): library
+picker, upload and Unsplash.
+
+### Remaining phase
+
+- **Phase 4 — Idea to post:** the Social composer opening prefilled from an idea, a feed item or a
+  template remains planned. A feed article can already be saved as an idea, retaining its article
+  URL as the idea's source.
 
 ## Consequences
 

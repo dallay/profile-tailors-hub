@@ -52,7 +52,7 @@ pub(crate) struct Blocker {
 }
 
 /// What a transfer would move. Connections and schedules are counted but move only in step 5.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Preview {
     pub posts: i64,
     pub ideas: i64,
@@ -88,12 +88,15 @@ pub(crate) struct Listed {
     can_undo: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub(crate) struct Overview {
     /// The caller's own private rows, which only they may ask to move.
     private: Preview,
     requests: Vec<Listed>,
 }
+
+/// Bounds the request history rendered in Preferences; newest rows come first.
+const MAX_LISTED_REQUESTS: i64 = 100;
 
 /// The outcome of asking: the dry run, a request waiting for approval, or an applied transfer.
 #[derive(Serialize)]
@@ -119,7 +122,7 @@ impl Request {
     }
 }
 
-async fn preview(
+async fn private_counts(
     tx: &mut Transaction<'_>,
     workspace: uuid::Uuid,
     author: uuid::Uuid,
@@ -145,14 +148,23 @@ async fn preview(
         .select_one()
         .await?
         .ok_or_else(|| laravel::Error::msg("transfer preview returned no row"))?;
-    let mut preview = Preview {
+    Ok(Preview {
         posts: counts.try_get("posts")?,
         ideas: counts.try_get("ideas")?,
         media: counts.try_get("media")?,
         connections: counts.try_get("connections")?,
         schedules: counts.try_get("schedules")?,
         blockers: Vec::new(),
-    };
+    })
+}
+
+async fn preview(
+    tx: &mut Transaction<'_>,
+    workspace: uuid::Uuid,
+    author: uuid::Uuid,
+    kinds: Kinds,
+) -> laravel::Result<Preview> {
+    let mut preview = private_counts(tx, workspace, author, kinds).await?;
     let blocked = tx
         .query(
             // A moved post or idea whose private image stays behind, and a moved image that a
@@ -297,51 +309,60 @@ async fn lock_request(
 
 /// The caller's own private rows and the requests they may see, with counts only: no other
 /// author's private row is named.
+pub(crate) async fn overview_in_tx(
+    tx: &mut Transaction<'_>,
+    access: Access,
+    actor: Author,
+) -> laravel::Result<Overview> {
+    let all = Kinds {
+        posts: true,
+        ideas: true,
+        media: true,
+    };
+    let private = private_counts(tx, actor.workspace, actor.user, all).await?;
+    let rows = tx
+        .query(
+            "SELECT r.id,r.author_id,u.name,r.status,r.preview::text AS preview,r.requested_at,
+                    r.decided_at,r.undone_at
+             FROM social_transfer_requests r JOIN users u ON u.id=r.author_id
+             WHERE r.workspace_id=$1 AND (r.author_id=$2 OR $3)
+             ORDER BY r.requested_at DESC, r.id DESC
+             LIMIT $4",
+        )
+        .bind(actor.workspace)
+        .bind(actor.user)
+        .bind(access.is_owner())
+        .bind(MAX_LISTED_REQUESTS)
+        .select()
+        .await?;
+    let mut requests = Vec::with_capacity(rows.len());
+    for row in rows {
+        let author: uuid::Uuid = row.try_get("author_id")?;
+        let status: String = row.try_get("status")?;
+        let shown = Row {
+            author,
+            visibility: Visibility::Workspace,
+        };
+        requests.push(Listed {
+            id: row.try_get("id")?,
+            author: row.try_get("name")?,
+            mine: author == actor.user,
+            can_decide: status == "pending" && access.allows(Action::DecideTransfer, shown),
+            can_undo: status == "applied" && access.allows(Action::UndoTransfer, shown),
+            status,
+            preview: serde_json::from_str(&row.try_get::<String>("preview")?)?,
+            requested_at: row.try_get("requested_at")?,
+            decided_at: row.try_get("decided_at")?,
+            undone_at: row.try_get("undone_at")?,
+        });
+    }
+    Ok(Overview { private, requests })
+}
+
 pub(crate) async fn overview(actor: Author) -> laravel::Result<Overview> {
     db::transaction(async move |tx| {
         let access = access::authorize_read(tx, actor).await?;
-        let all = Kinds {
-            posts: true,
-            ideas: true,
-            media: true,
-        };
-        let mut private = preview(tx, actor.workspace, actor.user, all).await?;
-        private.blockers.clear();
-        let rows = tx
-            .query(
-                "SELECT r.id,r.author_id,u.name,r.status,r.preview::text AS preview,r.requested_at,
-                        r.decided_at,r.undone_at
-                 FROM social_transfer_requests r JOIN users u ON u.id=r.author_id
-                 WHERE r.workspace_id=$1 AND (r.author_id=$2 OR $3)
-                 ORDER BY r.requested_at DESC, r.id DESC",
-            )
-            .bind(actor.workspace)
-            .bind(actor.user)
-            .bind(access.is_owner())
-            .select()
-            .await?;
-        let mut requests = Vec::with_capacity(rows.len());
-        for row in rows {
-            let author: uuid::Uuid = row.try_get("author_id")?;
-            let status: String = row.try_get("status")?;
-            let shown = Row {
-                author,
-                visibility: Visibility::Workspace,
-            };
-            requests.push(Listed {
-                id: row.try_get("id")?,
-                author: row.try_get("name")?,
-                mine: author == actor.user,
-                can_decide: status == "pending" && access.allows(Action::DecideTransfer, shown),
-                can_undo: status == "applied" && access.allows(Action::UndoTransfer, shown),
-                status,
-                preview: serde_json::from_str(&row.try_get::<String>("preview")?)?,
-                requested_at: row.try_get("requested_at")?,
-                decided_at: row.try_get("decided_at")?,
-                undone_at: row.try_get("undone_at")?,
-            });
-        }
-        Ok(Overview { private, requests })
+        overview_in_tx(tx, access, actor).await
     })
     .await
 }

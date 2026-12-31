@@ -103,7 +103,7 @@ test("Media library pages and restores a selected older image", async ({page}) =
     await screenshot(page, "media-picker-old-selection");
     await picker.getByRole("button", {name: "Add image", exact: true}).click();
     await expect(picker).toHaveCount(0);
-    const postImages = editor.getByRole("list", {name: "Post images"}).locator("img");
+    const postImages = editor.getByRole("list", {name: "Images"}).locator("img");
     await expect(postImages).toHaveAttribute("src", oldestSrc);
     await editor.getByRole("button", {name: "Save draft", exact: true}).click();
     await expect(page).toHaveURL(/view=drafts/);

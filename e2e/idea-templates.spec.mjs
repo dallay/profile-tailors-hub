@@ -71,6 +71,28 @@ test("Idea templates: write with an icon, search, edit, and start an idea from o
     await page.reload();
     await expect(page.getByRole("button", {name: "Friday recap", exact: true})).toBeVisible();
 
+    // Someone else saves first: the draft stays, and saving it again is still refused.
+    await page.getByRole("button", {name: "Friday recap", exact: true}).click();
+    const mine = page.getByRole("dialog", {name: "Edit template"});
+    await mine.getByLabel("Text", {exact: true}).fill("My draft");
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.getByRole("button", {name: "Friday recap", exact: true}).click();
+    const theirs = other.getByRole("dialog", {name: "Edit template"});
+    await theirs.getByLabel("Text", {exact: true}).fill("Their change");
+    await theirs.getByRole("button", {name: "Save", exact: true}).click();
+    await expect(theirs).toBeHidden();
+    await other.close();
+    const conflict = mine.getByText("Someone changed this template while you were editing.", {exact: false});
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        await mine.getByRole("button", {name: "Save", exact: true}).click();
+        await expect(conflict).toBeVisible();
+        await expect(mine.getByLabel("Text", {exact: true})).toHaveValue("My draft");
+        await expect(mine.getByLabel("Name", {exact: true})).toHaveValue("Friday recap");
+    }
+    await mine.getByRole("button", {name: "Cancel", exact: true}).click();
+    await expect(page.locator("article").filter({hasText: "Friday recap"})).toContainText("Their change");
+
     // Use one as an idea: the board opens with it.
     await page.getByRole("button", {name: "Use Launch thread as an idea", exact: true}).click();
     await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/ideas$/);

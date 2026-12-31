@@ -2,13 +2,39 @@ use laravel::{
     config::app::Environment,
     mail::{self, Message},
 };
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
+use tokio::sync::OnceCell;
 
-use super::workspace_resend_transport::WorkspaceSendContext;
+use super::workspace_resend_transport::{WorkspaceSendContext, with_resolved_key};
 use crate::newsletters::ports::{DeliveryMode, MailError, MailReceipt, Mailer, OutboundMessage};
 use crate::newsletters::providers;
 
-pub(crate) struct LaravelMailer;
+#[derive(Default)]
+pub(crate) struct LaravelMailer {
+    workspace_keys: Mutex<HashMap<uuid::Uuid, Arc<OnceCell<Option<String>>>>>,
+}
+
+impl LaravelMailer {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    async fn resolve_workspace_key(&self, workspace_id: uuid::Uuid) -> Result<Option<String>, MailError> {
+        let cell = {
+            let mut guard = self
+                .workspace_keys
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            Arc::clone(guard.entry(workspace_id).or_insert_with(|| Arc::new(OnceCell::new())))
+        };
+        cell.get_or_try_init(|| async { providers::resend_key(workspace_id).await })
+            .await
+            .cloned()
+            .map_err(|_| MailError::Ambiguous)
+    }
+}
 
 fn should_block_log_mailer(environment: Environment, mailer: &str) -> bool {
     environment != Environment::Testing && mailer == "log"
@@ -66,9 +92,8 @@ impl Mailer for LaravelMailer {
             tags,
             ..
         } = outbound;
-        let workspace_resend = providers::resend_configured(workspace_id)
-            .await
-            .map_err(|_| MailError::Ambiguous)?;
+        let workspace_api_key = self.resolve_workspace_key(workspace_id).await?;
+        let workspace_resend = workspace_api_key.is_some();
         if from_email.is_some() && (!workspace_resend || !sender_domain_verified) {
             return Err(MailError::Rejected);
         }
@@ -99,15 +124,15 @@ impl Mailer for LaravelMailer {
             message = message.with(workspace_context);
         }
 
-        let provider_message_id = match (workspace_resend, mode) {
-            (true, DeliveryMode::Immediate) => mail::mailer("workspace_resend")
-                .to(recipient)
-                .send(message)
-                .await
-                .map_err(|error| classify_error(&error))?
-                .id()
-                .map(str::to_owned),
-            (true, DeliveryMode::Queued) => {
+        let provider_message_id = match (workspace_api_key, mode) {
+            (Some(api_key), DeliveryMode::Immediate) => with_resolved_key(workspace_id, api_key, async {
+                mail::mailer("workspace_resend").to(recipient).send(message).await
+            })
+            .await
+            .map_err(|error| classify_error(&error))?
+            .id()
+            .map(str::to_owned),
+            (Some(_), DeliveryMode::Queued) => {
                 mail::mailer("workspace_resend")
                     .to(recipient)
                     .queue(message)
@@ -115,13 +140,13 @@ impl Mailer for LaravelMailer {
                     .map_err(|error| classify_error(&error))?;
                 None
             }
-            (false, DeliveryMode::Immediate) => mail::to(recipient)
+            (None, DeliveryMode::Immediate) => mail::to(recipient)
                 .send(message)
                 .await
                 .map_err(|error| classify_error(&error))?
                 .id()
                 .map(str::to_owned),
-            (false, DeliveryMode::Queued) => {
+            (None, DeliveryMode::Queued) => {
                 mail::to(recipient)
                     .queue(message)
                     .await

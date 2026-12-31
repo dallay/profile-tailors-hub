@@ -1,8 +1,8 @@
 import { useI18n } from 'vue-i18n';
 import { RequestError } from '@/lib/workspace-requests';
 
-/** Where a page keeps its error messages: the board's or the templates'. */
-export type ErrorMessages = 'ideas.errors' | 'ideas.templates.errors';
+/** Where a page keeps its error messages: the board's, the templates' or the feeds'. */
+export type ErrorMessages = 'ideas.errors' | 'ideas.templates.errors' | 'ideas.feeds.errors';
 
 /** The server's first validation message, when it sent one. */
 function firstError(reason: unknown): string | undefined {

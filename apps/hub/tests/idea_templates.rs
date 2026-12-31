@@ -48,6 +48,7 @@ async fn titles(app: &Application, user: &User, workspace: uuid::Uuid) -> Vec<St
         .get(templates(workspace))
         .acting_as(user)
         .await
+        .assert_header("cache-control", "private, no-store")
         .assert_inertia()
         .prop("library")
         .expect("library")
@@ -189,7 +190,13 @@ async fn a_template_needs_a_single_line_name_an_emoji_icon_and_fits_its_limits(
         .json(json!({"title":"Long","body":"x".repeat(5001)}))
         .await
         .assert_invalid(&["body"]);
-    for icon in ["idea".to_owned(), "🚀 🚀".to_owned(), "🚀".repeat(17)] {
+    for icon in [
+        "idea".to_owned(),
+        "é".to_owned(),
+        "１２".to_owned(),
+        "🚀 🚀".to_owned(),
+        "🚀".repeat(17),
+    ] {
         app.post(templates(team.workspace))
             .acting_as(&team.member)
             .json(json!({"title":"Icon","icon":icon}))
@@ -202,6 +209,14 @@ async fn a_template_needs_a_single_line_name_an_emoji_icon_and_fits_its_limits(
         .await
         .assert_invalid(&["description"]);
     app.assert_database_count("idea_templates", 0).await;
+    // Emoji Unicode files as letters, and ones built from several code points, still fit.
+    for icon in ["ℹ️", "🅰️", "👩‍💻", "🏳️‍🌈"] {
+        app.post(templates(team.workspace))
+            .acting_as(&team.member)
+            .json(json!({"title":"Emoji","icon":icon}))
+            .await
+            .assert_ok();
+    }
     Ok(())
 }
 
@@ -219,19 +234,19 @@ async fn the_newest_change_comes_first_and_a_leaving_member_takes_their_private_
         json!({"title":"Mine only","private":true}),
     )
     .await;
-    // Timestamps are seconds; age the others so the edit below is clearly the newest.
-    db::transaction(async move |tx| {
-        tx.query("UPDATE idea_templates SET updated_at=updated_at-60")
-            .statement()
-            .await?;
-        Ok(())
-    })
-    .await?;
     app.post(format!("{}/{first}", templates(team.workspace)))
         .acting_as(&team.owner)
         .json(json!({"title":"First, revised","revision":1}))
         .await
         .assert_ok();
+    // Every save, the edit included, shares one second: the edit still comes first.
+    db::transaction(async move |tx| {
+        tx.query("UPDATE idea_templates SET created_at=1, updated_at=1")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
     assert_eq!(
         titles(&app, &team.owner, team.workspace).await,
         ["First, revised", "Second"]

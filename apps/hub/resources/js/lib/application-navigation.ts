@@ -18,6 +18,7 @@ export type NavigationIcon =
     | 'links'
     | 'mail'
     | 'message'
+    | 'rss'
     | 'send'
     | 'settings'
     | 'shield'
@@ -49,7 +50,7 @@ export type NavigationGroup = {
     items: NavigationItem[];
 };
 
-export type ProductRailIcon = Exclude<NavigationIcon, 'shield' | 'check' | 'clock' | 'file' | 'image'>;
+export type ProductRailIcon = Exclude<NavigationIcon, 'shield' | 'check' | 'clock' | 'file' | 'image' | 'rss'>;
 
 export type ProductRailItem = {
     id: ApplicationProduct | 'workspaces';
@@ -209,6 +210,18 @@ export function contextNavigation(
                             label: 'common.navigation.items.ideaTemplates',
                             href: `${base}/ideas/templates`,
                             icon: 'file',
+                        },
+                    ],
+                },
+                {
+                    id: 'discover',
+                    label: 'common.navigation.groups.discover',
+                    items: [
+                        {
+                            id: 'feeds',
+                            label: 'common.navigation.items.ideaFeeds',
+                            href: `${base}/ideas/feeds`,
+                            icon: 'rss',
                         },
                     ],
                 },

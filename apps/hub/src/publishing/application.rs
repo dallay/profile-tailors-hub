@@ -7,6 +7,7 @@ use super::{
     listing::{self, Calendar, Counts, Window},
     now,
     schedule::{self, Input as ScheduleInput, QUEUE_HORIZON_DAYS, Schedule},
+    transfer,
 };
 use crate::outbox;
 use laravel::{
@@ -107,6 +108,34 @@ impl NetworkScope {
     }
 }
 
+/// Which sections of the Publishing page to load in the read transaction.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PageSections {
+    pub listing: bool,
+    pub accounts: bool,
+    pub linkedin_schedule: bool,
+    pub threads_schedule: bool,
+    pub linkedin_holds: bool,
+    pub threads_holds: bool,
+    pub transfers: bool,
+    pub account_shares: bool,
+}
+
+impl PageSections {
+    pub(crate) fn full(preferences: bool) -> Self {
+        Self {
+            listing: true,
+            accounts: true,
+            linkedin_schedule: true,
+            threads_schedule: true,
+            linkedin_holds: true,
+            threads_holds: true,
+            transfers: preferences,
+            account_shares: preferences,
+        }
+    }
+}
+
 /// What the posts page shows for one channel or across all channels.
 pub(crate) struct Page {
     pub posts: Vec<Entry>,
@@ -121,6 +150,8 @@ pub(crate) struct Page {
     pub target: Option<&'static str>,
     pub accounts: Vec<accounts::Listed>,
     pub channels: Channels,
+    pub transfers: transfer::Overview,
+    pub account_shares: Vec<account_shares::Listed>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -240,32 +271,36 @@ impl Author {
         tx: &mut Transaction<'_>,
         access: Access,
         current: i64,
+        account: Option<&Account>,
+        need_schedule: bool,
+        need_holds: bool,
     ) -> laravel::Result<ChannelSummary> {
         let target = infrastructure::delivery_target(self.threads);
-        // The profile this reader's posts on the channel go out through: their own, or a shared one.
-        let account = accounts::resolve(tx, access, self, None, Lock::Share).await?;
-        let connected = match (&account, target) {
+        let connected = match (account, target) {
             (Some(account), Some(target)) => account.delivers(self, target),
             _ => false,
         };
-        let schedule_key = account
-            .as_ref()
-            .map_or_else(|| self.own_schedule(), |account| account.schedule(self.workspace));
-        let schedule = schedule::read(tx, schedule_key, false).await?;
-        let upcoming_slots = schedule.upcoming_slots(current, QUEUE_HORIZON_DAYS);
-        let held_slots = match &account {
-            Some(account) if !upcoming_slots.is_empty() => {
-                Self::holds(tx, (account, self.workspace), &upcoming_slots, None, self.user).await?
-            }
-            _ => Vec::new(),
+        // Held slots only exist when an account is resolved; skip schedule reads when neither
+        // schedule metadata nor account-backed held slots are needed.
+        let (schedule, upcoming_slots, held_slots) = if need_schedule || (need_holds && account.is_some()) {
+            let schedule_key = account.map_or_else(|| self.own_schedule(), |account| account.schedule(self.workspace));
+            let schedule = schedule::read(tx, schedule_key, false).await?;
+            let upcoming_slots = schedule.upcoming_slots(current, QUEUE_HORIZON_DAYS);
+            let held_slots = match account {
+                Some(account) if need_holds && !upcoming_slots.is_empty() => {
+                    Self::holds(tx, (account, self.workspace), &upcoming_slots, None, self.user).await?
+                }
+                _ => Vec::new(),
+            };
+            (schedule, upcoming_slots, held_slots)
+        } else {
+            (Schedule::default(), Vec::new(), Vec::new())
         };
-        let schedule_editable = account
-            .as_ref()
-            .is_none_or(|account| access.allows(Action::EditSchedule, account.grant.row()));
+        let schedule_editable = account.is_none_or(|account| access.allows(Action::EditSchedule, account.grant.row()));
         Ok(ChannelSummary {
             network: self.network(),
             connected,
-            account: account.as_ref().map(|account| account.id),
+            account: account.map(|account| account.id),
             schedule_editable,
             driver: driver(self.threads),
             delivery_target: target,
@@ -681,6 +716,14 @@ impl Author {
 }
 
 pub(crate) async fn read_page(scope: NetworkScope, window: Window) -> laravel::Result<Page> {
+    read_page_sections(scope, window, PageSections::full(false)).await
+}
+
+pub(crate) async fn read_page_sections(
+    scope: NetworkScope,
+    window: Window,
+    sections: PageSections,
+) -> laravel::Result<Page> {
     db::transaction(async move |tx| {
         let base = scope.base_author();
         let access = access::authorize_read(tx, base).await?;
@@ -695,25 +738,69 @@ pub(crate) async fn read_page(scope: NetworkScope, window: Window) -> laravel::R
             user: base.user,
             threads: true,
         };
-        let linkedin = linkedin_author.channel_summary(tx, access, current).await?;
-        let threads = threads_author.channel_summary(tx, access, current).await?;
-        let mut accounts = accounts::visible(tx, access, base.user, base.workspace).await?;
-        for account in &mut accounts {
-            account.mark_posting([linkedin.account, threads.account]);
-        }
+        let visible_accounts = if sections.accounts {
+            Some(accounts::load_visible(tx, access, base.user, base.workspace).await?)
+        } else {
+            None
+        };
+        let linkedin = linkedin_author
+            .channel_summary(
+                tx,
+                access,
+                current,
+                visible_accounts
+                    .as_ref()
+                    .and_then(|loaded| loaded.linkedin_default.as_ref()),
+                sections.linkedin_schedule,
+                sections.linkedin_holds,
+            )
+            .await?;
+        let threads = threads_author
+            .channel_summary(
+                tx,
+                access,
+                current,
+                visible_accounts
+                    .as_ref()
+                    .and_then(|loaded| loaded.threads_default.as_ref()),
+                sections.threads_schedule,
+                sections.threads_holds,
+            )
+            .await?;
+        let accounts = visible_accounts.map(|loaded| loaded.listed).unwrap_or_default();
         let shared = (
             accounts.iter().any(|account| account.shared_for("linkedin")),
             accounts.iter().any(|account| account.shared_for("threads")),
         );
-        let listing_scope = listing::Scope {
-            workspace: base.workspace,
-            user: base.user,
-            network: match scope {
-                NetworkScope::Single(author) => Some(author.network()),
-                NetworkScope::All { .. } => None,
-            },
+        let read = if sections.listing {
+            let listing_scope = listing::Scope {
+                workspace: base.workspace,
+                user: base.user,
+                network: match scope {
+                    NetworkScope::Single(author) => Some(author.network()),
+                    NetworkScope::All { .. } => None,
+                },
+            };
+            listing::read(tx, access, listing_scope, &window, shared).await?
+        } else {
+            listing::Read {
+                posts: Vec::new(),
+                next_cursor: None,
+                prev_cursor: None,
+                counts: Counts::default(),
+                calendar: None,
+            }
         };
-        let read = listing::read(tx, access, listing_scope, &window, shared).await?;
+        let transfers = if sections.transfers {
+            transfer::overview_in_tx(tx, access, base).await?
+        } else {
+            transfer::Overview::default()
+        };
+        let account_shares = if sections.account_shares {
+            account_shares::list_in_tx(tx, access, base).await?
+        } else {
+            Vec::new()
+        };
         let (connected, schedule, held_slots, target) = match scope {
             NetworkScope::Single(author) if author.threads => (
                 threads.connected,
@@ -746,6 +833,8 @@ pub(crate) async fn read_page(scope: NetworkScope, window: Window) -> laravel::R
             target,
             accounts,
             channels: Channels { linkedin, threads },
+            transfers,
+            account_shares,
         })
     })
     .await

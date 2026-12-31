@@ -11,6 +11,7 @@ use super::{
 };
 use laravel::db::{FromRow, Transaction};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 pub(crate) const PAGE_SIZE: usize = 50;
 /// The widest window a month view may ask for: with its leading and trailing weeks it spans at
@@ -479,68 +480,47 @@ const QUEUE_ALL: Paged = Paged {
     backward: queue_all!("<", "DESC"),
 };
 // The dated posts of a window, ranked within each local day. The window function needs every
-// row of the window for the exact day totals; the per-day limit bounds what the page receives.
-macro_rules! in_window {
-    ($select:literal, $tail:literal) => {
-        concat!(
-            "WITH ranked AS (
-                SELECT d.post_id, l.day,
-                       row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
-                       count(*) OVER (PARTITION BY l.day) AS total
-                FROM publications d
-                CROSS JOIN LATERAL (SELECT visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
-                CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $6, 'YYYY-MM-DD') AS day) l
-                WHERE d.workspace_id=$1 AND d.network=$3 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
-                  AND d.due_at>=$4 AND d.due_at<$5 AND ",
-            visible!(),
-            "
-            ) ",
-            $select,
-            $tail
-        )
-    };
-}
-macro_rules! in_window_all {
-    ($select:literal, $tail:literal) => {
-        concat!(
-            "WITH ranked AS (
-                SELECT d.post_id, l.day,
-                       row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
-                       count(*) OVER (PARTITION BY l.day) AS total
-                FROM publications d
-                CROSS JOIN LATERAL (SELECT visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
-                CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $5, 'YYYY-MM-DD') AS day) l
-                WHERE d.workspace_id=$1 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
-                  AND d.due_at>=$3 AND d.due_at<$4 AND ",
-            visible!(),
-            "
-            ) ",
-            $select,
-            $tail
-        )
-    };
-}
-const CALENDAR_POSTS: &str = in_window!(
-    "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author
+// row of the window for the exact day totals; the per-day limit bounds what the page receives,
+// while every non-empty day keeps a rank = 1 row carrying its exact `r.total`.
+const CALENDAR_POSTS: &str = concat!(
+    "WITH ranked AS (
+        SELECT d.post_id, l.day,
+               row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
+               count(*) OVER (PARTITION BY l.day) AS total
+        FROM publications d
+        CROSS JOIN LATERAL (SELECT visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
+        CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $6, 'YYYY-MM-DD') AS day) l
+        WHERE d.workspace_id=$1 AND d.network=$3 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
+          AND d.due_at>=$4 AND d.due_at<$5 AND ",
+    visible!(),
+    "
+    )
+    SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author,
+         r.day AS calendar_day, r.total AS calendar_total
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
-     JOIN users u ON u.id=p.created_by",
-    " WHERE r.rank<=$7 ORDER BY d.due_at, d.post_id"
+     JOIN users u ON u.id=p.created_by
+     WHERE r.rank<=$7 ORDER BY d.due_at, d.post_id"
 );
-const CALENDAR_POSTS_ALL: &str = in_window_all!(
-    "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author
+const CALENDAR_POSTS_ALL: &str = concat!(
+    "WITH ranked AS (
+        SELECT d.post_id, l.day,
+               row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
+               count(*) OVER (PARTITION BY l.day) AS total
+        FROM publications d
+        CROSS JOIN LATERAL (SELECT visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
+        CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $5, 'YYYY-MM-DD') AS day) l
+        WHERE d.workspace_id=$1 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
+          AND d.due_at>=$3 AND d.due_at<$4 AND ",
+    visible!(),
+    "
+    )
+    SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author,
+         r.day AS calendar_day, r.total AS calendar_total
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
-     JOIN users u ON u.id=p.created_by",
-    " WHERE r.rank<=$6 ORDER BY d.due_at, d.post_id"
-);
-const CALENDAR_DAYS: &str = in_window!(
-    "SELECT day, max(total) AS total FROM ranked",
-    " GROUP BY day ORDER BY day"
-);
-const CALENDAR_DAYS_ALL: &str = in_window_all!(
-    "SELECT day, max(total) AS total FROM ranked",
-    " GROUP BY day ORDER BY day"
+     JOIN users u ON u.id=p.created_by
+     WHERE r.rank<=$6 ORDER BY d.due_at, d.post_id"
 );
 const UNDATED_POSTS: &str = concat!(
     "SELECT ",
@@ -646,10 +626,9 @@ pub(crate) async fn read(
             zone,
             per_day,
         } => {
-            let (mut rows, days) = match scope.network {
+            let raw_rows = match scope.network {
                 Some(network) => {
-                    let rows = tx
-                        .query(CALENDAR_POSTS)
+                    tx.query(CALENDAR_POSTS)
                         .bind(scope.workspace)
                         .bind(scope.user)
                         .bind(network)
@@ -657,60 +636,51 @@ pub(crate) async fn read(
                         .bind(to)
                         .bind(zone)
                         .bind(per_day)
-                        .select_as::<Listed>()
-                        .await?;
-                    let days = tx
-                        .query(CALENDAR_DAYS)
-                        .bind(scope.workspace)
-                        .bind(scope.user)
-                        .bind(network)
-                        .bind(from)
-                        .bind(to)
-                        .bind(zone)
-                        .select_as::<Day>()
-                        .await?;
-                    (rows, days)
+                        .select()
+                        .await?
                 }
                 None => {
-                    let rows = tx
-                        .query(CALENDAR_POSTS_ALL)
+                    tx.query(CALENDAR_POSTS_ALL)
                         .bind(scope.workspace)
                         .bind(scope.user)
                         .bind(from)
                         .bind(to)
                         .bind(zone)
                         .bind(per_day)
-                        .select_as::<Listed>()
-                        .await?;
-                    let days = tx
-                        .query(CALENDAR_DAYS_ALL)
-                        .bind(scope.workspace)
-                        .bind(scope.user)
-                        .bind(from)
-                        .bind(to)
-                        .bind(zone)
-                        .select_as::<Day>()
-                        .await?;
-                    (rows, days)
+                        .select()
+                        .await?
                 }
             };
-            let undated = match scope.network {
-                Some(network) => {
-                    tx.query(UNDATED_POSTS)
-                        .bind(scope.workspace)
-                        .bind(scope.user)
-                        .bind(network)
-                        .bind(UNDATED)
-                        .select_as::<Listed>()
-                        .await?
-                }
-                None => {
-                    tx.query(UNDATED_POSTS_ALL)
-                        .bind(scope.workspace)
-                        .bind(scope.user)
-                        .bind(UNDATED)
-                        .select_as::<Listed>()
-                        .await?
+            let mut rows = Vec::with_capacity(raw_rows.len());
+            let mut day_totals = BTreeMap::new();
+            for row in raw_rows {
+                let day: String = row.try_get("calendar_day")?;
+                let total: i64 = row.try_get("calendar_total")?;
+                day_totals.entry(day).or_insert(total);
+                rows.push(Listed::from_row(&row)?);
+            }
+            let days = day_totals.into_iter().map(|(day, total)| Day { day, total }).collect();
+            let undated = if counts.undated == 0 {
+                Vec::new()
+            } else {
+                match scope.network {
+                    Some(network) => {
+                        tx.query(UNDATED_POSTS)
+                            .bind(scope.workspace)
+                            .bind(scope.user)
+                            .bind(network)
+                            .bind(UNDATED)
+                            .select_as::<Listed>()
+                            .await?
+                    }
+                    None => {
+                        tx.query(UNDATED_POSTS_ALL)
+                            .bind(scope.workspace)
+                            .bind(scope.user)
+                            .bind(UNDATED)
+                            .select_as::<Listed>()
+                            .await?
+                    }
                 }
             };
             rows.extend(undated);

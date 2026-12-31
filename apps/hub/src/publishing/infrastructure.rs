@@ -4,7 +4,10 @@ use laravel::config::app::Environment;
 use reqwest::{Client, redirect::Policy};
 use serde::Deserialize;
 use serde_json::json;
+use tokio::task::JoinSet;
 use url::Url;
+
+const MAX_CONCURRENCY: usize = 5;
 
 const LINKEDIN_API: &str = "https://api.linkedin.com";
 const LINKEDIN_OAUTH: &str = "https://www.linkedin.com";
@@ -425,19 +428,93 @@ pub(super) async fn linkedin_deliver(
     recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
     let mut images = Vec::with_capacity(files.len());
-    for file in files {
-        let Ok((bytes, _mime)) = crate::media::content(author, *file).await else {
+    for file_chunk in files.chunks(crate::media::CONTENT_BATCH_SIZE) {
+        if let Err(code) = recheck().await {
+            return Outcome::Failed(code);
+        }
+        let uploads = match linkedin_initialize_uploads(http, api_base, version, token, subject, file_chunk.len()).await
+        {
+            Ok(uploads) => uploads,
+            Err(code) => return Outcome::Failed(code),
+        };
+        // Sending the image bytes is a provider step of its own, so access is checked again first.
+        if let Err(code) = recheck().await {
+            return Outcome::Failed(code);
+        }
+        let Ok(blobs) = crate::media::contents(author, file_chunk).await else {
             return Outcome::Failed("image");
         };
-        match linkedin_upload_image(http, api_base, version, token, subject, bytes, &recheck).await {
-            Ok(image) => images.push(image),
-            Err(code) => return Outcome::Failed(code),
+        let mut in_flight = JoinSet::new();
+        for ((bytes, _mime), (upload_url, _)) in blobs.into_iter().zip(uploads.iter()) {
+            let http = http.clone();
+            let token = token.to_owned();
+            let upload_url = upload_url.clone();
+            in_flight.spawn(async move { linkedin_put_image_bytes(&http, &token, upload_url, bytes).await });
         }
+        while let Some(joined) = in_flight.join_next().await {
+            match joined {
+                Ok(Ok(())) => {}
+                Ok(Err(code)) => {
+                    in_flight.abort_all();
+                    return Outcome::Failed(code);
+                }
+                Err(_) => {
+                    in_flight.abort_all();
+                    return Outcome::Failed("image");
+                }
+            }
+        }
+        images.extend(uploads.into_iter().map(|(_, image)| image));
     }
     if let Err(code) = recheck().await {
         return Outcome::Failed(code);
     }
     linkedin_publish(http, api_base, version, token, subject, body, &images).await
+}
+
+async fn linkedin_initialize_uploads(
+    http: &Client,
+    api_base: &str,
+    version: &str,
+    token: &str,
+    subject: &str,
+    count: usize,
+) -> Result<Vec<(Url, String)>, &'static str> {
+    let mut uploads: Vec<Option<(Url, String)>> = vec![None; count];
+    let mut in_flight = JoinSet::new();
+    let mut next_index = 0;
+    loop {
+        while in_flight.len() < MAX_CONCURRENCY && next_index < count {
+            let index = next_index;
+            next_index += 1;
+            let http = http.clone();
+            let api_base = api_base.to_owned();
+            let version = version.to_owned();
+            let token = token.to_owned();
+            let subject = subject.to_owned();
+            in_flight.spawn(async move {
+                let upload = linkedin_initialize_upload(&http, &api_base, &version, &token, &subject)
+                    .await
+                    .ok_or("image")?;
+                Ok::<(usize, (Url, String)), &'static str>((index, upload))
+            });
+        }
+        let Some(joined) = in_flight.join_next().await else {
+            break;
+        };
+        match joined {
+            Ok(Ok((index, upload))) => uploads[index] = Some(upload),
+            Ok(Err(code)) => {
+                in_flight.abort_all();
+                return Err(code);
+            }
+            Err(_) => {
+                in_flight.abort_all();
+                return Err("image");
+            }
+        }
+    }
+    uploads.into_iter().map(|upload| upload.ok_or("image")).collect()
 }
 
 pub(super) async fn linkedin_publish(
@@ -498,6 +575,7 @@ pub(super) async fn linkedin_publish(
     }
 }
 
+#[cfg(test)]
 pub(super) async fn linkedin_upload_image(
     http: &Client,
     api_base: &str,
@@ -507,12 +585,21 @@ pub(super) async fn linkedin_upload_image(
     bytes: Vec<u8>,
     recheck: &impl AsyncFn() -> Result<(), &'static str>,
 ) -> Result<String, &'static str> {
-    let upload = linkedin_initialize_upload(http, api_base, version, token, subject)
+    let (upload_url, image) = linkedin_initialize_upload(http, api_base, version, token, subject)
         .await
         .ok_or("image")?;
     // Sending the image is a provider step of its own, so it asks again first.
     recheck().await?;
-    let (upload_url, image) = upload;
+    linkedin_put_image_bytes(http, token, upload_url, bytes).await?;
+    Ok(image)
+}
+
+async fn linkedin_put_image_bytes(
+    http: &Client,
+    token: &str,
+    upload_url: Url,
+    bytes: Vec<u8>,
+) -> Result<(), &'static str> {
     let sent = http
         .put(upload_url)
         .bearer_auth(token)
@@ -524,7 +611,7 @@ pub(super) async fn linkedin_upload_image(
     if !sent.status().is_success() {
         return Err("image");
     }
-    Ok(image)
+    Ok(())
 }
 
 /// Asks LinkedIn where to send an image: the upload URL, checked against the configured origin,

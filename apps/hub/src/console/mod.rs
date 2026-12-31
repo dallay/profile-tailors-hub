@@ -12,7 +12,10 @@ fn schedule(schedule: &mut Schedule) {
         .command("publishing:refresh-profiles")
         .hourly()
         .without_overlapping();
-    schedule.command("newsletters:dispatch").every_minute();
+    schedule
+        .command("newsletters:dispatch")
+        .every_minute()
+        .without_overlapping();
     schedule.command("workflow:recover").every_minute();
     schedule
         .command("newsletters:reconcile")
@@ -20,6 +23,10 @@ fn schedule(schedule: &mut Schedule) {
         .without_overlapping();
     schedule.command("workspaces:purge-expired").hourly();
     schedule.command("newsletters:purge-expired-imports").hourly();
+    schedule
+        .command("ideas:refresh-feeds")
+        .every_five_minutes()
+        .without_overlapping();
 }
 
 mod identity;
@@ -52,6 +59,14 @@ async fn dispatch_publications() -> laravel::Result<()> {
 async fn refresh_profiles(console: &mut laravel::console::Console) -> laravel::Result<()> {
     let updated = crate::publishing::profiles::refresh_due().await?;
     console.info(format!("Refreshed {updated} channel account profile(s)."));
+    Ok(())
+}
+
+/// Reads the content garden's feeds whose turn has come.
+#[laravel::console::command("ideas:refresh-feeds")]
+async fn refresh_feeds(console: &mut laravel::console::Console) -> laravel::Result<()> {
+    let read = crate::ideas::feeds::refresh_due().await?;
+    console.info(format!("Read {read} feed(s)."));
     Ok(())
 }
 
