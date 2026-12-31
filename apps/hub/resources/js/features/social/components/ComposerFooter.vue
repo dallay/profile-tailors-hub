@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 const { t } = useI18n();
 const {
     selected,
+    channelDrafts,
     busy,
     error,
     errorActionLabel,
@@ -71,7 +72,7 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
         <div class="flex flex-wrap items-center gap-2">
             <Button
                 v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
-                :aria-label="selected?.idea ? t('social.composer.deleteIdea') : t('social.composer.deleteDraft')"
+                :aria-label="t('social.composer.deleteDraft')"
                 :disabled="busy"
                 size="icon"
                 variant="ghost"
@@ -97,8 +98,9 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
                     <ArrowLeft data-icon="inline-start" />
                     {{ t('social.composer.back') }}
                 </Button>
+                <!-- An idea holds one text: it is offered only while no channel has text of its own. -->
                 <Button
-                    v-if="(!selected || selected.state === 'draft') && step === 'compose'"
+                    v-if="!selected && step === 'compose' && !Object.keys(channelDrafts).length"
                     :disabled="busy || unsendable"
                     class="text-muted-foreground"
                     variant="ghost"

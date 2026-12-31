@@ -3,15 +3,16 @@ use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, feedback, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
-    media_duplicates, media_merges, newsletter_archive, newsletter_campaign_reviews, newsletter_campaigns,
-    newsletter_domain_verifications, newsletter_domains, newsletter_publication_appearance, newsletter_publications,
-    newsletter_recommendations, newsletter_resend_accounts, newsletter_segments, newsletter_senders,
-    newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
-    newsletter_subscriber_import_previews, newsletter_subscriber_imports, newsletter_templates, newsletters, platform,
-    publishing, publishing_account_profiles, publishing_account_share_requests, publishing_account_shares,
-    publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, social_logins,
-    unsplash_photos, welcome, workspaces,
+    auth, feedback, idea_groups, idea_placements, idea_tags, ideas, link_collections, link_domain_verifications,
+    link_domains, link_preferences, links, media, media_duplicates, media_merges, newsletter_archive,
+    newsletter_campaign_content, newsletter_campaign_reviews, newsletter_campaigns, newsletter_domain_verifications,
+    newsletter_domains, newsletter_publication_appearance, newsletter_publications, newsletter_recommendations,
+    newsletter_resend_accounts, newsletter_segments, newsletter_senders, newsletter_sequence_statuses,
+    newsletter_sequences, newsletter_subscriber_import_errors, newsletter_subscriber_import_previews,
+    newsletter_subscriber_imports, newsletter_templates, newsletters, platform, publishing,
+    publishing_account_profiles, publishing_account_share_requests, publishing_account_shares, publishing_accounts,
+    publishing_schedule, publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome,
+    workspaces,
 };
 use crate::http::middleware::throttle_unsubscribe;
 
@@ -157,6 +158,17 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/w/{workspace}/links/{link}", links::update)
                 .middleware(Throttle::per_minute(30).bucket("links"));
+            route.get("/w/{workspace}/ideas", ideas::index);
+            route.post("/w/{workspace}/ideas", ideas::store);
+            route.post("/w/{workspace}/ideas/groups", idea_groups::store);
+            route.post("/w/{workspace}/ideas/groups/{group}", idea_groups::update);
+            route.post("/w/{workspace}/ideas/groups/{group}/delete", idea_groups::destroy);
+            route.post("/w/{workspace}/ideas/tags", idea_tags::store);
+            route.post("/w/{workspace}/ideas/tags/{tag}/delete", idea_tags::destroy);
+            route.get("/w/{workspace}/ideas/{idea}", ideas::show);
+            route.post("/w/{workspace}/ideas/{idea}", ideas::update);
+            route.post("/w/{workspace}/ideas/{idea}/delete", ideas::destroy);
+            route.post("/w/{workspace}/ideas/{idea}/placement", idea_placements::store);
             route.get("/w/{workspace}/feedback", feedback::index);
             route.get("/w/{workspace}/newsletters", newsletters::index);
             route.post(
@@ -193,6 +205,7 @@ pub fn routes(route: &mut Router) {
                 newsletter_senders::store,
             );
             route.post("/w/{workspace}/newsletters/templates", newsletter_templates::store);
+            route.get("/w/{workspace}/newsletters/templates/{id}", newsletter_templates::show);
             route.post(
                 "/w/{workspace}/newsletters/templates/{id}/delete",
                 newsletter_templates::destroy,
@@ -248,6 +261,10 @@ pub fn routes(route: &mut Router) {
             );
             route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
             route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
+            route.get(
+                "/w/{workspace}/newsletters/campaigns/{id}/content",
+                newsletter_campaign_content::show,
+            );
             route.get(
                 "/w/{workspace}/newsletters/campaigns/{id}/review",
                 newsletter_campaign_reviews::show,

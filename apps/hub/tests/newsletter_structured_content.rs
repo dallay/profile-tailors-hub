@@ -94,7 +94,19 @@ async fn a_block_document_saves_reloads_and_edits_as_the_same_issue(app: Applica
         .assert_inertia()
         .equals("campaigns.data.0.id", id)
         .equals("campaigns.data.0.body_format", "blocks")
-        .equals("campaigns.data.0.body_document", letter());
+        .equals("campaigns.data.0.body_document", serde_json::Value::Null);
+
+    let content: serde_json::Value = app
+        .get(format!(
+            "/w/{workspace}/newsletters/campaigns/{id}/content?publicationId={main}"
+        ))
+        .acting_as(&f.member)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(content["id"], json!(id));
+    assert_eq!(content["body_format"], json!("blocks"));
+    assert_eq!(content["body_document"], letter());
 
     let detail = app
         .get(format!("/w/{workspace}/newsletters/campaigns/{id}"))

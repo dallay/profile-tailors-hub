@@ -215,7 +215,7 @@ async fn the_review_stays_inside_its_workspace_and_publication(app: Application)
         .acting_as(&other.owner)
         .await
         .assert_not_found();
-    app.get(review_url(&f, uuid::Uuid::new_v4()))
+    app.get(review_url(&f, uuid::Uuid::from_u128(0)))
         .acting_as(&f.owner)
         .await
         .assert_not_found();

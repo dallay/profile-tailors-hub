@@ -131,7 +131,6 @@ pub(crate) struct Listed {
     body: String,
     #[serde(serialize_with = "crate::media::serialize_ids")]
     media_ids: Option<String>,
-    idea: bool,
     state: String,
     due_at: Option<i64>,
     zone: Option<String>,
@@ -549,11 +548,10 @@ impl Author {
             }
         }
         // `media_id` keeps the cover image for a rollback to the single-image release.
-        tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,idea=$4,updated_by=$5 WHERE id=$2")
+        tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,updated_by=$4 WHERE id=$2")
             .bind(body)
             .bind(id)
             .bind(images.first().copied())
-            .bind(input.action == "idea")
             .bind(self.user)
             .statement()
             .await?;
@@ -590,12 +588,7 @@ impl Author {
     pub async fn edit(self, mut input: Edit) -> laravel::Result<uuid::Uuid> {
         db::transaction(async move |tx| {
             let access = access::authorize(tx, self, post_action(&input.action)).await?;
-            if input.id.is_none()
-                && !matches!(
-                    input.action.as_str(),
-                    "idea" | "save" | "publish" | "schedule" | "queue"
-                )
-            {
+            if input.id.is_none() && !matches!(input.action.as_str(), "save" | "publish" | "schedule" | "queue") {
                 return Err(laravel::abort(422));
             }
             let (id, previous, post) = self.lock_or_create(tx, access, &input).await?;
@@ -832,10 +825,7 @@ pub(crate) async fn batch_create(
     input: BatchCreate,
 ) -> laravel::Result<Result<Vec<CreatedPost>, BatchFailure>> {
     let mut pre_errors = BTreeMap::new();
-    if !matches!(
-        input.action.as_str(),
-        "idea" | "save" | "publish" | "schedule" | "queue"
-    ) {
+    if !matches!(input.action.as_str(), "save" | "publish" | "schedule" | "queue") {
         push_error(&mut pre_errors, "action", "Unsupported publishing action.");
     }
     let base_key = match input.request_key.as_deref().filter(|s| (1..=64).contains(&s.len())) {
@@ -1121,8 +1111,8 @@ pub(crate) async fn batch_create(
             let net = item.author.network();
             let id: Option<uuid::Uuid> = tx
                 .query(
-                    "INSERT INTO posts(workspace_id,user_id,body,request_key,network,created_by,updated_by,visibility,media_id,idea)
-                     VALUES($1,$2,$3,$4,$5,$2,$2,'workspace',$6,$7)
+                    "INSERT INTO posts(workspace_id,user_id,body,request_key,network,created_by,updated_by,visibility,media_id)
+                     VALUES($1,$2,$3,$4,$5,$2,$2,'workspace',$6)
                      ON CONFLICT(workspace_id,user_id,request_key) DO NOTHING RETURNING id",
                 )
                 .bind(workspace)
@@ -1131,7 +1121,6 @@ pub(crate) async fn batch_create(
                 .bind(&item.request_key)
                 .bind(net)
                 .bind(item.images.first().copied())
-                .bind(action == "idea")
                 .scalar()
                 .await?;
             let Some(id) = id else {
@@ -1225,7 +1214,7 @@ pub(crate) async fn overview(
         .query(
             "SELECT p.id,p.body,p.network,d.due_at,d.zone
              FROM posts p JOIN publications d ON d.post_id=p.id
-             WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND d.state='draft' AND NOT p.idea
+             WHERE p.workspace_id=$1 AND (p.visibility='workspace' OR p.created_by=$2) AND d.state='draft'
              ORDER BY p.id DESC LIMIT 5",
         )
         .bind(workspace)

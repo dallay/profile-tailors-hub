@@ -654,7 +654,7 @@ async fn nonpermanent_bounces_fail_deliveries_without_global_suppression(app: Ap
         app.assert_database_has("newsletter_subscribers", json!({"id":subscriber,"status":"subscribed"}))
             .await;
     }
-    app.get(route!(newsletters::index, workspace)?)
+    app.get(format!("{}?tab=issues", route!(newsletters::index, workspace)?))
         .acting_as(&owner)
         .await
         .assert_inertia()
@@ -985,24 +985,36 @@ async fn members_can_page_beyond_two_hundred_records(app: Application) -> larave
         Ok(())
     })
     .await?;
-    let url = format!(
+    let drafts_url = format!(
         "{}?publicationId={publication}&tab=drafts",
         route!(newsletters::index, workspace)?
     );
-    app.get(&url)
+    let subscribers_url = format!(
+        "{}?publicationId={publication}&tab=subscribers",
+        route!(newsletters::index, workspace)?
+    );
+    app.get(&drafts_url)
         .acting_as(&owner)
         .await
         .assert_inertia()
         .equals("accountName", &owner.name)
-        .equals("campaigns.data.49.subject", "Draft 152")
+        .equals("campaigns.data.49.subject", "Draft 152");
+    app.get(&subscribers_url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
         .equals("subscribers.data.49.email", "152@example.test");
-    app.get(format!("{url}&subscribers_page=5&campaigns_page=5"))
+    app.get(format!("{drafts_url}&subscribers_page=5&campaigns_page=5"))
         .acting_as(&owner)
         .await
         .assert_inertia()
         .equals("campaigns.current_page", 5)
+        .equals("campaigns.data.0.subject", "Draft 1");
+    app.get(format!("{subscribers_url}&subscribers_page=5&campaigns_page=5"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
         .equals("subscribers.current_page", 5)
-        .equals("campaigns.data.0.subject", "Draft 1")
         .equals("subscribers.data.0.email", "1@example.test");
     Ok(())
 }

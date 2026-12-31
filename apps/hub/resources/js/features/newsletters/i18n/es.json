@@ -1,4 +1,10 @@
 {
+    "errors": {
+        "loadIssue": "No se pudo cargar esta edición. Actualiza e inténtalo de nuevo.",
+        "loadIssueNetwork": "No se pudo cargar esta edición. Comprueba tu conexión e inténtalo de nuevo.",
+        "loadTemplate": "No se pudo cargar esta plantilla. Actualiza e inténtalo de nuevo.",
+        "loadTemplateNetwork": "No se pudo cargar esta plantilla. Comprueba tu conexión e inténtalo de nuevo."
+    },
     "tabs": {
         "overview": "Resumen",
         "issues": "Ediciones",
@@ -221,7 +227,10 @@
         "previousDrafts": "Borradores anteriores",
         "previousIssues": "Ediciones anteriores",
         "moreDrafts": "Más borradores",
-        "moreIssues": "Más ediciones"
+        "moreIssues": "Más ediciones",
+        "confirmDiscardTitle": "¿Descartar los cambios sin guardar del borrador?",
+        "confirmDiscardChanges": "¿Descartar los cambios sin guardar del borrador y abrir esta edición?",
+        "confirmDiscardAction": "Descartar y abrir edición"
     },
     "recommendations": {
         "title": "Boletines recomendados",

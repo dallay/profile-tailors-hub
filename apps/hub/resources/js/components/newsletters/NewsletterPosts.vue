@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, toRefs, useId } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
+import { Link, router } from '@inertiajs/vue3';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { isCampaignBodyWithinByteLimit } from '@/lib/newsletter-validation';
 import { blockProblems, fitsInBlocks, isDocumentReady, maxBlocks } from '@/lib/newsletter-document';
@@ -12,7 +13,13 @@ import { useNewsletterWorkspace } from './workspace';
 const workspace = useNewsletterWorkspace();
 const { t } = useI18n();
 const { campaignForm, busy, isOwner, tab, path, mutationUrl, requestOptions, clearErrors } = workspace;
-const { editingCampaign: editing, campaignHasUnsavedChanges, editCampaign, useBlocks } = workspace;
+const {
+    editingCampaign: editing,
+    campaignHasUnsavedChanges,
+    editCampaign,
+    fetchCampaignContent,
+    useBlocks,
+} = workspace;
 const composerId = useId();
 const showBlockProblems = ref(false);
 /** A problem with the whole document rather than one block, such as too many paragraphs. */
@@ -37,11 +44,35 @@ const campaignBodyError = computed(() =>
     isCampaignBodyWithinByteLimit(campaignForm.body) ? undefined : t('newsletters.posts.bodySizeError'),
 );
 
-function edit(campaign?: EditedCampaign) {
+const pendingCampaign = ref<EditedCampaign | null>(null);
+
+async function loadCampaignForEdit(campaign: EditedCampaign) {
+    if (busy.value) return;
+    const loaded = await fetchCampaignContent(campaign.id);
+    if (!loaded) return;
+    editCampaign(loaded);
+}
+
+async function edit(campaign?: EditedCampaign) {
     if (busy.value) return;
     showBlockProblems.value = false;
     documentError.value = '';
-    editCampaign(campaign);
+    if (!campaign) {
+        editCampaign();
+        return;
+    }
+    if (campaignHasUnsavedChanges.value && editing.value?.id !== campaign.id) {
+        pendingCampaign.value = campaign;
+        return;
+    }
+    await loadCampaignForEdit(campaign);
+}
+
+function confirmDiscardAndEdit() {
+    const campaign = pendingCampaign.value;
+    if (!campaign || busy.value) return;
+    pendingCampaign.value = null;
+    void loadCampaignForEdit(campaign);
 }
 
 async function chooseBlocks() {
@@ -236,4 +267,15 @@ function review(campaign: EditedCampaign) {
             {{ tab === 'drafts' ? t('newsletters.posts.moreDrafts') : t('newsletters.posts.moreIssues') }}
         </Link>
     </nav>
+    <ConfirmActionDialog
+        :busy="busy"
+        :confirm-label="t('newsletters.posts.confirmDiscardAction')"
+        :description="t('newsletters.posts.confirmDiscardChanges')"
+        :open="Boolean(pendingCampaign)"
+        :title="t('newsletters.posts.confirmDiscardTitle')"
+        confirm-variant="destructive"
+        @cancel="pendingCampaign = null"
+        @confirm="confirmDiscardAndEdit"
+        @update:open="(value) => !value && (pendingCampaign = null)"
+    />
 </template>

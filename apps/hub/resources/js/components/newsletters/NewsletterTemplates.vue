@@ -15,8 +15,18 @@ import { type Template, useNewsletterWorkspace } from './workspace';
 
 const { t: tr } = useI18n();
 const workspace = useNewsletterWorkspace();
-const { campaignForm, campaignHasUnsavedChanges, editCampaign, busy, isOwner, path, mutationUrl, postAction, setTab } =
-    workspace;
+const {
+    campaignForm,
+    campaignHasUnsavedChanges,
+    editCampaign,
+    fetchTemplate,
+    busy,
+    isOwner,
+    path,
+    mutationUrl,
+    postAction,
+    setTab,
+} = workspace;
 const { templates } = toRefs(workspace.props);
 const templateDialog = ref(false);
 const templateBody = ref('');
@@ -44,10 +54,13 @@ const templateBodyError = computed(() =>
         : undefined,
 );
 
-function applyTemplate(template: Template) {
+async function applyTemplate(template: Template) {
+    if (busy.value) return;
+    const loaded = await fetchTemplate(template.id);
+    if (!loaded) return;
     editCampaign();
-    campaignForm.subject = template.subject;
-    campaignForm.body = template.body;
+    campaignForm.subject = loaded.subject;
+    campaignForm.body = loaded.body;
     setTab('drafts');
 }
 
@@ -58,7 +71,7 @@ function useTemplate(template: Template) {
         pendingAction.value = { kind: 'use', template };
         return;
     }
-    applyTemplate(template);
+    void applyTemplate(template);
 }
 
 function requestDeleteTemplate(template: Template) {
@@ -71,7 +84,7 @@ function confirmPendingAction() {
     if (!action || busy.value) return;
     if (action.kind === 'use') {
         pendingAction.value = null;
-        applyTemplate(action.template);
+        void applyTemplate(action.template);
         return;
     }
     postAction(path + '/templates/' + action.template.id + '/delete', 'templates', {
@@ -106,7 +119,7 @@ function confirmPendingAction() {
                     </p>
                 </CardContent>
                 <CardFooter class="flex flex-wrap gap-2">
-                    <Button size="sm" type="button" @click="useTemplate(template)"
+                    <Button :disabled="busy" size="sm" type="button" @click="useTemplate(template)"
                         >{{ tr('newsletters.templates.use') }}
                     </Button>
                     <Button

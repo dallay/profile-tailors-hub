@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::workspaces::access::{self, Lock};
 
-#[derive(Clone, FromRow, Serialize)]
+#[derive(Clone, Default, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ResendAccount {
     pub configured: bool,

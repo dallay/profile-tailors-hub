@@ -1,4 +1,5 @@
-import { computed, inject, type InjectionKey, provide, ref, watch } from 'vue';
+import { computed, inject, type InjectionKey, onScopeDispose, provide, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { type NewsletterTab, newsletterTabFromUrl } from '@/lib/application-navigation';
 import { sequenceRunStatusKey as formatSequenceRunStatusKey } from '@/lib/newsletter-labels';
@@ -213,6 +214,7 @@ const draftMemory = typeof window === 'undefined' ? undefined : createDraftMemor
  * and the campaign it edits live here together, so they are kept or dropped as one.
  */
 export function createNewsletterWorkspace(props: NewsletterPageProps) {
+    const { t: ti } = useI18n();
     const page = usePage();
     const path = '/w/' + props.activeWorkspace.id + '/newsletters';
     const tab = computed(() => newsletterTabFromUrl(page.url));
@@ -229,8 +231,15 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
     const subscriberForm = useForm({ email: '', consent_source: '', confirmed: false });
     const sendForm = useForm({ revision: 0 });
     const actionForm = useForm({});
+    const loadingItem = ref(false);
+    const loadError = ref('');
     const busy = computed(
-        () => campaignForm.processing || subscriberForm.processing || sendForm.processing || actionForm.processing,
+        () =>
+            loadingItem.value ||
+            campaignForm.processing ||
+            subscriberForm.processing ||
+            sendForm.processing ||
+            actionForm.processing,
     );
     const editingCampaign = ref<EditedCampaign>();
 
@@ -292,6 +301,36 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         { deep: true },
     );
 
+    let disposed = false;
+    let itemRequestToken = 0;
+    let activeItemController: AbortController | null = null;
+
+    function cancelPendingItemFetch() {
+        itemRequestToken += 1;
+        activeItemController?.abort();
+        activeItemController = null;
+        loadingItem.value = false;
+    }
+
+    if (typeof window !== 'undefined') {
+        const stopRouterStart = router.on('start', cancelPendingItemFetch);
+        window.addEventListener('popstate', cancelPendingItemFetch);
+        onScopeDispose(() => {
+            disposed = true;
+            cancelPendingItemFetch();
+            stopRouterStart();
+            window.removeEventListener('popstate', cancelPendingItemFetch);
+        });
+    } else {
+        onScopeDispose(() => {
+            disposed = true;
+            cancelPendingItemFetch();
+        });
+    }
+
+    // Any URL, workspace, or publication change invalidates in-flight on-demand body fetches.
+    watch(() => [page.url, props.activeWorkspace.id, props.activePublication.id], cancelPendingItemFetch);
+
     // Switching publication keeps the page, so nothing typed for one publication may stay on screen
     // for the next one: its own unsaved draft comes back, and the other forms start empty.
     watch(
@@ -299,6 +338,7 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         () => {
             openDraft(draftMemory?.recall(currentDraftKey()) ?? emptyDraft());
             subscriberForm.reset();
+            loadError.value = '';
             clearErrors();
         },
     );
@@ -355,6 +395,69 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         router.post(mutationUrl(path + `/sequences/${sequence.id}/status`, 'workflows'), { status }, requestOptions());
     }
 
+    async function fetchScopedItem<T>(url: string, httpErrorKey: string, networkErrorKey: string): Promise<T | null> {
+        if (busy.value || disposed) return null;
+        const token = ++itemRequestToken;
+        const controller = new AbortController();
+        activeItemController = controller;
+        const expectedWorkspaceId = props.activeWorkspace.id;
+        const expectedPublicationId = props.activePublication.id;
+        const expectedUrl = page.url;
+        const isCurrent = () =>
+            !disposed &&
+            token === itemRequestToken &&
+            !controller.signal.aborted &&
+            props.activeWorkspace.id === expectedWorkspaceId &&
+            props.activePublication.id === expectedPublicationId &&
+            page.url === expectedUrl;
+
+        loadingItem.value = true;
+        loadError.value = '';
+        try {
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            });
+            if (!isCurrent()) return null;
+            if (!response.ok) {
+                loadError.value = ti(httpErrorKey);
+                return null;
+            }
+            const data = (await response.json()) as T;
+            if (!isCurrent()) return null;
+            return data;
+        } catch {
+            if (!isCurrent()) return null;
+            loadError.value = ti(networkErrorKey);
+            return null;
+        } finally {
+            if (activeItemController === controller) {
+                activeItemController = null;
+            }
+            if (token === itemRequestToken) {
+                loadingItem.value = false;
+            }
+        }
+    }
+
+    async function fetchCampaignContent(campaignId: string): Promise<EditedCampaign | null> {
+        const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
+        return fetchScopedItem<EditedCampaign>(
+            `${path}/campaigns/${campaignId}/content?${query.toString()}`,
+            'newsletters.errors.loadIssue',
+            'newsletters.errors.loadIssueNetwork',
+        );
+    }
+
+    async function fetchTemplate(templateId: string): Promise<Template | null> {
+        const query = new URLSearchParams({ publicationId: String(props.activePublication.id) });
+        return fetchScopedItem<Template>(
+            `${path}/templates/${templateId}?${query.toString()}`,
+            'newsletters.errors.loadTemplate',
+            'newsletters.errors.loadTemplateNetwork',
+        );
+    }
+
     function clearErrors() {
         campaignForm.clearErrors();
         subscriberForm.clearErrors();
@@ -368,6 +471,7 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         tab,
         isOwner,
         busy,
+        loadError,
         campaignForm,
         subscriberForm,
         sendForm,
@@ -375,6 +479,8 @@ export function createNewsletterWorkspace(props: NewsletterPageProps) {
         editingCampaign,
         campaignHasUnsavedChanges,
         editCampaign,
+        fetchCampaignContent,
+        fetchTemplate,
         useBlocks,
         requestOptions,
         mutationUrl,

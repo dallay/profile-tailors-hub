@@ -68,7 +68,8 @@ pub(crate) async fn index(author: Author, file: uuid::Uuid) -> laravel::Result<V
         let mut copies = tx
             .query(
                 "SELECT d.id,d.name,d.provider,d.credit_name,
-                (SELECT count(*) FROM post_media m WHERE m.media_id=d.id) AS posts
+                (SELECT count(*) FROM post_media m WHERE m.media_id=d.id)
+                  + (SELECT count(*) FROM idea_media m WHERE m.media_id=d.id) AS posts
              FROM media_files f JOIN media_files d
                 ON d.workspace_id=f.workspace_id AND d.digest=f.digest
                 AND d.created_by=f.created_by AND d.visibility=f.visibility
@@ -116,7 +117,7 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
         if sending == Some(true) {
             return Err(laravel::abort(409));
         }
-        let statements: [&'static str; 7] = [
+        let statements: [&'static str; 11] = [
             // Someone editing one of these posts holds the old ids; a new revision makes their
             // save a conflict to reload instead of a missing image.
             concat!("UPDATE posts SET revision=revision+1 WHERE workspace_id=$2 AND $3::uuid IS NOT NULL AND (media_id=ANY(", ids!(), ")
@@ -130,6 +131,15 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
                         AND e.media_id=ANY(", ids!(), ") AND e.position<m.position AND $3::uuid IS NOT NULL)"),
             concat!("UPDATE post_media SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
             concat!("UPDATE posts SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
+            // Ideas keep their images the same way, so deleting a copy never empties one.
+            concat!("UPDATE ideas SET revision=revision+1 WHERE workspace_id=$2 AND $3::uuid IS NOT NULL
+                    AND id IN (SELECT idea_id FROM idea_media WHERE media_id=ANY(", ids!(), "))"),
+            concat!("DELETE FROM idea_media m WHERE m.workspace_id=$2 AND m.media_id=ANY(", ids!(), ")
+                    AND EXISTS(SELECT FROM idea_media k WHERE k.idea_id=m.idea_id AND k.media_id=$3)"),
+            concat!("DELETE FROM idea_media m WHERE m.workspace_id=$2 AND m.media_id=ANY(", ids!(), ")
+                    AND EXISTS(SELECT FROM idea_media e WHERE e.idea_id=m.idea_id
+                        AND e.media_id=ANY(", ids!(), ") AND e.position<m.position AND $3::uuid IS NOT NULL)"),
+            concat!("UPDATE idea_media SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
             // The provider requires its credit wherever the photo appears.
             concat!("UPDATE media_files k SET provider=o.provider,provider_id=o.provider_id,
                     credit_name=o.credit_name,credit_url=o.credit_url

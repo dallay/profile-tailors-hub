@@ -1,7 +1,7 @@
 use laravel::db::{FromRow, Transaction};
 use serde::Serialize;
 
-#[derive(FromRow, Serialize)]
+#[derive(Default, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Analytics {
     pub subscribers: i64,
@@ -13,7 +13,7 @@ pub(crate) struct Analytics {
     pub suppressed: i64,
 }
 
-#[derive(FromRow, Serialize)]
+#[derive(Default, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Deliverability {
     pub bounced: i64,

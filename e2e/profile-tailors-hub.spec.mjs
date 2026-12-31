@@ -28,7 +28,12 @@ async function startSocial(page, user) {
     const response = await page.request.post(url, { headers, maxRedirects: 0, ...options });
     expect(response.status(), path).toBeLessThan(400);
   };
-  return { workspace, send };
+  // Ideas live on their own board, outside Social.
+  const idea = async (data) => {
+    const response = await page.request.post(new URL(`/w/${workspace}/ideas`, base).toString(), { headers, data });
+    expect(response.status(), "ideas").toBeLessThan(400);
+  };
+  return { workspace, send, idea };
 }
 
 const socialVariants = [
@@ -1128,7 +1133,7 @@ test("Social composer writes once, then customizes each network against its own 
 
 test("Social post lists show their counts and keep the channel", async ({ page }) => {
   test.setTimeout(150_000);
-  const { workspace, send } = await startSocial(page, { name: "Social Lists User", email: "social-lists@example.test" });
+  const { workspace, send, idea } = await startSocial(page, { name: "Social Lists User", email: "social-lists@example.test" });
   // The only slot is three days ahead (Monday is 1), so the queued post cannot fall due mid-test.
   const weekday = ((new Date().getUTCDay() + 3) % 7) || 7;
   const form = { time_zone: "UTC", enabled: "true", "slots[0][weekday]": String(weekday), "slots[0][local_time]": "08:00" };
@@ -1138,11 +1143,11 @@ test("Social post lists show their counts and keep the channel", async ({ page }
     ["list-draft-a", "save"],
     ["list-draft-b", "save"],
     ["list-queued", "queue"],
-    ["list-idea", "idea"],
   ]) {
     const data = { request_key: key, action, body: `Post ${key}`, driver: "simulated", expected_delivery_target: "simulated" };
     await send("posts", { data });
   }
+  await idea({ request_key: "list-idea", title: "Post list-idea", body: "" });
 
   for (const variant of socialVariants) {
     const english = await showVariant(page, variant, `/w/${workspace}/publishing?view=drafts&network=linkedin`);
@@ -1262,7 +1267,7 @@ test.describe("Social month calendar", () => {
 
   test("folds busy days and counts drafts without a date", async ({ page }) => {
     test.setTimeout(150_000);
-    const { workspace, send } = await startSocial(page, {
+    const { workspace, send, idea } = await startSocial(page, {
       name: "Social Calendar User",
       email: "social-calendar@example.test",
     });
@@ -1277,7 +1282,7 @@ test.describe("Social month calendar", () => {
       await send("posts", { data: { ...data, zone: "UTC", driver: "simulated", expected_delivery_target: "simulated" } });
     }
     await send("posts", { data: { request_key: "undated-draft", action: "save", body: "Draft waiting for a time" } });
-    await send("posts", { data: { request_key: "undated-idea", action: "idea", body: "Idea without a time" } });
+    await idea({ request_key: "undated-idea", title: "Idea without a time", body: "" });
 
     const wide = { name: "wide-dark-en", width: 1600, height: 900, theme: "dark", language: "en" };
     for (const variant of [...socialVariants, wide]) {
@@ -1546,7 +1551,7 @@ test.describe("Social long channels", () => {
   });
 });
 
-test("Social Ideas, Drafts, and Media Library show their own workspace content", async ({
+test("Social Drafts and Media Library show their own workspace content, and ideas go to the Ideas board", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -1567,34 +1572,28 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   );
   expect(Boolean(csrf), "browser CSRF cookie").toBe(true);
 
-  for (const post of [
-    { request_key: "social-views-idea", action: "idea", body: "Idea for the Social product" },
-    { request_key: "social-views-draft", action: "save", body: "Draft for the Social product" },
+  const headers = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? "") };
+  for (const [path, data] of [
+    ["ideas", { request_key: "social-views-idea", body: "Idea for the Social product" }],
+    ["publishing/posts?network=linkedin", { request_key: "social-views-draft", action: "save", body: "Draft for the Social product" }],
   ]) {
-    const response = await page.request.post(
-      new URL(`/w/${workspace}/publishing/posts?network=linkedin`, base).toString(),
-      {
-        data: post,
-        headers: {
-          Accept: "application/json",
-          "X-XSRF-TOKEN": decodeURIComponent(csrf?.value ?? ""),
-        },
-      },
-    );
-    expect(response.ok()).toBe(true);
+    const response = await page.request.post(new URL(`/w/${workspace}/${path}`, base).toString(), { data, headers });
+    expect(response.ok(), path).toBe(true);
   }
 
+  // The old Social ideas view now opens the Ideas board.
   await page.goto(`/w/${workspace}/publishing?view=ideas&network=linkedin`);
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/ideas$`));
   const productNavigation = page.getByRole("navigation", { name: "Product navigation" });
   await expect(productNavigation.getByRole("link", { name: "Ideas", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await expect(page.getByRole("heading", { name: "Ideas", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Idea for the Social product/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Idea for the Social product/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Draft for the Social product/ })).toHaveCount(0);
 
-  await productNavigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
   await expect(page).toHaveURL(/view=drafts/);
   await expect(page.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Draft for the Social product/ })).toBeVisible();
@@ -1626,9 +1625,10 @@ test("Social Ideas, Drafts, and Media Library show their own workspace content",
   await expect(picker).toHaveCount(0);
   await expect(editor.getByRole("list", { name: "Post images" }).locator("img")).toHaveCount(1);
   await editor.getByRole("button", { name: "Save idea", exact: true }).click();
-  await expect(page).toHaveURL(/view=ideas/);
-  await expect(page.getByRole("button", { name: /Idea created in the editor/ })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/ideas$`));
+  await expect(page.getByRole("button", { name: /Idea created in the editor/ }).first()).toBeVisible();
 
+  await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
   await productNavigation.getByRole("link", { name: "Preferences", exact: true }).click();
   await expect(page).toHaveURL(/view=preferences/);
   await expect(page.getByRole("heading", { name: "Posting schedule", exact: true })).toBeVisible();
@@ -2082,6 +2082,138 @@ test("Newsletters never carry unsaved edits, consent or errors into another publ
   await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}.*tab=drafts`));
   await expect(page.getByRole("button", { name: /Main publication draft/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Second publication draft|Unsaved main edit/ })).toHaveCount(0);
+});
+
+test("Newsletters discard delayed template and campaign body responses after navigation or history changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspace = await newsletterWorkspace(page, {
+    name: "Newsletter Delayed Response User",
+    email: "newsletter-delayed-response@example.test",
+  });
+  const products = page.getByRole("navigation", { name: "Products" });
+  const navigation = page.getByRole("navigation", { name: "Product navigation" });
+  const selector = page.getByRole("combobox", { name: "Publication" });
+
+  // Seed one template and one draft in the main publication, plus a second publication.
+  await page.goto(`/w/${workspace}/newsletters?tab=templates`);
+  const mainPublication = await selector.inputValue();
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  const templateDialog = page.getByRole("dialog");
+  await templateDialog.getByLabel("Template name", { exact: true }).fill("Delayed template");
+  await templateDialog.getByLabel("Subject", { exact: true }).fill("Delayed template subject");
+  await templateDialog.getByLabel("Content", { exact: true }).fill("Delayed template full body.");
+  await templateDialog.getByRole("button", { name: "Save template", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Use template", exact: true })).toBeVisible();
+
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await page.getByLabel("Subject", { exact: true }).fill("Delayed draft");
+  await page.getByLabel("Content", { exact: true }).fill("Delayed draft full body.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Delayed draft/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "New publication", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Publication name", { exact: true }).fill("Second race publication");
+  await page.getByRole("dialog").getByRole("button", { name: "Create publication", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const secondPublication = await selector.inputValue();
+  expect(secondPublication).not.toBe(mainPublication);
+
+  // 1. Hold GET /templates/{id}, leave Newsletters via Products sidebar to Links, then release.
+  await page.goto(`/w/${workspace}/newsletters?publicationId=${mainPublication}&tab=templates`);
+  let templateInFlight;
+  let releaseTemplate;
+  const resetTemplateGate = () => {
+    let markInFlight;
+    templateInFlight = new Promise((resolve) => {
+      markInFlight = resolve;
+    });
+    const gate = new Promise((resolve) => {
+      releaseTemplate = resolve;
+    });
+    return { markInFlight, gate };
+  };
+  let templateGate = resetTemplateGate();
+  const templatePattern = new RegExp(`/w/${workspace}/newsletters/templates/[0-9a-f-]{36}(\\?|$)`);
+  await page.route(templatePattern, async (route) => {
+    const current = templateGate;
+    const response = await route.fetch();
+    current.markInFlight();
+    await current.gate;
+    await route.fulfill({ response });
+  });
+
+  await page.getByRole("button", { name: "Use template", exact: true }).click();
+  await templateInFlight;
+  await products.getByRole("link", { name: "Links", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/links`));
+  releaseTemplate();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/links`));
+
+  // Returning to Newsletters -> Drafts must not show the discarded template draft.
+  await page.goto(`/w/${workspace}/newsletters?publicationId=${mainPublication}&tab=drafts`);
+  await expect(page.getByRole("heading", { name: "New draft", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue("");
+
+  // 2. Hold GET /templates/{id}, switch newsletter tab via sidebar to Subscribers, then release.
+  await navigation.getByRole("link", { name: "Templates", exact: true }).click();
+  await expect(page).toHaveURL(/tab=templates/);
+  templateGate = resetTemplateGate();
+  await page.getByRole("button", { name: "Use template", exact: true }).click();
+  await templateInFlight;
+  await navigation.getByRole("link", { name: "Subscribers", exact: true }).click();
+  await expect(page).toHaveURL(/tab=subscribers/);
+  releaseTemplate();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/tab=subscribers/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await navigation.getByRole("link", { name: "Drafts", exact: true }).click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  await expect(page.getByRole("heading", { name: "New draft", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue("");
+  await page.unroute(templatePattern);
+
+  // 3. Hold GET /campaigns/{id}/content, navigate via browser history to another publication, then release.
+  await page.goto(`/w/${workspace}/newsletters?publicationId=${secondPublication}&tab=drafts`);
+  await selector.selectOption(mainPublication);
+  await expect(page).toHaveURL(new RegExp(`publicationId=${mainPublication}.*tab=drafts`));
+  await expect(page.getByRole("button", { name: /Delayed draft/ })).toBeVisible();
+
+  let markCampaignInFlight;
+  const campaignInFlight = new Promise((resolve) => {
+    markCampaignInFlight = resolve;
+  });
+  let releaseCampaign;
+  const campaignGate = new Promise((resolve) => {
+    releaseCampaign = resolve;
+  });
+  const campaignPattern = new RegExp(`/w/${workspace}/newsletters/campaigns/[0-9a-f-]{36}/content(\\?|$)`);
+  await page.route(campaignPattern, async (route) => {
+    const response = await route.fetch();
+    markCampaignInFlight();
+    await campaignGate;
+    await route.fulfill({ response });
+  });
+
+  await page.getByRole("button", { name: /Delayed draft/ }).click();
+  await campaignInFlight;
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`publicationId=${secondPublication}.*tab=drafts`));
+  releaseCampaign();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(new RegExp(`publicationId=${secondPublication}.*tab=drafts`));
+  await expect(page.getByRole("heading", { name: "New draft", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Content", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeEnabled();
+  await page.unroute(campaignPattern);
 });
 
 test("Newsletters open one issue's detail page from its list, the dashboard and a direct link", async ({ page }) => {

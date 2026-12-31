@@ -22,13 +22,71 @@ pub(crate) struct NewTemplate {
     body: String,
 }
 
-pub(crate) async fn list(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Template>> {
+const PREVIEW_CHARS: i32 = 500;
+
+/// Truncated body previews for the templates listing screen; full bodies load on demand via `find`.
+pub(crate) async fn list_previews(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Template>> {
     tx.query(
-        "SELECT id,name,subject,body,updated_at FROM newsletter_templates
+        "SELECT id,name,subject,LEFT(body,$2) AS body,updated_at FROM newsletter_templates
+         WHERE publication_id=$1 ORDER BY name,id LIMIT 100",
+    )
+    .bind(publication)
+    .bind(PREVIEW_CHARS)
+    .select_as::<Template>()
+    .await
+}
+
+/// Lightweight template id and name list for sequence step pickers without fetching bodies.
+pub(crate) async fn list_names(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Template>> {
+    tx.query(
+        "SELECT id,name,'' AS subject,'' AS body,updated_at FROM newsletter_templates
          WHERE publication_id=$1 ORDER BY name,id LIMIT 100",
     )
     .bind(publication)
     .select_as::<Template>()
+    .await
+}
+
+/// Minimal existence probe for the overview setup step (`templates.length > 0`).
+pub(crate) async fn exists_stub(tx: &mut Transaction<'_>, publication: uuid::Uuid) -> laravel::Result<Vec<Template>> {
+    let row = tx
+        .query("SELECT id FROM newsletter_templates WHERE publication_id=$1 ORDER BY id LIMIT 1")
+        .bind(publication)
+        .select_one()
+        .await?;
+    Ok(match row {
+        Some(row) => vec![Template {
+            id: row.try_get("id")?,
+            name: String::new(),
+            subject: String::new(),
+            body: String::new(),
+            updated_at: 0,
+        }],
+        None => Vec::new(),
+    })
+}
+
+/// Loads one template with its full body for on-demand "Use template" actions.
+pub(crate) async fn find(
+    workspace: uuid::Uuid,
+    user: uuid::Uuid,
+    publication_id: Option<uuid::Uuid>,
+    id: uuid::Uuid,
+) -> laravel::Result<Template> {
+    db::transaction(async move |tx| {
+        super::authorize(tx, workspace, user).await?;
+        let publication = super::publications::resolve(tx, workspace, publication_id).await?;
+        tx.query(
+            "SELECT id,name,subject,body,updated_at FROM newsletter_templates
+             WHERE id=$1 AND workspace_id=$2 AND publication_id=$3",
+        )
+        .bind(id)
+        .bind(workspace)
+        .bind(publication.id)
+        .select_one_as::<Template>()
+        .await?
+        .ok_or_else(|| laravel::abort(404))
+    })
     .await
 }
 

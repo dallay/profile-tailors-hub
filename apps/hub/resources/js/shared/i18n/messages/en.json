@@ -29,6 +29,7 @@
         "signOut": "Sign out",
         "toggleNavigation": "Toggle navigation",
         "products": {
+            "ideas": "Ideas",
             "social": "Social",
             "newsletters": "Newsletters",
             "feedback": "Feedback",
@@ -49,7 +50,8 @@
             "grow": "Grow",
             "feedback": "Feedback",
             "manage": "Manage",
-            "branding": "Branding"
+            "branding": "Branding",
+            "garden": "Content garden"
         },
         "items": {
             "overview": "Overview",
@@ -136,8 +138,6 @@
             "disconnectConfirm": "Disconnect",
             "deleteDraftTitle": "Delete this draft?",
             "deleteDraftDescription": "This permanently removes the draft and cannot be undone.",
-            "deleteIdeaTitle": "Delete this idea?",
-            "deleteIdeaDescription": "This permanently removes the idea and cannot be undone.",
             "deleteConfirm": "Delete"
         },
         "media": {

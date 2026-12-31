@@ -38,6 +38,7 @@
     },
     "domains": {
         "add": "Añadir dominio",
+        "addCustom": "Añadir dominio personalizado",
         "title": "Dominios personalizados",
         "description": "Los dominios verificados funcionan para todos los enlaces activos de este espacio.",
         "cnameInstruction": "Apunta cada dominio personalizado a {target} con un registro CNAME.",

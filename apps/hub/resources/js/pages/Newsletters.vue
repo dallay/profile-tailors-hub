@@ -35,7 +35,7 @@ const props = defineProps<NewsletterPageProps>();
 const { t } = useI18n();
 const workspace = createNewsletterWorkspace(props);
 provideNewsletterWorkspace(workspace);
-const { path, tab, isOwner, busy, campaignForm, subscriberForm, sendForm, actionForm } = workspace;
+const { path, tab, isOwner, busy, loadError, campaignForm, subscriberForm, sendForm, actionForm } = workspace;
 const page = usePage();
 
 // Issues and Drafts share one screen so a draft being written survives the switch between them.
@@ -120,6 +120,7 @@ function newsletterError(errors: object) {
 
 const formError = computed(
     () =>
+        loadError.value ||
         newsletterError(campaignForm.errors) ||
         newsletterError(subscriberForm.errors) ||
         newsletterError(sendForm.errors) ||
