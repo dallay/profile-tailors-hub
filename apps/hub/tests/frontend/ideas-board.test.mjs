@@ -74,3 +74,10 @@ test('keyboard steps move one place within the column, and not past its ends', (
     assert.equal(stepBefore(column, 0, -1), null);
     assert.equal(stepBefore(column, 2, 1), null);
 });
+
+test('a truncated board allows anchored steps but cannot step down to an unknown end', () => {
+    const column = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    assert.deepEqual(stepBefore(column, 1, -1, true), { before: 'a' });
+    assert.deepEqual(stepBefore(column, 0, 1, true), { before: 'c' });
+    assert.equal(stepBefore(column, 1, 1, true), null);
+});

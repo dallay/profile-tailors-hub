@@ -19,6 +19,7 @@ const props = defineProps<{
     label: string;
     tags: ReadonlyMap<string, IdeaTag>;
     workspaceId: string;
+    truncated: boolean;
     destinations: { id: string | null; label: string }[];
     /** Dragging is off while tags filter the board: a hidden idea would make the order ambiguous. */
     draggable: boolean;
@@ -48,8 +49,12 @@ function over(event: DragEvent) {
     dropAt.value = dropIndex(middles, event.clientY);
 }
 
+function stepTarget(index: number, direction: -1 | 1) {
+    return stepBefore(props.column.ideas, index, direction, props.truncated);
+}
+
 function step(index: number, direction: -1 | 1) {
-    const target = stepBefore(props.column.ideas, index, direction);
+    const target = stepTarget(index, direction);
     if (target) emit('move', props.column.ideas[index].id, props.column.group?.id ?? null, target.before);
 }
 
@@ -131,7 +136,7 @@ function leave(event: DragEvent) {
                     :destinations="destinations"
                     :draggable="draggable"
                     :idea="idea"
-                    :steps="{ up: index > 0, down: index < column.ideas.length - 1 }"
+                    :steps="{ up: index > 0, down: stepTarget(index, 1) !== null }"
                     :tags="tags"
                     :workspace-id="workspaceId"
                     @move="(groupId) => emit('move', idea.id, groupId, null)"

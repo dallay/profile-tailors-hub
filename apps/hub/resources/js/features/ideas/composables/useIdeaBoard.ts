@@ -112,13 +112,20 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
         }
     }
 
-    function save(id: string | null, input: IdeaInput) {
+    let creationAttempt: { fingerprint: string; key: string } | undefined;
+
+    function save(id: string | null, input: IdeaInput, editorSession: number) {
         const data = { title: input.title, body: input.body, tag_ids: input.tagIds };
-        return run(() =>
-            id
-                ? send(`/${id}`, { ...data, revision: input.revision })
-                : send('', { ...data, group_id: input.groupId ?? null, private: input.private ?? false }),
-        );
+        return run(() => {
+            if (id) return send(`/${id}`, { ...data, revision: input.revision });
+
+            const creation = { ...data, group_id: input.groupId ?? null, private: input.private ?? false };
+            const fingerprint = JSON.stringify([workspaceId.value, editorSession, creation]);
+            if (creationAttempt?.fingerprint !== fingerprint) {
+                creationAttempt = { fingerprint, key: crypto.randomUUID() };
+            }
+            return send('', { ...creation, request_key: creationAttempt.key });
+        });
     }
 
     const remove = (id: string) => run(() => send(`/${id}/delete`));

@@ -72,7 +72,7 @@ function open(id: string) {
 
 async function save(input: IdeaInput) {
     const asked = session;
-    if ((await ideaBoard.save(editing.value, input)) && asked === session) editorOpen.value = false;
+    if ((await ideaBoard.save(editing.value, input, asked)) && asked === session) editorOpen.value = false;
 }
 
 async function removeIdea() {
@@ -151,6 +151,7 @@ async function confirmDeleteTag() {
                 :draggable="!chosenTags.length && !busy"
                 :label="groupLabel(column.group)"
                 :tags="tagsById"
+                :truncated="board.truncated"
                 :workspace-id="workspaceId"
                 @create="write(column.group?.id ?? null)"
                 @delete="deletingGroup = column.group"

@@ -76,15 +76,18 @@ export function dropIndex(middles: readonly number[], y: number): number {
 
 /**
  * The `before` of a one-step move within a column, for keyboard ordering: up goes before the
- * previous idea, down before the one after next (or to the end). Null when it cannot move that way.
+ * previous idea, down before the one after next (or to a known end). Null when it cannot move that way.
  */
 export function stepBefore(
     column: readonly Pick<IdeaCard, 'id'>[],
     index: number,
     step: -1 | 1,
+    truncated = false,
 ): { before: string | null } | null {
     if (step === -1) return index > 0 ? { before: column[index - 1].id } : null;
-    return index < column.length - 1 ? { before: column[index + 2]?.id ?? null } : null;
+    if (index >= column.length - 1) return null;
+    const before = column[index + 2]?.id ?? null;
+    return before === null && truncated ? null : { before };
 }
 
 /**
