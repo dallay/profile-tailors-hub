@@ -45,6 +45,8 @@ node_modules/
 .playwright-cli/
 # START AI Agent Symlinks
 .agents/skills/*.bak
+.claude/agents
+.claude/agents.bak
 .claude/commands
 .claude/commands.bak
 .claude/commands/
