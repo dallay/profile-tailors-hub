@@ -179,6 +179,7 @@ async function confirmDeleteTag() {
         <IdeaEditorDialog
             v-model:open="editorOpen"
             :busy="busy"
+            :csrf-token="csrfToken"
             :can-delete="editingCard?.canDelete ?? false"
             :create-tag="ideaBoard.createTag"
             :destinations="destinations"
@@ -189,6 +190,7 @@ async function confirmDeleteTag() {
             :tags="shown.tags"
             @delete="removeIdea"
             @save="save"
+            :workspace-id="workspaceId"
         />
         <GroupNameDialog
             :busy="busy"

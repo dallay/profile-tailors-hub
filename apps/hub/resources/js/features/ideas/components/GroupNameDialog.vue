@@ -3,7 +3,14 @@ import { ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
@@ -31,6 +38,7 @@ function submit() {
         <DialogContent class="sm:max-w-sm">
             <DialogHeader>
                 <DialogTitle>{{ title }}</DialogTitle>
+                <DialogDescription class="sr-only">{{ t('ideas.groups.nameDescription') }}</DialogDescription>
             </DialogHeader>
             <div class="grid gap-4">
                 <Field>

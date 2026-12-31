@@ -4,6 +4,7 @@ pub(crate) mod auth;
 pub(crate) mod idea_groups;
 pub(crate) mod idea_placements;
 pub(crate) mod idea_tags;
+pub(crate) mod idea_templates;
 pub(crate) mod ideas;
 pub(crate) mod link_collections;
 pub(crate) mod link_domain_verifications;

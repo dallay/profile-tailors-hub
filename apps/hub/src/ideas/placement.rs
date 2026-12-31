@@ -61,7 +61,7 @@ pub(crate) async fn place(
             .await?
             .ok_or_else(|| laravel::abort(404))?;
         access.row(
-            Action::EditIdea,
+            Action::Edit,
             Row::stored(found.try_get("created_by")?, &found.try_get::<String>("visibility")?),
         )?;
         if let Some(group) = input.group_id {

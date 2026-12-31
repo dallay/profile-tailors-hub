@@ -191,7 +191,7 @@ pub(crate) async fn update(
     db::transaction(async move |tx| {
         let access = access::authorize(tx, workspace, actor, Lock::Exclusive).await?;
         let (row, revision) = locked(tx, workspace, idea).await?;
-        access.row(Action::EditIdea, row)?;
+        access.row(Action::Edit, row)?;
         if revision != input.revision {
             return Err(laravel::abort(409));
         }
@@ -218,7 +218,7 @@ pub(crate) async fn delete(workspace: uuid::Uuid, actor: uuid::Uuid, idea: uuid:
     db::transaction(async move |tx| {
         let access = access::authorize(tx, workspace, actor, Lock::Exclusive).await?;
         let (row, _) = locked(tx, workspace, idea).await?;
-        access.row(Action::DeleteIdea, row)?;
+        access.row(Action::Delete, row)?;
         tx.query("DELETE FROM ideas WHERE id=$1").bind(idea).statement().await?;
         Ok(())
     })
