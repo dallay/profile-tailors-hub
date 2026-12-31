@@ -12,7 +12,10 @@ fn schedule(schedule: &mut Schedule) {
         .command("publishing:refresh-profiles")
         .hourly()
         .without_overlapping();
-    schedule.command("newsletters:dispatch").every_minute();
+    schedule
+        .command("newsletters:dispatch")
+        .every_minute()
+        .without_overlapping();
     schedule.command("workflow:recover").every_minute();
     schedule
         .command("newsletters:reconcile")
