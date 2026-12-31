@@ -2,22 +2,20 @@
 import { Button } from '@/components/ui/button';
 import { emojiThemeNames, emojiThemes } from '@/features/ideas/domain/emoji';
 import { cn } from '@/lib/utils';
-import { useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 defineProps<{ selected?: string | null }>();
 const emit = defineEmits<{ pick: [emoji: string] }>();
 const { t } = useI18n();
-const id = useId();
 </script>
 
 <template>
     <div class="flex flex-col gap-2">
-        <div v-for="theme in emojiThemeNames" :key="theme" class="flex flex-col gap-1">
-            <p :id="`${id}-${theme}`" class="text-xs font-medium text-muted-foreground">
+        <fieldset v-for="theme in emojiThemeNames" :key="theme" class="flex flex-col gap-1">
+            <legend class="mb-1 text-xs font-medium text-muted-foreground">
                 {{ t(`ideas.emoji.${theme}`) }}
-            </p>
-            <div :aria-labelledby="`${id}-${theme}`" class="grid grid-cols-10 gap-0.5" role="group">
+            </legend>
+            <div class="grid grid-cols-10 gap-0.5">
                 <Button
                     v-for="emoji in emojiThemes[theme]"
                     :key="emoji"
@@ -31,6 +29,6 @@ const id = useId();
                     {{ emoji }}
                 </Button>
             </div>
-        </div>
+        </fieldset>
     </div>
 </template>
