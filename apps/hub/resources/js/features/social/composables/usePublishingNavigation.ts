@@ -12,10 +12,12 @@ type NavigationState = {
     view: Ref<PublishingView>;
     cursor: Ref<CalendarDate>;
     zone: Ref<string>;
+    /** Held while a visit is on its way, so the calendar does not load a window of its own. */
+    navigating: Ref<boolean>;
 };
 
 /** Visits that change the screen or the channel filter, and the reload that keeps posts fresh. */
-export function usePublishingNavigation({ workspaceId, network, view, cursor, zone }: NavigationState) {
+export function usePublishingNavigation({ workspaceId, network, view, cursor, zone, navigating }: NavigationState) {
     // A calendar view asks for its window in the same visit, so switching never shows it empty.
     function windowFor(target: PublishingView) {
         return target === 'week' || target === 'month'
@@ -24,10 +26,12 @@ export function usePublishingNavigation({ workspaceId, network, view, cursor, zo
     }
 
     function visit(target: PublishingView, filter: PublishingNetworkFilter) {
+        // Set before the visit starts: the calendar's watcher runs before Inertia calls onStart.
+        navigating.value = true;
         router.get(
             '/w/' + toValue(workspaceId) + '/publishing',
             { view: target, network: filter, ...windowFor(target) },
-            { preserveState: true, preserveScroll: true },
+            { preserveState: true, preserveScroll: true, onFinish: () => (navigating.value = false) },
         );
     }
 

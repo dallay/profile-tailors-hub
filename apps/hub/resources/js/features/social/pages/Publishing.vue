@@ -83,7 +83,7 @@ const { stateLabel, errorText } = usePostLabels();
 const { view, listView, networkName, pageTitle, isCalendar, showListTabs, showCalendarModes, isPaged } =
     usePublishingView(() => props.network);
 const { zone, zones } = useTimeZone();
-const { cursor, dates, periodLabel, loading, tick, move, goToday, isPastDay, isToday, isInCurrentMonth } =
+const { cursor, dates, navigating, periodLabel, loading, tick, move, goToday, isPastDay, isToday, isInCurrentMonth } =
     useCalendarPeriod(view, zone);
 const { setView, setNetwork, refresh } = usePublishingNavigation({
     workspaceId: () => props.activeWorkspace.id,
@@ -91,6 +91,7 @@ const { setView, setNetwork, refresh } = usePublishingNavigation({
     view,
     cursor,
     zone,
+    navigating,
 });
 const { hasVisibleEntries, partialDays, undatedTotal, previewOf } = useCalendarPosts(
     () => props.posts,
