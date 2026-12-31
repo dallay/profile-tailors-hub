@@ -73,7 +73,8 @@ function date(seconds: number) {
 }
 
 function reload() {
-    router.reload({ only: ['accounts', 'accountShares', 'channels'] });
+    // Sharing moves a posting schedule between people, so the schedule shown reloads with it.
+    router.reload({ only: ['accounts', 'accountShares', 'channels', 'schedule', 'upcomingSlots', 'heldSlots'] });
 }
 
 /** Runs one action at a time; a failure says why, and a conflict reloads what changed. */

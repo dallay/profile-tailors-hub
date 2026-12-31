@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { CalendarClock, CircleCheck } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -32,8 +32,8 @@ const { author, when, published, state, actions, liveUrl, createdBy } = useCalen
     () => props.zone,
 );
 
-const rescheduling = ref(false);
-watch([() => props.post?.id, () => actions.value?.reschedule], () => (rescheduling.value = false));
+const rescheduling = shallowRef<PublishingPost>();
+watch([() => props.post?.id, () => actions.value?.reschedule], () => (rescheduling.value = undefined));
 const title = computed(() => {
     if (!when.value) return t('social.post.details.noTime');
     if (published.value) return t('social.post.details.publishedOn', { when: when.value });
@@ -56,24 +56,23 @@ const title = computed(() => {
                 <Button
                     v-if="actions?.reschedule"
                     :aria-label="t('social.post.details.reschedule')"
-                    :aria-pressed="rescheduling"
+                    :aria-pressed="Boolean(rescheduling)"
                     :disabled="busy"
                     size="icon-sm"
                     variant="ghost"
-                    @click="rescheduling = !rescheduling"
+                    @click="rescheduling = rescheduling ? undefined : post"
                 >
                     <CalendarClock />
                 </Button>
             </header>
             <CalendarPostReschedule
                 v-if="rescheduling && actions?.reschedule"
-                :key="post.revision"
                 :busy="busy"
-                :initial="post.due_at ? wallTime(post.due_at, zone) : ''"
+                :initial="rescheduling.due_at ? wallTime(rescheduling.due_at, zone) : ''"
                 :zone="zone"
                 class="mx-auto w-80"
-                @back="rescheduling = false"
-                @pick="(local) => emit('reschedule', post!, local)"
+                @back="rescheduling = undefined"
+                @pick="(local) => rescheduling && emit('reschedule', rescheduling, local)"
             />
             <CalendarPostBody
                 v-else

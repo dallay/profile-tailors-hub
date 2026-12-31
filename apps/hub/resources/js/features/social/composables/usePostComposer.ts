@@ -2,7 +2,7 @@ import type { CalendarDate } from '@internationalized/date';
 import { usePage } from '@inertiajs/vue3';
 import { computed, inject, type InjectionKey, provide, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { boundAccountId, type ChannelAccount } from '@/features/social/domain/account-shares';
+import { boundAccount } from '@/features/social/domain/account-shares';
 import { calendarDate } from '@/features/social/domain/calendar';
 import {
     defaultChannels,
@@ -37,7 +37,6 @@ type ComposerSource = {
     activeWorkspace: { id: string };
     network: PublishingNetworkFilter;
     channels: ChannelMap;
-    accounts: ChannelAccount[];
     capabilities: PublishingCapability;
     csrfToken: string;
     driver: string;
@@ -420,7 +419,8 @@ export function usePostComposer(
             id: entry.id,
             revision: entry.revision,
             media_ids: mediaIds.value,
-            account: boundAccountId(props.accounts, entry) ?? channelMeta.account ?? null,
+            // A waiting post keeps its account; any other goes out through the channel's.
+            account: boundAccount(entry) ?? channelMeta.account ?? null,
         };
         if (due) data.due = due;
         return submitPublishingRequest(
@@ -468,8 +468,8 @@ export function usePostComposer(
         schedule: 'week',
     };
 
-    function afterSent(action: string, refreshOnly: boolean) {
-        if (refreshOnly) {
+    function afterSent(action: string, besideEntry: boolean) {
+        if (besideEntry) {
             refresh();
             return;
         }
@@ -516,13 +516,14 @@ export function usePostComposer(
             };
             return false;
         }
-        const submittedInPlace = inPlace;
-        const submittedKey = requestKey;
         busy.value = true;
+        // The composer may be opened while the request runs, so remember where it was sent from.
+        const besideEntry = inPlace;
+        const submittedKey = requestKey;
         try {
             const result = await send(action, due);
             if (result.next) window.location.assign(result.next);
-            else afterSent(action, submittedInPlace || requestKey !== submittedKey);
+            else afterSent(action, besideEntry || requestKey !== submittedKey);
             return true;
         } catch (reason) {
             if (requestKey === submittedKey) showError(reason, action);

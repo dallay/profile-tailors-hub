@@ -194,6 +194,7 @@ function runPostAction(post: PublishingPost, action: CalendarPostAction) {
     else void act(post, action);
 }
 
+// The picker supplies its original post so a newer revision conflicts on save.
 function reschedulePost(post: PublishingPost, local: string) {
     closePost();
     void act(post, 'schedule', local);

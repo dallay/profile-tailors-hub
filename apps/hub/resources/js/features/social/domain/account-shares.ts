@@ -1,5 +1,3 @@
-import type { PublishingPost } from '@/features/social/domain/posts';
-
 /** A channel account as the Publishing page lists it. It never carries a credential. */
 export type ChannelAccount = {
     id: string;
@@ -27,26 +25,25 @@ export function channelAccount(accounts: ChannelAccount[], network: string): Cha
     return accounts.find((item) => item.provider === network && item.posting);
 }
 
+/**
+ * The account a post is bound to: only a waiting post keeps the one it was scheduled through. Once
+ * cancelled (as when its account stopped being shared) or failed, it goes out through the channel's
+ * account again.
+ */
+export function boundAccount(post: { state: string; account_id?: string | null }): string | null {
+    return ['scheduled', 'queued'].includes(post.state) ? (post.account_id ?? null) : null;
+}
+
 /** The profile a post goes out as: the account it was scheduled through, or, for the reader's own
  * post that has none yet, the account their channel posts through. A teammate's draft has none. */
 export function postAccount(
     accounts: ChannelAccount[],
-    post: { network: string; mine: boolean; account_id?: string | null },
+    post: { network: string; mine: boolean; state: string; account_id?: string | null },
 ): ChannelAccount | undefined {
-    if (post.account_id) return accounts.find((item) => item.id === post.account_id);
+    // History still shows the recorded profile. Only posts that can start a new delivery lose it.
+    const bound = ['draft', 'cancelled', 'failed'].includes(post.state) ? null : post.account_id;
+    if (bound) return accounts.find((item) => item.id === bound);
     return post.mine ? channelAccount(accounts, post.network) : undefined;
-}
-
-/** A cancelled delivery can use the channel default if its former account was made private. */
-export function boundAccountId(
-    accounts: ChannelAccount[],
-    post: Pick<PublishingPost, 'account_id' | 'state' | 'mine'>,
-): string | null | undefined {
-    if (post.state === 'cancelled' && post.account_id) {
-        const account = accounts.find((item) => item.id === post.account_id);
-        if (!account || (account.visibility === 'private' && !post.mine)) return null;
-    }
-    return post.account_id;
 }
 
 export type ShareStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';

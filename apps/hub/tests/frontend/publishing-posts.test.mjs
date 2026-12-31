@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+const { boundAccount } = await import('../../resources/js/features/social/domain/account-shares.ts');
 const { isPublished, livePostUrl, postActions } = await import('../../resources/js/features/social/domain/posts.ts');
 
 test('only a post that went out opens read-only, a test result included', () => {
@@ -52,16 +53,48 @@ test('a post on its way out or already out only duplicates', () => {
     }
 });
 
-test('pending actions require cancellation permission even when the reader may publish', () => {
+test('a queued post can be cancelled or moved to drafts, but not edited or sent again', () => {
+    const actions = postActions({ ...allowed, state: 'queued' });
+    assert.equal(actions.publish, false);
+    assert.equal(actions.cancel, true);
+    assert.equal(actions.edit, false, 'the composer does not edit a queued post');
+});
+
+test('a waiting post changes only for who may cancel it', () => {
     for (const state of ['scheduled', 'queued']) {
-        assert.deepEqual(enabled(postActions({ ...allowed, state, can_cancel: false })), ['duplicate'], state);
+        const actions = postActions({ ...allowed, can_cancel: false, state });
+        assert.deepEqual(enabled(actions), ['duplicate'], state);
     }
+});
+
+test('a scheduler who cannot publish can still edit or cancel a scheduled post', () => {
     assert.deepEqual(enabled(postActions({ ...allowed, state: 'scheduled', can_publish: false })), [
         'edit',
         'moveToDrafts',
         'duplicate',
         'cancel',
     ]);
+});
+
+test('the reader permissions narrow what the state allows', () => {
+    const actions = postActions({
+        idea: false,
+        can_publish: false,
+        can_cancel: false,
+        can_delete: false,
+        state: 'draft',
+    });
+    assert.equal(actions.publish, false);
+    assert.equal(actions.reschedule, false);
+    assert.equal(actions.delete, false);
+    assert.equal(actions.edit, true, "a teammate's shared draft can be edited");
+});
+
+test('only a waiting post keeps the account it was scheduled through', () => {
+    for (const state of ['scheduled', 'queued']) assert.equal(boundAccount({ state, account_id: 'a' }), 'a', state);
+    for (const state of ['cancelled', 'failed', 'draft'])
+        assert.equal(boundAccount({ state, account_id: 'a' }), null, state);
+    assert.equal(boundAccount({ state: 'scheduled' }), null);
 });
 
 test('every state a post can be in has its actions decided', () => {

@@ -13,7 +13,7 @@ import ComposerPreviewPane from '@/features/social/components/ComposerPreviewPan
 import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
 import { usePostLabels } from '@/features/social/composables/usePostLabels';
 import {
-    boundAccountId,
+    boundAccount,
     channelAccount,
     postAccount,
     type ChannelAccount,
@@ -67,12 +67,13 @@ const {
 /** The profile a channel's post goes out as: the account it goes through, or the post's author. */
 function authorFor(evaluation: ChannelEvaluation) {
     const entry = selected.value;
-    const assigned = entry && boundAccountId(props.accounts, entry);
+    const usePostProfile = entry && (!editable.value || Boolean(boundAccount(entry)));
     const account =
-        entry && assigned
+        entry && usePostProfile
             ? postAccount(props.accounts, entry)
             : channelAccount(props.accounts, entry?.network ?? evaluation.network);
-    const profile = entry && !entry.mine && !assigned && account?.visibility !== 'workspace' ? undefined : account;
+    const profile =
+        entry && !entry.mine && !usePostProfile && account?.visibility !== 'workspace' ? undefined : account;
     const name = profile?.displayName || authorName.value || channelDisplayName(evaluation.network);
     return previewAuthor(name, profile?.avatarUrl);
 }
