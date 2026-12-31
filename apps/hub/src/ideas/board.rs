@@ -126,7 +126,7 @@ pub(crate) async fn read(workspace: uuid::Uuid, actor: uuid::Uuid) -> laravel::R
             .into_iter()
             .map(|idea| Card {
                 mine: idea.created_by == actor,
-                can_delete: access.allows(Action::DeleteIdea, Row::stored(idea.created_by, &idea.visibility)),
+                can_delete: access.allows(Action::Delete, Row::stored(idea.created_by, &idea.visibility)),
                 idea,
             })
             .collect();

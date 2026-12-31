@@ -29,7 +29,8 @@
         "renameTitle": "Rename group",
         "name": "Name",
         "save": "Save",
-        "empty": "Drop ideas here"
+        "empty": "Drop ideas here",
+        "nameDescription": "A column on the board, such as a stage of your work."
     },
     "tags": {
         "filter": "Tags",
@@ -71,7 +72,12 @@
         "deleteTitle": "Delete this idea?",
         "deleteDescription": "It is removed from the board for everyone who can see it.",
         "loading": "Loading the idea…",
-        "source": "From {source}"
+        "source": "From {source}",
+        "noTags": "No tags yet. Create the first one below.",
+        "newTagPlaceholder": "Tag name",
+        "insertEmoji": "Emoji",
+        "images": "Images",
+        "privateWithImages": "Remove the images to keep it to yourself: uploaded images are shared with the workspace."
     },
     "errors": {
         "conflict": "Someone changed this idea while you were editing. Reload it to see their version.",
@@ -90,5 +96,71 @@
         "blue": "Blue",
         "violet": "Violet",
         "pink": "Pink"
+    },
+    "templates": {
+        "title": "Templates",
+        "description": "Reusable starting points for ideas you write again and again.",
+        "new": "New template",
+        "search": "Search templates",
+        "results": "No templates match | 1 template | {count} templates",
+        "noMatch": "No template matches “{query}”.",
+        "truncated": "This page shows the 500 most recently changed templates.",
+        "use": "Use as idea",
+        "useNamed": "Use {template} as an idea",
+        "empty": {
+            "title": "No templates yet",
+            "description": "Save a format you reuse, such as a launch thread or a weekly recap.",
+            "action": "Create a template"
+        },
+        "editor": {
+            "createTitle": "New template",
+            "editTitle": "Edit template",
+            "description": "Write the parts that stay the same; fill in the rest each time you use it.",
+            "title": "Name",
+            "titlePlaceholder": "Weekly tip",
+            "body": "Text",
+            "bodyPlaceholder": "Hook, structure, placeholders like [result]…",
+            "create": "Save template",
+            "delete": "Delete template",
+            "deleteTitle": "Delete this template?",
+            "deleteDescription": "It is removed for everyone who can see it. Ideas made from it stay.",
+            "descriptionLabel": "Description",
+            "descriptionPlaceholder": "A line for later about when to use it",
+            "visibility": "Who can see it",
+            "workspace": "Everyone in the workspace",
+            "visibilityHint": "Private templates stay hidden from your teammates.",
+            "visibilityFixed": "Who can see it is set when the template is created."
+        },
+        "errors": {
+            "conflict": "Someone changed this template while you were editing. Close it and open it again to see their version.",
+            "forbidden": "Only its author or an owner can do that.",
+            "notFound": "This template is no longer available.",
+            "invalid": "Check what you entered and try again.",
+            "generic": "That did not work. Try again."
+        },
+        "icons": {
+            "choose": "Choose an icon",
+            "change": "Change icon {icon}",
+            "none": "No icon"
+        }
+    },
+    "images": {
+        "drop": "Drag images here or choose files. Up to 5 MB each.",
+        "choose": "Choose files",
+        "uploading": "Uploading…",
+        "alt": "Image {number}",
+        "remove": "Remove image {number}",
+        "notImage": "{name} is not an image. Choose a PNG, JPEG, GIF or WebP file.",
+        "tooLarge": "{name} is larger than 5 MB. Choose a smaller image.",
+        "failed": "{name} could not be uploaded. Try again.",
+        "failedGeneric": "The image could not be uploaded. Try again.",
+        "privateUnavailable": "Private ideas cannot carry images, because uploaded images are shared with the workspace."
+    },
+    "emoji": {
+        "writing": "Writing",
+        "work": "Work",
+        "people": "People",
+        "learning": "Learning",
+        "nature": "Nature"
     }
 }
