@@ -555,6 +555,6 @@ async fn a_member_who_leaves_takes_their_private_ideas_and_social_no_longer_save
     app.get(format!("/w/{}/publishing?view=ideas", team.workspace))
         .acting_as(&team.owner)
         .await
-        .assert_redirect_to(&ideas(team.workspace));
+        .assert_redirect_to(ideas(team.workspace));
     Ok(())
 }
