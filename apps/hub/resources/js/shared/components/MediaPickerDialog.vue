@@ -15,13 +15,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-    imageFiles,
-    type LibraryImage,
-    type LibraryPage,
-    type StockPhoto,
-    uploadImage,
-} from '@/features/social/domain/media';
+import { imageFiles, type LibraryImage, type LibraryPage, type StockPhoto, uploadImage } from '@/shared/media';
 import { cn } from '@/lib/utils';
 import { post } from '@/lib/workspace-requests';
 
@@ -66,7 +60,7 @@ function photoLabel(photo: StockPhoto): string {
     const description = photo.description?.trim();
     if (description) return description;
     const credit = photo.credit_name?.trim();
-    return credit ? t('social.media.picker.photoBy', { author: credit }) : t('social.media.picker.unsplashPhoto');
+    return credit ? t('common.media.picker.photoBy', { author: credit }) : t('common.media.picker.unsplashPhoto');
 }
 /** Unsplash photo id → library id, once imported. */
 const imported = ref<Record<string, string>>({});
@@ -150,14 +144,14 @@ function order(id: string) {
 
 async function upload(list: File[]) {
     const images = imageFiles(list);
-    uploadError.value = images.length < list.length ? t('social.media.upload.onlyImages') : '';
+    uploadError.value = images.length < list.length ? t('common.media.upload.onlyImages') : '';
     for (const file of images) {
         uploading.value++;
         try {
             const id = await uploadImage(props.path, props.csrf, file);
             staged.value = [...staged.value, id];
         } catch {
-            uploadError.value = t('social.media.upload.failed', { name: file.name });
+            uploadError.value = t('common.media.upload.failed', { name: file.name });
         } finally {
             uploading.value--;
         }
@@ -217,9 +211,9 @@ const tileClass = (selected: boolean) =>
     <Dialog v-model:open="open">
         <DialogContent class="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
             <DialogHeader class="border-b px-5 py-4 pr-12">
-                <DialogTitle>{{ t('social.media.picker.title') }}</DialogTitle>
+                <DialogTitle>{{ t('common.media.picker.title') }}</DialogTitle>
                 <DialogDescription>
-                    {{ room > 0 ? t('social.media.picker.room', { room }) : t('social.media.picker.full') }}
+                    {{ room > 0 ? t('common.media.picker.room', { room }) : t('common.media.picker.full') }}
                 </DialogDescription>
             </DialogHeader>
             <Tabs
@@ -229,12 +223,12 @@ const tileClass = (selected: boolean) =>
             >
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2">
                     <TabsList variant="line">
-                        <TabsTrigger value="library">{{ t('social.media.picker.library') }}</TabsTrigger>
+                        <TabsTrigger value="library">{{ t('common.media.picker.library') }}</TabsTrigger>
                         <TabsTrigger v-if="unsplash" value="unsplash">Unsplash</TabsTrigger>
                     </TabsList>
                     <template v-if="source === 'library'">
                         <label :for="fileInputId" class="sr-only">
-                            {{ t('social.media.picker.filesToUpload') }}
+                            {{ t('common.media.picker.filesToUpload') }}
                         </label>
                         <input
                             :id="fileInputId"
@@ -249,7 +243,7 @@ const tileClass = (selected: boolean) =>
                         <Button :disabled="uploading > 0" size="sm" variant="outline" @click="fileInput?.click()">
                             <Spinner v-if="uploading" data-icon="inline-start" />
                             <ImagePlus v-else data-icon="inline-start" />
-                            {{ t('social.media.picker.uploadFromComputer') }}
+                            {{ t('common.media.picker.uploadFromComputer') }}
                         </Button>
                     </template>
                 </div>
@@ -261,16 +255,16 @@ const tileClass = (selected: boolean) =>
                         class="flex items-center gap-2 text-sm text-destructive"
                         role="alert"
                     >
-                        {{ t('social.media.picker.loadFailed') }}
+                        {{ t('common.media.picker.loadFailed') }}
                         <Button size="sm" variant="outline" @click="loadLibrary()">{{
-                            t('social.media.retry')
+                            t('common.media.retry')
                         }}</Button>
                     </p>
                     <Empty v-else-if="libraryState === 'idle' && !files.length" class="border border-dashed">
                         <EmptyHeader>
-                            <EmptyTitle>{{ t('social.media.noImagesYet') }}</EmptyTitle>
+                            <EmptyTitle>{{ t('common.media.noImagesYet') }}</EmptyTitle>
                             <EmptyDescription>
-                                {{ t('social.media.picker.emptyDescription') }}
+                                {{ t('common.media.picker.emptyDescription') }}
                             </EmptyDescription>
                         </EmptyHeader>
                     </Empty>
@@ -296,7 +290,7 @@ const tileClass = (selected: boolean) =>
                                     class="absolute inset-0 grid place-items-center bg-background/70 text-xs font-medium"
                                 >
                                     <span class="inline-flex items-center gap-1"
-                                        ><Check class="size-3.5" />{{ t('social.media.picker.inPost') }}</span
+                                        ><Check class="size-3.5" />{{ t('common.media.picker.inPost') }}</span
                                     >
                                 </span>
                                 <span
@@ -308,11 +302,11 @@ const tileClass = (selected: boolean) =>
                         </li>
                     </ul>
                     <output v-if="libraryState === 'loading'" class="flex justify-center py-4">
-                        <Spinner aria-hidden="true" /><span class="sr-only">{{ t('social.media.loadingImages') }}</span>
+                        <Spinner aria-hidden="true" /><span class="sr-only">{{ t('common.media.loadingImages') }}</span>
                     </output>
                     <div v-else-if="cursor" class="flex justify-center pt-4">
                         <Button size="sm" variant="outline" @click="loadLibrary(true)">{{
-                            t('social.media.picker.loadMore')
+                            t('common.media.picker.loadMore')
                         }}</Button>
                     </div>
                 </TabsContent>
@@ -326,16 +320,16 @@ const tileClass = (selected: boolean) =>
                         <InputGroupAddon><Search /></InputGroupAddon>
                         <InputGroupInput
                             v-model="query"
-                            :aria-label="t('social.media.searchUnsplash')"
-                            :placeholder="t('social.media.picker.searchPlaceholder')"
+                            :aria-label="t('common.media.searchUnsplash')"
+                            :placeholder="t('common.media.picker.searchPlaceholder')"
                             type="search"
                         />
                     </InputGroup>
                     <p v-if="photoState === 'limited'" class="text-sm text-destructive" role="alert">
-                        {{ t('social.media.picker.limited') }}
+                        {{ t('common.media.picker.limited') }}
                     </p>
                     <p v-else-if="photoState === 'error'" class="text-sm text-destructive" role="alert">
-                        {{ t('social.media.picker.unavailable') }}
+                        {{ t('common.media.picker.unavailable') }}
                     </p>
                     <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         <li v-for="photo in photos" :key="photo.id" class="flex min-w-0 flex-col gap-1">
@@ -352,7 +346,7 @@ const tileClass = (selected: boolean) =>
                                     v-if="importing[photo.id]"
                                     class="absolute inset-0 grid place-items-center bg-background/60"
                                     ><Spinner aria-hidden="true" /><span class="sr-only">{{
-                                        t('social.media.picker.adding')
+                                        t('common.media.picker.adding')
                                     }}</span></output
                                 >
                                 <span
@@ -373,16 +367,16 @@ const tileClass = (selected: boolean) =>
                     </ul>
                     <output v-if="photoState === 'loading'" class="flex justify-center py-4">
                         <Spinner aria-hidden="true" /><span class="sr-only">{{
-                            t('social.media.picker.searching')
+                            t('common.media.picker.searching')
                         }}</span>
                     </output>
                     <div v-else-if="photos.length && hasMorePhotos" class="flex justify-center">
                         <Button size="sm" variant="outline" @click="searchPhotos(true)">{{
-                            t('social.media.picker.loadMore')
+                            t('common.media.picker.loadMore')
                         }}</Button>
                     </div>
                     <p class="text-xs text-muted-foreground">
-                        <I18nT keypath="social.media.picker.credit" scope="global">
+                        <I18nT keypath="common.media.picker.credit" scope="global">
                             <template #unsplash>
                                 <a
                                     class="underline hover:text-foreground"
@@ -393,7 +387,7 @@ const tileClass = (selected: boolean) =>
                                 >
                             </template>
                         </I18nT>
-                        {{ t('social.media.picker.copyNotice') }}
+                        {{ t('common.media.picker.copyNotice') }}
                     </p>
                 </TabsContent>
             </Tabs>
@@ -404,14 +398,14 @@ const tileClass = (selected: boolean) =>
                 >
                     {{
                         over
-                            ? t('social.media.picker.over', { room })
-                            : t('social.media.picker.selected', { count: staged.length })
+                            ? t('common.media.picker.over', { room })
+                            : t('common.media.picker.selected', { count: staged.length })
                     }}
                 </p>
                 <div class="flex gap-2">
-                    <Button variant="ghost" @click="open = false">{{ t('social.media.cancel') }}</Button>
+                    <Button variant="ghost" @click="open = false">{{ t('common.media.cancel') }}</Button>
                     <Button :disabled="!staged.length || over || uploading > 0" @click="confirm">
-                        {{ t('social.media.picker.add', staged.length) }}
+                        {{ t('common.media.picker.add', staged.length) }}
                     </Button>
                 </div>
             </DialogFooter>

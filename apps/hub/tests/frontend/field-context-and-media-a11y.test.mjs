@@ -303,12 +303,12 @@ test('MediaLibrary removes the hidden file input from the tab order and drops pe
 });
 
 test('MediaPickerDialog gives every Unsplash photo tile a non-empty accessible name and hides the order badge', () => {
-    const picker = source('../../resources/js/features/social/components/MediaPickerDialog.vue');
+    const picker = source('../../resources/js/shared/components/MediaPickerDialog.vue');
 
     assert.match(picker, /function photoLabel\(photo: StockPhoto\): string/);
     assert.match(picker, /photo\.description\?\.trim\(\)/);
-    assert.match(picker, /t\('social\.media\.picker\.photoBy'/);
-    assert.match(picker, /t\('social\.media\.picker\.unsplashPhoto'\)/);
+    assert.match(picker, /t\('common\.media\.picker\.photoBy'/);
+    assert.match(picker, /t\('common\.media\.picker\.unsplashPhoto'\)/);
     assert.match(picker, /<img :src="photo\.thumb" alt="" class="size-full object-cover" loading="lazy" \/>/);
     assert.match(picker, /<span class="sr-only">\{\{ photoLabel\(photo\) \}\}<\/span>/);
     assert.match(

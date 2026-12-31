@@ -87,22 +87,60 @@ pub(crate) struct Tag {
     can_delete: bool,
 }
 
+/// The board's columns and tags without its ideas: what another page needs to file a new idea.
+#[derive(Serialize)]
+pub(crate) struct Labels {
+    groups: Vec<Group>,
+    tags: Vec<Tag>,
+}
+
+pub(crate) async fn labels(workspace: uuid::Uuid, actor: uuid::Uuid) -> laravel::Result<Labels> {
+    db::transaction(async move |tx| {
+        let access = access::authorize(tx, workspace, actor, Lock::Shared).await?;
+        Ok(Labels {
+            groups: groups(tx, &access, workspace).await?,
+            tags: tags(tx, &access, workspace).await?,
+        })
+    })
+    .await
+}
+
+async fn groups(tx: &mut db::Transaction<'_>, access: &Access, workspace: uuid::Uuid) -> laravel::Result<Vec<Group>> {
+    Ok(tx
+        .query("SELECT id,name,preset,created_by FROM idea_groups WHERE workspace_id=$1 ORDER BY position,id")
+        .bind(workspace)
+        .select_as::<GroupRow>()
+        .await?
+        .into_iter()
+        .map(|group| Group {
+            can_delete: access.allows(Action::DeleteBoardItem, Access::shared(group.created_by)),
+            id: group.id,
+            name: group.name,
+            preset: group.preset,
+        })
+        .collect())
+}
+
+async fn tags(tx: &mut db::Transaction<'_>, access: &Access, workspace: uuid::Uuid) -> laravel::Result<Vec<Tag>> {
+    Ok(tx
+        .query("SELECT id,name,color,created_by FROM idea_tags WHERE workspace_id=$1 ORDER BY lower(name),id")
+        .bind(workspace)
+        .select_as::<TagRow>()
+        .await?
+        .into_iter()
+        .map(|tag| Tag {
+            can_delete: access.allows(Action::DeleteBoardItem, Access::shared(tag.created_by)),
+            id: tag.id,
+            name: tag.name,
+            color: tag.color,
+        })
+        .collect())
+}
+
 pub(crate) async fn read(workspace: uuid::Uuid, actor: uuid::Uuid) -> laravel::Result<Board> {
     db::transaction(async move |tx| {
         let access = access::authorize(tx, workspace, actor, Lock::Shared).await?;
-        let groups = tx
-            .query("SELECT id,name,preset,created_by FROM idea_groups WHERE workspace_id=$1 ORDER BY position,id")
-            .bind(workspace)
-            .select_as::<GroupRow>()
-            .await?
-            .into_iter()
-            .map(|group| Group {
-                can_delete: access.allows(Action::DeleteBoardItem, Access::shared(group.created_by)),
-                id: group.id,
-                name: group.name,
-                preset: group.preset,
-            })
-            .collect();
+        let groups = groups(tx, &access, workspace).await?;
         let mut rows = tx
             .query(
                 "SELECT i.id,i.title,left(i.body,$3) AS excerpt,i.group_id,i.revision,i.visibility,i.source_url,
@@ -130,19 +168,7 @@ pub(crate) async fn read(workspace: uuid::Uuid, actor: uuid::Uuid) -> laravel::R
                 idea,
             })
             .collect();
-        let tags = tx
-            .query("SELECT id,name,color,created_by FROM idea_tags WHERE workspace_id=$1 ORDER BY lower(name),id")
-            .bind(workspace)
-            .select_as::<TagRow>()
-            .await?
-            .into_iter()
-            .map(|tag| Tag {
-                can_delete: access.allows(Action::DeleteBoardItem, Access::shared(tag.created_by)),
-                id: tag.id,
-                name: tag.name,
-                color: tag.color,
-            })
-            .collect();
+        let tags = tags(tx, &access, workspace).await?;
         Ok(Board {
             groups,
             ideas,

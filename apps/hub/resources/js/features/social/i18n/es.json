@@ -349,16 +349,10 @@
         }
     },
     "media": {
-        "upload": {
-            "onlyImages": "Solo imágenes JPEG y PNG.",
-            "failed": "No se pudo subir {name}. Usa JPEG o PNG de hasta 5 MiB y 4096 px por lado."
-        },
         "retry": "Reintentar",
         "cancel": "Cancelar",
-        "searchUnsplash": "Buscar en Unsplash",
         "loadingImages": "Cargando imágenes…",
         "noImagesYet": "Todavía no hay imágenes",
-        "addImage": "Añadir imagen",
         "library": {
             "title": "Biblioteca de imágenes",
             "fileToUpload": "Archivo de imagen para subir",
@@ -400,39 +394,6 @@
             "loadFailed": "No se pudieron cargar las copias.",
             "sending": "Se está enviando una publicación con una de estas imágenes. Inténtalo en un minuto.",
             "failed": "No se pudieron fusionar las imágenes."
-        },
-        "picker": {
-            "title": "Añadir imágenes",
-            "room": "Puedes añadir hasta {room} más.",
-            "full": "Esta publicación ya tiene el máximo de imágenes.",
-            "library": "Biblioteca",
-            "filesToUpload": "Archivos de imagen para subir",
-            "uploadFromComputer": "Subir desde el equipo",
-            "loadFailed": "No se pudieron cargar las imágenes.",
-            "emptyDescription": "Sube desde tu equipo o suelta imágenes sobre la publicación.",
-            "inPost": "En la publicación",
-            "loadMore": "Cargar más",
-            "searchPlaceholder": "Buscar fotos gratuitas",
-            "limited": "Unsplash está saturado para este espacio. Inténtalo en unos minutos.",
-            "unavailable": "Unsplash no respondió. Inténtalo de nuevo.",
-            "adding": "Añadiendo…",
-            "searching": "Buscando…",
-            "photoBy": "Foto de {author}",
-            "unsplashPhoto": "Foto de Unsplash",
-            "credit": "Fotos de {unsplash}.",
-            "copyNotice": "Al elegir una se copia a tu biblioteca con el crédito de su autor.",
-            "over": "Elige como máximo {room}.",
-            "selected": "{count} seleccionadas",
-            "add": "Añadir imagen | Añadir imagen | Añadir {count} imágenes"
-        },
-        "composer": {
-            "tooMany": "Esta publicación admite hasta {max} imágenes.",
-            "images": "Imágenes de la publicación",
-            "position": "Imagen {position} de {total}. Muévela con las flechas.",
-            "remove": "Quitar imagen",
-            "uploading": "Subiendo…",
-            "addMore": "Añadir más",
-            "unsplashTooltip": "Fotos gratis de Unsplash"
         },
         "grid": {
             "images": "{count} imagen | {count} imágenes"

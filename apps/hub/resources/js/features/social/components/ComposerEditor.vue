@@ -1,11 +1,12 @@
 <script lang="ts" setup>
 import { ImagePlus } from '@lucide/vue';
-import { ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Textarea } from '@/components/ui/textarea';
-import ComposerMedia from '@/features/social/components/ComposerMedia.vue';
+import { useComposerUploads } from '@/features/social/composables/usePostComposer';
 import { channelDisplayName, type MediaStatus, type PostTextStatus } from '@/features/social/domain/composer';
 import { cn } from '@/lib/utils';
+import MediaAttachments from '@/shared/components/MediaAttachments.vue';
 
 const props = defineProps<{
     label: string;
@@ -27,7 +28,17 @@ const props = defineProps<{
 const text = defineModel<string>('text', { required: true });
 const mediaIds = defineModel<string[]>('mediaIds', { required: true });
 const { t } = useI18n();
-const composerMedia = ref<InstanceType<typeof ComposerMedia>>();
+const composerMedia = ref<InstanceType<typeof MediaAttachments>>();
+// Every channel editor adds its uploads to the composer's count, which holds back sending.
+const uploading = ref(0);
+const composerUploads = useComposerUploads();
+watch(uploading, (count, before) => {
+    if (composerUploads) composerUploads.value += count - before;
+});
+// An editor closed mid-upload stops hearing about it; its uploads no longer hold the composer.
+onBeforeUnmount(() => {
+    if (composerUploads) composerUploads.value -= uploading.value;
+});
 const droppingFiles = ref(false);
 
 /** Files dragged from the desktop; images reordered inside the post are not uploads. */
@@ -101,9 +112,10 @@ function overLimit(over: number) {
             class="min-h-48 flex-1 resize-none rounded-none border-0 bg-transparent p-4 shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
         />
         <div class="flex flex-wrap items-end gap-3 border-t px-4 py-3">
-            <ComposerMedia
+            <MediaAttachments
                 ref="composerMedia"
                 v-model="mediaIds"
+                v-model:uploading="uploading"
                 :csrf="csrf"
                 :editable="editable"
                 :max="maxMedia"

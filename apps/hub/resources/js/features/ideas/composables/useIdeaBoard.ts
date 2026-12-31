@@ -15,6 +15,8 @@ export type IdeaInput = {
     groupId?: string | null;
     private?: boolean;
     revision?: number;
+    /** Where a new idea came from, such as a feed article. */
+    sourceUrl?: string | null;
 };
 
 export type IdeaDetail = {
@@ -115,7 +117,12 @@ export function useIdeaBoard(workspaceId: Ref<string>, board: Ref<IdeaBoard>, cs
                 return;
             }
 
-            const creation = { ...data, group_id: input.groupId ?? null, private: input.private ?? false };
+            const creation = {
+                ...data,
+                group_id: input.groupId ?? null,
+                private: input.private ?? false,
+                source_url: input.sourceUrl ?? null,
+            };
             const fingerprint = JSON.stringify([workspaceId.value, editorSession, creation]);
             if (creationAttempt?.fingerprint !== fingerprint) {
                 creationAttempt = { fingerprint, key: crypto.randomUUID() };

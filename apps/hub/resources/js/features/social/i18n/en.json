@@ -349,16 +349,10 @@
         }
     },
     "media": {
-        "upload": {
-            "onlyImages": "Only JPEG and PNG images.",
-            "failed": "{name} could not be uploaded. Use JPEG or PNG up to 5 MiB and 4096 px per side."
-        },
         "retry": "Retry",
         "cancel": "Cancel",
-        "searchUnsplash": "Search Unsplash",
         "loadingImages": "Loading images…",
         "noImagesYet": "No images yet",
-        "addImage": "Add image",
         "library": {
             "title": "Image library",
             "fileToUpload": "Image file to upload",
@@ -400,39 +394,6 @@
             "loadFailed": "Could not load the copies.",
             "sending": "A post with one of these images is being sent right now. Try again in a minute.",
             "failed": "Could not merge the images."
-        },
-        "picker": {
-            "title": "Add images",
-            "room": "You can add up to {room} more.",
-            "full": "This post has all the images it can take.",
-            "library": "Library",
-            "filesToUpload": "Image files to upload",
-            "uploadFromComputer": "Upload from computer",
-            "loadFailed": "Could not load images.",
-            "emptyDescription": "Upload from your computer or drop images on the post.",
-            "inPost": "In post",
-            "loadMore": "Load more",
-            "searchPlaceholder": "Search free photos",
-            "limited": "Unsplash is busy for this workspace. Try again in a few minutes.",
-            "unavailable": "Unsplash did not answer. Try again.",
-            "adding": "Adding…",
-            "searching": "Searching…",
-            "photoBy": "Photo by {author}",
-            "unsplashPhoto": "Unsplash photo",
-            "credit": "Photos from {unsplash}.",
-            "copyNotice": "Choosing one copies it to your library with its author’s credit.",
-            "over": "Choose at most {room}.",
-            "selected": "{count} selected",
-            "add": "Add image | Add image | Add {count} images"
-        },
-        "composer": {
-            "tooMany": "This post takes up to {max} images.",
-            "images": "Post images",
-            "position": "Image {position} of {total}. Use the arrow keys to move it.",
-            "remove": "Remove image",
-            "uploading": "Uploading…",
-            "addMore": "Add more",
-            "unsplashTooltip": "Free photos from Unsplash"
         },
         "grid": {
             "images": "{count} image | {count} images"

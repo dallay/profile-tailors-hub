@@ -1623,7 +1623,7 @@ test("Social Drafts and Media Library show their own workspace content, and idea
   await expect(mediaChoice).toHaveAttribute("aria-pressed", "true");
   await picker.getByRole("button", { name: "Add image", exact: true }).click();
   await expect(picker).toHaveCount(0);
-  await expect(editor.getByRole("list", { name: "Post images" }).locator("img")).toHaveCount(1);
+  await expect(editor.getByRole("list", { name: "Images" }).locator("img")).toHaveCount(1);
   await editor.getByRole("button", { name: "Save idea", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/w/${workspace}/ideas$`));
   await expect(page.getByRole("button", { name: /Idea created in the editor/ }).first()).toBeVisible();
