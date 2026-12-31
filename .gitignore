@@ -13,6 +13,7 @@
 /.vscode
 /.zed
 /apps/hub/bootstrap/ssr
+/bootstrap/ssr
 /node_modules
 **/node_modules/
 **/coverage/

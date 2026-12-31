@@ -1,0 +1,98 @@
+name: CI impact
+description: Determine affected CI checks from the exact event commit and its base
+outputs:
+    integration:
+        description: Run integrated app and frontend checks
+        value: ${{ steps.plan.outputs.integration }}
+    rust:
+        description: Run Rust coverage, lint and mutation checks
+        value: ${{ steps.plan.outputs.rust }}
+    marketing:
+        description: Run marketing-specific frontend checks
+        value: ${{ steps.plan.outputs.marketing }}
+runs:
+    using: composite
+    steps:
+        - name: Validate exact comparison range
+          id: range
+          shell: bash
+          env:
+              BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+              PR_HEAD: ${{ github.event.pull_request.head.sha }}
+              GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
+          run: |
+            if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+              echo "::error::Checkout does not match the event commit"
+              exit 1
+            fi
+            if [[ "$GITHUB_EVENT_NAME" == merge_group && "$GROUP_HEAD" != "$GITHUB_SHA" ]]; then
+              echo "::error::Checkout does not match the merge group head"
+              exit 1
+            fi
+
+            # Missing history, first push, dispatch and ambiguous ranges run everything.
+            # paths-filter resolves PR HEAD itself; a named branch/tag is not an exact SHA.
+            if [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != "$GITHUB_SHA" ]] &&
+               git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+               git merge-base --is-ancestor "$BASE" "$GITHUB_SHA" &&
+               { [[ "$GITHUB_EVENT_NAME" != pull_request ]] ||
+                 { [[ "$(git rev-parse --abbrev-ref HEAD)" == HEAD ]] &&
+                   ! git describe --tags --exact-match >/dev/null 2>&1 &&
+                   [[ "$(git rev-parse HEAD^1 2>/dev/null)" == "$BASE" ]] &&
+                   [[ "$(git rev-parse HEAD^2 2>/dev/null)" == "$PR_HEAD" ]]; }; }; then
+              printf 'compare=true\nbase=%s\n' "$BASE" >> "$GITHUB_OUTPUT"
+            else
+              echo 'compare=false' >> "$GITHUB_OUTPUT"
+            fi
+
+        - name: Identify changed paths
+          id: paths
+          if: steps.range.outputs.compare == 'true'
+          uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+          with:
+              token: ''
+              base: ${{ steps.range.outputs.base }}
+              ref: ${{ github.sha }}
+              predicate-quantifier: some-with-excludes
+              filters: .github/ci-impact.yml
+
+        - name: Report affected checks
+          id: plan
+          shell: bash
+          env:
+              COMPARE: ${{ steps.range.outputs.compare }}
+              BASE: ${{ steps.range.outputs.base }}
+              INTEGRATION: ${{ steps.paths.outputs.integration }}
+              RUST: ${{ steps.paths.outputs.rust }}
+              MARKETING: ${{ steps.paths.outputs.marketing }}
+          run: |
+            case "$COMPARE" in
+              false)
+                INTEGRATION=true RUST=true MARKETING=true
+                reason="full checks: no verified comparison range"
+                ;;
+              true)
+                reason="verified changed paths from $BASE"
+                ;;
+              *) echo "::error::Missing comparison decision"; exit 1 ;;
+            esac
+
+            for value in "$INTEGRATION" "$RUST" "$MARKETING"; do
+              case "$value" in
+                true|false) ;;
+                *) echo "::error::Invalid CI impact output"; exit 1 ;;
+              esac
+            done
+            if [[ "$INTEGRATION" == false && ( "$RUST" == true || "$MARKETING" == true ) ]]; then
+              echo "::error::Inconsistent CI impact outputs"
+              exit 1
+            fi
+            printf 'integration=%s\nrust=%s\nmarketing=%s\n' "$INTEGRATION" "$RUST" "$MARKETING" >> "$GITHUB_OUTPUT"
+            {
+              printf '### CI impact\n\nEvent commit: `%s` (%s).\n\n' "$GITHUB_SHA" "$reason"
+              printf '| Check group | Required for this change |\n| --- | --- |\n'
+              printf '| Integration / Hub frontend | %s |\n| Rust | %s |\n| Marketing-specific frontend | %s |\n' \
+                "$INTEGRATION" "$RUST" "$MARKETING"
+              echo
+              echo 'A false result is an explicit no-op for that group, not a skipped required job.'
+            } >> "$GITHUB_STEP_SUMMARY"

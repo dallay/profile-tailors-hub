@@ -209,6 +209,21 @@ pub(crate) async fn lock_address(tx: &mut Transaction<'_>, email: &str) -> larav
     Ok(())
 }
 
+pub(crate) async fn lock_addresses(tx: &mut Transaction<'_>, emails: &[String]) -> laravel::Result<()> {
+    if emails.is_empty() {
+        return Ok(());
+    }
+    let emails_json = serde_json::to_string(emails).map_err(|_| laravel::abort(500))?;
+    tx.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:' || e, 0))
+         FROM (SELECT DISTINCT e FROM jsonb_array_elements_text($1::jsonb) AS t(e) ORDER BY e) AS sorted",
+    )
+    .bind(&emails_json)
+    .statement()
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn overview(
     tx: &mut Transaction<'_>,
     workspace: uuid::Uuid,

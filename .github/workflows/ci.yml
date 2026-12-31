@@ -4,6 +4,8 @@ on:
     push:
         branches: [main, master, 0.x]
     pull_request:
+    merge_group:
+        types: [checks_requested]
 
 permissions:
     contents: read
@@ -24,38 +26,55 @@ jobs:
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/profiletailors
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Plan affected checks
+              id: impact
+              uses: ./.github/actions/ci-impact
 
             - name: Verify PostgreSQL pull retry and service lifecycle
+              if: steps.impact.outputs.integration == 'true'
               run: |
                 python3 .github/scripts/test-pull-ci-postgres.py
                 python3 .github/scripts/test-ci-postgres-service.py
 
             - name: Pre-pull disposable PostgreSQL image
+              if: steps.impact.outputs.integration == 'true'
               timeout-minutes: 8
               run: bash .github/scripts/pull-ci-postgres.sh
 
             - name: Start disposable PostgreSQL service
+              if: steps.impact.outputs.integration == 'true'
               timeout-minutes: 3
               run: bash .github/scripts/ci-postgres-service.sh start
 
             - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+              if: steps.impact.outputs.integration == 'true'
               with:
                   rust-version: "1.99.0"
                   components: rustfmt, clippy, llvm-tools-preview
 
             - name: Check formatting
+              if: steps.impact.outputs.rust == 'true'
               run: cargo fmt --check
 
             - name: Lint
+              if: steps.impact.outputs.rust == 'true'
               run: cargo clippy --all-targets -- -D warnings
 
             - name: Install cargo-llvm-cov
+              if: steps.impact.outputs.rust == 'true'
               run: cargo install cargo-llvm-cov --version 0.9.4 --locked
 
             - name: Test with coverage
+              if: steps.impact.outputs.rust == 'true'
               run: cargo llvm-cov --workspace --lcov --output-path coverage-rust.info
 
             - name: Upload Rust coverage to Codecov
+              if: steps.impact.outputs.rust == 'true'
               uses: dallay/common-actions/actions/codecov@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
               with:
                   codecov-token: ${{ secrets.CODECOV_TOKEN }}
@@ -63,6 +82,7 @@ jobs:
                   flags: rust
 
             - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
+              if: steps.impact.outputs.integration == 'true'
               with:
                   node-version-file: .node-version
                   pnpm-version: "12.30.1"
@@ -70,18 +90,21 @@ jobs:
                   install-deps: "false"
 
             - name: Install browser test dependencies
+              if: steps.impact.outputs.integration == 'true'
               run: pnpm install --frozen-lockfile
 
             - name: Install Chromium
+              if: steps.impact.outputs.integration == 'true'
               uses: ./.github/actions/setup-playwright
               with:
                   browser: chromium
 
             - name: Exercise signup and workspace isolation in Chromium
+              if: steps.impact.outputs.integration == 'true'
               run: pnpm test:e2e
 
             - name: Upload Playwright failure artifacts
-              if: failure()
+              if: failure() && steps.impact.outputs.integration == 'true'
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: playwright-report
@@ -102,6 +125,14 @@ jobs:
         runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Plan affected checks
+              id: impact
+              uses: ./.github/actions/ci-impact
 
             - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               with:
@@ -117,19 +148,24 @@ jobs:
               run: pnpm audit
 
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+              if: steps.impact.outputs.integration == 'true'
               with:
                   bun-version-file: .bun-version
 
             - name: Typecheck hub
+              if: steps.impact.outputs.integration == 'true'
               run: pnpm --filter @profiletailors/hub run types:check
 
             - name: Typecheck marketing site
+              if: steps.impact.outputs.marketing == 'true'
               run: pnpm --filter marketing check
 
             - name: Test frontend
+              if: steps.impact.outputs.integration == 'true'
               run: pnpm test
 
             - name: Test marketing site
+              if: steps.impact.outputs.marketing == 'true'
               run: pnpm --filter marketing test
 
             - name: Test shared web with coverage
@@ -143,20 +179,25 @@ jobs:
                   flags: shared-web
 
             - name: Lint and format
+              if: steps.impact.outputs.integration == 'true'
               run: pnpm check
 
             - name: Build assets
+              if: steps.impact.outputs.integration == 'true'
               run: pnpm build
 
             - name: Build marketing site
+              if: steps.impact.outputs.marketing == 'true'
               run: pnpm --filter marketing build
               env:
                   CODECOV_TOKEN: ${{ github.event_name == 'push' && secrets.CODECOV_TOKEN || '' }}
 
             - name: Validate marketing SEO artifacts
+              if: steps.impact.outputs.marketing == 'true'
               run: python3 apps/marketing/scripts/verify_seo.py
 
             - name: Prepare Lighthouse URLs
+              if: steps.impact.outputs.marketing == 'true'
               id: lighthouse-urls
               run: |
                 node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
@@ -183,6 +224,7 @@ jobs:
                 NODE
 
             - name: Measure marketing scores with Lighthouse
+              if: steps.impact.outputs.marketing == 'true'
               id: lighthouse
               uses: treosh/lighthouse-ci-action@f7fbad214a576787230bb9581f4137bc3cbef008 # v13
               with:
@@ -192,6 +234,7 @@ jobs:
                   runs: 1
 
             - name: Add Lighthouse scores to the job summary
+              if: steps.impact.outputs.marketing == 'true'
               env:
                   LIGHTHOUSE_RESULTS_PATH: ${{ steps.lighthouse.outputs.resultsPath }}
               run: |
