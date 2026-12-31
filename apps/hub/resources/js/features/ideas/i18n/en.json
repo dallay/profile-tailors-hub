@@ -1,0 +1,92 @@
+{
+    "page": {
+        "title": "Ideas",
+        "description": "Gather what you could write about, then shape it into posts.",
+        "newIdea": "New idea",
+        "newGroup": "New group",
+        "layout": "Layout",
+        "board": "Board",
+        "gallery": "Gallery",
+        "truncated": "This board shows the first 1,000 ideas. Delete or finish some to see the rest."
+    },
+    "empty": {
+        "title": "No ideas yet",
+        "description": "Jot down a topic, a hook or a link before it slips away.",
+        "action": "Save an idea"
+    },
+    "groups": {
+        "unassigned": "Unassigned",
+        "todo": "To do",
+        "in_progress": "In progress",
+        "done": "Done",
+        "actions": "Actions for {group}",
+        "addIdea": "New idea in {group}",
+        "rename": "Rename",
+        "delete": "Delete group",
+        "deleteTitle": "Delete {group}?",
+        "deleteDescription": "Its ideas move to Unassigned. Nothing else is deleted.",
+        "createTitle": "New group",
+        "renameTitle": "Rename group",
+        "name": "Name",
+        "save": "Save",
+        "empty": "Drop ideas here"
+    },
+    "tags": {
+        "filter": "Tags",
+        "filterLabel": "Show ideas with these tags",
+        "clear": "Show all ideas",
+        "none": "No tags yet. Add them when you write an idea.",
+        "delete": "Delete tag {tag}"
+    },
+    "card": {
+        "untitled": "Untitled idea",
+        "private": "Only you",
+        "by": "By {author}",
+        "images": "No images | 1 image | {count} images",
+        "moveTo": "Move to",
+        "move": "Move {idea}",
+        "source": "Source"
+    },
+    "editor": {
+        "createTitle": "New idea",
+        "editTitle": "Edit idea",
+        "description": "A few words are enough. You can turn it into a post later.",
+        "title": "Title",
+        "titlePlaceholder": "What is it about?",
+        "body": "Notes",
+        "bodyPlaceholder": "The angle, a hook, links, an outline…",
+        "tags": "Tags",
+        "newTag": "New tag",
+        "addTag": "Add tag",
+        "tagColor": "Colour of the new tag",
+        "group": "Group",
+        "private": "Only me",
+        "privateHint": "Private ideas stay hidden from your teammates.",
+        "save": "Save",
+        "create": "Save idea",
+        "cancel": "Cancel",
+        "delete": "Delete idea",
+        "deleteTitle": "Delete this idea?",
+        "deleteDescription": "It is removed from the board for everyone who can see it.",
+        "loading": "Loading the idea…",
+        "source": "From {source}"
+    },
+    "errors": {
+        "conflict": "Someone changed this idea while you were editing. Reload it to see their version.",
+        "forbidden": "Only its author or an owner can do that.",
+        "notFound": "This idea is no longer available.",
+        "invalid": "Check what you entered and try again.",
+        "generic": "That did not work. Try again."
+    },
+    "colors": {
+        "gray": "Grey",
+        "red": "Red",
+        "orange": "Orange",
+        "amber": "Amber",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "violet": "Violet",
+        "pink": "Pink"
+    }
+}

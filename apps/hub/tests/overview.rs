@@ -252,7 +252,7 @@ async fn dashboard_overview_reports_upcoming_and_failed_social_posts(app: Applic
 }
 
 #[laravel::test]
-async fn dashboard_overview_lists_social_drafts_without_ideas(app: Application) -> laravel::Result<()> {
+async fn dashboard_overview_lists_social_drafts_but_not_ideas(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     app.post("/workspaces")
         .acting_as(&owner)
@@ -265,16 +265,16 @@ async fn dashboard_overview_lists_social_drafts_without_ideas(app: Application) 
         .await?
         .expect("overview workspace");
     let root = format!("/w/{workspace}/publishing");
-    for (key, action, body) in [
-        ("overview-idea", "idea", "Idea kept for later"),
-        ("overview-draft", "save", "Draft ready for review"),
-    ] {
-        app.post(format!("{root}/posts"))
-            .acting_as(&owner)
-            .json(json!({"request_key":key,"action":action,"body":body}))
-            .await
-            .assert_ok();
-    }
+    app.post(format!("/w/{workspace}/ideas"))
+        .acting_as(&owner)
+        .json(json!({"body":"Idea kept for later"}))
+        .await
+        .assert_ok();
+    app.post(format!("{root}/posts"))
+        .acting_as(&owner)
+        .json(json!({"request_key":"overview-draft","action":"save","body":"Draft ready for review"}))
+        .await
+        .assert_ok();
     let draft = db::table("posts")
         .filter(col("request_key").eq("overview-draft"))
         .value::<uuid::Uuid>("id")

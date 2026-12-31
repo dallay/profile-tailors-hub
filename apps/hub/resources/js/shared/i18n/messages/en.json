@@ -10,8 +10,6 @@
             "disconnectConfirm": "Disconnect",
             "deleteDraftTitle": "Delete this draft?",
             "deleteDraftDescription": "This permanently removes the draft and cannot be undone.",
-            "deleteIdeaTitle": "Delete this idea?",
-            "deleteIdeaDescription": "This permanently removes the idea and cannot be undone.",
             "deleteConfirm": "Delete"
         },
         "media": {

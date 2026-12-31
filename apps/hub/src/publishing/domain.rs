@@ -66,7 +66,6 @@ pub fn accepted_state(delivery_target: &str) -> &'static str {
 
 pub fn transition(state: &str, action: &str) -> Option<&'static str> {
     match (state, action) {
-        ("draft", "idea") => Some("draft"),
         ("draft" | "cancelled" | "failed" | "scheduled" | "queued" | "mocked", "save") => Some("draft"),
         ("draft" | "cancelled" | "mocked", "delete") => Some("deleted"),
         ("draft" | "cancelled" | "failed" | "scheduled" | "mocked", "schedule") => Some("scheduled"),

@@ -1,4 +1,12 @@
-export type ApplicationProduct = 'overview' | 'social' | 'newsletters' | 'feedback' | 'links' | 'settings' | 'platform';
+export type ApplicationProduct =
+    | 'overview'
+    | 'ideas'
+    | 'social'
+    | 'newsletters'
+    | 'feedback'
+    | 'links'
+    | 'settings'
+    | 'platform';
 export type NavigationIcon =
     | 'calendar'
     | 'check'
@@ -41,7 +49,7 @@ export type NavigationGroup = {
     items: NavigationItem[];
 };
 
-export type ProductRailIcon = Exclude<NavigationIcon, 'shield' | 'check' | 'clock' | 'file' | 'image' | 'lightbulb'>;
+export type ProductRailIcon = Exclude<NavigationIcon, 'shield' | 'check' | 'clock' | 'file' | 'image'>;
 
 export type ProductRailItem = {
     id: ApplicationProduct | 'workspaces';
@@ -53,6 +61,12 @@ export type ProductRailItem = {
 export function productRailItems(workspaceId?: string): ProductRailItem[] {
     const products: ProductRailItem[] = workspaceId
         ? [
+              {
+                  id: 'ideas',
+                  label: ['Ideas', 'Ideas'],
+                  href: `/w/${workspaceId}/ideas`,
+                  icon: 'lightbulb',
+              },
               {
                   id: 'social',
                   label: ['Social', 'Social'],
@@ -106,9 +120,11 @@ export function productForUrl(url: string): ApplicationProduct {
     const pathname = url.split(/[?#]/)[0];
     if (pathname === '/platform') return 'platform';
     if (/^\/workspaces\/(?:\d+|[a-f0-9-]{36})$/.test(pathname)) return 'settings';
-    const match = /^\/w\/(?:\d+|[a-f0-9-]{36})\/(publishing|newsletters|feedback|links)(?:\/|$)/.exec(pathname);
+    const match = /^\/w\/(?:\d+|[a-f0-9-]{36})\/(ideas|publishing|newsletters|feedback|links)(?:\/|$)/.exec(pathname);
 
     switch (match?.[1]) {
+        case 'ideas':
+            return 'ideas';
         case 'publishing':
             return 'social';
         case 'newsletters':
@@ -176,6 +192,21 @@ export function contextNavigation(
                     items: [platformAdminLink],
                 },
             ];
+        case 'ideas':
+            return [
+                {
+                    id: 'garden',
+                    label: ['Content garden', 'Jardín de contenido'],
+                    items: [
+                        {
+                            id: 'ideas',
+                            label: ['Ideas', 'Ideas'],
+                            href: `${base}/ideas`,
+                            icon: 'lightbulb',
+                        },
+                    ],
+                },
+            ];
         case 'social': {
             // Sections show every channel; only preferences belong to the channel being looked at.
             const channel = publishingNetwork && publishingNetwork !== 'all' ? `&network=${publishingNetwork}` : '';
@@ -193,7 +224,6 @@ export function contextNavigation(
                     id: 'create',
                     label: ['Create', 'Crear'],
                     items: [
-                        socialLink('ideas', ['Ideas', 'Ideas'], 'ideas', 'lightbulb'),
                         socialLink('drafts', ['Drafts', 'Borradores'], 'drafts', 'file'),
                         socialLink('media', ['Media Library', 'Biblioteca de medios'], 'media', 'image'),
                     ],
@@ -442,7 +472,6 @@ const publishingViews = [
     'list',
     'week',
     'month',
-    'ideas',
     'drafts',
     'media',
     'queue',

@@ -25,7 +25,7 @@ const UNDATED: i64 = 50;
 
 /// What part of the posts a view needs.
 pub(crate) enum Window {
-    /// A list, newest first: `ideas`, `drafts`, `published`, `attention` or `list`.
+    /// A list, newest first: `drafts`, `published`, `attention` or `list`.
     List { view: ListView, page: Page<uuid::Uuid> },
     /// Pending posts, earliest first, keyed by `(due_at, id)`.
     Queue { page: Page<(i64, uuid::Uuid)> },
@@ -64,7 +64,6 @@ impl<K> Page<K> {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ListView {
-    Ideas,
     Drafts,
     Published,
     Attention,
@@ -88,7 +87,6 @@ impl Window {
         };
         match view {
             None | Some("list") => list(ListView::All),
-            Some("ideas") => list(ListView::Ideas),
             Some("drafts") => list(ListView::Drafts),
             Some("published") => list(ListView::Published),
             Some("attention") => list(ListView::Attention),
@@ -137,19 +135,18 @@ fn parse_id(value: &str) -> Option<uuid::Uuid> {
 /// How many posts each list holds, over the whole workspace channel the reader can see.
 #[derive(Serialize, Default)]
 pub(crate) struct Counts {
-    ideas: i64,
     drafts: i64,
     queue: i64,
     published: i64,
     attention: i64,
-    /// Every post that is not an idea: the "All posts" list.
+    /// Every post: the "All posts" list.
     all: i64,
     scheduled: i64,
     /// Queued or being sent now.
     queued: i64,
     failed: i64,
     uncertain: i64,
-    /// Posts that are not ideas and were not delivered by the mock driver.
+    /// Posts that were not delivered by the mock driver.
     measured: i64,
     #[serde(skip)]
     undated: i64,
@@ -157,7 +154,6 @@ pub(crate) struct Counts {
 
 #[derive(FromRow)]
 struct Tally {
-    idea: bool,
     state: String,
     dated: bool,
     count: i64,
@@ -166,10 +162,6 @@ struct Tally {
 impl Counts {
     fn add(&mut self, tally: Tally) {
         let n = tally.count;
-        if tally.idea {
-            self.ideas += n;
-            return;
-        }
         self.all += n;
         match tally.state.as_str() {
             "draft" => {
@@ -223,7 +215,7 @@ pub(crate) struct Read {
 // Column list shared by every page query: `d` is the delivery, `p` the post, `u` its author.
 macro_rules! columns {
     () => {
-        "p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+        "p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author"
     };
 }
@@ -233,10 +225,10 @@ macro_rules! visible {
         "(p.visibility='workspace' OR p.created_by=$2)"
     };
 }
-// A list driven by the post keyset: ideas, or every post that is not one. `<` with `DESC` reads
+// A list driven by the post keyset: every post. `<` with `DESC` reads
 // the page after a cursor; `>` with `ASC` reads the page before it, nearest first.
 macro_rules! by_post {
-    ($idea:literal, $cmp:literal, $dir:literal) => {
+    ($cmp:literal, $dir:literal) => {
         concat!(
             "SELECT ",
             columns!(),
@@ -245,8 +237,6 @@ macro_rules! by_post {
              JOIN users u ON u.id=p.created_by
              WHERE p.workspace_id=$1 AND p.network=$3 AND ",
             visible!(),
-            " AND p.idea=",
-            $idea,
             " AND ($4::uuid IS NULL OR p.id",
             $cmp,
             "$4) ORDER BY p.workspace_id ",
@@ -260,7 +250,7 @@ macro_rules! by_post {
     };
 }
 macro_rules! by_post_all {
-    ($idea:literal, $cmp:literal, $dir:literal) => {
+    ($cmp:literal, $dir:literal) => {
         concat!(
             "SELECT ",
             columns!(),
@@ -269,8 +259,6 @@ macro_rules! by_post_all {
              JOIN users u ON u.id=p.created_by
              WHERE p.workspace_id=$1 AND ",
             visible!(),
-            " AND p.idea=",
-            $idea,
             " AND ($3::uuid IS NULL OR p.id",
             $cmp,
             "$3) ORDER BY p.id ",
@@ -281,7 +269,7 @@ macro_rules! by_post_all {
 }
 // A list of the posts in one delivery state, newest first.
 macro_rules! by_state {
-    ($state:literal, $ideas:literal, $cmp:literal, $dir:literal) => {
+    ($state:literal, $cmp:literal, $dir:literal) => {
         concat!(
             "SELECT ",
             columns!(),
@@ -292,7 +280,6 @@ macro_rules! by_state {
             $state,
             "' AND ",
             visible!(),
-            $ideas,
             " AND ($4::uuid IS NULL OR d.post_id",
             $cmp,
             "$4) ORDER BY d.workspace_id ",
@@ -308,7 +295,7 @@ macro_rules! by_state {
     };
 }
 macro_rules! by_state_all {
-    ($state:literal, $ideas:literal, $cmp:literal, $dir:literal) => {
+    ($state:literal, $cmp:literal, $dir:literal) => {
         concat!(
             "SELECT ",
             columns!(),
@@ -319,7 +306,6 @@ macro_rules! by_state_all {
             $state,
             "' AND ",
             visible!(),
-            $ideas,
             " AND ($3::uuid IS NULL OR d.post_id",
             $cmp,
             "$3) ORDER BY d.post_id ",
@@ -445,37 +431,29 @@ struct Paged {
     forward: &'static str,
     backward: &'static str,
 }
-const IDEAS: Paged = Paged {
-    forward: by_post!("true", "<", "DESC"),
-    backward: by_post!("true", ">", "ASC"),
-};
-const IDEAS_ALL: Paged = Paged {
-    forward: by_post_all!("true", "<", "DESC"),
-    backward: by_post_all!("true", ">", "ASC"),
-};
 const ALL: Paged = Paged {
-    forward: by_post!("false", "<", "DESC"),
-    backward: by_post!("false", ">", "ASC"),
+    forward: by_post!("<", "DESC"),
+    backward: by_post!(">", "ASC"),
 };
 const ALL_ALL: Paged = Paged {
-    forward: by_post_all!("false", "<", "DESC"),
-    backward: by_post_all!("false", ">", "ASC"),
+    forward: by_post_all!("<", "DESC"),
+    backward: by_post_all!(">", "ASC"),
 };
 const DRAFTS: Paged = Paged {
-    forward: by_state!("draft", " AND NOT p.idea", "<", "DESC"),
-    backward: by_state!("draft", " AND NOT p.idea", ">", "ASC"),
+    forward: by_state!("draft", "<", "DESC"),
+    backward: by_state!("draft", ">", "ASC"),
 };
 const DRAFTS_ALL: Paged = Paged {
-    forward: by_state_all!("draft", " AND NOT p.idea", "<", "DESC"),
-    backward: by_state_all!("draft", " AND NOT p.idea", ">", "ASC"),
+    forward: by_state_all!("draft", "<", "DESC"),
+    backward: by_state_all!("draft", ">", "ASC"),
 };
 const PUBLISHED: Paged = Paged {
-    forward: by_state!("published", "", "<", "DESC"),
-    backward: by_state!("published", "", ">", "ASC"),
+    forward: by_state!("published", "<", "DESC"),
+    backward: by_state!("published", ">", "ASC"),
 };
 const PUBLISHED_ALL: Paged = Paged {
-    forward: by_state_all!("published", "", "<", "DESC"),
-    backward: by_state_all!("published", "", ">", "ASC"),
+    forward: by_state_all!("published", "<", "DESC"),
+    backward: by_state_all!("published", ">", "ASC"),
 };
 const ATTENTION: Paged = Paged {
     forward: attention!("<", "DESC"),
@@ -503,10 +481,10 @@ macro_rules! in_window {
                        row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
                        count(*) OVER (PARTITION BY l.day) AS total
                 FROM publications d
-                CROSS JOIN LATERAL (SELECT idea, visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
+                CROSS JOIN LATERAL (SELECT visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
                 CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $6, 'YYYY-MM-DD') AS day) l
                 WHERE d.workspace_id=$1 AND d.network=$3 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
-                  AND d.due_at>=$4 AND d.due_at<$5 AND NOT p.idea AND ",
+                  AND d.due_at>=$4 AND d.due_at<$5 AND ",
             visible!(),
             "
             ) ",
@@ -523,10 +501,10 @@ macro_rules! in_window_all {
                        row_number() OVER (PARTITION BY l.day ORDER BY d.due_at, d.post_id) AS rank,
                        count(*) OVER (PARTITION BY l.day) AS total
                 FROM publications d
-                CROSS JOIN LATERAL (SELECT idea, visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
+                CROSS JOIN LATERAL (SELECT visibility, created_by FROM posts WHERE id=d.post_id OFFSET 0) p
                 CROSS JOIN LATERAL (SELECT to_char(to_timestamp(d.due_at) AT TIME ZONE $5, 'YYYY-MM-DD') AS day) l
                 WHERE d.workspace_id=$1 AND d.due_at IS NOT NULL AND d.state<>'cancelled'
-                  AND d.due_at>=$3 AND d.due_at<$4 AND NOT p.idea AND ",
+                  AND d.due_at>=$3 AND d.due_at<$4 AND ",
             visible!(),
             "
             ) ",
@@ -536,14 +514,14 @@ macro_rules! in_window_all {
     };
 }
 const CALENDAR_POSTS: &str = in_window!(
-    "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+    "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
      JOIN users u ON u.id=p.created_by",
     " WHERE r.rank<=$7 ORDER BY d.due_at, d.post_id"
 );
 const CALENDAR_POSTS_ALL: &str = in_window_all!(
-    "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
+    "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
          p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
      JOIN users u ON u.id=p.created_by",
@@ -563,7 +541,7 @@ const UNDATED_POSTS: &str = concat!(
     " FROM publications d
      CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
      JOIN users u ON u.id=p.created_by
-     WHERE d.workspace_id=$1 AND d.network=$3 AND d.state='draft' AND d.due_at IS NULL AND NOT p.idea AND ",
+     WHERE d.workspace_id=$1 AND d.network=$3 AND d.state='draft' AND d.due_at IS NULL AND ",
     visible!(),
     " ORDER BY d.workspace_id DESC, d.network DESC, d.state DESC, d.post_id DESC LIMIT $4"
 );
@@ -573,25 +551,25 @@ const UNDATED_POSTS_ALL: &str = concat!(
     " FROM publications d
      CROSS JOIN LATERAL (SELECT * FROM posts WHERE id=d.post_id OFFSET 0) p
      JOIN users u ON u.id=p.created_by
-     WHERE d.workspace_id=$1 AND d.state='draft' AND d.due_at IS NULL AND NOT p.idea AND ",
+     WHERE d.workspace_id=$1 AND d.state='draft' AND d.due_at IS NULL AND ",
     visible!(),
     " ORDER BY d.post_id DESC LIMIT $3"
 );
 // Exact counts read every visible row of the channel once: O(n) for the workspace channel, never
 // for other tenants. A maintained counter would put one hot row behind every delivery update.
 const COUNTS: &str = concat!(
-    "SELECT p.idea, d.state, d.due_at IS NOT NULL AS dated, count(*) AS count
+    "SELECT d.state, d.due_at IS NOT NULL AS dated, count(*) AS count
      FROM publications d JOIN posts p ON p.id=d.post_id
      WHERE d.workspace_id=$1 AND d.network=$3 AND ",
     visible!(),
-    " GROUP BY p.idea, d.state, dated"
+    " GROUP BY d.state, dated"
 );
 const COUNTS_ALL: &str = concat!(
-    "SELECT p.idea, d.state, d.due_at IS NOT NULL AS dated, count(*) AS count
+    "SELECT d.state, d.due_at IS NOT NULL AS dated, count(*) AS count
      FROM publications d JOIN posts p ON p.id=d.post_id
      WHERE d.workspace_id=$1 AND ",
     visible!(),
-    " GROUP BY p.idea, d.state, dated"
+    " GROUP BY d.state, dated"
 );
 
 #[derive(Clone, Copy)]
@@ -633,8 +611,6 @@ pub(crate) async fn read(
     let (rows, calendar) = match window {
         Window::List { view, page } => {
             let sql = match (view, scope.network.is_some()) {
-                (ListView::Ideas, true) => IDEAS,
-                (ListView::Ideas, false) => IDEAS_ALL,
                 (ListView::All, true) => ALL,
                 (ListView::All, false) => ALL_ALL,
                 (ListView::Drafts, true) => DRAFTS,

@@ -453,7 +453,15 @@ export function usePostComposer(
         );
     }
 
+    /** Ideas live in the content garden: the composer hands its text and images to the board and opens it. */
+    async function sendIdea(): Promise<SubmitResult> {
+        const ideas = '/w/' + props.activeWorkspace.id + '/ideas';
+        await post(ideas, { body: body.value, media_ids: mediaIds.value, request_key: requestKey }, props.csrfToken);
+        return { next: ideas };
+    }
+
     function send(action: string, due: number | null): Promise<SubmitResult> {
+        if (action === 'idea') return sendIdea();
         if (['connect', 'disconnect'].includes(action)) return sendConnection(action);
         if (selected.value) return sendPost(action, selected.value, due);
         return sendBatch(action, due);
@@ -461,7 +469,6 @@ export function usePostComposer(
 
     /** The list a post lands in after each action, so the author sees it there. */
     const LANDING_VIEW: Partial<Record<string, PublishingView>> = {
-        idea: 'ideas',
         save: 'drafts',
         queue: 'queue',
         publish: 'queue',

@@ -53,8 +53,6 @@ export function calendarWindow(dates: readonly CalendarDate[], zone: string): { 
 }
 
 /** Drafts with no time yet, which the calendar grid cannot place. Ideas stay on the Ideas board. */
-export function undatedDrafts<T extends { idea: boolean; state: string; due_at: number | null }>(
-    posts: readonly T[],
-): T[] {
-    return posts.filter((post) => !post.idea && post.state === 'draft' && post.due_at === null);
+export function undatedDrafts<T extends { state: string; due_at: number | null }>(posts: readonly T[]): T[] {
+    return posts.filter((post) => post.state === 'draft' && post.due_at === null);
 }

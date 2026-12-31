@@ -9,7 +9,7 @@ export type CalendarMode = Extract<PublishingView, 'list' | 'week' | 'month'>;
 
 export const calendarModes: CalendarMode[] = ['list', 'week', 'month'];
 
-const pagedViews: readonly PublishingView[] = ['list', 'ideas', 'drafts', 'published', 'attention', 'queue'];
+const pagedViews: readonly PublishingView[] = ['list', 'drafts', 'published', 'attention', 'queue'];
 
 /** Which publishing screen the URL asks for, and the names the page gives it. */
 export function usePublishingView(network: MaybeRefOrGetter<PublishingNetworkFilter>) {
@@ -30,9 +30,8 @@ export function usePublishingView(network: MaybeRefOrGetter<PublishingNetworkFil
     });
     const listView = computed<ListView>(
         () =>
-            (['ideas', 'drafts', 'queue', 'published', 'attention'] as const).find(
-                (candidate) => candidate === view.value,
-            ) ?? 'list',
+            (['drafts', 'queue', 'published', 'attention'] as const).find((candidate) => candidate === view.value) ??
+            'list',
     );
     const isCalendar = computed(() => view.value === 'week' || view.value === 'month');
     const showListTabs = computed(() => listTabViews.some((tab) => tab === view.value));
@@ -40,8 +39,6 @@ export function usePublishingView(network: MaybeRefOrGetter<PublishingNetworkFil
     const isPaged = computed(() => pagedViews.includes(view.value));
     const pageTitle = computed(() => {
         switch (view.value) {
-            case 'ideas':
-                return t('social.page.title.ideas');
             case 'drafts':
                 return t('social.page.title.drafts');
             case 'media':

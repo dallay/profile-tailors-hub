@@ -109,9 +109,7 @@ const panels = computed(() => [
                 <DialogTitle
                     >{{
                         selected
-                            ? selected.idea
-                                ? t('social.composer.editIdea')
-                                : t('social.composer.editPost', { state: stateLabel(selected.state) })
+                            ? t('social.composer.editPost', { state: stateLabel(selected.state) })
                             : t('social.composer.createPost')
                     }}
                 </DialogTitle>

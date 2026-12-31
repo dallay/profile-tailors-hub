@@ -36,7 +36,6 @@
         "noFreeSlot": "No free posting slot in the next 14 days. Pick a date instead.",
         "needsTimes": "The queue needs posting times for every selected channel. Set them in Preferences.",
         "overLimit": "{count} character over the {network} limit | {count} characters over the {network} limit",
-        "editIdea": "Edit idea",
         "editPost": "Edit post · {state}",
         "createPost": "Create post",
         "panels": "Composer panels",
@@ -52,7 +51,6 @@
         "onlyAuthor": "Only {author} can send this post, through their own connection.",
         "channelSeparator": " & ",
         "connectToSend": "Connect {channels} to publish, queue, or schedule. You can still save as an idea or draft.",
-        "deleteIdea": "Delete idea",
         "deleteDraft": "Delete draft",
         "cancelDelivery": "Cancel delivery",
         "saveIdea": "Save idea",
@@ -440,7 +438,6 @@
         "postsAcross": "Posts across all channels",
         "postsOn": "Posts on {network}",
         "title": {
-            "ideas": "Ideas",
             "drafts": "Drafts",
             "media": "Media Library",
             "queue": "Queue",
@@ -478,10 +475,6 @@
             "list": "All posts"
         },
         "empty": {
-            "ideas": {
-                "title": "No ideas yet",
-                "description": "Save an idea to keep it for later."
-            },
             "drafts": {
                 "title": "No drafts yet",
                 "description": "Drafts you save appear here."
@@ -504,7 +497,6 @@
             }
         },
         "emptyActions": {
-            "idea": "Save an idea",
             "draft": "Create a draft",
             "post": "Create a post",
             "simulator": "Set up simulator",

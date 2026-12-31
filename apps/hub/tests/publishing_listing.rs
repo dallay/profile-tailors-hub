@@ -26,7 +26,6 @@ async fn seed(
     author: &User,
     key: &str,
     count: i64,
-    idea: bool,
     state: &str,
     due: Option<(i64, i64)>,
     visibility: &str,
@@ -35,13 +34,12 @@ async fn seed(
     let author = author.id;
     db::transaction(async move |tx| {
         tx.query(
-            "INSERT INTO posts(workspace_id,user_id,request_key,body,idea,network,visibility,created_by)
-             SELECT $1,$2,$3||g,'Post '||$3||g,$4,'linkedin',$5,$2 FROM generate_series(1,$6) g",
+            "INSERT INTO posts(workspace_id,user_id,request_key,body,network,visibility,created_by)
+             SELECT $1,$2,$3||g,'Post '||$3||g,'linkedin',$4,$2 FROM generate_series(1,$5) g",
         )
         .bind(workspace)
         .bind(author)
         .bind(&key)
-        .bind(idea)
         .bind(&visibility)
         .bind(count)
         .statement()
@@ -88,14 +86,12 @@ fn ids(posts: &[Value]) -> Vec<String> {
 async fn a_list_pages_newest_first_by_keyset_and_counts_every_post(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Long list").await?;
-    seed(workspace, &owner, "draft-", 106, false, "draft", None, "workspace").await?;
-    seed(workspace, &owner, "idea-", 4, true, "draft", None, "workspace").await?;
+    seed(workspace, &owner, "draft-", 106, "draft", None, "workspace").await?;
 
     let (first, cursor, counts) = read(&app, &owner, page(workspace, "view=list")).await;
     assert_eq!(first.len(), 50);
     assert_eq!(counts["all"], 106);
     assert_eq!(counts["drafts"], 106);
-    assert_eq!(counts["ideas"], 4);
     let cursor = cursor.as_str().expect("a second page").to_owned();
     let (second, cursor, _) = read(&app, &owner, page(workspace, &format!("view=list&after={cursor}"))).await;
     assert_eq!(second.len(), 50);
@@ -115,9 +111,6 @@ async fn a_list_pages_newest_first_by_keyset_and_counts_every_post(app: Applicat
     let (drafts, cursor, _) = read(&app, &owner, page(workspace, "view=drafts")).await;
     assert_eq!(ids(&drafts), all[..50]);
     assert!(cursor.is_string());
-    let (ideas, cursor, _) = read(&app, &owner, page(workspace, "view=ideas")).await;
-    assert_eq!(ideas.len(), 4);
-    assert!(cursor.is_null());
 
     for bad in ["after=not-a-uuid", "after=00000000-0000-4000-8000-000000000000"] {
         app.get(page(workspace, &format!("view=list&{bad}")))
@@ -136,9 +129,9 @@ async fn counts_and_lists_never_cross_tenants_or_hidden_private_rows(app: Applic
     let workspace = create_workspace(&app, &owner, "Ours").await?;
     let other = create_workspace(&app, &outsider, "Theirs").await?;
     add_member(workspace, &member).await?;
-    seed(workspace, &owner, "shared-", 3, false, "draft", None, "workspace").await?;
-    seed(workspace, &owner, "legacy-", 5, false, "failed", None, "private").await?;
-    seed(other, &outsider, "foreign-", 7, false, "failed", None, "workspace").await?;
+    seed(workspace, &owner, "shared-", 3, "draft", None, "workspace").await?;
+    seed(workspace, &owner, "legacy-", 5, "failed", None, "private").await?;
+    seed(other, &outsider, "foreign-", 7, "failed", None, "workspace").await?;
 
     let (posts, _, counts) = read(&app, &member, page(workspace, "view=list")).await;
     assert_eq!(posts.len(), 3);
@@ -187,16 +180,15 @@ async fn walk(app: &Application, user: &User, url: String) -> (Vec<String>, Opti
 async fn previous_pages_need_only_the_nearest_cursor(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Both ways").await?;
-    seed(workspace, &owner, "draft-", 106, false, "draft", None, "workspace").await?;
-    seed(workspace, &owner, "failed-", 30, false, "failed", None, "workspace").await?;
-    seed(workspace, &owner, "unsure-", 30, false, "uncertain", None, "workspace").await?;
+    seed(workspace, &owner, "draft-", 106, "draft", None, "workspace").await?;
+    seed(workspace, &owner, "failed-", 30, "failed", None, "workspace").await?;
+    seed(workspace, &owner, "unsure-", 30, "uncertain", None, "workspace").await?;
     let start = laravel::now().timestamp().as_second() + 3_600;
     seed(
         workspace,
         &owner,
         "pending-",
         55,
-        false,
         "scheduled",
         Some((start, 60)),
         "workspace",
@@ -280,7 +272,6 @@ async fn the_queue_pages_earliest_first(app: Application) -> laravel::Result<()>
         &owner,
         "pending-",
         55,
-        false,
         "scheduled",
         Some((start, 60)),
         "workspace",
@@ -291,7 +282,6 @@ async fn the_queue_pages_earliest_first(app: Application) -> laravel::Result<()>
         &owner,
         "sent-",
         3,
-        false,
         "published",
         Some((start - 86_400, 60)),
         "workspace",
@@ -330,7 +320,6 @@ async fn a_calendar_window_lists_a_few_posts_per_local_day_with_exact_totals(app
         &owner,
         "dense-",
         10,
-        false,
         "scheduled",
         Some((march_27_local_noon, 60)),
         "workspace",
@@ -342,7 +331,6 @@ async fn a_calendar_window_lists_a_few_posts_per_local_day_with_exact_totals(app
         &owner,
         "midnight-",
         1,
-        false,
         "published",
         Some((1_806_190_200, 0)),
         "workspace",
@@ -354,7 +342,6 @@ async fn a_calendar_window_lists_a_few_posts_per_local_day_with_exact_totals(app
         &owner,
         "after-dst-",
         1,
-        false,
         "scheduled",
         Some((1_806_273_000, 0)),
         "workspace",
@@ -365,24 +352,12 @@ async fn a_calendar_window_lists_a_few_posts_per_local_day_with_exact_totals(app
         &owner,
         "cancelled-",
         2,
-        false,
         "cancelled",
         Some((march_27_local_noon, 60)),
         "workspace",
     )
     .await?;
-    seed(
-        workspace,
-        &owner,
-        "dated-idea-",
-        2,
-        true,
-        "draft",
-        Some((march_27_local_noon, 60)),
-        "workspace",
-    )
-    .await?;
-    seed(workspace, &owner, "undated-", 3, false, "draft", None, "workspace").await?;
+    seed(workspace, &owner, "undated-", 3, "draft", None, "workspace").await?;
 
     let window = "from=1806015600&to=1806616800&zone=Europe/Madrid"; // Mar 26 00:00 – Apr 2 00:00 local
     let month = app
@@ -407,11 +382,7 @@ async fn a_calendar_window_lists_a_few_posts_per_local_day_with_exact_totals(app
     assert_eq!(dense.count(), 3, "a month cell lists three posts of a dense day");
     let undated = posts.iter().filter(|post| post["due_at"].is_null()).count();
     assert_eq!(undated, 3);
-    assert!(
-        posts
-            .iter()
-            .all(|post| post["state"] != "cancelled" && post["idea"] == false)
-    );
+    assert!(posts.iter().all(|post| post["state"] != "cancelled"));
 
     let (week, _, _) = read(&app, &owner, page(workspace, &format!("view=week&{window}"))).await;
     let dense = week
@@ -486,7 +457,7 @@ async fn a_delivery_keeps_its_posts_tenant(app: Application) -> laravel::Result<
     let owner = User::factory().create().await?;
     let workspace = create_workspace(&app, &owner, "Tenant").await?;
     let other = create_workspace(&app, &owner, "Other tenant").await?;
-    seed(workspace, &owner, "kept-", 1, false, "draft", None, "workspace").await?;
+    seed(workspace, &owner, "kept-", 1, "draft", None, "workspace").await?;
     app.assert_database_has("publications", json!({"workspace_id":workspace,"network":"linkedin"}))
         .await;
     for (column, value) in [("workspace_id", json!(other)), ("network", json!("threads"))] {
@@ -585,18 +556,9 @@ async fn connect_with_schedule(app: &Application, workspace: uuid::Uuid, user: &
 
 /// Pending posts by `author` at `due`, sent through `account` (or legacy, with no account).
 async fn hold(workspace: uuid::Uuid, author: &User, key: &str, count: i64, due: i64, account: Option<uuid::Uuid>) {
-    seed(
-        workspace,
-        author,
-        key,
-        count,
-        false,
-        "scheduled",
-        Some((due, 0)),
-        "workspace",
-    )
-    .await
-    .expect("seed");
+    seed(workspace, author, key, count, "scheduled", Some((due, 0)), "workspace")
+        .await
+        .expect("seed");
     db::transaction(async move |tx| {
         tx.query("UPDATE publications d SET account_id=$3 FROM posts p WHERE p.id=d.post_id AND p.workspace_id=$1 AND p.request_key LIKE $2||'%'")
             .bind(workspace)
@@ -705,7 +667,6 @@ async fn a_delivery_cannot_name_another_tenants_account(app: Application) -> lar
         &owner,
         "foreign-",
         1,
-        false,
         "scheduled",
         Some((slots[0], 0)),
         "workspace",
@@ -745,7 +706,6 @@ async fn seed_network(
     network: &str,
     key: &str,
     count: i64,
-    idea: bool,
     state: &str,
     due: Option<(i64, i64)>,
     visibility: &str,
@@ -759,13 +719,12 @@ async fn seed_network(
     let author = author.id;
     db::transaction(async move |tx| {
         tx.query(
-            "INSERT INTO posts(workspace_id,user_id,request_key,body,idea,network,visibility,created_by)
-             SELECT $1,$2,$3||g,'Post '||$3||g,$4,$7,$5,$2 FROM generate_series(1,$6) g",
+            "INSERT INTO posts(workspace_id,user_id,request_key,body,network,visibility,created_by)
+             SELECT $1,$2,$3||g,'Post '||$3||g,$6,$4,$2 FROM generate_series(1,$5) g",
         )
         .bind(workspace)
         .bind(author)
         .bind(&key)
-        .bind(idea)
         .bind(&visibility)
         .bind(count)
         .bind(&network)
@@ -797,14 +756,13 @@ async fn all_channels_filter_merges_networks_across_list_queue_calendar_and_coun
     let workspace = create_workspace(&app, &owner, "All Channels").await?;
     add_member(workspace, &member).await?;
 
-    // Seed drafts and ideas across both networks, plus a private row that members must not see.
+    // Seed drafts across both networks, plus a private row that members must not see.
     seed_network(
         workspace,
         &owner,
         "linkedin",
         "li-draft-",
         30,
-        false,
         "draft",
         None,
         "workspace",
@@ -816,28 +774,12 @@ async fn all_channels_filter_merges_networks_across_list_queue_calendar_and_coun
         "threads",
         "th-draft-",
         30,
-        false,
         "draft",
         None,
         "workspace",
     )
     .await?;
-    seed_network(
-        workspace,
-        &owner,
-        "threads",
-        "th-idea-",
-        2,
-        true,
-        "draft",
-        None,
-        "workspace",
-    )
-    .await?;
-    seed_network(
-        workspace, &owner, "linkedin", "li-priv-", 3, false, "failed", None, "private",
-    )
-    .await?;
+    seed_network(workspace, &owner, "linkedin", "li-priv-", 3, "failed", None, "private").await?;
 
     let base = laravel::now().timestamp().as_second() + 7_200;
     seed_network(
@@ -846,7 +788,6 @@ async fn all_channels_filter_merges_networks_across_list_queue_calendar_and_coun
         "linkedin",
         "li-sched-",
         2,
-        false,
         "scheduled",
         Some((base, 3_600)),
         "workspace",
@@ -858,7 +799,6 @@ async fn all_channels_filter_merges_networks_across_list_queue_calendar_and_coun
         "threads",
         "th-sched-",
         2,
-        false,
         "scheduled",
         Some((base + 1_800, 3_600)),
         "workspace",
@@ -872,7 +812,6 @@ async fn all_channels_filter_merges_networks_across_list_queue_calendar_and_coun
     assert_eq!(counts["all"], 67);
     assert_eq!(counts["drafts"], 60);
     assert_eq!(counts["queue"], 4);
-    assert_eq!(counts["ideas"], 2);
     assert_eq!(counts["attention"], 3);
     assert!(
         first

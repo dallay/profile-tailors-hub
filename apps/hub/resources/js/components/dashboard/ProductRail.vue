@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { CalendarDays, LayoutDashboard, Link2, Mail, MessageCircle, Send, Settings2, UsersRound } from '@lucide/vue';
+import {
+    CalendarDays,
+    LayoutDashboard,
+    Lightbulb,
+    Link2,
+    Mail,
+    MessageCircle,
+    Send,
+    Settings2,
+    UsersRound,
+} from '@lucide/vue';
 import { computed, type Component } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -17,6 +27,7 @@ const utilityItems = computed(() => items.value.filter((item) => item.id === 'se
 const icons: Record<ProductRailItem['icon'], Component> = {
     calendar: CalendarDays,
     dashboard: LayoutDashboard,
+    lightbulb: Lightbulb,
     links: Link2,
     mail: Mail,
     message: MessageCircle,

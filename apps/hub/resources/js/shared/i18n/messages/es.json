@@ -10,8 +10,6 @@
             "disconnectConfirm": "Desconectar",
             "deleteDraftTitle": "¿Eliminar este borrador?",
             "deleteDraftDescription": "Esto elimina el borrador de forma permanente y no se puede deshacer.",
-            "deleteIdeaTitle": "¿Eliminar esta idea?",
-            "deleteIdeaDescription": "Esto elimina la idea de forma permanente y no se puede deshacer.",
             "deleteConfirm": "Eliminar"
         },
         "media": {

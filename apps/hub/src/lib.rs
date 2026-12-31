@@ -3,6 +3,7 @@ pub mod config;
 mod console;
 pub mod events;
 pub mod http;
+pub(crate) mod ideas;
 mod identity;
 pub mod links;
 pub mod listeners;
