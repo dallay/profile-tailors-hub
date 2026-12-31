@@ -259,17 +259,44 @@ async fn a_listing_shows_at_most_a_hundred_copies_and_a_merge_still_takes_them_a
 ) -> laravel::Result<()> {
     let team = team(&app, "Many copies").await?;
     let ws = team.workspace;
-    let keep = upload(&app, &team.member, ws, 9).await?;
+    let first = upload(&app, &team.member, ws, 9).await?;
     for n in 0..104 {
-        copy_of(keep, &format!("copy-{n}.png")).await?;
+        copy_of(first, &format!("copy-{n}.png")).await?;
     }
+    let newest = db::transaction(async move |tx| {
+        tx.query("SELECT id FROM media_files WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
+            .bind(ws)
+            .scalar::<uuid::Uuid>()
+            .await
+    })
+    .await?
+    .expect("a copy");
     let copies = app
-        .get(format!("/w/{ws}/media/{keep}/duplicates"))
+        .get(format!("/w/{ws}/media/{first}/duplicates"))
         .acting_as(&team.member)
         .await;
     copies.assert_ok();
     assert_eq!(copies.json()["copies"].as_array().expect("copies").len(), 100);
 
+    // The copy with the greatest id sorts past the first hundred, yet its own listing offers it.
+    let copies = app
+        .get(format!("/w/{ws}/media/{newest}/duplicates"))
+        .acting_as(&team.member)
+        .await;
+    copies.assert_ok();
+    let listed = copies.json()["copies"].as_array().expect("copies").clone();
+    assert_eq!(listed.len(), 100);
+    assert!(
+        listed.iter().any(|copy| copy["id"] == json!(newest)),
+        "the requested file is listed"
+    );
+    let ids: Vec<String> = listed
+        .iter()
+        .map(|copy| copy["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "oldest first");
+
+    let keep = newest;
     app.post(format!("/w/{ws}/media/{keep}/merge"))
         .acting_as(&team.member)
         .json(json!({}))
