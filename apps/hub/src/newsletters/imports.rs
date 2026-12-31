@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::workflows::newsletter_subscriber_import::RunNewsletterSubscriberImport;
 
-use super::{Changed, Email, authorize_owner, publications};
+use super::{Changed, Email, authorize_owner, lock_addresses, publications};
 
 pub(crate) const MAX_CSV_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_CSV_ROWS: usize = 5_000;
@@ -222,7 +222,6 @@ pub(crate) async fn list(
     db::transaction(async move |tx| {
         authorize_owner(tx, workspace, user).await?;
         let publication = publications::resolve(tx, workspace, publication_id).await?;
-        purge_expired_for_publication(tx, publication.id).await?;
         list_for_publication(tx, publication.id).await
     })
     .await
@@ -747,14 +746,7 @@ pub(crate) async fn process_chunk(
         // as `lock_address`, then read their state and insert the eligible ones in one batch each:
         // four statements a chunk instead of three per row, with the same recheck under the lock.
         let emails: Vec<String> = chunk.iter().map(|item| item.email.clone()).collect();
-        let emails_json = serde_json::to_string(&emails).map_err(|_| laravel::abort(500))?;
-        tx.query(
-            "SELECT pg_advisory_xact_lock(hashtextextended('newsletter-address:' || e, 0))
-             FROM (SELECT DISTINCT e FROM jsonb_array_elements_text($1::jsonb) AS t(e) ORDER BY e) AS sorted",
-        )
-        .bind(&emails_json)
-        .statement()
-        .await?;
+        lock_addresses(tx, &emails).await?;
         let (suppressed_set, existing_map) = load_existing_states(tx, publication_id, &emails).await?;
 
         let mut eligible: Vec<StagedRow> = Vec::new();
@@ -817,28 +809,47 @@ pub(crate) async fn process_chunk(
                 }
             }
         }
-        chunk_errors.sort_by_key(|error| error.row);
-
-        let errors_json = serde_json::to_string(&chunk_errors).map_err(|_| laravel::abort(500))?;
-        tx.query(
-            "UPDATE newsletter_subscriber_imports
-             SET imported_rows = imported_rows + $1,
-                 existing_rows = existing_rows + $2,
-                 unsubscribed_rows = unsubscribed_rows + $3,
-                 suppressed_rows = suppressed_rows + $4,
-                 processed_rows = processed_rows + $5,
-                 row_errors = row_errors || $6::jsonb
-             WHERE id = $7",
-        )
-        .bind(imported)
-        .bind(existing)
-        .bind(unsubscribed)
-        .bind(suppressed)
-        .bind(processed)
-        .bind(errors_json)
-        .bind(import_id)
-        .statement()
-        .await?;
+        if chunk_errors.is_empty() {
+            tx.query(
+                "UPDATE newsletter_subscriber_imports
+                 SET imported_rows = imported_rows + $1,
+                     existing_rows = existing_rows + $2,
+                     unsubscribed_rows = unsubscribed_rows + $3,
+                     suppressed_rows = suppressed_rows + $4,
+                     processed_rows = processed_rows + $5
+                 WHERE id = $6",
+            )
+            .bind(imported)
+            .bind(existing)
+            .bind(unsubscribed)
+            .bind(suppressed)
+            .bind(processed)
+            .bind(import_id)
+            .statement()
+            .await?;
+        } else {
+            chunk_errors.sort_by_key(|error| error.row);
+            let errors_json = serde_json::to_string(&chunk_errors).map_err(|_| laravel::abort(500))?;
+            tx.query(
+                "UPDATE newsletter_subscriber_imports
+                 SET imported_rows = imported_rows + $1,
+                     existing_rows = existing_rows + $2,
+                     unsubscribed_rows = unsubscribed_rows + $3,
+                     suppressed_rows = suppressed_rows + $4,
+                     processed_rows = processed_rows + $5,
+                     row_errors = row_errors || $6::jsonb
+                 WHERE id = $7",
+            )
+            .bind(imported)
+            .bind(existing)
+            .bind(unsubscribed)
+            .bind(suppressed)
+            .bind(processed)
+            .bind(errors_json)
+            .bind(import_id)
+            .statement()
+            .await?;
+        }
 
         Ok(())
     })

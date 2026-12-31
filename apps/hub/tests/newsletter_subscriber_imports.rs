@@ -821,7 +821,195 @@ async fn expired_previews_lose_their_row_errors_when_purged(app: Application) ->
     assert_eq!(row_errors_of(id).await?, Some(2));
 
     app.get(imports_url(&f, f.main)).acting_as(&f.owner).await.assert_ok();
+    assert_eq!(
+        row_errors_of(id).await?,
+        Some(2),
+        "polling imports list must remain read-only"
+    );
+
+    app.command("newsletters:purge-expired-imports")
+        .await
+        .assert_successful();
     assert_eq!(row_errors_of(id).await?, Some(0));
+    Ok(())
+}
+
+#[laravel::test]
+async fn list_polling_executes_no_updates_on_subscriber_imports(app: Application) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import ReadOnly Poll").await?;
+
+    // Create one completed import job so the listing returns data.
+    let csv = "email,status\npoll-check@example.test,active\n";
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), csv, "poll.csv")
+        .await
+        .assert_ok()
+        .json();
+    app.post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": preview["previewToken"],
+            "consent_source": "Poll check batch",
+            "confirmed": true,
+        }))
+        .await
+        .assert_status(202);
+
+    // Also leave an expired preview in the table so any poll-time purge UPDATE would fire.
+    let stale_preview = upload_preview(
+        &app,
+        &f.owner,
+        preview_url(&f, f.main),
+        "email,status\nstale-bad,active\n",
+        "stale.csv",
+    )
+    .await
+    .assert_ok()
+    .json();
+    let stale_id: uuid::Uuid = serde_json::from_value(stale_preview["importId"].clone())?;
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_subscriber_imports SET preview_expires_at = 0 WHERE id = $1")
+            .bind(stale_id)
+            .statement()
+            .await
+    })
+    .await?;
+
+    // Guard the table against any UPDATE during GET /subscriber-imports.
+    db::transaction(async move |tx| {
+        tx.query(
+            "CREATE FUNCTION forbid_import_update() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               RAISE EXCEPTION 'read-only poll must not update newsletter_subscriber_imports';
+             END $$",
+        )
+        .statement()
+        .await?;
+        tx.query(
+            "CREATE TRIGGER forbid_import_update BEFORE UPDATE ON newsletter_subscriber_imports
+             FOR EACH STATEMENT EXECUTE FUNCTION forbid_import_update()",
+        )
+        .statement()
+        .await
+    })
+    .await?;
+
+    let listed = app
+        .get(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(listed["imports"].as_array().expect("imports").len(), 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn multi_chunk_import_handles_clean_chunks_concurrent_opt_outs_and_suppressions(
+    app: Application,
+) -> laravel::Result<()> {
+    let f = fixture(&app, "CSV Import Multi Chunk").await?;
+    let mail = laravel::mail::fake();
+
+    // 250 eligible rows span 3 chunks (100 + 100 + 50): chunks 1 and 3 are completely clean
+    // (empty chunk_errors), while chunk 2 encounters a concurrent opt-out, global suppression,
+    // and existing subscriber between preview and commit.
+    let mut csv = String::from("email,status\n");
+    for i in 1..=250 {
+        csv.push_str(&format!("chunk-reader-{i:03}@example.test,active\n"));
+    }
+
+    let preview = upload_preview(&app, &f.owner, preview_url(&f, f.main), &csv, "multi-chunk.csv")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(preview["counts"]["total"], 250);
+    assert_eq!(preview["counts"]["eligible"], 250);
+    let token = preview["previewToken"].as_str().expect("token").to_owned();
+
+    // Concurrent state changes in chunk 2 (rows 101..=200) between preview and commit.
+    newsletter_support::subscribe(&app, &f.owner, f.workspace, f.main, "chunk-reader-125@example.test").await;
+    let optout_id = db::table("newsletter_subscribers")
+        .filter(col("publication_id").eq(f.main))
+        .filter(col("email").eq("chunk-reader-125@example.test"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("optout subscriber");
+    app.post(format!(
+        "/w/{}/newsletters/subscribers/{optout_id}/unsubscribe?publicationId={}",
+        f.workspace, f.main
+    ))
+    .acting_as(&f.owner)
+    .header("X-Inertia", "true")
+    .form([("", "")])
+    .await
+    .assert_redirect();
+
+    db::table("newsletter_global_suppressions")
+        .insert(values! {
+            email: "chunk-reader-150@example.test",
+            reason: "complained",
+            created_at: 1_700_000_000_i64,
+        })
+        .await?;
+
+    newsletter_support::subscribe(&app, &f.owner, f.workspace, f.main, "chunk-reader-175@example.test").await;
+
+    let job = app
+        .post(imports_url(&f, f.main))
+        .acting_as(&f.owner)
+        .json(json!({
+            "preview_token": token,
+            "consent_source": "Multi-chunk synthetic migration",
+            "confirmed": true,
+        }))
+        .await
+        .assert_status(202)
+        .json();
+
+    assert_eq!(job["status"], "completed");
+    assert_eq!(job["counts"]["imported"], 247);
+    assert_eq!(job["counts"]["processed"], 250);
+    assert_eq!(job["counts"]["unsubscribed"], 1);
+    assert_eq!(job["counts"]["globallySuppressed"], 1);
+    assert_eq!(job["counts"]["existingSubscriber"], 1);
+    assert_eq!(job["rowErrorCount"], 3);
+
+    let errors = job["rowErrors"].as_array().expect("row errors");
+    assert_eq!(errors.len(), 3);
+    assert_eq!(errors[0]["email"], "chunk-reader-125@example.test");
+    assert_eq!(errors[0]["reason"], "unsubscribed");
+    assert_eq!(errors[1]["email"], "chunk-reader-150@example.test");
+    assert_eq!(errors[1]["reason"], "globally_suppressed");
+    assert_eq!(errors[2]["email"], "chunk-reader-175@example.test");
+    assert_eq!(errors[2]["reason"], "existing_subscriber");
+
+    assert_eq!(
+        db::table("newsletter_subscribers")
+            .filter(col("publication_id").eq(f.main))
+            .filter(col("status").eq("subscribed"))
+            .count()
+            .await?,
+        248
+    );
+    assert_eq!(
+        db::table("newsletter_subscribers")
+            .filter(col("publication_id").eq(f.main))
+            .filter(col("email").eq("chunk-reader-125@example.test"))
+            .value::<String>("status")
+            .await?
+            .as_deref(),
+        Some("unsubscribed")
+    );
+    assert_eq!(
+        db::table("newsletter_subscribers")
+            .filter(col("publication_id").eq(f.main))
+            .filter(col("email").eq("chunk-reader-150@example.test"))
+            .count()
+            .await?,
+        0
+    );
+
+    mail.assert_nothing_sent();
     Ok(())
 }
 
