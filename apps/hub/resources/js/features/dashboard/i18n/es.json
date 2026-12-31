@@ -1,0 +1,120 @@
+{
+    "title": "Resumen del espacio",
+    "overview": {
+        "title": "Resumen",
+        "subtitle": "¿Qué necesita tu atención hoy?"
+    },
+    "activity": {
+        "subscriberAdded": "Suscriptor de boletín añadido",
+        "subscriberUnsubscribed": "Baja de boletín registrada",
+        "newsletterDraftSaved": "Borrador de boletín guardado",
+        "created": "Espacio de trabajo creado",
+        "renamed": "Nombre del espacio actualizado",
+        "memberRemoved": "Miembro eliminado",
+        "ownershipTransferred": "Propiedad transferida",
+        "memberLeft": "Miembro salió del espacio",
+        "archived": "Espacio archivado",
+        "recovered": "Espacio restaurado",
+        "invitationIssued": "Invitación creada",
+        "invitationAccepted": "Invitación aceptada",
+        "invitationRevoked": "Invitación revocada",
+        "accountRegistered": "Espacio personal creado",
+        "fallback": "Actividad del espacio"
+    },
+    "products": {
+        "social": "Social",
+        "newsletters": "Newsletters",
+        "links": "Enlaces",
+        "feedback": "Feedback"
+    },
+    "attention": {
+        "title": "Requiere atención",
+        "description": "Elementos que pueden necesitar revisión.",
+        "emptyTitle": "Nada requiere atención",
+        "emptyDescription": "El trabajo fallido o incierto aparecerá aquí.",
+        "socialFailed": "Publicaciones sociales fallidas",
+        "socialUncertain": "Publicaciones sociales por revisar",
+        "linkedinDisconnected": "LinkedIn desconectado",
+        "threadsDisconnected": "Threads desconectado",
+        "newsletterFailed": "Entregas de boletines fallidas",
+        "newsletterUncertain": "Entregas de boletines por revisar"
+    },
+    "upcoming": {
+        "title": "Próximamente",
+        "description": "Contenido programado en este espacio.",
+        "emptyTitle": "No hay actividad próxima",
+        "emptyDescription": "Las publicaciones sociales programadas aparecerán aquí."
+    },
+    "drafts": {
+        "title": "Continuar trabajando",
+        "description": "Borradores de los productos de este espacio.",
+        "emptyTitle": "Todavía no hay borradores",
+        "emptyDescription": "Los borradores de Social y Newsletters aparecerán aquí."
+    },
+    "performance": {
+        "title": "Rendimiento",
+        "description": "Métricas reales de los productos y sus períodos.",
+        "emptyTitle": "Todavía no hay datos de rendimiento",
+        "emptyDescription": "Los datos aparecerán cuando los productos tengan actividad."
+    },
+    "metrics": {
+        "socialPublished": "Publicaciones enviadas",
+        "newsletterSent": "Entregas de boletines enviadas",
+        "linksClicks": "Clics en enlaces",
+        "lastSevenDays": "Últimos 7 días",
+        "allTime": "Todo el período"
+    },
+    "quickActions": {
+        "title": "Acciones rápidas",
+        "createSocialPost": "Crear publicación social",
+        "createNewsletter": "Crear boletín",
+        "createShortLink": "Crear enlace corto",
+        "openFeedback": "Abrir Margindrop"
+    },
+    "emptyActions": {
+        "schedulePost": "Programar publicación",
+        "newSocialPost": "Nueva publicación social",
+        "newNewsletter": "Nuevo boletín",
+        "createShortLink": "Crear un enlace corto",
+        "createSocialPost": "Crear una publicación"
+    },
+    "workspaceContext": {
+        "title": "Contexto del espacio",
+        "members": "Miembros",
+        "peopleWithAccess": "Personas con acceso",
+        "openInvitations": "Invitaciones pendientes",
+        "waitingForResponse": "Esperando respuesta",
+        "recentEvents": "Eventos recientes",
+        "activityBelow": "Actividad más abajo",
+        "yourRole": "Tu rol",
+        "inThisWorkspace": "En este espacio"
+    },
+    "recentActivity": {
+        "title": "Actividad reciente",
+        "description": "Solo eventos de este espacio",
+        "activity": "Actividad",
+        "time": "Hora",
+        "emptyTitle": "Todavía no hay actividad",
+        "emptyDescription": "Los cambios aparecerán al procesarse los eventos."
+    },
+    "tour": {
+        "workspace": {
+            "title": "Tu espacio de trabajo",
+            "description": "Este es el resumen de tu espacio. Aquí puedes ver la actividad reciente y quién tiene acceso."
+        },
+        "publishing": {
+            "title": "Planifica una publicación",
+            "description": "Abre Publicaciones para trabajar en borradores y planificar tus posts. La visita no publica nada."
+        },
+        "settings": {
+            "title": "Gestiona tu espacio",
+            "description": "Abre la configuración para ver a tu equipo y las opciones disponibles según tu rol."
+        },
+        "progress": "{current} de {total}",
+        "next": "Siguiente",
+        "previous": "Anterior",
+        "finish": "Terminar visita",
+        "close": "Cerrar visita",
+        "launch": "Visita guiada"
+    }
+}

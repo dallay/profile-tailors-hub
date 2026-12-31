@@ -3,10 +3,11 @@ import { driver, type Driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { CircleHelp } from '@lucide/vue';
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
-import { t } from '@/lib/locale';
 
 const props = defineProps<{ accountId: string }>();
+const { t } = useI18n();
 const launcher = useTemplateRef<HTMLSpanElement>('launcher');
 let tour: Driver | undefined;
 let mounted = false;
@@ -14,27 +15,18 @@ let mounted = false;
 const steps = [
     {
         target: 'workspace',
-        title: ['Your workspace', 'Tu espacio de trabajo'],
-        description: [
-            'This is your workspace overview. Find recent activity and see who has access.',
-            'Este es el resumen de tu espacio. Aquí puedes ver la actividad reciente y quién tiene acceso.',
-        ],
+        title: 'dashboard.tour.workspace.title',
+        description: 'dashboard.tour.workspace.description',
     },
     {
         target: 'publishing',
-        title: ['Plan a publication', 'Planifica una publicación'],
-        description: [
-            'Open Publishing to work on drafts and plan your posts. This tour won’t publish anything.',
-            'Abre Publicaciones para trabajar en borradores y planificar tus posts. La visita no publica nada.',
-        ],
+        title: 'dashboard.tour.publishing.title',
+        description: 'dashboard.tour.publishing.description',
     },
     {
         target: 'settings',
-        title: ['Manage your workspace', 'Gestiona tu espacio'],
-        description: [
-            'Open workspace settings to see your team and the options available to your role.',
-            'Abre la configuración para ver a tu equipo y las opciones disponibles según tu rol.',
-        ],
+        title: 'dashboard.tour.settings.title',
+        description: 'dashboard.tour.settings.description',
     },
 ] as const;
 
@@ -58,7 +50,7 @@ function startTour() {
         return [
             {
                 element,
-                popover: { title: t(title[0], title[1]), description: t(description[0], description[1]) },
+                popover: { title: t(title), description: t(description) },
             },
         ];
     });
@@ -68,11 +60,11 @@ function startTour() {
     const instance = driver({
         steps: availableSteps,
         showProgress: true,
-        progressText: t('{{current}} of {{total}}', '{{current}} de {{total}}'),
-        nextBtnText: t('Next', 'Siguiente'),
-        prevBtnText: t('Previous', 'Anterior'),
-        doneBtnText: t('Finish tour', 'Terminar visita'),
-        closeBtnLabel: t('Close tour', 'Cerrar visita'),
+        progressText: t('dashboard.tour.progress', { current: '{{current}}', total: '{{total}}' }),
+        nextBtnText: t('dashboard.tour.next'),
+        prevBtnText: t('dashboard.tour.previous'),
+        doneBtnText: t('dashboard.tour.finish'),
+        closeBtnLabel: t('dashboard.tour.close'),
         popoverClass: 'workspace-tour-popover',
         animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         allowKeyboardControl: true,
@@ -112,7 +104,7 @@ onBeforeUnmount(() => {
     <span ref="launcher" class="inline-flex">
         <Button type="button" variant="outline" size="sm" @click="startTour()">
             <CircleHelp class="size-4" aria-hidden="true" />
-            {{ t('Guided tour', 'Visita guiada') }}
+            {{ t('dashboard.tour.launch') }}
         </Button>
     </span>
 </template>

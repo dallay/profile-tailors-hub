@@ -21,7 +21,7 @@ import { getLocalTimeZone, today } from '@internationalized/date';
 import { createReusableTemplate, reactiveOmit, useVModel } from '@vueuse/core';
 import { createYear, createYearRange, toDate } from 'reka-ui/date';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { t } from '@/lib/locale';
+import { useI18n } from 'vue-i18n';
 import { cn } from 'cn';
 
 const props = withDefaults(
@@ -38,6 +38,7 @@ const props = withDefaults(
     },
 );
 const emits = defineEmits<CalendarRootEmits>();
+const { t } = useI18n();
 
 const delegatedProps = reactiveOmit(props, 'class', 'layout', 'placeholder');
 
@@ -79,7 +80,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     {{ formatter.custom(toDate(date), { month: 'short', calendar: date.calendar.identifier }) }}
                 </div>
                 <NativeSelect
-                    :aria-label="t('Month', 'Mes')"
+                    :aria-label="t('common.calendar.month')"
                     class="text-xs h-8 pr-6 pl-2 text-transparent relative"
                     @change="
                         (e: Event) => {
@@ -114,7 +115,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                     {{ formatter.custom(toDate(date), { year: 'numeric', calendar: date.calendar.identifier }) }}
                 </div>
                 <NativeSelect
-                    :aria-label="t('Year', 'Año')"
+                    :aria-label="t('common.calendar.year')"
                     class="text-xs h-8 pr-6 pl-2 text-transparent relative"
                     @change="
                         (e: Event) => {

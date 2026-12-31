@@ -1,15 +1,16 @@
 <script lang="ts" setup>
 import { Head } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue';
 import DashboardSidebar from '@/components/dashboard/DashboardSidebar.vue';
 import ProductRail from '@/components/dashboard/ProductRail.vue';
 import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
-import { t } from '@/lib/locale';
 import { escapeHeadText } from '@/lib/head-text';
 
 defineProps<{ title: string; section?: string }>();
+const { t } = useI18n();
 </script>
 
 <template>
@@ -19,7 +20,7 @@ defineProps<{ title: string; section?: string }>();
         <DashboardSidebar />
         <SidebarInset class="min-w-0">
             <header class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 sm:px-6">
-                <SidebarTrigger :aria-label="t('Toggle navigation', 'Alternar navegación')" />
+                <SidebarTrigger :aria-label="t('common.navigation.toggleNavigation')" />
                 <Separator class="data-[orientation=vertical]:h-4" orientation="vertical" />
                 <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ section ?? title }}</span>
                 <div v-if="$slots.toolbar" class="max-w-full">

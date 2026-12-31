@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { Link, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +9,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
-import { t } from '@/lib/locale';
 
 const props = defineProps<{
     archivedWorkspaces: { id: string; name: string }[];
@@ -16,6 +16,7 @@ const props = defineProps<{
 }>();
 const busy = ref(false);
 const error = ref('');
+const { t } = useI18n();
 
 async function restore(id: string) {
     if (busy.value) return;
@@ -32,13 +33,13 @@ async function restore(id: string) {
 }
 </script>
 <template>
-    <WorkspaceShell :title="t('Archived workspaces', 'Espacios archivados')">
+    <WorkspaceShell :title="t('workspaces.archived.title')">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="text-2xl font-semibold tracking-tight">
-                {{ t('Archived workspaces', 'Espacios archivados') }}
+                {{ t('workspaces.archived.title') }}
             </h1>
             <Button as-child variant="outline">
-                <Link href="/workspaces">{{ t('All workspaces', 'Todos los espacios') }}</Link>
+                <Link href="/workspaces">{{ t('workspaces.all') }}</Link>
             </Button>
         </div>
         <Alert v-if="error" variant="destructive">
@@ -46,22 +47,15 @@ async function restore(id: string) {
         </Alert>
         <Card>
             <CardHeader>
-                <CardTitle>{{ t('Recover a workspace', 'Recuperar un espacio') }} </CardTitle>
-                <CardDescription
-                    >{{
-                        t(
-                            'An empty workspace can be restored for 30 days.',
-                            'Puedes restaurar un espacio vacío durante 30 días.',
-                        )
-                    }}
-                </CardDescription>
+                <CardTitle>{{ t('workspaces.archived.recoverTitle') }} </CardTitle>
+                <CardDescription>{{ t('workspaces.archived.recoverDescription') }} </CardDescription>
             </CardHeader>
             <CardContent>
                 <Table v-if="archivedWorkspaces.length">
                     <TableHeader>
                         <TableRow>
-                            <TableHead>{{ t('Workspace', 'Espacio de trabajo') }} </TableHead>
-                            <TableHead class="text-right">{{ t('Actions', 'Acciones') }}</TableHead>
+                            <TableHead>{{ t('workspaces.table.workspace') }} </TableHead>
+                            <TableHead class="text-right">{{ t('workspaces.table.actions') }}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -69,7 +63,7 @@ async function restore(id: string) {
                             <TableCell>{{ space.name }}</TableCell>
                             <TableCell class="text-right">
                                 <Button :disabled="busy" size="sm" variant="outline" @click="restore(space.id)"
-                                    >{{ t('Restore', 'Restaurar') }}
+                                    >{{ t('workspaces.archived.restore') }}
                                 </Button>
                             </TableCell>
                         </TableRow>
@@ -77,15 +71,8 @@ async function restore(id: string) {
                 </Table>
                 <Empty v-else>
                     <EmptyHeader>
-                        <EmptyTitle>{{ t('No recoverable workspaces', 'No hay espacios para recuperar') }} </EmptyTitle>
-                        <EmptyDescription
-                            >{{
-                                t(
-                                    'Archived workspaces you can restore will appear here.',
-                                    'Aquí aparecerán los espacios archivados que puedes restaurar.',
-                                )
-                            }}
-                        </EmptyDescription>
+                        <EmptyTitle>{{ t('workspaces.archived.emptyTitle') }} </EmptyTitle>
+                        <EmptyDescription>{{ t('workspaces.archived.emptyDescription') }} </EmptyDescription>
                     </EmptyHeader>
                 </Empty>
             </CardContent>
