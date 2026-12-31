@@ -1035,11 +1035,16 @@ fn find_header_index(headers: &[String], target: &str) -> Option<usize> {
     headers.iter().position(|h| h.trim().to_ascii_lowercase() == lowered)
 }
 
+fn starts_with_formula_trigger(value: &str) -> bool {
+    value.starts_with(['=', '+', '-', '@', '\t', '\r'])
+}
+
 /// Writes one CSV field. The email column is raw text from an uploaded file, so a value that a
-/// spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab or CR first) gets a leading `'`
-/// and is quoted: it then opens as text, never as a formula or DDE link.
+/// spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab or CR first, including after
+/// leading whitespace) gets a leading `'` and is quoted: it then opens as text, never as a
+/// formula or DDE link.
 fn push_csv_field(output: &mut String, value: &str) {
-    let formula = value.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    let formula = starts_with_formula_trigger(value) || starts_with_formula_trigger(value.trim_start());
     if formula || value.contains([',', '"', '\n', '\r']) {
         output.push('"');
         if formula {
@@ -1157,15 +1162,29 @@ mod tests {
     #[test]
     fn csv_fields_that_spreadsheets_would_evaluate_open_as_text() {
         assert_eq!(csv_field("=2+5+cmd|' /C calc'!A0"), "\"'=2+5+cmd|' /C calc'!A0\"");
+        assert_eq!(csv_field("=SUM(1,1)"), "\"'=SUM(1,1)\"");
         assert_eq!(csv_field("+1"), "\"'+1\"");
+        assert_eq!(csv_field("+1+1"), "\"'+1+1\"");
         assert_eq!(csv_field("-1"), "\"'-1\"");
+        assert_eq!(csv_field("-1+1"), "\"'-1+1\"");
         assert_eq!(csv_field("@SUM(A1)"), "\"'@SUM(A1)\"");
+        assert_eq!(csv_field("@SUM(1,1)"), "\"'@SUM(1,1)\"");
         assert_eq!(csv_field("\tx"), "\"'\tx\"");
+        assert_eq!(csv_field("\t=1+1"), "\"'\t=1+1\"");
         assert_eq!(csv_field("\rx"), "\"'\rx\"");
+        assert_eq!(csv_field(" =1+1"), "\"' =1+1\"");
+        assert_eq!(csv_field("  +1+1"), "\"'  +1+1\"");
+        assert_eq!(csv_field(" -1+1"), "\"' -1+1\"");
+        assert_eq!(csv_field(" @SUM(1,1)"), "\"' @SUM(1,1)\"");
+        assert_eq!(csv_field("\n=1+1"), "\"'\n=1+1\"");
         assert_eq!(csv_field("=\"a\",b"), "\"'=\"\"a\"\",b\"");
+        assert_eq!(csv_field(" =\"a\",b"), "\"' =\"\"a\"\",b\"");
         assert_eq!(csv_field("reader@example.test"), "reader@example.test");
         assert_eq!(csv_field("a-b@example.test"), "a-b@example.test");
+        assert_eq!(csv_field("  reader@example.test"), "  reader@example.test");
         assert_eq!(csv_field("bad,email"), "\"bad,email\"");
+        assert_eq!(csv_field(""), "");
+        assert_eq!(csv_field("   "), "   ");
     }
 
     #[test]
