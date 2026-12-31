@@ -17,22 +17,31 @@ type NavigationState = {
 /** Visits that change the screen or the channel filter, and the reload that keeps posts fresh. */
 export function usePublishingNavigation({ workspaceId, network, view, cursor, zone }: NavigationState) {
     // A calendar view asks for its window in the same visit, so switching never shows it empty.
-    function windowFor(target: PublishingView) {
+    function windowFor(target: PublishingView, at: CalendarDate) {
         return target === 'week' || target === 'month'
-            ? { ...calendarWindow(plannerDates(cursor.value, target), zone.value), zone: zone.value }
+            ? { ...calendarWindow(plannerDates(at, target), zone.value), zone: zone.value }
             : {};
     }
 
-    function visit(target: PublishingView, filter: PublishingNetworkFilter) {
+    function visit(target: PublishingView, filter: PublishingNetworkFilter, at?: CalendarDate) {
         router.get(
             '/w/' + toValue(workspaceId) + '/publishing',
-            { view: target, network: filter, ...windowFor(target) },
-            { preserveState: true, preserveScroll: true },
+            { view: target, network: filter, ...windowFor(target, at ?? cursor.value) },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                // Moving the cursor before the view changes would load the old view at the new day,
+                // and that request would replace this visit.
+                onSuccess: () => {
+                    if (at) cursor.value = at;
+                },
+            },
         );
     }
 
-    function setView(next: PublishingView) {
-        visit(next, toValue(network));
+    /** Shows `next`, at the day `at` when given. */
+    function setView(next: PublishingView, at?: CalendarDate) {
+        visit(next, toValue(network), at);
     }
 
     function setNetwork(next: PublishingNetworkFilter) {

@@ -20,7 +20,7 @@
       "given_name": "Dev",
       "family_name": "User",
       "email": "dev@wiremock.local",
-      "picture": "https://media.licdn.com/dms/image/v2/example.jpg"
+      "picture": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImIiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM2MGE1ZmEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTY2YzIiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIGZpbGw9InVybCgjYikiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjM4IiByPSIxNyIgZmlsbD0iI2ZkZTdkNCIvPjxwYXRoIGQ9Ik00OCAyMWMtMTAgMC0xNyA3LTE3IDE1IDQtNiAxMC04IDE3LThzMTMgMiAxNyA4YzAtOC03LTE1LTE3LTE1eiIgZmlsbD0iIzNiMmEyMCIvPjxwYXRoIGQ9Ik0xNCA5NmMzLTE5IDE3LTMwIDM0LTMwczMxIDExIDM0IDMweiIgZmlsbD0iIzFlM2E1ZiIvPjxwYXRoIGQ9Ik00MCA2Nmw4IDEyIDgtMTJ6IiBmaWxsPSIjZmZmIi8+PC9zdmc+Cg=="
     }
   }
 }

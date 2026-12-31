@@ -27,6 +27,7 @@ pub(crate) mod newsletter_subscriber_import_previews;
 pub(crate) mod newsletter_subscriber_imports;
 pub(crate) mod newsletter_templates;
 pub(crate) mod publishing;
+pub(crate) mod publishing_account_profiles;
 pub(crate) mod publishing_account_share_requests;
 pub(crate) mod publishing_account_shares;
 pub(crate) mod publishing_accounts;

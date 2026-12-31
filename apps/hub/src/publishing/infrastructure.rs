@@ -46,6 +46,14 @@ pub(super) fn is_local_wiremock_base(base: &str) -> bool {
     configured_base(base, &[]).is_some_and(|url| is_local_host(url.host_str().unwrap_or_default()))
 }
 
+/// A member's picture as the browser may load it: a provider's `https://` URL, or an inline image
+/// from local WireMock, whose own `http://` address the browser could not reach from a container.
+pub(super) fn profile_picture(picture: Option<String>, base: &str) -> Option<String> {
+    picture.filter(|picture| {
+        picture.starts_with("https://") || (picture.starts_with("data:image/") && is_local_wiremock_base(base))
+    })
+}
+
 fn provider_base(value: Option<&str>, default: &str, allowed_hosts: &[&str]) -> Option<String> {
     let value = value.filter(|value| !value.trim().is_empty()).unwrap_or(default);
     let url = configured_base(value, allowed_hosts)?;
@@ -283,9 +291,62 @@ pub(super) async fn linkedin_exchange(
         expires_at: at.checked_add(token.expires_in)?,
         token: token.access_token,
         display_name: profile.name.filter(|name| !name.is_empty()),
-        avatar_url: profile.picture.filter(|picture| picture.starts_with("https://")),
+        avatar_url: profile_picture(profile.picture, api_base),
         scopes: token.scope.filter(|scope| !scope.is_empty()),
     })
+}
+
+/// What a provider says about a connected profile when it is asked again.
+pub(crate) enum ProfileLookup {
+    Found {
+        name: Option<String>,
+        picture: Option<String>,
+    },
+    /// The provider no longer accepts the credential: the account needs a reconnect.
+    Rejected,
+    /// The lookup did not finish, or the provider is not set up here; ask another time.
+    Unavailable,
+}
+
+/// Asks the provider for the current name and picture of a profile, with its stored credential.
+pub(crate) async fn current_profile(threads: bool, credential: &str) -> ProfileLookup {
+    let Ok(token) = laravel::crypt::decrypt_string(credential) else {
+        return ProfileLookup::Rejected;
+    };
+    let Ok(http) = client() else {
+        return ProfileLookup::Unavailable;
+    };
+    if threads {
+        return super::threads::current_profile(&http, &token).await;
+    }
+    let config = laravel::config();
+    let settings = config.section::<Publishing>();
+    let Some(api_base) = linkedin_api_base(settings.api_base_url.as_deref()) else {
+        return ProfileLookup::Unavailable;
+    };
+    linkedin_profile(&http, &api_base, &token).await
+}
+
+pub(super) async fn linkedin_profile(http: &Client, api_base: &str, token: &str) -> ProfileLookup {
+    let Some(url) = provider_endpoint(api_base, "v2/userinfo", &["api.linkedin.com"]) else {
+        return ProfileLookup::Unavailable;
+    };
+    let Ok(response) = http.get(url).bearer_auth(token).send().await else {
+        return ProfileLookup::Unavailable;
+    };
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return ProfileLookup::Rejected;
+    }
+    let Ok(response) = response.error_for_status() else {
+        return ProfileLookup::Unavailable;
+    };
+    match response.json::<UserInfo>().await {
+        Ok(profile) => ProfileLookup::Found {
+            name: profile.name.filter(|name| !name.is_empty()),
+            picture: profile_picture(profile.picture, api_base),
+        },
+        Err(_) => ProfileLookup::Unavailable,
+    }
 }
 
 pub(crate) async fn exchange(code: &str, threads: bool) -> Option<Profile> {

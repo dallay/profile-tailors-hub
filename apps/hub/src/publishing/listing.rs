@@ -231,7 +231,7 @@ pub(crate) struct Read {
 macro_rules! columns {
     () => {
         "p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-         p.visibility,p.created_by,d.scheduled_by,u.name AS author"
+         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author"
     };
 }
 // The reader sees what is shared with the workspace and their own private rows.
@@ -544,14 +544,14 @@ macro_rules! in_window_all {
 }
 const CALENDAR_POSTS: &str = in_window!(
     "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-         p.visibility,p.created_by,d.scheduled_by,u.name AS author
+         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
      JOIN users u ON u.id=p.created_by",
     " WHERE r.rank<=$7 ORDER BY d.due_at, d.post_id"
 );
 const CALENDAR_POSTS_ALL: &str = in_window_all!(
     "SELECT p.id,p.network,p.revision,p.body,(SELECT string_agg(m.media_id::text,',' ORDER BY m.position) FROM post_media m WHERE m.post_id=p.id) AS media_ids,p.idea,d.state,d.due_at,d.zone,d.external_id,d.error,d.driver,
-         p.visibility,p.created_by,d.scheduled_by,u.name AS author
+         p.visibility,p.created_by,d.scheduled_by,d.account_id,u.name AS author
      FROM ranked r JOIN posts p ON p.id=r.post_id JOIN publications d ON d.post_id=r.post_id
      JOIN users u ON u.id=p.created_by",
     " WHERE r.rank<=$6 ORDER BY d.due_at, d.post_id"

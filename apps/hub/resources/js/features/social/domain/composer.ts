@@ -26,6 +26,10 @@ export type ChannelSchedule = {
 export type ChannelMetadata = {
     network: PublishingChannelKey;
     connected: boolean;
+    /** The account the reader's posts on this channel go out through unless they pick another. */
+    account?: string | null;
+    /** Whether the reader may change that account's posting schedule. */
+    scheduleEditable?: boolean;
     driver: string;
     deliveryTarget: DeliveryTarget;
     schedule: ChannelSchedule;

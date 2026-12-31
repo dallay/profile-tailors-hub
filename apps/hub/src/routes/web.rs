@@ -9,8 +9,9 @@ use crate::http::handlers::{
     newsletter_recommendations, newsletter_resend_accounts, newsletter_segments, newsletter_senders,
     newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
     newsletter_subscriber_import_previews, newsletter_subscriber_imports, newsletter_templates, newsletters, platform,
-    publishing, publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
-    publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
+    publishing, publishing_account_profiles, publishing_account_share_requests, publishing_account_shares,
+    publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, social_logins,
+    unsplash_photos, welcome, workspaces,
 };
 use crate::http::middleware::throttle_unsubscribe;
 
@@ -273,6 +274,16 @@ pub fn routes(route: &mut Router) {
                 "/w/{workspace}/publishing/accounts/{account}/shares",
                 publishing_account_shares::store,
             );
+            route.post(
+                "/w/{workspace}/publishing/accounts/{account}/shares/delete",
+                publishing_account_shares::destroy,
+            );
+            route
+                .post(
+                    "/w/{workspace}/publishing/accounts/{account}/profile",
+                    publishing_account_profiles::store,
+                )
+                .middleware(Throttle::per_minute(30).bucket("social-account-profile"));
             route.get(
                 "/w/{workspace}/publishing/account-shares",
                 publishing_account_share_requests::index,

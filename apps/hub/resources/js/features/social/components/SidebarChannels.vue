@@ -20,7 +20,8 @@ import {
 } from '@/components/ui/sidebar';
 import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
 import { useChannelConnection } from '@/features/social/composables/useChannelConnection';
-import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import { useProfileRefresh } from '@/features/social/composables/useProfileRefresh';
+import { channelAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
 import {
     channelDisplayName,
     connectableNetworks,
@@ -46,6 +47,11 @@ const { busy, error, connect } = useChannelConnection({
     csrf: () => props.csrf,
 });
 
+const reportPicture = useProfileRefresh(
+    () => props.workspaceId,
+    () => props.csrf,
+);
+
 const settingsHref = computed(() => `/w/${props.workspaceId}/publishing?view=channels`);
 
 function channelLink(network: PublishingChannelKey): NavigationItem {
@@ -63,7 +69,7 @@ function channelLink(network: PublishingChannelKey): NavigationItem {
 const connected = computed(() =>
     props.networks.flatMap((network) => {
         if (!props.channels[network]?.connected) return [];
-        const account = ownAccount(props.accounts, network);
+        const account = channelAccount(props.accounts, network);
         const name = account?.displayName || channelDisplayName(network);
         return [{ network, account, name, link: channelLink(network) }];
     }),
@@ -126,6 +132,7 @@ const unconnected = computed(() =>
                     >
                         <ChannelAvatar
                             :avatar-url="row.account?.avatarUrl"
+                            @failed="reportPicture(row.account?.id)"
                             :health="row.account?.health ?? 'connected'"
                             :name="row.name"
                             :network="row.network"

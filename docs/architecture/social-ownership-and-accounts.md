@@ -249,6 +249,40 @@ The change is additive and reversible in this order. Each step is its own pull r
       most once, and only if a claim came first.
     - Still left for step 5c: editing a shared account's schedule, disconnecting and reconnecting
       workspace accounts from settings, and choosing the account in the composer.
+   As built in step 5c, second slice (2026-12-30): shared accounts as channels, stopping sharing,
+   and fresh profiles.
+    - **A channel posts through a default account.** When a request names no account, the post goes
+      out through the reader's own private account for the network, else through the oldest shared
+      account they may publish through (owners always, members while `members_can_publish` is on).
+      Sharing an account therefore no longer disconnects its connector's channel. The page tells the
+      reader which account that is (`channels.<network>.account`, `accounts[].posting`), the composer
+      sends it explicitly, and a scheduled post keeps the account it was scheduled through
+      (`posts[].account_id`). The posting schedule shown in Preferences is that account's;
+      `scheduleEditable` is false for a member looking at a shared account's.
+    - **Stopping sharing** (`POST …/accounts/{account}/shares/delete`) is allowed to the same people
+      who may disconnect a shared account: its connector, and owners. The account always goes back
+      to its connector, never to the owner who asked: the credential is the connector's identity.
+      In one transaction, after the workspace lock and with the account `FOR UPDATE` (the worker's
+      order), it cancels the queued and scheduled posts that someone else wrote or scheduled through
+      it, because a personal profile carries only what its connector wrote; the connector's own keep
+      their time. Its posting schedule moves back to the connector, replacing any they kept for the
+      network, and `members_can_publish` resets to off. A claim that came first still goes out once;
+      an uncertain delivery is never replayed. If the connector has connected another private
+      account for the network since, the answer is 409 until they disconnect one: a member has one
+      private account per network. A private account answers 422, another workspace 404, and a
+      member who did not connect it 403.
+    - **Profiles stay current without pages calling a provider.** `profile_checked_at` records the
+      last read of an account's name and picture. `publishing:refresh-profiles` runs hourly without
+      overlapping and claims at most 25 connected accounts read more than 7 days ago, oldest first,
+      stamping them as it claims them (`FOR UPDATE SKIP LOCKED`), so overlapping runs never ask twice
+      and a failing provider waits for the next turn. A provider that no longer accepts the
+      credential marks the account `needs_reconnect`; a reconnect since the claim wins over the
+      refresh. A picture that fails to load in the browser reports it once per tab
+      (`POST …/accounts/{account}/profile`, throttled), which makes the account due now unless it
+      was read in the last day. That is at most one provider call per account per day, and about
+      one per week in steady state. The migration only adds a nullable column and a partial index,
+      which the previous release ignores, so rolling the code back needs no schema change.
+
 6. **Per-account deliveries.** Only after accounts exist.
 
 Removing a member keeps today's rule for their private rows (deleted with the membership) and keeps

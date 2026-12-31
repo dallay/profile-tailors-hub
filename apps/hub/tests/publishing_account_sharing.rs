@@ -1066,3 +1066,246 @@ async fn racing_claims_while_an_owner_turns_the_switch_off_send_at_most_once(app
     assert_eq!(after, attempts, "nothing is left to claim");
     Ok(())
 }
+
+async fn unshare(app: &Application, user: &User, workspace: uuid::Uuid, account: uuid::Uuid) -> StatusCode {
+    app.post(format!("{}/shares/delete", account_path(workspace, account)))
+        .acting_as(user)
+        .json(json!({}))
+        .await
+        .status()
+}
+
+async fn state(post: uuid::Uuid) -> laravel::Result<String> {
+    Ok(db::table("publications")
+        .filter(col("post_id").eq(post))
+        .value::<String>("state")
+        .await?
+        .expect("state"))
+}
+
+/// The LinkedIn channel as `user` reads it on the Publishing page.
+async fn linkedin_channel(app: &Application, user: &User, workspace: uuid::Uuid) -> serde_json::Value {
+    let page = app.get(format!("/w/{workspace}/publishing")).acting_as(user).await;
+    page.assert_inertia().prop("channels").expect("channels")["linkedin"].clone()
+}
+
+#[laravel::test]
+async fn stopping_sharing_returns_the_account_to_its_connector_and_cancels_what_others_scheduled(
+    app: Application,
+) -> laravel::Result<()> {
+    let team = team(&app, "Unshare").await?;
+    assert_eq!(
+        save_schedule(&app, &team.owner, team.workspace, daily_slots(None)).await,
+        StatusCode::FOUND
+    );
+    let account = shared_account(&app, &team, true).await?;
+    let (owners, _) = draft(&app, &team.owner, team.workspace, "owners").await?;
+    let (members, _) = draft(&app, &team.member, team.workspace, "members").await?;
+    // A teammate's post the connector scheduled could not go out through a personal profile either.
+    let (handed, _) = draft(&app, &team.member, team.workspace, "handed").await?;
+    for (user, post) in [(&team.owner, owners), (&team.member, members), (&team.owner, handed)] {
+        assert_eq!(
+            send(&app, user, team.workspace, post, "schedule", Some(account)).await?,
+            StatusCode::OK
+        );
+    }
+
+    assert_eq!(
+        unshare(&app, &team.member, team.workspace, account).await,
+        StatusCode::FORBIDDEN,
+        "a member who did not connect it"
+    );
+    assert_eq!(
+        unshare(&app, &team.outsider, team.elsewhere, account).await,
+        StatusCode::NOT_FOUND,
+        "another workspace"
+    );
+    assert_eq!(
+        unshare(&app, &team.owner, team.workspace, account).await,
+        StatusCode::OK
+    );
+
+    app.assert_database_has(
+        "social_accounts",
+        json!({"id":account,"visibility":"private","connected_by":team.owner.id,"members_can_publish":false}),
+    )
+    .await;
+    assert_eq!(
+        state(owners).await?,
+        "scheduled",
+        "the connector's own post keeps its place"
+    );
+    assert_eq!(state(members).await?, "cancelled");
+    assert_eq!(state(handed).await?, "cancelled");
+    // The posting times went back with it.
+    app.assert_database_missing("social_account_schedules", json!({"account_id":account}))
+        .await;
+    app.assert_database_has(
+        "social_posting_schedules",
+        json!({"workspace_id":team.workspace,"user_id":team.owner.id,"network":"linkedin","enabled":true}),
+    )
+    .await;
+    app.assert_database_count("social_posting_schedule_slots", 14).await;
+    // A private account has nothing to stop sharing.
+    assert_eq!(
+        unshare(&app, &team.owner, team.workspace, account).await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    // Shared again, it carries the schedule along once more.
+    assert_eq!(share(&app, &team.owner, team.workspace, account).await, StatusCode::OK);
+    app.assert_database_has("social_account_schedules", json!({"account_id":account,"enabled":true}))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_stops_sharing_a_members_account_and_it_stays_the_members(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Owner unshares").await?;
+    let account = account_of(&team.member, team.workspace).await?;
+    let (_, asked) = ask(&app, &team.member, team.workspace, account).await;
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &asked["id"], true).await,
+        StatusCode::OK
+    );
+
+    assert_eq!(
+        unshare(&app, &team.owner, team.workspace, account).await,
+        StatusCode::OK
+    );
+    app.assert_database_has(
+        "social_accounts",
+        json!({"id":account,"visibility":"private","connected_by":team.member.id}),
+    )
+    .await;
+    // It is the member's personal profile again: the owner no longer reaches it.
+    let (owners, _) = draft(&app, &team.owner, team.workspace, "owners").await?;
+    assert_eq!(
+        send(&app, &team.owner, team.workspace, owners, "schedule", Some(account)).await?,
+        StatusCode::NOT_FOUND
+    );
+    let (members, _) = draft(&app, &team.member, team.workspace, "members").await?;
+    assert_eq!(
+        send(&app, &team.member, team.workspace, members, "schedule", None).await?,
+        StatusCode::OK
+    );
+    app.assert_database_has("publications", json!({"post_id":members,"account_id":account}))
+        .await;
+
+    // Its connector, a member, may stop sharing it too once an owner shared it again.
+    let (_, asked) = ask(&app, &team.member, team.workspace, account).await;
+    assert_eq!(
+        decide(&app, &team.owner, team.workspace, &asked["id"], true).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        unshare(&app, &team.member, team.workspace, account).await,
+        StatusCode::OK
+    );
+    app.assert_database_has("social_accounts", json!({"id":account,"visibility":"private"}))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn stopping_sharing_waits_while_the_connector_has_another_private_account(
+    app: Application,
+) -> laravel::Result<()> {
+    let team = team(&app, "Second profile").await?;
+    let account = shared_account(&app, &team, false).await?;
+    app.post(format!("/w/{}/publishing/connect", team.workspace))
+        .acting_as(&team.owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+
+    assert_eq!(
+        unshare(&app, &team.owner, team.workspace, account).await,
+        StatusCode::CONFLICT
+    );
+    app.assert_database_has("social_accounts", json!({"id":account,"visibility":"workspace"}))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn sharing_keeps_the_channel_connected_through_the_shared_account(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Channel").await?;
+    let account = shared_account(&app, &team, false).await?;
+
+    let owners = linkedin_channel(&app, &team.owner, team.workspace).await;
+    assert_eq!(owners["connected"], true, "{owners}");
+    assert_eq!(owners["account"], json!(account));
+    assert_eq!(owners["scheduleEditable"], true);
+    // A post that names no account goes out through the shared one.
+    let (post, _) = draft(&app, &team.owner, team.workspace, "default").await?;
+    assert_eq!(
+        send(&app, &team.owner, team.workspace, post, "schedule", None).await?,
+        StatusCode::OK
+    );
+    app.assert_database_has("publications", json!({"post_id":post,"account_id":account}))
+        .await;
+
+    // A member keeps their own profile first; without it, the shared one once the switch allows it.
+    let own = account_of(&team.member, team.workspace).await?;
+    assert_eq!(
+        linkedin_channel(&app, &team.member, team.workspace).await["account"],
+        json!(own)
+    );
+    app.post(format!("/w/{}/publishing/disconnect", team.workspace))
+        .acting_as(&team.member)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let members = linkedin_channel(&app, &team.member, team.workspace).await;
+    assert_eq!(members["connected"], false, "{members}");
+    assert_eq!(members["account"], json!(null));
+    assert_eq!(
+        switch(&app, &team.owner, team.workspace, account, true).await,
+        StatusCode::OK
+    );
+    let members = linkedin_channel(&app, &team.member, team.workspace).await;
+    assert_eq!(members["connected"], true, "{members}");
+    assert_eq!(members["account"], json!(account));
+    assert_eq!(members["scheduleEditable"], false, "a shared schedule is an owner's");
+    Ok(())
+}
+
+#[laravel::test]
+async fn racing_claims_while_sharing_stops_send_a_members_post_at_most_once(app: Application) -> laravel::Result<()> {
+    let team = team(&app, "Racing unshare").await?;
+    let account = shared_account(&app, &team, true).await?;
+    let (post, _) = draft(&app, &team.member, team.workspace, "raced-unshare").await?;
+    assert_eq!(
+        send(&app, &team.member, team.workspace, post, "schedule", Some(account)).await?,
+        StatusCode::OK
+    );
+    app.travel(2.minutes());
+    let stop = async {
+        assert_eq!(
+            unshare(&app, &team.owner, team.workspace, account).await,
+            StatusCode::OK
+        );
+    };
+    let (first, second, ()) = tokio::join!(worker::process(post), worker::process(post), stop);
+    first?;
+    second?;
+    let attempts = db::table("publication_attempts")
+        .filter(col("post_id").eq(post))
+        .count()
+        .await?;
+    assert!(attempts <= 1, "{attempts} attempts");
+    // Either a claim came first and the post went out once, or the account became private first
+    // and the member's post never reached it.
+    match state(post).await?.as_str() {
+        "published" => assert_eq!(attempts, 1),
+        "cancelled" | "failed" => assert_eq!(attempts, 0),
+        other => panic!("unexpected state {other}"),
+    }
+    worker::process(post).await?;
+    let after = db::table("publication_attempts")
+        .filter(col("post_id").eq(post))
+        .count()
+        .await?;
+    assert_eq!(after, attempts, "nothing is left to claim");
+    Ok(())
+}
