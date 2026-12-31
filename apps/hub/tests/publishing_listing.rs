@@ -551,6 +551,19 @@ async fn malformed_or_extreme_calendar_bounds_are_rejected(app: Application) -> 
             .await
             .assert_ok();
     }
+    // A week lists 50 posts a day, so it may not ask for a month-wide window: 9 days at most.
+    for good in ["from=0&to=604800&zone=UTC", "from=0&to=777600&zone=America/Sao_Paulo"] {
+        app.get(page(workspace, &format!("view=week&{good}")))
+            .acting_as(&owner)
+            .await
+            .assert_ok();
+    }
+    for bad in ["from=0&to=777601&zone=UTC", "from=0&to=3801600&zone=UTC"] {
+        app.get(page(workspace, &format!("view=week&{bad}")))
+            .acting_as(&owner)
+            .await
+            .assert_status(422);
+    }
     Ok(())
 }
 
