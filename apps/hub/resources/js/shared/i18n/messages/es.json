@@ -184,5 +184,48 @@
             "unsubscribeDescription": "Este suscriptor dejará de recibir futuras ediciones de esta publicación.",
             "unsubscribeConfirm": "Registrar baja"
         }
+    },
+    "media": {
+        "addImage": "Añadir imagen",
+        "cancel": "Cancelar",
+        "composer": {
+            "addMore": "Añadir más",
+            "images": "Imágenes",
+            "position": "Imagen {position} de {total}. Muévela con las flechas.",
+            "remove": "Quitar imagen",
+            "tooMany": "Adjunta hasta {max} imágenes.",
+            "unsplashTooltip": "Fotos gratis de Unsplash",
+            "uploading": "Subiendo…"
+        },
+        "loadingImages": "Cargando imágenes…",
+        "noImagesYet": "Todavía no hay imágenes",
+        "picker": {
+            "add": "Añadir imagen | Añadir imagen | Añadir {count} imágenes",
+            "adding": "Añadiendo…",
+            "copyNotice": "Al elegir una se copia a tu biblioteca con el crédito de su autor.",
+            "credit": "Fotos de {unsplash}.",
+            "emptyDescription": "Sube desde tu equipo o suelta imágenes aquí.",
+            "filesToUpload": "Archivos de imagen para subir",
+            "full": "No caben más imágenes.",
+            "inPost": "Añadida",
+            "library": "Biblioteca",
+            "limited": "Unsplash está saturado para este espacio. Inténtalo en unos minutos.",
+            "loadFailed": "No se pudieron cargar las imágenes.",
+            "loadMore": "Cargar más",
+            "over": "Elige como máximo {room}.",
+            "room": "Puedes añadir hasta {room} más.",
+            "searchPlaceholder": "Buscar fotos gratuitas",
+            "searching": "Buscando…",
+            "selected": "{count} seleccionadas",
+            "title": "Añadir imágenes",
+            "unavailable": "Unsplash no respondió. Inténtalo de nuevo.",
+            "uploadFromComputer": "Subir desde el equipo"
+        },
+        "retry": "Reintentar",
+        "searchUnsplash": "Buscar en Unsplash",
+        "upload": {
+            "failed": "No se pudo subir {name}. Usa JPEG o PNG de hasta 5 MiB y 4096 px por lado.",
+            "onlyImages": "Solo imágenes JPEG y PNG."
+        }
     }
 }

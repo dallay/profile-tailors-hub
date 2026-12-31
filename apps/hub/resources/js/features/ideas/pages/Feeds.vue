@@ -15,21 +15,30 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import FeedItemCard from '@/features/ideas/components/FeedItemCard.vue';
+import IdeaEditorDialog from '@/features/ideas/components/IdeaEditorDialog.vue';
 import NewFeedDialog from '@/features/ideas/components/NewFeedDialog.vue';
 import { useFeeds } from '@/features/ideas/composables/useFeeds';
-import { timeAgo, type Feed, type FeedReading } from '@/features/ideas/domain/feeds';
+import type { IdeaInput } from '@/features/ideas/composables/useIdeaBoard';
+import type { IdeaDraft, IdeaGroup, IdeaTag } from '@/features/ideas/domain/board';
+import { timeAgo, type Feed, type FeedItem, type FeedReading } from '@/features/ideas/domain/feeds';
 import { cn } from '@/lib/utils';
 import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
 
 const props = defineProps<{
     activeWorkspace: { id: string; name: string; role: string };
     reading: FeedReading;
+    /** The board's columns and tags, for filing an article as an idea. */
+    labels: { groups: IdeaGroup[]; tags: IdeaTag[] };
     csrfToken: string;
+    unsplash?: boolean;
 }>();
 
 const { t, locale } = useI18n();
 const workspaceId = computed(() => props.activeWorkspace.id);
-const { busy, error, saved, follow, unfollow, refresh, saveAsIdea } = useFeeds(workspaceId, toRef(props, 'csrfToken'));
+const { busy, error, saved, follow, unfollow, refresh, draftOf, saveIdea, createTag } = useFeeds(
+    workspaceId,
+    toRef(props, 'csrfToken'),
+);
 const base = computed(() => `/w/${workspaceId.value}/ideas/feeds`);
 // Relative times are read against the moment the page arrived.
 const now = computed(() => (props.reading ? Math.floor(Date.now() / 1000) : 0));
@@ -59,8 +68,33 @@ async function refreshAll() {
     if (await refresh()) status.value = t('ideas.feeds.refreshedNow');
 }
 
-async function save(item: FeedReading['items'][number]) {
-    if (await saveAsIdea(item)) status.value = t('ideas.feeds.savedStatus', { title: item.title });
+// "Save as idea" opens the idea editor filled from the article, to file and tag it first.
+const article = ref<FeedItem | null>(null);
+const draft = ref<IdeaDraft | null>(null);
+const editorOpen = ref(false);
+let attempt = '';
+const destinations = computed(() =>
+    [null, ...props.labels.groups].map((group) => ({
+        id: group?.id ?? null,
+        label: !group
+            ? t('ideas.groups.unassigned')
+            : (group.name ?? (group.preset ? t(`ideas.groups.${group.preset}`) : '')),
+    })),
+);
+
+function writeIdea(item: FeedItem) {
+    error.value = null;
+    article.value = item;
+    draft.value = draftOf(item);
+    attempt = `feed:${crypto.randomUUID()}`;
+    editorOpen.value = true;
+}
+
+async function save(input: IdeaInput) {
+    const item = article.value;
+    if (!item || !(await saveIdea(item, input, attempt))) return;
+    editorOpen.value = false;
+    status.value = t('ideas.feeds.savedStatus', { title: input.title || item.title });
 }
 
 const chip = (active: boolean) =>
@@ -94,7 +128,7 @@ const chip = (active: boolean) =>
             </div>
         </div>
         <p aria-live="polite" class="sr-only">{{ status }}</p>
-        <ActionAlert v-if="error && !adding" :message="error" />
+        <ActionAlert v-if="error && !adding && !editorOpen" :message="error" />
 
         <ActionEmptyState
             v-if="!reading.feeds.length"
@@ -171,11 +205,34 @@ const chip = (active: boolean) =>
             <p v-if="!reading.items.length" class="text-sm text-muted-foreground">{{ t('ideas.feeds.noArticles') }}</p>
             <ul v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                 <li v-for="item in reading.items" :key="item.id">
-                    <FeedItemCard :busy="busy" :item="item" :now="now" :saved="saved.has(item.id)" @save="save(item)" />
+                    <FeedItemCard
+                        :busy="busy"
+                        :item="item"
+                        :now="now"
+                        :saved="saved.has(item.id)"
+                        @save="writeIdea(item)"
+                    />
                 </li>
             </ul>
         </template>
 
+        <IdeaEditorDialog
+            v-model:open="editorOpen"
+            :busy="busy"
+            :can-delete="false"
+            :create-tag="createTag"
+            :csrf-token="csrfToken"
+            :destinations="destinations"
+            :draft="draft"
+            :error="editorOpen ? error : null"
+            :group-id="null"
+            :idea-id="null"
+            :load="async () => null"
+            :tags="labels.tags"
+            :unsplash="unsplash ? `/w/${workspaceId}/unsplash-photos` : undefined"
+            :workspace-id="workspaceId"
+            @save="save"
+        />
         <NewFeedDialog v-model:open="adding" :busy="busy" :error="error" @follow="submitFeed" />
         <ConfirmActionDialog
             :busy="busy"

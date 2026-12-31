@@ -184,5 +184,48 @@
             "unsubscribeDescription": "This subscriber will stop receiving future newsletter issues from this publication.",
             "unsubscribeConfirm": "Record unsubscribe"
         }
+    },
+    "media": {
+        "addImage": "Add image",
+        "cancel": "Cancel",
+        "composer": {
+            "addMore": "Add more",
+            "images": "Images",
+            "position": "Image {position} of {total}. Use the arrow keys to move it.",
+            "remove": "Remove image",
+            "tooMany": "Attach up to {max} images.",
+            "unsplashTooltip": "Free photos from Unsplash",
+            "uploading": "Uploading…"
+        },
+        "loadingImages": "Loading images…",
+        "noImagesYet": "No images yet",
+        "picker": {
+            "add": "Add image | Add image | Add {count} images",
+            "adding": "Adding…",
+            "copyNotice": "Choosing one copies it to your library with its author’s credit.",
+            "credit": "Photos from {unsplash}.",
+            "emptyDescription": "Upload from your computer, or drop images here.",
+            "filesToUpload": "Image files to upload",
+            "full": "No more images fit.",
+            "inPost": "Added",
+            "library": "Library",
+            "limited": "Unsplash is busy for this workspace. Try again in a few minutes.",
+            "loadFailed": "Could not load images.",
+            "loadMore": "Load more",
+            "over": "Choose at most {room}.",
+            "room": "You can add up to {room} more.",
+            "searchPlaceholder": "Search free photos",
+            "searching": "Searching…",
+            "selected": "{count} selected",
+            "title": "Add images",
+            "unavailable": "Unsplash did not answer. Try again.",
+            "uploadFromComputer": "Upload from computer"
+        },
+        "retry": "Retry",
+        "searchUnsplash": "Search Unsplash",
+        "upload": {
+            "failed": "{name} could not be uploaded. Use JPEG or PNG up to 5 MiB and 4096 px per side.",
+            "onlyImages": "Only JPEG and PNG images."
+        }
     }
 }

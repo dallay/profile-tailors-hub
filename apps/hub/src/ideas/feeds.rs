@@ -231,8 +231,16 @@ async fn room_for_one_more(tx: &mut Transaction<'_>, workspace: uuid::Uuid) -> l
 fn refuse<T>(failure: Failure) -> laravel::Result<T> {
     match failure {
         Failure::Blocked => invalid!(url => "That address is not on the public internet."),
-        Failure::Unreachable => invalid!(url => "That address did not answer. Check it and try again."),
-        Failure::Status => invalid!(url => "That address answered with an error."),
+        Failure::Unreachable => invalid!(url => "That site did not answer. Check the address and try again."),
+        Failure::NoSuchHost => invalid!(url => "That domain does not exist. Check the address."),
+        Failure::TimedOut => invalid!(url => "That site took too long to answer. Try again later."),
+        Failure::Status(404 | 410) => invalid!(
+            url => "There is no feed at that address any more. Paste the site's home page to look for its current feed."
+        ),
+        Failure::Status(401 | 403) => invalid!(url => "That site does not let feed readers in."),
+        Failure::Status(429) => invalid!(url => "That site is limiting requests right now. Try again later."),
+        Failure::Status(500..) => invalid!(url => "That site is having problems. Try again later."),
+        Failure::Status(_) => invalid!(url => "That address answered with an error."),
         Failure::TooLarge => invalid!(url => "That feed is too large to read."),
         Failure::NotAFeed => invalid!(url => "There is no RSS or Atom feed at that address."),
     }
@@ -257,7 +265,7 @@ async fn first_read(fetcher: Fetcher, address: &Url, now: i64) -> Result<(Url, P
 async fn body(fetcher: Fetcher, url: &Url) -> Result<(Url, String, Vec<u8>, Validators), Failure> {
     let fetched = tokio::time::timeout(FEED_DEADLINE, fetcher.get(url, &Validators::default()))
         .await
-        .map_err(|_| Failure::Unreachable)??;
+        .map_err(|_| Failure::TimedOut)??;
     match fetched {
         Fetched::Body {
             url,
@@ -265,7 +273,7 @@ async fn body(fetcher: Fetcher, url: &Url) -> Result<(Url, String, Vec<u8>, Vali
             bytes,
             validators,
         } => Ok((url, content_type, bytes, validators)),
-        Fetched::NotModified => Err(Failure::Status),
+        Fetched::NotModified => Err(Failure::Status(304)),
     }
 }
 
@@ -289,6 +297,56 @@ pub(crate) async fn unfollow(workspace: uuid::Uuid, actor: uuid::Uuid, feed: uui
         Ok(())
     })
     .await
+}
+
+/// The media library's largest image.
+const IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Copies an article's image into the workspace's media library, shared like the idea it will go
+/// on, and answers the library file. Saving the same image again answers the file already there.
+pub(crate) async fn import_image(
+    workspace: uuid::Uuid,
+    actor: uuid::Uuid,
+    item: uuid::Uuid,
+) -> laravel::Result<uuid::Uuid> {
+    let address = db::transaction(async move |tx| {
+        access::authorize(tx, workspace, actor, Lock::Shared).await?;
+        tx.query(
+            "SELECT i.image_url FROM idea_feed_items i JOIN idea_feeds f ON f.id=i.feed_id
+              WHERE i.id=$1 AND f.workspace_id=$2",
+        )
+        .bind(item)
+        .bind(workspace)
+        .scalar::<Option<String>>()
+        .await
+    })
+    .await?
+    .flatten()
+    .ok_or_else(|| laravel::abort(404))?;
+    let url = Url::parse(&address).map_err(|_| laravel::abort(404))?;
+    let fetched = tokio::time::timeout(
+        FEED_DEADLINE,
+        Fetcher::from_config()
+            .reading_up_to(IMAGE_BYTES)
+            .get(&url, &Validators::default()),
+    )
+    .await;
+    let Ok(Ok(Fetched::Body { url, bytes, .. })) = fetched else {
+        invalid!(image => "The article's image could not be read.");
+    };
+    let name = url
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .filter(|segment| !segment.is_empty() && segment.len() <= 200 && !segment.contains('\\'))
+        .unwrap_or("article-image")
+        .to_owned();
+    let author = crate::publishing::application::Author {
+        workspace,
+        user: actor,
+        threads: false,
+    };
+    // The library checks that the bytes are a JPEG or PNG image it can read.
+    Ok(crate::media::store(author, name, bytes, None).await?.id)
 }
 
 /// Reads again the workspace's feeds that were not read in the last minute; how many were read.
@@ -356,7 +414,7 @@ async fn reread(fetcher: Fetcher, feed: &Claimed, now: i64) -> Result<Option<(Pa
     };
     let fetched = tokio::time::timeout(FEED_DEADLINE, fetcher.get(&url, &validators))
         .await
-        .map_err(|_| Failure::Unreachable)??;
+        .map_err(|_| Failure::TimedOut)??;
     match fetched {
         Fetched::NotModified => Ok(None),
         Fetched::Body {
