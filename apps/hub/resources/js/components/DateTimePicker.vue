@@ -3,28 +3,29 @@ import { CalendarDate, parseDate } from '@internationalized/date';
 import { CalendarIcon, X } from '@lucide/vue';
 import type { DateValue } from 'reka-ui';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { t } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
 /** A wall time as `YYYY-MM-DDTHH:mm`, the same value a datetime-local input holds, or ''. */
 const model = defineModel<string>({ required: true });
 const props = defineProps<{ id?: string; label: string; disabled?: boolean; defaultTime?: string }>();
+const { t, locale: currentLocale } = useI18n();
 
 const open = ref(false);
 const day = computed(() => model.value.slice(0, 10));
 const time = computed(() => model.value.slice(11, 16) || props.defaultTime || '09:00');
 const date = computed<DateValue | undefined>(() => (day.value ? parseDate(day.value) : undefined));
-const locale = computed(() => t('en-US', 'es-ES'));
+const locale = computed(() => (currentLocale.value === 'es' ? 'es-ES' : 'en-US'));
 const summary = computed(() =>
     day.value
         ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' }).format(
               date.value!.toDate('UTC'),
           )
-        : t('Pick a date', 'Elige una fecha'),
+        : t('common.dateTimePicker.pickDate'),
 );
 
 function pickDay(value: DateValue | undefined) {
@@ -64,7 +65,7 @@ function pickTime(value: string | number) {
             </PopoverContent>
         </Popover>
         <Input
-            :aria-label="t('Time', 'Hora')"
+            :aria-label="t('common.dateTimePicker.time')"
             :disabled="disabled || !day"
             :model-value="time"
             class="w-28 appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
@@ -74,7 +75,7 @@ function pickTime(value: string | number) {
         />
         <Button
             v-if="day"
-            :aria-label="t('Clear date', 'Quitar fecha')"
+            :aria-label="t('common.dateTimePicker.clearDate')"
             :disabled="disabled"
             size="icon"
             variant="ghost"

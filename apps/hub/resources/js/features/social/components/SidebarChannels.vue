@@ -57,7 +57,7 @@ const settingsHref = computed(() => `/w/${props.workspaceId}/publishing?view=cha
 function channelLink(network: PublishingChannelKey): NavigationItem {
     return {
         id: network,
-        label: [channelDisplayName(network), channelDisplayName(network)],
+        label: channelDisplayName(network),
         href: `/w/${props.workspaceId}/publishing?network=${network}`,
         icon: 'send',
         matchQuery: { network },

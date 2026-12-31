@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +15,6 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Publication } from '@/components/newsletters/workspace';
 import NewsletterIssuePreview from '@/components/newsletters/NewsletterIssuePreview.vue';
-import { language, t } from '@/lib/locale';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 
 type DeliveryCounts = { sent: number; pending: number; uncertain: number; suppressed: number; failed: number };
@@ -45,10 +45,11 @@ const props = defineProps<{
     activePublication: Publication;
     campaign: CampaignDetail;
 }>();
+const { t, locale } = useI18n();
 
 const isDraft = computed(() => props.campaign.state === 'draft');
 const listTab = computed(() => (isDraft.value ? 'drafts' : 'issues'));
-const listLabel = computed(() => (isDraft.value ? t('Drafts', 'Borradores') : t('Issues', 'Ediciones')));
+const listLabel = computed(() => (isDraft.value ? t('newsletters.tabs.drafts') : t('newsletters.tabs.issues')));
 const listUrl = computed(
     () => `/w/${props.activeWorkspace.id}/newsletters?publicationId=${props.activePublication.id}&tab=${listTab.value}`,
 );
@@ -56,22 +57,20 @@ const reviewUrl = computed(
     () =>
         `/w/${props.activeWorkspace.id}/newsletters/campaigns/${props.campaign.id}/review?publicationId=${props.activePublication.id}`,
 );
-const stateLabel = computed(() => (isDraft.value ? t('Draft', 'Borrador') : t('Queued', 'En cola')));
+const stateLabel = computed(() => (isDraft.value ? t('newsletters.posts.draft') : t('newsletters.posts.queued')));
 const stateVariant = computed(() => (isDraft.value ? 'outline' : 'secondary'));
 
 const formatTime = (seconds: number) =>
-    new Intl.DateTimeFormat(language.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
-        new Date(seconds * 1000),
-    );
+    new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(seconds * 1000));
 
 const deliveryRows = computed(() => {
     const counts = props.campaign.deliveries;
     return [
-        { id: 'sent', label: t('Accepted for delivery', 'Aceptados para entrega'), value: counts.sent },
-        { id: 'pending', label: t('Pending', 'Pendientes'), value: counts.pending },
-        { id: 'uncertain', label: t('Uncertain', 'Inciertos'), value: counts.uncertain },
-        { id: 'failed', label: t('Failed', 'Fallidos'), value: counts.failed },
-        { id: 'suppressed', label: t('Suppressed', 'Excluidos'), value: counts.suppressed },
+        { id: 'sent', label: t('newsletters.overview.acceptedForDelivery'), value: counts.sent },
+        { id: 'pending', label: t('newsletters.overview.pending'), value: counts.pending },
+        { id: 'uncertain', label: t('newsletters.overview.uncertain'), value: counts.uncertain },
+        { id: 'failed', label: t('newsletters.overview.failed'), value: counts.failed },
+        { id: 'suppressed', label: t('newsletters.overview.suppressed'), value: counts.suppressed },
     ];
 });
 </script>
@@ -98,11 +97,11 @@ const deliveryRows = computed(() => {
                 <Badge :variant="stateVariant">{{ stateLabel }}</Badge>
             </div>
             <p class="text-sm text-muted-foreground">
-                {{ activePublication.name }} · {{ t('Revision', 'Revisión') }} {{ campaign.revision }}
+                {{ activePublication.name }} · {{ t('newsletters.campaign.revision') }} {{ campaign.revision }}
             </p>
             <div v-if="isDraft">
                 <Button as-child>
-                    <Link :href="reviewUrl">{{ t('Review before sending', 'Revisar antes de enviar') }}</Link>
+                    <Link :href="reviewUrl">{{ t('newsletters.campaign.reviewBeforeSending') }}</Link>
                 </Button>
             </div>
         </header>
@@ -112,19 +111,9 @@ const deliveryRows = computed(() => {
 
             <Card>
                 <CardHeader>
-                    <CardTitle as="h2">{{ t('Delivery', 'Entrega') }}</CardTitle>
-                    <CardDescription v-if="isDraft">{{
-                        t(
-                            'Not sent. Delivery counts appear once an owner sends the issue.',
-                            'Sin enviar. Los recuentos de entrega aparecen cuando un propietario envía la edición.',
-                        )
-                    }}</CardDescription>
-                    <CardDescription v-else>{{
-                        t(
-                            'Uncertain deliveries got no clear answer from the email provider and are never resent automatically.',
-                            'Las entregas inciertas no recibieron una respuesta clara del proveedor de correo y nunca se reenvían automáticamente.',
-                        )
-                    }}</CardDescription>
+                    <CardTitle as="h2">{{ t('newsletters.campaign.delivery') }}</CardTitle>
+                    <CardDescription v-if="isDraft">{{ t('newsletters.campaign.notSent') }}</CardDescription>
+                    <CardDescription v-else>{{ t('newsletters.campaign.uncertainDelivery') }}</CardDescription>
                 </CardHeader>
                 <CardContent v-if="!isDraft">
                     <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -138,39 +127,34 @@ const deliveryRows = computed(() => {
 
             <Card v-if="campaign.confirmation">
                 <CardHeader>
-                    <CardTitle as="h2">{{ t('Send confirmation', 'Confirmación de envío') }}</CardTitle>
-                    <CardDescription>{{
-                        t(
-                            'What the owner confirmed. The issue goes out from this sender even if the publication sender changes later.',
-                            'Lo que confirmó el propietario. La edición sale de este remitente aunque el remitente de la publicación cambie después.',
-                        )
-                    }}</CardDescription>
+                    <CardTitle as="h2">{{ t('newsletters.campaign.sendConfirmation') }}</CardTitle>
+                    <CardDescription>{{ t('newsletters.campaign.confirmationDescription') }}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <dl class="grid gap-3 text-sm sm:grid-cols-2" data-testid="newsletter-confirmation">
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Confirmed', 'Confirmado') }}</dt>
+                            <dt class="text-muted-foreground">{{ t('newsletters.campaign.confirmed') }}</dt>
                             <dd>
                                 {{ formatTime(campaign.confirmation.at)
                                 }}<template v-if="campaign.confirmation.by"> · {{ campaign.confirmation.by }}</template>
                             </dd>
                         </div>
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Recipients', 'Destinatarios') }}</dt>
+                            <dt class="text-muted-foreground">{{ t('newsletters.campaign.recipients') }}</dt>
                             <dd class="tabular-nums">{{ campaign.confirmation.recipients }}</dd>
                         </div>
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Sender', 'Remitente') }}</dt>
+                            <dt class="text-muted-foreground">{{ t('newsletters.campaign.sender') }}</dt>
                             <dd class="break-words">
                                 {{
                                     campaign.confirmation.senderEmail
                                         ? `${campaign.confirmation.senderName} <${campaign.confirmation.senderEmail}>`
-                                        : t('Platform default sender', 'Remitente predeterminado de la plataforma')
+                                        : t('newsletters.campaign.platformSender')
                                 }}
                             </dd>
                         </div>
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Reviewed revision', 'Revisión revisada') }}</dt>
+                            <dt class="text-muted-foreground">{{ t('newsletters.campaign.reviewedRevision') }}</dt>
                             <dd class="tabular-nums">{{ campaign.confirmation.revision }}</dd>
                         </div>
                     </dl>
@@ -179,16 +163,16 @@ const deliveryRows = computed(() => {
 
             <Card>
                 <CardHeader>
-                    <CardTitle as="h2">{{ t('History', 'Historial') }}</CardTitle>
+                    <CardTitle as="h2">{{ t('newsletters.campaign.history') }}</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <dl class="grid gap-2 text-sm sm:grid-cols-2">
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Created', 'Creado') }}</dt>
+                            <dt class="text-muted-foreground">{{ t('newsletters.campaign.created') }}</dt>
                             <dd>{{ formatTime(campaign.createdAt) }}</dd>
                         </div>
                         <div>
-                            <dt class="text-muted-foreground">{{ t('Last changed', 'Último cambio') }}</dt>
+                            <dt class="text-muted-foreground">{{ t('newsletters.campaign.lastChanged') }}</dt>
                             <dd>{{ formatTime(campaign.updatedAt) }}</dd>
                         </div>
                     </dl>

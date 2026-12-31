@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, toRefs, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { t } from '@/lib/locale';
 import { useNewsletterWorkspace, type SubscriberImportJob, type SubscriberImportPreview } from './workspace';
 
 const workspace = useNewsletterWorkspace();
+const { t } = useI18n();
 const { path } = workspace;
 const { activePublication, csrfToken, subscriberImports } = toRefs(workspace.props);
 
@@ -118,10 +119,7 @@ function extractErrors(payload: unknown): { message: string; fields: Record<stri
         }
     }
     return {
-        message: t(
-            'Could not process the CSV request. Check the fields and try again.',
-            'No se pudo procesar la solicitud CSV. Revisa los campos e inténtalo de nuevo.',
-        ),
+        message: t('newsletters.subscriberImport.requestError'),
         fields,
     };
 }
@@ -168,10 +166,7 @@ async function runPreview() {
         emailColumn.value = previewData.emailColumn;
         statusColumn.value = previewData.statusColumn ?? '__none__';
     } catch {
-        errorMessage.value = t(
-            'Network error while previewing the CSV file.',
-            'Error de red al previsualizar el archivo CSV.',
-        );
+        errorMessage.value = t('newsletters.subscriberImport.previewNetworkError');
     } finally {
         previewing.value = false;
     }
@@ -215,14 +210,11 @@ async function commitImport() {
         resetPreview();
         statusNotice.value =
             job.status === 'completed'
-                ? t('CSV import completed.', 'Importación CSV completada.')
-                : t('CSV import queued in the background.', 'Importación CSV puesta en cola en segundo plano.');
+                ? t('newsletters.subscriberImport.completed')
+                : t('newsletters.subscriberImport.queued');
         router.reload({ only: ['subscribers', 'subscriberImports'] });
     } catch {
-        errorMessage.value = t(
-            'Network error while starting the CSV import.',
-            'Error de red al iniciar la importación CSV.',
-        );
+        errorMessage.value = t('newsletters.subscriberImport.startNetworkError');
     } finally {
         committing.value = false;
     }
@@ -266,15 +258,15 @@ async function downloadErrors(job: SubscriberImportJob) {
 }
 
 function statusLabel(status: SubscriberImportJob['status']) {
-    const labels: Record<SubscriberImportJob['status'], [string, string]> = {
-        previewed: ['Previewed', 'Previsualizado'],
-        queued: ['Queued', 'En cola'],
-        running: ['Running', 'En curso'],
-        completed: ['Completed', 'Completado'],
-        failed: ['Failed', 'Fallido'],
-        expired: ['Expired', 'Expirado'],
+    const labels: Record<SubscriberImportJob['status'], string> = {
+        previewed: 'newsletters.subscriberImport.status.previewed',
+        queued: 'newsletters.subscriberImport.status.queued',
+        running: 'newsletters.subscriberImport.status.running',
+        completed: 'newsletters.subscriberImport.status.completed',
+        failed: 'newsletters.subscriberImport.status.failed',
+        expired: 'newsletters.subscriberImport.status.expired',
     };
-    return t(...labels[status]);
+    return t(labels[status]);
 }
 
 function statusVariant(status: SubscriberImportJob['status']): 'default' | 'secondary' | 'destructive' | 'outline' {
@@ -284,16 +276,16 @@ function statusVariant(status: SubscriberImportJob['status']): 'default' | 'seco
 }
 
 function reasonLabel(reason: string) {
-    const labels: Record<string, [string, string]> = {
-        duplicate_in_file: ['Duplicate in file', 'Duplicado en archivo'],
-        existing_subscriber: ['Existing subscriber', 'Suscriptor existente'],
-        unsubscribed: ['Unsubscribed in publication', 'Dado de baja en la publicación'],
-        globally_suppressed: ['Globally suppressed', 'Suprimido globalmente'],
-        non_sendable_status: ['Non-sendable status', 'Estado no enviable'],
-        invalid_email: ['Invalid email', 'Correo inválido'],
+    const labels: Record<string, string> = {
+        duplicate_in_file: 'newsletters.subscriberImport.reasons.duplicateInFile',
+        existing_subscriber: 'newsletters.subscriberImport.reasons.existingSubscriber',
+        unsubscribed: 'newsletters.subscriberImport.reasons.unsubscribed',
+        globally_suppressed: 'newsletters.subscriberImport.reasons.globallySuppressed',
+        non_sendable_status: 'newsletters.subscriberImport.reasons.nonSendableStatus',
+        invalid_email: 'newsletters.subscriberImport.reasons.invalidEmail',
     };
-    const match = labels[reason];
-    return match ? t(...match) : reason;
+    const key = labels[reason];
+    return key ? t(key) : reason;
 }
 
 function toggleErrors(jobId: string) {
@@ -304,14 +296,9 @@ function toggleErrors(jobId: string) {
 <template>
     <Card class="max-w-2xl">
         <CardHeader>
-            <CardTitle>{{ t('Import subscribers from CSV', 'Importar suscriptores desde CSV') }}</CardTitle>
+            <CardTitle>{{ t('newsletters.subscriberImport.title') }}</CardTitle>
             <CardDescription>
-                {{
-                    t(
-                        'Preview changes first, confirm batch consent, and import in the background. Opted-out and suppressed addresses are never reactivated, and zero emails are sent.',
-                        'Previsualiza los cambios primero, confirma el consentimiento del lote e importa en segundo plano. Las direcciones dadas de baja o suprimidas nunca se reactivan y no se envía ningún correo.',
-                    )
-                }}
+                {{ t('newsletters.subscriberImport.description') }}
             </CardDescription>
         </CardHeader>
         <CardContent class="grid gap-4">
@@ -325,7 +312,7 @@ function toggleErrors(jobId: string) {
             <div class="grid gap-3">
                 <div class="grid gap-1 text-sm">
                     <label for="csv-import-file" class="font-medium">
-                        {{ t('CSV file (max 2 MB, 5,000 rows)', 'Archivo CSV (máx. 2 MB, 5,000 filas)') }}
+                        {{ t('newsletters.subscriberImport.file') }}
                     </label>
                     <input
                         id="csv-import-file"
@@ -344,7 +331,7 @@ function toggleErrors(jobId: string) {
                 <div v-if="preview" class="grid gap-3 sm:grid-cols-2">
                     <div class="grid gap-1 text-sm">
                         <label for="csv-import-email-column" class="font-medium">
-                            {{ t('Email column', 'Columna de correo') }}
+                            {{ t('newsletters.subscriberImport.emailColumn') }}
                         </label>
                         <select
                             id="csv-import-email-column"
@@ -362,7 +349,7 @@ function toggleErrors(jobId: string) {
                     </div>
                     <div class="grid gap-1 text-sm">
                         <label for="csv-import-status-column" class="font-medium">
-                            {{ t('Status column (optional)', 'Columna de estado (opcional)') }}
+                            {{ t('newsletters.subscriberImport.statusColumn') }}
                         </label>
                         <select
                             id="csv-import-status-column"
@@ -370,7 +357,7 @@ function toggleErrors(jobId: string) {
                             :disabled="previewing || committing"
                             class="rounded-md border bg-background p-2 text-sm"
                         >
-                            <option value="__none__">{{ t('None', 'Ninguna') }}</option>
+                            <option value="__none__">{{ t('newsletters.subscriberImport.none') }}</option>
                             <option v-for="header in preview.headers" :key="header" :value="header">
                                 {{ header }}
                             </option>
@@ -390,10 +377,10 @@ function toggleErrors(jobId: string) {
                     >
                         {{
                             previewing
-                                ? t('Analyzing CSV…', 'Analizando CSV…')
+                                ? t('newsletters.subscriberImport.analyzing')
                                 : preview
-                                  ? t('Update dry-run preview', 'Actualizar vista previa')
-                                  : t('Preview CSV', 'Previsualizar CSV')
+                                  ? t('newsletters.subscriberImport.updatePreview')
+                                  : t('newsletters.subscriberImport.preview')
                         }}
                     </Button>
                     <Button
@@ -403,7 +390,7 @@ function toggleErrors(jobId: string) {
                         :disabled="previewing || committing"
                         @click="resetPreview"
                     >
-                        {{ t('Cancel', 'Cancelar') }}
+                        {{ t('newsletters.subscriberImport.cancel') }}
                     </Button>
                 </div>
             </div>
@@ -411,56 +398,61 @@ function toggleErrors(jobId: string) {
             <div v-if="preview" class="grid gap-4 rounded-lg border p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="font-semibold">
-                        {{ t('Dry-run preview', 'Vista previa en seco') }} · {{ preview.fileName }}
+                        {{ t('newsletters.subscriberImport.dryRunPreview') }} · {{ preview.fileName }}
                     </h3>
                     <span class="text-xs text-muted-foreground">
-                        {{ t('No subscribers have been written yet.', 'Aún no se ha guardado ningún suscriptor.') }}
+                        {{ t('newsletters.subscriberImport.notWrittenYet') }}
                     </span>
                 </div>
 
                 <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Eligible', 'Elegibles') }}</dt>
+                        <dt class="text-xs text-muted-foreground">{{ t('newsletters.subscriberImport.eligible') }}</dt>
                         <dd class="text-base font-semibold">{{ preview.counts.eligible }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Duplicate in file', 'Duplicados') }}</dt>
+                        <dt class="text-xs text-muted-foreground">
+                            {{ t('newsletters.subscriberImport.duplicateInFile') }}
+                        </dt>
                         <dd class="text-base font-semibold">{{ preview.counts.duplicateInFile }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Existing', 'Existentes') }}</dt>
+                        <dt class="text-xs text-muted-foreground">{{ t('newsletters.subscriberImport.existing') }}</dt>
                         <dd class="text-base font-semibold">{{ preview.counts.existingSubscriber }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Unsubscribed', 'Dados de baja') }}</dt>
+                        <dt class="text-xs text-muted-foreground">
+                            {{ t('newsletters.subscriberImport.unsubscribed') }}
+                        </dt>
                         <dd class="text-base font-semibold">{{ preview.counts.unsubscribed }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Suppressed', 'Suprimidos') }}</dt>
+                        <dt class="text-xs text-muted-foreground">
+                            {{ t('newsletters.subscriberImport.suppressed') }}
+                        </dt>
                         <dd class="text-base font-semibold">{{ preview.counts.globallySuppressed }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Non-sendable', 'No enviables') }}</dt>
+                        <dt class="text-xs text-muted-foreground">
+                            {{ t('newsletters.subscriberImport.nonSendable') }}
+                        </dt>
                         <dd class="text-base font-semibold">{{ preview.counts.nonSendableStatus }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Invalid email', 'Inválidos') }}</dt>
+                        <dt class="text-xs text-muted-foreground">
+                            {{ t('newsletters.subscriberImport.invalidEmail') }}
+                        </dt>
                         <dd class="text-base font-semibold">{{ preview.counts.invalidEmail }}</dd>
                     </div>
                     <div class="rounded-md border p-2">
-                        <dt class="text-xs text-muted-foreground">{{ t('Total rows', 'Total filas') }}</dt>
+                        <dt class="text-xs text-muted-foreground">{{ t('newsletters.subscriberImport.totalRows') }}</dt>
                         <dd class="text-base font-semibold">{{ preview.counts.total }}</dd>
                     </div>
                 </dl>
 
                 <div v-if="preview.rowErrors.length" class="grid gap-1">
                     <p class="text-xs font-medium text-muted-foreground">
-                        {{
-                            t(
-                                `Excluded or invalid rows (${preview.rowErrors.length})`,
-                                `Filas excluidas o inválidas (${preview.rowErrors.length})`,
-                            )
-                        }}
+                        {{ t('newsletters.subscriberImport.excludedRows', { count: preview.rowErrors.length }) }}
                     </p>
                     <ul class="max-h-40 divide-y overflow-y-auto rounded-md border text-xs">
                         <li
@@ -469,7 +461,8 @@ function toggleErrors(jobId: string) {
                             class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5"
                         >
                             <span class="break-all">
-                                {{ t('Row', 'Fila') }} {{ rowError.row }}: {{ rowError.email || '—' }}
+                                {{ t('newsletters.subscriberImport.row', { row: rowError.row }) }}:
+                                {{ rowError.email || '—' }}
                             </span>
                             <span class="text-muted-foreground">{{ reasonLabel(rowError.reason) }}</span>
                         </li>
@@ -479,7 +472,7 @@ function toggleErrors(jobId: string) {
                 <div class="grid gap-3 border-t pt-3">
                     <div class="grid gap-1 text-sm">
                         <label for="csv-import-consent-source" class="font-medium">
-                            {{ t('Batch consent statement', 'Declaración de consentimiento del lote') }}
+                            {{ t('newsletters.subscriberImport.consentStatement') }}
                         </label>
                         <input
                             id="csv-import-consent-source"
@@ -488,12 +481,7 @@ function toggleErrors(jobId: string) {
                             maxlength="500"
                             :disabled="committing"
                             class="rounded-md border bg-background p-2 text-sm"
-                            :placeholder="
-                                t(
-                                    'Describe how and when these subscribers gave permission (e.g. Ghost opt-in export)',
-                                    'Describe cómo y cuándo dieron permiso estos suscriptores (p. ej. exportación opt-in de Ghost)',
-                                )
-                            "
+                            :placeholder="t('newsletters.subscriberImport.consentPlaceholder')"
                         />
                         <p v-if="fieldErrors.consent_source" role="alert" class="text-sm text-destructive">
                             {{ fieldErrors.consent_source }}
@@ -509,12 +497,7 @@ function toggleErrors(jobId: string) {
                             class="mt-1"
                         />
                         <label for="csv-import-confirmed">
-                            {{
-                                t(
-                                    'I confirm I have permission to send newsletters to all eligible contacts in this batch. An "active" status in the CSV is not proof of consent on its own.',
-                                    'Confirmo que tengo permiso para enviar boletines a todos los contactos elegibles de este lote. Un estado "active" en el CSV no es prueba de consentimiento por sí solo.',
-                                )
-                            }}
+                            {{ t('newsletters.subscriberImport.consentConfirmation') }}
                         </label>
                     </div>
                     <p v-if="fieldErrors.confirmed" role="alert" class="text-sm text-destructive">
@@ -527,8 +510,8 @@ function toggleErrors(jobId: string) {
                     <Button type="button" class="w-fit" :disabled="committing" @click="commitImport">
                         {{
                             committing
-                                ? t('Starting import…', 'Iniciando importación…')
-                                : t('Confirm and start import', 'Confirmar e iniciar importación')
+                                ? t('newsletters.subscriberImport.starting')
+                                : t('newsletters.subscriberImport.confirmStart')
                         }}
                     </Button>
                 </div>
@@ -537,7 +520,7 @@ function toggleErrors(jobId: string) {
             <div class="grid gap-2 border-t pt-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-sm font-semibold">
-                        {{ t('Recent CSV imports', 'Importaciones CSV recientes') }}
+                        {{ t('newsletters.subscriberImport.recentImports') }}
                     </h3>
                     <Button
                         type="button"
@@ -546,12 +529,16 @@ function toggleErrors(jobId: string) {
                         :disabled="refreshing"
                         @click="refreshJobs(false)"
                     >
-                        {{ refreshing ? t('Refreshing…', 'Actualizando…') : t('Refresh', 'Actualizar') }}
+                        {{
+                            refreshing
+                                ? t('newsletters.subscriberImport.refreshing')
+                                : t('newsletters.subscriberImport.refresh')
+                        }}
                     </Button>
                 </div>
 
                 <p v-if="!jobs.length" class="text-sm text-muted-foreground">
-                    {{ t('No CSV imports yet.', 'Todavía no hay importaciones CSV.') }}
+                    {{ t('newsletters.subscriberImport.noImports') }}
                 </p>
 
                 <div v-else class="divide-y rounded-lg border">
@@ -560,15 +547,18 @@ function toggleErrors(jobId: string) {
                             <div class="min-w-0">
                                 <p class="break-all font-medium">{{ job.fileName }}</p>
                                 <p class="text-xs text-muted-foreground">
-                                    {{ job.counts.imported }} {{ t('imported', 'importados') }} ·
-                                    {{ job.counts.processed }}/{{ job.counts.eligible }}
-                                    {{ t('processed', 'procesados') }} ·
-                                    {{ job.counts.duplicateInFile + job.counts.existingSubscriber }}
-                                    {{ t('duplicates/existing', 'duplicados/existentes') }} ·
-                                    {{ job.counts.unsubscribed + job.counts.globallySuppressed }}
-                                    {{ t('unsubscribed/suppressed', 'bajas/suprimidos') }} ·
-                                    {{ job.counts.nonSendableStatus + job.counts.invalidEmail }}
-                                    {{ t('excluded/invalid', 'excluidos/inválidos') }}
+                                    {{
+                                        t('newsletters.subscriberImport.jobSummary', {
+                                            imported: job.counts.imported,
+                                            processed: job.counts.processed,
+                                            eligible: job.counts.eligible,
+                                            duplicateExisting:
+                                                job.counts.duplicateInFile + job.counts.existingSubscriber,
+                                            unsubscribedSuppressed:
+                                                job.counts.unsubscribed + job.counts.globallySuppressed,
+                                            excludedInvalid: job.counts.nonSendableStatus + job.counts.invalidEmail,
+                                        })
+                                    }}
                                 </p>
                             </div>
                             <Badge :variant="statusVariant(job.status)">{{ statusLabel(job.status) }}</Badge>
@@ -578,15 +568,14 @@ function toggleErrors(jobId: string) {
                             <Button type="button" size="sm" variant="outline" @click="toggleErrors(job.id)">
                                 {{
                                     expandedJobId === job.id
-                                        ? t('Hide row errors', 'Ocultar errores por fila')
-                                        : t(
-                                              `View row errors (${job.rowErrorCount})`,
-                                              `Ver errores por fila (${job.rowErrorCount})`,
-                                          )
+                                        ? t('newsletters.subscriberImport.hideRowErrors')
+                                        : t('newsletters.subscriberImport.viewRowErrors', {
+                                              count: job.rowErrorCount,
+                                          })
                                 }}
                             </Button>
                             <Button type="button" size="sm" variant="outline" @click="downloadErrors(job)">
-                                {{ t('Download errors CSV', 'Descargar CSV de errores') }}
+                                {{ t('newsletters.subscriberImport.downloadErrors') }}
                             </Button>
                         </div>
 
@@ -600,7 +589,8 @@ function toggleErrors(jobId: string) {
                                 class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5"
                             >
                                 <span class="break-all">
-                                    {{ t('Row', 'Fila') }} {{ rowError.row }}: {{ rowError.email || '—' }}
+                                    {{ t('newsletters.subscriberImport.row', { row: rowError.row }) }}:
+                                    {{ rowError.email || '—' }}
                                 </span>
                                 <span class="text-muted-foreground">{{ reasonLabel(rowError.reason) }}</span>
                             </li>

@@ -43,8 +43,8 @@ test('form control primitives expose IDs for label association', () => {
 test('calendar month and year selectors have localized accessible names', () => {
     const calendar = source('../../resources/js/components/ui/calendar/Calendar.vue');
 
-    assert.match(calendar, /t\('Month', 'Mes'\)/);
-    assert.match(calendar, /t\('Year', 'Año'\)/);
+    assert.match(calendar, /t\('common\.calendar\.month'\)/);
+    assert.match(calendar, /t\('common\.calendar\.year'\)/);
 });
 
 test('hidden media upload input is associated with its visible label', () => {

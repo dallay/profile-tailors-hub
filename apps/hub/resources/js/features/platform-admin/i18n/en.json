@@ -1,0 +1,50 @@
+{
+    "title": "Platform administration",
+    "description": "Review early access, accounts and operator activity.",
+    "updateError": "Could not update the entry. Refresh and try again.",
+    "notRecorded": "Not recorded",
+    "tabs": {
+        "accounts": "Accounts",
+        "audit": "Audit",
+        "waitlist": "Waitlist",
+        "deliveries": "Newsletter delivery"
+    },
+    "status": {
+        "invited": "Invited",
+        "waiting": "Waiting"
+    },
+    "waitlist": {
+        "empty": "No waitlist entries yet.",
+        "marketingRequest": "marketing request",
+        "received": "received",
+        "notReceived": "not received",
+        "markInvited": "Mark invited",
+        "markWaiting": "Mark waiting",
+        "delete": "Delete",
+        "limitNotice": "Showing the latest 200 records. Marking invited does not send an invitation."
+    },
+    "accounts": {
+        "verified": "verified",
+        "unverified": "unverified",
+        "administrator": "platform administrator"
+    },
+    "audit": {
+        "empty": "No activity yet."
+    },
+    "delivery": {
+        "description": "Current delivery states across all workspaces. Refresh to update.",
+        "pending": "Pending",
+        "sending": "Sending",
+        "staleSending": "Sending over 5 minutes",
+        "uncertain": "Uncertain",
+        "ambiguous": "Ambiguous matches",
+        "failed": "Failed",
+        "suppressed": "Suppressed",
+        "oldestUncertainClaim": "Oldest uncertain claim",
+        "lastStarted": "Last dispatch started",
+        "lastCompleted": "Last dispatch completed",
+        "lastError": "Last dispatch error",
+        "warning": "A completed dispatch does not mean every message was delivered. Never automatically resend an uncertain delivery.",
+        "unavailable": "Newsletter delivery health is temporarily unavailable."
+    }
+}

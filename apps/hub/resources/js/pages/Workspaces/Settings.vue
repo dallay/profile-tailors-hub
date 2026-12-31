@@ -2,6 +2,7 @@
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { Ellipsis } from '@lucide/vue';
+import { useI18n } from 'vue-i18n';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -20,7 +21,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import WorkspaceShell from './WorkspaceShell.vue';
 import { message, post } from '@/lib/workspace-requests';
-import { t } from '@/lib/locale';
 import { workspaceRoleLabel } from '@/lib/workspace-roles';
 
 const props = defineProps<{
@@ -45,6 +45,7 @@ const success = ref('');
 const busy = ref(false);
 const tab = ref('general');
 const confirmOpen = ref(false);
+const { t } = useI18n();
 const confirmation = ref<{ title: string; detail: string; data: FormData }>();
 const confirmVariant = computed(() => (confirmation.value?.data.action === 'transfer' ? 'default' : 'destructive'));
 
@@ -95,7 +96,7 @@ async function submit(path: string, data: FormData) {
             email.value = '';
             router.reload();
         } else if (result.next === '/workspaces/' + id) {
-            success.value = t('Workspace updated.', 'Espacio de trabajo actualizado.');
+            success.value = t('workspaces.settings.updated');
             router.reload();
         } else if (result.next) {
             router.visit(result.next);
@@ -112,7 +113,7 @@ function applyConfirmation() {
     if (!confirmation.value) return;
     const data = confirmation.value.data;
     if (data.action === 'delete' && !password.value) {
-        error.value = t('Enter your current password.', 'Escribe tu contraseña actual.');
+        error.value = t('workspaces.settings.enterCurrentPassword');
         return;
     }
     void submit('/actions', data.action === 'delete' ? { ...data, password: password.value } : data);
@@ -124,35 +125,29 @@ function invitationState(invitation: { state: string; expires_at: number }) {
 
 function invitationLabel(invitation: { state: string; expires_at: number }) {
     const state = invitationState(invitation);
-    const labels: Record<string, [string, string]> = {
-        accepted: ['Accepted', 'Aceptada'],
-        expired: ['Expired', 'Vencida'],
-        pending: ['Pending', 'Pendiente'],
-        revoked: ['Revoked', 'Revocada'],
+    const labels: Record<string, string> = {
+        accepted: 'workspaces.invitations.accepted',
+        expired: 'workspaces.invitations.expired',
+        pending: 'workspaces.invitations.pending',
+        revoked: 'workspaces.invitations.revoked',
     };
     const label = labels[state];
-    return label ? t(...label) : state;
+    return label ? t(label) : state;
 }
 </script>
 
 <template>
-    <WorkspaceShell :title="workspace.name" :section="t('Workspace settings', 'Configuración del espacio')">
+    <WorkspaceShell :title="workspace.name" :section="t('workspaces.settings.title')">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="flex min-w-0 flex-col gap-1">
                 <h1 class="text-2xl font-semibold break-words">{{ workspace.name }}</h1>
                 <p class="text-sm text-muted-foreground">
-                    {{
-                        workspace.personal
-                            ? t('Personal workspace', 'Espacio personal')
-                            : t('Team workspace', 'Espacio de equipo')
-                    }}
+                    {{ workspace.personal ? t('workspaces.settings.personal') : t('workspaces.settings.team') }}
                     ·
-                    {{ workspace.owner ? t('Owner', 'Propietario') : t('Member', 'Miembro') }}
+                    {{ workspace.owner ? t('common.workspaceRoles.owner') : t('common.workspaceRoles.member') }}
                 </p>
             </div>
-            <Button as-child variant="outline"
-                ><Link href="/workspaces">{{ t('All workspaces', 'Todos los espacios') }}</Link></Button
-            >
+            <Button as-child variant="outline"><Link href="/workspaces">{{ t('workspaces.all') }}</Link></Button>
         </div>
 
         <Alert v-if="error && !confirmOpen" variant="destructive"
@@ -160,26 +155,22 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
         >
         <output v-if="success" class="text-sm text-muted-foreground">{{ success }}</output>
         <Tabs v-model="tab" class="flex flex-col items-start gap-4">
-            <TabsList
-                class="h-auto max-w-full flex-wrap justify-start"
-                :aria-label="t('Workspace settings sections', 'Secciones de configuración del espacio')"
-            >
-                <TabsTrigger value="general">General</TabsTrigger>
-                <TabsTrigger v-if="workspace.owner" value="members">{{ t('Members', 'Miembros') }}</TabsTrigger>
-                <TabsTrigger v-if="workspace.owner && !workspace.personal" value="invitations">{{
-                    t('Invitations', 'Invitaciones')
+            <TabsList class="h-auto max-w-full flex-wrap justify-start" :aria-label="t('workspaces.settings.sections')">
+                <TabsTrigger value="general">{{ t('workspaces.settings.tabs.general') }}</TabsTrigger>
+                <TabsTrigger v-if="workspace.owner" value="members">{{
+                    t('workspaces.settings.tabs.members')
                 }}</TabsTrigger>
-                <TabsTrigger value="danger">{{ t('Danger zone', 'Zona de riesgo') }}</TabsTrigger>
+                <TabsTrigger v-if="workspace.owner && !workspace.personal" value="invitations">{{
+                    t('workspaces.settings.tabs.invitations')
+                }}</TabsTrigger>
+                <TabsTrigger value="danger">{{ t('workspaces.settings.tabs.danger') }}</TabsTrigger>
             </TabsList>
             <TabsContent value="general" class="w-full">
                 <Card>
                     <CardHeader
-                        ><CardTitle>{{ t('Workspace details', 'Detalles del espacio') }}</CardTitle
+                        ><CardTitle>{{ t('workspaces.settings.details.title') }}</CardTitle
                         ><CardDescription>{{
-                            t(
-                                'Manage the name displayed to workspace members.',
-                                'Administra el nombre que ven los miembros del espacio.',
-                            )
+                            t('workspaces.settings.details.description')
                         }}</CardDescription></CardHeader
                     >
                     <CardContent>
@@ -189,18 +180,13 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             @submit.prevent="submit('/actions', { action: 'rename', name })"
                         >
                             <Field class="max-w-sm min-w-0 flex-1 basis-52">
-                                <FieldLabel for="workspace-name" :text="t('Workspace name', 'Nombre del espacio')" />
+                                <FieldLabel for="workspace-name" :text="t('workspaces.settings.details.name')" />
                                 <TextInput id="workspace-name" v-model="name" required :maxlength="120" />
                             </Field>
-                            <Button :disabled="busy">{{ t('Save name', 'Guardar nombre') }}</Button>
+                            <Button :disabled="busy">{{ t('workspaces.settings.details.saveName') }}</Button>
                         </form>
                         <p v-else class="text-sm text-muted-foreground">
-                            {{
-                                t(
-                                    'Only the workspace owner can rename this workspace.',
-                                    'Solo el propietario puede cambiar el nombre de este espacio.',
-                                )
-                            }}
+                            {{ t('workspaces.settings.details.ownerOnly') }}
                         </p>
                     </CardContent>
                 </Card>
@@ -208,12 +194,9 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
             <TabsContent v-if="workspace.owner" value="members" class="w-full">
                 <Card>
                     <CardHeader
-                        ><CardTitle>{{ t('Members', 'Miembros') }}</CardTitle
+                        ><CardTitle>{{ t('workspaces.settings.tabs.members') }}</CardTitle
                         ><CardDescription>{{
-                            t(
-                                'Manage people who have access to this workspace.',
-                                'Administra quién tiene acceso a este espacio.',
-                            )
+                            t('workspaces.settings.members.description')
                         }}</CardDescription></CardHeader
                     >
                     <CardContent>
@@ -221,10 +204,10 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             <Table>
                                 <TableHeader
                                     ><TableRow
-                                        ><TableHead>{{ t('Name', 'Nombre') }}</TableHead
-                                        ><TableHead>{{ t('Role', 'Rol') }}</TableHead
+                                        ><TableHead>{{ t('workspaces.table.name') }}</TableHead
+                                        ><TableHead>{{ t('workspaces.table.role') }}</TableHead
                                         ><TableHead class="w-12"
-                                            ><span class="sr-only">{{ t('Actions', 'Acciones') }}</span></TableHead
+                                            ><span class="sr-only">{{ t('workspaces.table.actions') }}</span></TableHead
                                         ></TableRow
                                     ></TableHeader
                                 >
@@ -235,7 +218,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                             <span
                                                 v-if="member.user_id === workspace.actor"
                                                 class="text-muted-foreground"
-                                                >({{ t('you', 'tú') }})</span
+                                                >({{ t('workspaces.settings.members.you') }})</span
                                             ></TableCell
                                         >
                                         <TableCell
@@ -249,7 +232,9 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                                     ><Button
                                                         variant="ghost"
                                                         size="icon-sm"
-                                                        :aria-label="t('Actions for ', 'Acciones para ') + member.name"
+                                                        :aria-label="
+                                                            t('workspaces.table.actionsFor', { name: member.name })
+                                                        "
                                                         ><Ellipsis /></Button
                                                 ></DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
@@ -258,35 +243,28 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                                             v-if="!workspace.personal"
                                                             @select="
                                                                 ask(
+                                                                    t('workspaces.settings.members.transferTitle'),
                                                                     t(
-                                                                        'Transfer ownership?',
-                                                                        '¿Transferir la propiedad?',
-                                                                    ),
-                                                                    t(
-                                                                        'This member will become the workspace owner and you will become a member.',
-                                                                        'Esta persona será propietaria y tú pasarás a ser miembro.',
+                                                                        'workspaces.settings.members.transferDescription',
                                                                     ),
                                                                     { action: 'transfer', member_id: member.user_id },
                                                                 )
                                                             "
                                                             >{{
-                                                                t('Transfer ownership', 'Transferir propiedad')
+                                                                t('workspaces.settings.members.transfer')
                                                             }}</DropdownMenuItem
                                                         >
                                                         <DropdownMenuItem
                                                             variant="destructive"
                                                             @select="
                                                                 ask(
-                                                                    t('Remove this member?', '¿Quitar a este miembro?'),
-                                                                    t(
-                                                                        'They will lose access to this workspace.',
-                                                                        'Perderá el acceso a este espacio.',
-                                                                    ),
+                                                                    t('workspaces.settings.members.removeTitle'),
+                                                                    t('workspaces.settings.members.removeDescription'),
                                                                     { action: 'remove', member_id: member.user_id },
                                                                 )
                                                             "
                                                             >{{
-                                                                t('Remove member', 'Quitar miembro')
+                                                                t('workspaces.settings.members.remove')
                                                             }}</DropdownMenuItem
                                                         >
                                                     </DropdownMenuGroup>
@@ -303,12 +281,9 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
             <TabsContent v-if="workspace.owner && !workspace.personal" value="invitations" class="w-full">
                 <Card>
                     <CardHeader
-                        ><CardTitle>{{ t('Invitations', 'Invitaciones') }}</CardTitle
+                        ><CardTitle>{{ t('workspaces.settings.tabs.invitations') }}</CardTitle
                         ><CardDescription>{{
-                            t(
-                                'Create a single-use link and share it with the invited person.',
-                                'Crea un enlace de un solo uso y compártelo con la persona invitada.',
-                            )
+                            t('workspaces.settings.invitations.description')
                         }}</CardDescription></CardHeader
                     >
                     <CardContent class="flex flex-col gap-5">
@@ -317,7 +292,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             @submit.prevent="submit('/invitations', { email })"
                         >
                             <Field class="max-w-sm min-w-0 flex-1 basis-52">
-                                <FieldLabel for="invitation-email" :text="t('Invite email', 'Correo de invitación')" />
+                                <FieldLabel for="invitation-email" :text="t('workspaces.settings.invitations.email')" />
                                 <TextInput
                                     id="invitation-email"
                                     v-model="email"
@@ -326,15 +301,10 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                     :maxlength="254"
                                 />
                             </Field>
-                            <Button :disabled="busy">{{
-                                t('Generate invitation link', 'Generar enlace de invitación')
-                            }}</Button>
+                            <Button :disabled="busy">{{ t('workspaces.settings.invitations.generate') }}</Button>
                         </form>
                         <Field v-if="link" class="max-w-xl">
-                            <FieldLabel
-                                for="invitation-link"
-                                :text="t('Copy this link now.', 'Copia este enlace ahora.')"
-                            />
+                            <FieldLabel for="invitation-link" :text="t('workspaces.settings.invitations.copyLink')" />
                             <TextInput
                                 id="invitation-link"
                                 :model-value="link"
@@ -346,10 +316,10 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             <Table>
                                 <TableHeader
                                     ><TableRow
-                                        ><TableHead>{{ t('Email', 'Correo electrónico') }}</TableHead
-                                        ><TableHead>{{ t('Status', 'Estado') }}</TableHead
+                                        ><TableHead>{{ t('workspaces.settings.invitations.table.email') }}</TableHead
+                                        ><TableHead>{{ t('workspaces.settings.invitations.table.status') }}</TableHead
                                         ><TableHead class="text-right">{{
-                                            t('Actions', 'Acciones')
+                                            t('workspaces.table.actions')
                                         }}</TableHead></TableRow
                                     ></TableHeader
                                 >
@@ -369,16 +339,13 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                                                 :disabled="busy"
                                                 @click="
                                                     ask(
-                                                        t('Revoke invitation?', '¿Revocar la invitación?'),
-                                                        t(
-                                                            'The invitation link will no longer work.',
-                                                            'El enlace de invitación dejará de funcionar.',
-                                                        ),
+                                                        t('workspaces.settings.invitations.revokeTitle'),
+                                                        t('workspaces.settings.invitations.revokeDescription'),
                                                         { action: 'revoke', invitation_id: invitation.id },
                                                     )
                                                 "
                                             >
-                                                {{ t('Revoke', 'Revocar') }}
+                                                {{ t('workspaces.settings.invitations.revoke') }}
                                             </Button>
                                         </TableCell>
                                     </TableRow>
@@ -386,7 +353,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             </Table>
                         </div>
                         <p v-else class="text-sm text-muted-foreground">
-                            {{ t('No invitations yet.', 'Todavía no hay invitaciones.') }}
+                            {{ t('workspaces.settings.invitations.empty') }}
                         </p>
                     </CardContent>
                 </Card>
@@ -394,12 +361,9 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
             <TabsContent value="danger" class="w-full">
                 <Card>
                     <CardHeader
-                        ><CardTitle>{{ t('Leave or delete workspace', 'Salir o eliminar el espacio') }}</CardTitle
+                        ><CardTitle>{{ t('workspaces.settings.danger.title') }}</CardTitle
                         ><CardDescription>{{
-                            t(
-                                'Transfer ownership before leaving if members remain. An empty workspace is archived for 30 days.',
-                                'Transfiere la propiedad antes de salir si quedan miembros. Un espacio vacío se archiva durante 30 días.',
-                            )
+                            t('workspaces.settings.danger.description')
                         }}</CardDescription></CardHeader
                     >
                     <CardContent class="flex flex-wrap gap-2">
@@ -408,12 +372,12 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             :disabled="busy"
                             @click="
                                 ask(
-                                    t('Leave workspace?', '¿Salir del espacio?'),
-                                    t('You will lose access to this workspace.', 'Perderás el acceso a este espacio.'),
+                                    t('workspaces.settings.danger.leaveTitle'),
+                                    t('workspaces.settings.danger.leaveDescription'),
                                     { action: 'leave' },
                                 )
                             "
-                            >{{ t('Leave workspace', 'Salir del espacio') }}</Button
+                            >{{ t('workspaces.settings.danger.leave') }}</Button
                         >
                         <Button
                             v-if="workspace.owner && workspace.members.length === 1"
@@ -421,15 +385,12 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
                             :disabled="busy"
                             @click="
                                 ask(
-                                    t('Permanently delete workspace?', '¿Eliminar el espacio permanentemente?'),
-                                    t(
-                                        'This cannot be undone. Enter your current password to confirm.',
-                                        'Esta acción no se puede deshacer. Escribe tu contraseña actual para confirmar.',
-                                    ),
+                                    t('workspaces.settings.danger.deleteTitle'),
+                                    t('workspaces.settings.danger.deleteDescription'),
                                     { action: 'delete' },
                                 )
                             "
-                            >{{ t('Permanently delete workspace', 'Eliminar el espacio permanentemente') }}</Button
+                            >{{ t('workspaces.settings.danger.delete') }}</Button
                         >
                     </CardContent>
                 </Card>
@@ -438,8 +399,8 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
         <ConfirmActionDialog
             v-model:open="confirmOpen"
             :busy="busy"
-            :cancel-label="t('Cancel', 'Cancelar')"
-            :confirm-label="t('Confirm', 'Confirmar')"
+            :cancel-label="t('common.confirm.cancel')"
+            :confirm-label="t('common.confirm.confirm')"
             :confirm-variant="confirmVariant"
             :description="confirmation?.detail"
             :error="error"
@@ -448,10 +409,7 @@ function invitationLabel(invitation: { state: string; expires_at: number }) {
             @confirm="applyConfirmation"
         >
             <Field v-if="confirmation?.data.action === 'delete'">
-                <FieldLabel
-                    for="delete-confirmation"
-                    :text="t('Password confirmation', 'Confirmación de contraseña')"
-                />
+                <FieldLabel for="delete-confirmation" :text="t('workspaces.settings.passwordConfirmation')" />
                 <TextInput
                     id="delete-confirmation"
                     v-model="password"
