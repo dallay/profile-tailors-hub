@@ -225,19 +225,13 @@ async function confirmRemove() {
                 :id="uploadInputId"
                 ref="input"
                 accept="image/jpeg,image/png"
-                class="sr-only peer"
+                class="sr-only"
                 name="image"
+                tabindex="-1"
                 type="file"
                 @change="upload"
             />
-            <Button
-                :disabled="busy"
-                class="peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
-                size="sm"
-                type="button"
-                variant="outline"
-                @click="input?.click()"
-            >
+            <Button :disabled="busy" size="sm" type="button" variant="outline" @click="input?.click()">
                 <ImagePlus data-icon="inline-start" />
                 {{ t('social.media.library.upload') }}
             </Button>

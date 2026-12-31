@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { type NewsletterDomain, useNewsletterWorkspace } from './workspace';
 
 const { t: tr } = useI18n();
@@ -168,22 +169,28 @@ function domainStatusLabel(status: string) {
                         :text="tr('newsletters.domains.region')"
                         for="newsletter-domain-region"
                     />
-                    <select
+                    <NativeSelect
                         id="newsletter-domain-region"
                         v-model="domainRegion"
+                        :aria-invalid="Boolean(errors.region)"
                         :disabled="processing"
                         aria-labelledby="newsletter-domain-region-label"
-                        class="border-input bg-background text-foreground h-8 rounded-lg border px-2.5 text-sm"
                         name="region"
                         required
                     >
-                        <option value="us-east-1">{{ tr('newsletters.domains.regions.usEast') }}</option>
-                        <option value="eu-west-1">{{ tr('newsletters.domains.regions.euWest') }}</option>
-                        <option value="sa-east-1">{{ tr('newsletters.domains.regions.southAmericaEast') }}</option>
-                        <option value="ap-northeast-1">
+                        <NativeSelectOption value="us-east-1">{{
+                            tr('newsletters.domains.regions.usEast')
+                        }}</NativeSelectOption>
+                        <NativeSelectOption value="eu-west-1">{{
+                            tr('newsletters.domains.regions.euWest')
+                        }}</NativeSelectOption>
+                        <NativeSelectOption value="sa-east-1">{{
+                            tr('newsletters.domains.regions.southAmericaEast')
+                        }}</NativeSelectOption>
+                        <NativeSelectOption value="ap-northeast-1">
                             {{ tr('newsletters.domains.regions.asiaPacificNortheast') }}
-                        </option>
-                    </select>
+                        </NativeSelectOption>
+                    </NativeSelect>
                     <FieldError v-if="errors.region" :errors="[errors.region]" />
                 </Field>
                 <p v-if="errors.newsletter" class="text-sm text-destructive" role="alert">

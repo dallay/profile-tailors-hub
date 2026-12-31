@@ -417,6 +417,8 @@
             "unavailable": "Unsplash no respondió. Inténtalo de nuevo.",
             "adding": "Añadiendo…",
             "searching": "Buscando…",
+            "photoBy": "Foto de {author}",
+            "unsplashPhoto": "Foto de Unsplash",
             "credit": "Fotos de {unsplash}.",
             "copyNotice": "Al elegir una se copia a tu biblioteca con el crédito de su autor.",
             "over": "Elige como máximo {room}.",
