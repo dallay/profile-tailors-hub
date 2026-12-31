@@ -28,6 +28,11 @@ dev-stack:
 down:
     bash scripts/dev-down.sh
 
+# Serve the Hub at https://pt-app.localhost:1355 through portless (infra/README.md).
+https:
+    portless proxy start -p 1355
+    portless alias pt-app 9890 --force
+
 # Start only the Hub server.
 dev-server:
     pnpm run dev:server

@@ -10,7 +10,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
-import { ownAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
+import { channelAccount, type ChannelAccount } from '@/features/social/domain/account-shares';
 import { channelDisplayName, type PublishingChannelKey } from '@/features/social/domain/composer';
 import { useI18n } from 'vue-i18n';
 import { cn } from '@/lib/utils';
@@ -34,7 +34,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 function account(network: PublishingChannelKey) {
-    return ownAccount(props.accounts, network);
+    return channelAccount(props.accounts, network);
 }
 
 function accountName(network: PublishingChannelKey) {

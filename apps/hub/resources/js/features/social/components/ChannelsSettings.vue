@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
 import { useChannelConnection } from '@/features/social/composables/useChannelConnection';
+import { useProfileRefresh } from '@/features/social/composables/useProfileRefresh';
 import type { ChannelAccount } from '@/features/social/domain/account-shares';
 import {
     channelDisplayName,
@@ -34,6 +35,10 @@ const props = defineProps<{
     csrf: string;
 }>();
 const { t } = useI18n();
+const reportPicture = useProfileRefresh(
+    () => props.workspaceId,
+    () => props.csrf,
+);
 const { busy, error, connect, disconnect } = useChannelConnection({
     workspaceId: () => props.workspaceId,
     channels: () => props.channels,
@@ -118,6 +123,7 @@ async function confirmDisconnect() {
                 <li v-for="row in rows" :key="row.account.id" class="flex items-center gap-3 px-4 py-3">
                     <ChannelAvatar
                         :avatar-url="row.account.avatarUrl"
+                        @failed="reportPicture(row.account.id)"
                         :name="row.name"
                         :network="row.network"
                         size="md"

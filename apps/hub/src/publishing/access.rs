@@ -30,6 +30,9 @@ pub(crate) enum Action {
     /// Share one's own private account with the workspace: an owner's applies at once, a member's
     /// waits for an owner's approval. Only the connector consents.
     ShareAccount,
+    /// Make a shared account private to its connector again: the connector may, and so may an
+    /// owner, the same people who may disconnect it.
+    UnshareAccount,
     /// Approve or reject a member's request to share their account.
     DecideAccountShare,
     /// Take back one's own waiting request to share an account.
@@ -116,7 +119,7 @@ pub(crate) fn decide(actor: uuid::Uuid, role: Option<Role>, action: Action, row:
         }
         Action::UpdateAccount => owner,
         // The credential is the connector's identity, so they may always remove it.
-        Action::Disconnect => own || (owner && shared),
+        Action::Disconnect | Action::UnshareAccount => own || (owner && shared),
         Action::Connect | Action::UploadMedia => own,
         Action::ShareAccount => own && !shared,
         Action::WithdrawAccountShare => own,
@@ -377,7 +380,7 @@ pub(crate) async fn authorize(tx: &mut Transaction<'_>, actor: Author, action: A
 mod tests {
     use super::*;
 
-    const ACTIONS: [Action; 19] = [
+    const ACTIONS: [Action; 20] = [
         Action::View,
         Action::EditPost,
         Action::DeletePost,
@@ -387,6 +390,7 @@ mod tests {
         Action::Connect,
         Action::Disconnect,
         Action::ShareAccount,
+        Action::UnshareAccount,
         Action::DecideAccountShare,
         Action::WithdrawAccountShare,
         Action::UpdateAccount,
@@ -486,7 +490,8 @@ mod tests {
             | Action::EditSchedule
             | Action::UpdateAccount
             | Action::DecideAccountShare
-            | Action::Disconnect => (Allow, Forbidden),
+            | Action::Disconnect
+            | Action::UnshareAccount => (Allow, Forbidden),
             Action::RequestTransfer
             | Action::Connect
             | Action::UploadMedia

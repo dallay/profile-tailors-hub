@@ -73,11 +73,40 @@ The host port is `8089`; containers on the shared Compose network can reach Wire
 for API and token bases. Keep the authorization bases at `http://localhost:8089`, because the
 browser follows those redirects from the host. The image-upload mapping returns an upload URL based
 on the incoming request origin, so it works from either network. See `infra/wiremock/README.md` for
-the provider endpoints and mapping coverage.
+the provider endpoints, mapping coverage, profile pictures, and how to simulate a new provider.
 
 The mappings cover OAuth, profile lookup, post creation, image upload, and selected provider errors.
 They model the configured stub responses; they do not emulate every behavior of LinkedIn or
 Threads. The separate `simulated` publishing driver remains independent and makes no HTTP requests.
+
+## Local HTTPS with portless
+
+Threads downloads each image from a URL the Hub gives it, built from `APP_URL`. The Hub refuses to
+send images when `APP_URL` is not `https://`, locally and in production alike, and the post fails
+with "Images need the Hub to be served over HTTPS." To use HTTPS locally, serve the Hub through
+portless, Vercel's local proxy:
+
+```sh
+npm install -g portless   # once; trusts its local certificate authority on first run
+just https                # https://pt-app.localhost:1355 -> the Hub on port 9890
+```
+
+Then set these in `apps/hub/.env`, register the same redirect URIs with each provider app, and open
+`https://pt-app.localhost:1355` instead of `http://localhost:9890`:
+
+```dotenv
+APP_URL=https://pt-app.localhost:1355
+LINKEDIN_REDIRECT_URI=https://pt-app.localhost:1355/oauth/linkedin/callback
+THREADS_REDIRECT_URI=https://pt-app.localhost:1355/oauth/threads/callback
+```
+
+The proxy listens on port 1355, so it needs no `sudo`. In the `local` environment the Hub trusts the
+`X-Forwarded-*` headers from loopback addresses only, so redirects keep the `https://` scheme.
+
+This is enough for WireMock, which never fetches the image. The real Threads API must download it,
+so `pt-app.localhost` only works on this machine. To test images against Threads itself, expose the
+Hub publicly, for example with `portless pt-app --funnel` (Tailscale Funnel), and use that public
+URL as `APP_URL` and in the redirect URIs.
 
 ## Monitoring
 
