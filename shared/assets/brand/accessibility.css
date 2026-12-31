@@ -1,8 +1,11 @@
-/* Derived text roles from the v3.2 brand palette.
- * The v3.2 primary already carries white text at AA (5.3:1 light, 4.6:1 dark),
- * so these aliases only cover red used as small text on neutral surfaces. */
+/* Derived brand roles from the v3.2 brand palette.
+ * The v3.2 primary already carries white text at AA (5.3:1 light, 4.6:1 dark);
+ * --brand-action and --brand-focus decouple brand CTAs and focus outlines from
+ * shadcn/ui's neutral --accent surface token. */
 :root {
     color-scheme: light;
+    --brand-action: var(--primary);
+    --brand-focus: var(--primary);
     --brand-on-primary: var(--primary-foreground);
     --brand-red-text: var(--primary);
     --brand-muted-text: var(--muted-foreground);
@@ -12,11 +15,15 @@
 
 .dark {
     color-scheme: dark;
+    --brand-action: var(--primary);
+    --brand-focus: var(--primary);
     --brand-red-text: oklch(0.72 0.15 22);
     --brand-strong-border: color-mix(in srgb, var(--muted-foreground) 45%, var(--background));
 }
 
 @theme inline {
+    --color-brand-action: var(--brand-action);
+    --color-brand-focus: var(--brand-focus);
     --color-brand-on-primary: var(--brand-on-primary);
     --color-brand-red-text: var(--brand-red-text);
     --color-brand-muted-text: var(--brand-muted-text);
