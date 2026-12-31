@@ -214,8 +214,7 @@ function createOnDay(day: CalendarDate) {
 }
 
 function showWeekOf(day: CalendarDate) {
-    cursor.value = day;
-    setView('week');
+    setView('week', day);
 }
 
 let timer: ReturnType<typeof setInterval>;

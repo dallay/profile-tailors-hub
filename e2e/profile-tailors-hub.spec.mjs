@@ -1310,7 +1310,11 @@ test.describe("Social month calendar", () => {
       await expect(fewer).toHaveAttribute("aria-expanded", "true");
       await busy.first().evaluate((entry) => entry.scrollIntoView({ block: "center" }));
       await captureVariant(page, `social-week-expanded-${variant.name}`);
+      // A scheduled post opens beside itself; Edit takes it to the composer.
       await busy.nth(4).click();
+      const details = page.getByRole("dialog", { name: english ? /^Post by / : /^Publicación de / });
+      await expect(details).toContainText("Busy day post 5");
+      await details.getByRole("button", { name: english ? "Edit post" : "Editar publicación" }).click();
       await expect(page.getByRole("dialog").getByLabel(english ? "Post text" : "Texto")).toHaveValue("Busy day post 5");
       await page.keyboard.press("Escape");
 
