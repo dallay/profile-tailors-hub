@@ -373,6 +373,8 @@ pub(crate) async fn preview(
         purge_expired_for_publication(tx, pub_id).await?;
         // One live preview per publication: a new one retires the others, so an owner cannot pile
         // up staged rows and row errors, and an older token answers 409 like any stale preview.
+        // `authorize_owner` above locks the workspace row FOR UPDATE, so concurrent previews of
+        // the same workspace run this retirement and their insert one after another.
         tx.query(
             "UPDATE newsletter_subscriber_imports
              SET status='expired', staged_payload=NULL, row_errors='[]'::jsonb
