@@ -30,8 +30,14 @@ const shortDate = computed(() => formatCalendarDate(props.day, locale.value, { w
 
 <template>
     <div
-        :class="cn(!inCurrentMonth && 'bg-muted/40', isPast && 'past-day text-muted-foreground')"
-        class="group/day relative flex min-h-20 min-w-0 flex-col gap-1 bg-background p-1 sm:min-h-28 sm:p-2"
+        :class="
+            cn(
+                inCurrentMonth && 'bg-background',
+                !inCurrentMonth && 'bg-muted',
+                isPast && 'past-day text-muted-foreground',
+            )
+        "
+        class="group/day relative flex min-h-20 min-w-0 flex-col gap-1 p-1 sm:min-h-28 sm:p-2"
     >
         <Button
             :aria-current="isToday ? 'date' : undefined"

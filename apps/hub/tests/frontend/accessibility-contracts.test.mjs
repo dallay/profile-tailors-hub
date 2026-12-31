@@ -401,3 +401,11 @@ test('marketing templates and styles bind CTAs and focus rings to brand-action a
     assert.match(globalCss, /::selection\s*\{[\s\S]*?background-color:\s*var\(--brand-action\)/);
     assert.match(globalCss, /:focus-visible\s*\{[\s\S]*?outline:\s*2px solid var\(--brand-focus\)/);
 });
+
+test('month calendar cells use opaque surface backgrounds over the grid border container', () => {
+    const cell = source('../../resources/js/features/social/components/MonthDayCell.vue');
+
+    assert.match(cell, /inCurrentMonth && 'bg-background'/);
+    assert.match(cell, /!inCurrentMonth && 'bg-muted'/);
+    assert.doesNotMatch(cell, /\bbg-muted\/\d+\b/);
+});
