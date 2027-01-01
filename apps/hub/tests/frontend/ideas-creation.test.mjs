@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { ref } from 'vue';
 
 const app = new URL('../../resources/js/', import.meta.url);
-const composable = new URL('features/ideas/composables/useIdeaBoard.ts', app);
+const composable = new URL('modules/ideas/application/useIdeaBoard.ts', app);
 const stub = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
 const requests = stub(`
     export class RequestError extends Error {}
@@ -23,9 +23,9 @@ const requests = stub(`
 const imports = {
     '@inertiajs/vue3': stub('export const router = { reload({ onSuccess, onFinish }) { onSuccess(); onFinish(); } };'),
     'vue-i18n': stub('export const useI18n = () => ({ t: (key) => key });'),
-    '@/features/ideas/domain/board': new URL('features/ideas/domain/board.ts', app).href,
+    '@/modules/ideas/domain/board': new URL('modules/ideas/domain/board.ts', app).href,
     '@/lib/workspace-requests': requests,
-    '@/features/ideas/composables/useRequestErrors': stub(
+    '@/modules/ideas/application/useRequestErrors': stub(
         'export const useRequestErrors = () => ({ explain: () => "failed" });',
     ),
 };

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const { boundAccount } = await import('../../resources/js/features/social/domain/account-shares.ts');
+const { boundAccount } = await import('../../resources/js/modules/social/domain/account-shares.ts');
 const { isEditable, isPublished, livePostUrl, postActions } =
-    await import('../../resources/js/features/social/domain/posts.ts');
+    await import('../../resources/js/modules/social/domain/posts.ts');
 
 const readSocial = (path) =>
-    readFileSync(new URL(`../../resources/js/features/social/${path}`, import.meta.url), 'utf8');
+    readFileSync(new URL(`../../resources/js/modules/social/${path}`, import.meta.url), 'utf8');
 
 test('only a post that went out opens read-only, a test result included', () => {
     assert.equal(isPublished({ state: 'published' }), true);
@@ -143,8 +143,8 @@ test('isEditable matches postActions.edit for every state and cancel permission'
 });
 
 test('Publishing routes anchorless non-editable posts to the read-only details dialog', () => {
-    const publishing = readSocial('pages/Publishing.vue');
-    assert.match(publishing, /import \{[^}]*\bisEditable\b[^}]*\} from '@\/features\/social\/domain\/posts'/);
+    const publishing = readSocial('presentation/pages/Publishing.vue');
+    assert.match(publishing, /import \{[^}]*\bisEditable\b[^}]*\} from '@\/modules\/social\/domain\/posts'/);
     assert.match(
         publishing,
         /function openPost\(entry: PublishingPost, anchor\?: HTMLElement\)\s*\{\s*if \(anchor\) viewing\.value = \{ post: entry, anchor \};\s*else if \(isEditable\(entry\)\) editor\(entry\);\s*else openDetails\(entry\);\s*\}/,
@@ -152,7 +152,7 @@ test('Publishing routes anchorless non-editable posts to the read-only details d
 });
 
 test('PublishingPostCard hides raw external_id and aligns footer actions with editability', () => {
-    const card = readSocial('components/PublishingPostCard.vue');
+    const card = readSocial('presentation/components/PublishingPostCard.vue');
     assert.doesNotMatch(card, /\{\{\s*entry\.external_id\s*\}\}/);
     assert.match(card, /\bisEditable\b/);
     assert.match(card, /\blivePostUrl\b/);
@@ -162,15 +162,15 @@ test('PublishingPostCard hides raw external_id and aligns footer actions with ed
 });
 
 test('CalendarPostBody displays delivery errors through errorText', () => {
-    const body = readSocial('components/CalendarPostBody.vue');
+    const body = readSocial('presentation/components/CalendarPostBody.vue');
     assert.match(body, /usePostLabels/);
     assert.match(body, /v-if="post\.error"/);
     assert.match(body, /errorText\(post\.error\)/);
 });
 
 test('PostComposerDialog and ComposerFooter degrade cleanly for non-editable posts', () => {
-    const dialog = readSocial('components/PostComposerDialog.vue');
-    const footer = readSocial('components/ComposerFooter.vue');
+    const dialog = readSocial('presentation/components/PostComposerDialog.vue');
+    const footer = readSocial('presentation/components/ComposerFooter.vue');
     assert.match(dialog, /t\('social\.composer\.viewPost'/);
     assert.match(footer, /<footer v-if="showFooter"/);
     assert.match(footer, /\blivePostUrl\b/);

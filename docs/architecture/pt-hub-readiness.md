@@ -72,9 +72,11 @@ The migration is additive, but neither failure is corrected by completing the ro
    isolated data-size representative copy and schedule a write-drain window (including newsletter workers and webhooks)
    if the build would affect availability.
    A lock timeout rolls back both indexes; retry only once the blocker is understood.
-3. Run a web process, a queue worker for mail and a scheduler for the outbox and
-   workspace retention. Use a real authenticated mail transport instead of the log
-   mailer; verify delivery on the deployed instance with approved test addresses.
+3. Run a web process, a queue worker for mail and a scheduler for the outbox,
+   workspace retention, and periodic Ideas feed refreshes (`ideas:refresh-feeds`,
+   every five minutes without overlapping). Use a real authenticated mail transport
+   instead of the log mailer; verify delivery on the deployed instance with approved
+   test addresses.
 4. Monitor health, failed queue jobs, old undispatched outbox events and dead letters (`outbox_events.failed_at`). Only
    replay a failed event after correcting the consumer;
    local projection writes are idempotent. Do not expose database, logs, or operational
@@ -90,6 +92,22 @@ The migration is additive, but neither failure is corrected by completing the ro
    included. The redirect service counts its public throttle in the cache store, and the
    in-memory default gives each instance its own counter, so the effective limit grows
    with the number of replicas.
+8. Verify Ideas feed egress and `IDEA_FEEDS_TRUSTED_HOST` behavior. Leave
+   `IDEA_FEEDS_TRUSTED_HOST` unset in production and confirm `APP_ENV=production` is set:
+   `Fetcher::from_config` ignores `IDEA_FEEDS_TRUSTED_HOST` outside `Local` and
+   `Testing`, so local/test fixture overrides cannot bypass public-IP SSRF checks in
+   production. Because both web handlers (feed follow, manual refresh, and remote article
+   image import) and the scheduled `ideas:refresh-feeds` command perform outbound HTTP(S)
+   fetches to user-supplied public URLs, pair application-level IP vetting with
+   network-level egress controls that block internal networks and cloud metadata
+   endpoints, and monitor `ideas:refresh-feeds` duration and fetch errors.
+9. Account for browser-side Gravatar egress in privacy and network reviews. Every
+   signed-in Inertia response shares `accountAvatarUrl` pointing to
+   `https://gravatar.com/avatar/{sha256(email)}?d=404&s=64`, and the CSP allows
+   `img-src 'self' data: blob: https:`. Signed-in browsers therefore send client IP
+   addresses and unsalted SHA-256 hashes of member email addresses to `gravatar.com`;
+   document this in privacy/subprocessor notices and confirm it is acceptable for the
+   target deployment environment.
 
 ## Runbook: reissuing the unsubscribe links
 

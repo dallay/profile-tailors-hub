@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const { deliveryError } = await import('../../resources/js/features/social/domain/errors.ts');
+const { deliveryError } = await import('../../resources/js/modules/social/domain/errors.ts');
 
 const messages = (locale) =>
     JSON.parse(
-        readFileSync(new URL(`../../resources/js/features/social/i18n/${locale}.json`, import.meta.url), 'utf8'),
+        readFileSync(
+            new URL(`../../resources/js/modules/social/presentation/i18n/${locale}.json`, import.meta.url),
+            'utf8',
+        ),
     );
 const english = messages('en');
 const spanish = messages('es');
