@@ -196,17 +196,20 @@ async fn batch_rolls_back_completely_when_any_channel_fails_validation_or_connec
 
     let batch_url = format!("/w/{workspace}/publishing/posts/batch");
 
-    // 1. LinkedIn valid (600 chars), Threads invalid (> 500 chars) -> 422 and 0 rows persisted.
+    // 1. LinkedIn valid (600 chars), Threads invalid (> 500 chars) on delivery -> 422 and 0 rows persisted.
     let over_threads = "a".repeat(600);
+    let delivery_due = laravel::now().timestamp().as_second() + 600;
     let response = app
         .post(&batch_url)
         .acting_as(&owner)
         .json(json!({
             "request_key": "too-long-threads",
-            "action": "save",
+            "action": "schedule",
+            "due": delivery_due,
+            "zone": "UTC",
             "channels": [
-                { "network": "linkedin", "body": over_threads },
-                { "network": "threads", "body": over_threads }
+                { "network": "linkedin", "body": over_threads, "driver": "simulated", "expected_delivery_target": "simulated" },
+                { "network": "threads", "body": over_threads, "driver": "simulated", "expected_delivery_target": "simulated" }
             ]
         }))
         .await;
@@ -568,5 +571,106 @@ async fn batch_rejects_channel_images_the_author_may_not_attach(app: Application
         .assert_ok();
     assert_eq!(post_images("replaced-shared:linkedin").await?, vec![own]);
     assert!(post_images("replaced-shared:threads").await?.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn batch_save_allows_over_channel_limit_drafts_while_delivery_enforces_limits(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let workspace = create_workspace(&app, &owner, "Permissive Batch Drafts").await?;
+    connect_channel(&app, workspace, &owner, "linkedin").await;
+    connect_channel(&app, workspace, &owner, "threads").await;
+    save_schedule(&app, workspace, &owner, "linkedin").await;
+    save_schedule(&app, workspace, &owner, "threads").await;
+
+    let batch_url = format!("/w/{workspace}/publishing/posts/batch");
+    let shared_body = "a".repeat(600);
+
+    // 600 chars exceeds Threads (500) but fits LinkedIn (3000) and the shared draft storage ceiling -> save succeeds.
+    let response = app
+        .post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "over-threads-draft",
+            "action": "save",
+            "body": shared_body,
+            "zone": "UTC",
+            "channels": [
+                { "network": "linkedin" },
+                { "network": "threads" }
+            ]
+        }))
+        .await;
+    response.assert_ok();
+    app.assert_database_count("posts", 2).await;
+    app.assert_database_has(
+        "posts",
+        json!({
+            "workspace_id": workspace,
+            "network": "threads",
+            "body": shared_body,
+            "request_key": "over-threads-draft:threads",
+        }),
+    )
+    .await;
+
+    // Empty text and text above the shared draft storage ceiling are still rejected on save.
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "empty-draft",
+            "action": "save",
+            "body": "   ",
+            "zone": "UTC",
+            "channels": [
+                { "network": "linkedin" },
+                { "network": "threads" }
+            ]
+        }))
+        .await
+        .assert_status(422);
+    app.post(&batch_url)
+        .acting_as(&owner)
+        .json(json!({
+            "request_key": "above-storage-ceiling",
+            "action": "save",
+            "body": "a".repeat(20_001),
+            "zone": "UTC",
+            "channels": [
+                { "network": "linkedin" },
+                { "network": "threads" }
+            ]
+        }))
+        .await
+        .assert_status(422);
+
+    // Delivery actions (publish, queue, schedule) still reject the 600-char Threads post with 422.
+    let due = laravel::now().timestamp().as_second() + 600;
+    for (action, extra_due) in [("publish", None), ("queue", None), ("schedule", Some(due))] {
+        let mut payload = json!({
+            "request_key": format!("deliver-{action}"),
+            "action": action,
+            "body": shared_body,
+            "zone": "UTC",
+            "channels": [
+                { "network": "linkedin", "driver": "simulated", "expected_delivery_target": "simulated" },
+                { "network": "threads", "driver": "simulated", "expected_delivery_target": "simulated" }
+            ]
+        });
+        if let Some(ts) = extra_due {
+            payload["due"] = json!(ts);
+        }
+        let delivery = app.post(&batch_url).acting_as(&owner).json(payload).await;
+        delivery.assert_status(422);
+        let body: serde_json::Value = delivery.json();
+        assert!(
+            body["errors"]["threads"].is_array(),
+            "expected threads limit error for {action}: {body}"
+        );
+    }
+
+    app.assert_database_count("posts", 2).await;
     Ok(())
 }

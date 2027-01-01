@@ -42,7 +42,8 @@ test("Social composer counts characters like the server and previews the post", 
       english ? "2 characters over the Threads limit" : "2 caracteres por encima del límite de Threads",
     );
     await expect(text).toHaveAttribute("aria-invalid", "true");
-    await expect(save).toBeDisabled();
+    // Over-limit text still warns and marks the field invalid, while Save draft stays enabled for work-in-progress drafts.
+    await expect(save).toBeEnabled();
 
     const draft = english ? "A short post for the preview" : "Una publicación corta para la vista previa";
     await text.fill(draft);
