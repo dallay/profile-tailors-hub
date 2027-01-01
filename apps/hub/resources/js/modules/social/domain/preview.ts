@@ -11,11 +11,18 @@ export type PreviewAuthor = {
  * `components/previews/<Network>Preview.vue` and is picked by the network's key, so adding a
  * network means adding its file; a network without one falls back to a plain preview.
  */
+export type PreviewThreadItem = {
+    body: string;
+    images: string[];
+};
+
 export type PostPreviewProps = {
     network: string;
     author: PreviewAuthor;
     body: string;
     images: string[];
+    /** Ordered items when previewing a multi-post Threads chain. */
+    threadItems?: PreviewThreadItem[];
     /** When it will go out, already formatted; empty means "now". */
     when?: string;
 };

@@ -7,11 +7,11 @@
 
 use super::{
     access::Access,
-    application::{Entry, Listed},
+    application::{Entry, Listed, ListedThreadItem},
 };
 use laravel::db::{FromRow, Transaction};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) const PAGE_SIZE: usize = 50;
 /// The widest window a month view may ask for: with its leading and trailing weeks it spans at
@@ -695,6 +695,7 @@ pub(crate) async fn read(
         Window::Counts => (Vec::new(), None),
     };
     let (next_cursor, prev_cursor) = cursors;
+    let mut thread_items_by_post = load_thread_items(tx, &rows).await?;
     Ok(Read {
         posts: rows
             .into_iter()
@@ -704,7 +705,8 @@ pub(crate) async fn read(
                 } else {
                     shared.0
                 };
-                Entry::new(access, scope.user, post, post_shared)
+                let items = thread_items_by_post.remove(&post.id()).unwrap_or_default();
+                Entry::new(access, scope.user, post, items, post_shared)
             })
             .collect(),
         next_cursor,
@@ -712,6 +714,57 @@ pub(crate) async fn read(
         counts,
         calendar,
     })
+}
+
+#[derive(FromRow)]
+struct ThreadItemRow {
+    post_id: uuid::Uuid,
+    position: i16,
+    body: String,
+    state: String,
+    external_id: Option<String>,
+    error: Option<String>,
+    media_ids: Option<String>,
+}
+
+async fn load_thread_items(
+    tx: &mut Transaction<'_>,
+    posts: &[Listed],
+) -> laravel::Result<HashMap<uuid::Uuid, Vec<ListedThreadItem>>> {
+    let threads_ids: Vec<String> = posts
+        .iter()
+        .filter(|post| post.network() == "threads")
+        .map(|post| post.id().to_string())
+        .collect();
+    if threads_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let id_list = threads_ids.join(",");
+    let rows = tx
+        .query(
+            "SELECT i.post_id,i.position,i.body,i.state,i.external_id,i.error,
+                (SELECT string_agg(m.media_id::text,',' ORDER BY m.position)
+                 FROM post_thread_item_media m
+                 WHERE m.post_id=i.post_id AND m.item_position=i.position) AS media_ids
+             FROM post_thread_items i
+             WHERE i.post_id=ANY(string_to_array($1,',')::uuid[])
+             ORDER BY i.post_id,i.position",
+        )
+        .bind(&id_list)
+        .select_as::<ThreadItemRow>()
+        .await?;
+    let mut grouped: HashMap<uuid::Uuid, Vec<ListedThreadItem>> = HashMap::new();
+    for row in rows {
+        grouped.entry(row.post_id).or_default().push(ListedThreadItem {
+            position: row.position,
+            body: row.body,
+            media_ids: crate::media::ids(row.media_ids),
+            state: row.state,
+            external_id: row.external_id,
+            error: row.error,
+        });
+    }
+    Ok(grouped)
 }
 
 /// A page cursor's columns, bound after workspace/user/(optional network).

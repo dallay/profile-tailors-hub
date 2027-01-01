@@ -12,9 +12,11 @@ import {
     canSendComposer,
     channelDisplayName,
     connectionTarget,
+    createThreadItem,
     disconnectedChannels,
     evaluateChannels,
     formatBatchErrors,
+    requiresThreadsReconnect,
     unqueueableChannels,
     type ChannelDraft,
     type ChannelMap,
@@ -23,8 +25,9 @@ import {
     type PublishingChannelKey,
     type PublishingNetworkFilter,
     type ScheduleMode,
+    type ThreadDraftItem,
 } from '@/modules/social/domain/composer';
-import { submitPublishingRequest } from '@/modules/social/domain/delivery-target';
+import { submitPublishingRequest, type PublishingRequest } from '@/modules/social/domain/delivery-target';
 import { isEditable, type PublishingPost } from '@/modules/social/domain/posts';
 import { nextFreeSlot as queueSlotAfter } from '@/modules/social/domain/queue';
 import { instant, wallTime } from '@/modules/social/domain/time';
@@ -125,18 +128,23 @@ export function usePostComposer(
         evaluateChannels(
             composerChannels.value,
             { body: body.value, mediaIds: mediaIds.value },
-            selected.value ? {} : channelDrafts.value,
+            channelDrafts.value,
             channelCapabilities.value,
         ),
     );
     /** A new post for several channels is sent only once each channel has had its own look. */
     const multiChannel = computed(() => !selected.value && composerChannels.value.length > 1);
+    /** Single-channel Threads mode shows the multi-post thread editor directly. */
+    const singleChannelThreads = computed(
+        () => composerChannels.value.length === 1 && composerChannels.value[0] === 'threads',
+    );
     /** The shared post measured against the one channel it goes to; several channels measure it in their previews. */
     const sharedTextStatus = computed(() =>
         multiChannel.value || !channelEvaluations.value[0] ? null : channelEvaluations.value[0].status,
     );
     const unsavable = computed(() => !canSaveComposer(channelEvaluations.value, uploads.value));
     const unsendable = computed(() => !canSendComposer(channelEvaluations.value, uploads.value));
+    const needsThreadsReconnect = computed(() => requiresThreadsReconnect(channelEvaluations.value, props.channels));
     const disconnectedSelected = computed(() => disconnectedChannels(composerChannels.value, props.channels));
     const allSelectedConnected = computed(
         () => composerChannels.value.length > 0 && disconnectedSelected.value.length === 0,
@@ -220,6 +228,7 @@ export function usePostComposer(
         () =>
             busy.value ||
             unsendable.value ||
+            needsThreadsReconnect.value ||
             (scheduleMode.value === 'next' && !allSelectedQueueable.value) ||
             (scheduleMode.value === 'custom' && !local.value),
     );
@@ -256,9 +265,15 @@ export function usePostComposer(
         const [only] = selectedChannels.value;
         if (selectedChannels.value.length === 1 && only) {
             const draft = channelDrafts.value[only];
-            if (draft?.body !== undefined) body.value = draft.body;
-            if (draft?.mediaIds !== undefined) mediaIds.value = [...draft.mediaIds];
-            channelDrafts.value = {};
+            if (only === 'threads' && draft?.threadItems && draft.threadItems.length > 0) {
+                body.value = draft.threadItems[0].body;
+                mediaIds.value = [...draft.threadItems[0].mediaIds];
+                channelDrafts.value = { threads: { threadItems: draft.threadItems } };
+            } else {
+                if (draft?.body !== undefined) body.value = draft.body;
+                if (draft?.mediaIds !== undefined) mediaIds.value = [...draft.mediaIds];
+                channelDrafts.value = {};
+            }
             step.value = 'compose';
         }
         if (!selectedChannels.value.length) step.value = 'compose';
@@ -273,6 +288,28 @@ export function usePostComposer(
             ...channelDrafts.value,
             [network]: { ...channelDrafts.value[network], mediaIds: [...ids] },
         };
+    }
+
+    function setThreadsItems(items: ThreadDraftItem[]) {
+        const next = items.length ? items : [createThreadItem('', [])];
+        if (singleChannelThreads.value) {
+            channelDrafts.value = {
+                ...channelDrafts.value,
+                threads: { ...channelDrafts.value.threads, threadItems: next },
+            };
+            body.value = next[0].body;
+            mediaIds.value = [...next[0].mediaIds];
+        } else {
+            channelDrafts.value = {
+                ...channelDrafts.value,
+                threads: {
+                    ...channelDrafts.value.threads,
+                    body: next[0].body,
+                    mediaIds: [...next[0].mediaIds],
+                    threadItems: next,
+                },
+            };
+        }
     }
 
     /** Drops a channel's own copy, so it follows the shared post again. */
@@ -304,6 +341,12 @@ export function usePostComposer(
         const chosen = new URL(page.url, 'http://localhost').searchParams.get('network');
         selectedChannels.value = entry ? [entry.network] : defaultChannels(selectableChannels.value, chosen);
         body.value = entry?.body ?? '';
+        if (entry?.network === 'threads' && entry.thread_items && entry.thread_items.length > 0) {
+            const hydrated = entry.thread_items.map((item) => createThreadItem(item.body, item.media_ids));
+            channelDrafts.value = { threads: { threadItems: hydrated } };
+            body.value = hydrated[0].body;
+            mediaIds.value = [...hydrated[0].mediaIds];
+        }
     }
 
     /** The composer's first time: the post's own, else the calendar slot that was clicked, else none. */
@@ -331,6 +374,12 @@ export function usePostComposer(
         selectedChannels.value = [entry.network];
         body.value = entry.body;
         mediaIds.value = [...entry.media_ids];
+        if (entry.network === 'threads' && entry.thread_items && entry.thread_items.length > 0) {
+            const hydrated = entry.thread_items.map((item) => createThreadItem(item.body, item.media_ids));
+            channelDrafts.value = { threads: { threadItems: hydrated } };
+            body.value = hydrated[0].body;
+            mediaIds.value = [...hydrated[0].mediaIds];
+        }
     }
 
     /**
@@ -405,18 +454,24 @@ export function usePostComposer(
     function sendPost(action: string, entry: PublishingPost, due: number | null): Promise<SubmitResult> {
         const entryNetwork = entry.network;
         const channelMeta = props.channels[entryNetwork];
-        const data: Record<string, string | number | string[] | null> = {
+        const threadsItems = entryNetwork === 'threads' ? channelDrafts.value.threads?.threadItems : undefined;
+        const rootBody = threadsItems?.[0]?.body ?? body.value;
+        const rootMedia = threadsItems?.[0]?.mediaIds ?? mediaIds.value;
+        const data: PublishingRequest = {
             action,
-            body: body.value,
+            body: rootBody,
             zone: zone.value,
             request_key: requestKey,
             driver: channelMeta.driver,
             id: entry.id,
             revision: entry.revision,
-            media_ids: mediaIds.value,
+            media_ids: rootMedia,
             // A waiting post keeps its account; any other goes out through the channel's.
             account: boundAccount(entry) ?? channelMeta.account ?? null,
         };
+        if (entryNetwork === 'threads' && threadsItems && threadsItems.length > 0) {
+            data.thread_items = threadsItems.map((item) => ({ body: item.body, media_ids: item.mediaIds }));
+        }
         if (due) data.due = due;
         return submitPublishingRequest(
             (payload) => post(base.value + 'posts?network=' + entryNetwork, payload, props.csrfToken),
@@ -435,14 +490,22 @@ export function usePostComposer(
                 request_key: requestKey,
                 media_ids: mediaIds.value,
                 due: due ?? null,
-                channels: composerChannels.value.map((network) => ({
-                    network,
-                    body: channelDrafts.value[network]?.body ?? null,
-                    media_ids: channelDrafts.value[network]?.mediaIds ?? null,
-                    driver: props.channels[network].driver,
-                    expected_delivery_target: props.channels[network].deliveryTarget,
-                    account: props.channels[network].account ?? null,
-                })),
+                channels: composerChannels.value.map((network) => {
+                    const draft = channelDrafts.value[network];
+                    const items = network === 'threads' ? draft?.threadItems : undefined;
+                    return {
+                        network,
+                        body: items?.[0]?.body ?? draft?.body ?? null,
+                        media_ids: items?.[0]?.mediaIds ?? draft?.mediaIds ?? null,
+                        thread_items:
+                            items && items.length > 1
+                                ? items.map((item) => ({ body: item.body, media_ids: item.mediaIds }))
+                                : null,
+                        driver: props.channels[network].driver,
+                        expected_delivery_target: props.channels[network].deliveryTarget,
+                        account: props.channels[network].account ?? null,
+                    };
+                }),
             },
             props.csrfToken,
         );
@@ -563,9 +626,11 @@ export function usePostComposer(
         nothingToPostTo,
         step,
         multiChannel,
+        singleChannelThreads,
         sharedTextStatus,
         channelDrafts,
         channelEvaluations,
+        needsThreadsReconnect,
         composerDescription,
         composerChannelNames,
         composerPanel,
@@ -593,6 +658,7 @@ export function usePostComposer(
         toggleChannel,
         setChannelBody,
         setChannelMedia,
+        setThreadsItems,
         resetChannel,
         customize,
         backToCompose,

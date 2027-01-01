@@ -384,10 +384,39 @@ pub(super) async fn deliver(
     delivery: super::access::Delivery,
     files: Vec<uuid::Uuid>,
 ) -> Outcome {
+    deliver_with_reply(body, credential, delivery, files, None, 0).await
+}
+
+pub(super) async fn deliver_thread_item(
+    body: &str,
+    credential: &str,
+    delivery: super::access::Delivery,
+    files: Vec<uuid::Uuid>,
+    reply_to_id: Option<&str>,
+    position: i16,
+) -> Outcome {
+    deliver_with_reply(body, credential, delivery, files, reply_to_id, position).await
+}
+
+async fn deliver_with_reply(
+    body: &str,
+    credential: &str,
+    delivery: super::access::Delivery,
+    files: Vec<uuid::Uuid>,
+    reply_to_id: Option<&str>,
+    position: i16,
+) -> Outcome {
     let (id, author, subject) = (delivery.post, delivery.publisher, delivery.subject.clone());
     let subject = subject.as_str();
     match driver(author.threads) {
-        "simulated" => return Outcome::Accepted(format!("simulated:{id}")),
+        "simulated" => {
+            let reference = if position > 0 {
+                format!("simulated:{id}:{position}")
+            } else {
+                format!("simulated:{id}")
+            };
+            return Outcome::Accepted(reference);
+        }
         "linkedin" | "threads" => {}
         _ => return Outcome::Failed("disabled"),
     }
@@ -401,7 +430,7 @@ pub(super) async fn deliver(
     // containers take long enough for access to be revoked, so the post itself asks again.
     let recheck = async move || super::access::recheck_delivery(delivery.clone()).await;
     if author.threads {
-        return super::threads::publish(&http, &token, subject, body, author, &files, recheck).await;
+        return super::threads::publish(&http, &token, subject, body, author, &files, reply_to_id, recheck).await;
     }
     let config = laravel::config();
     let settings = config.section::<Publishing>();

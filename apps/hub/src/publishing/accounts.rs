@@ -22,6 +22,7 @@ pub(crate) struct Account {
     pub driver: String,
     pub delivery_target: String,
     pub expires_at: i64,
+    pub scopes: Option<String>,
 }
 
 impl Account {
@@ -31,6 +32,11 @@ impl Account {
             && self.driver == driver(author.threads)
             && self.delivery_target == target
             && self.expires_at > now()
+    }
+
+    /// Whether this account can publish follow-up replies in a Threads chain.
+    pub(crate) fn supports_replies(&self) -> bool {
+        supports_replies(&self.provider, &self.driver, self.scopes.as_deref())
     }
 
     /// Where its posting schedule lives: a private account keeps its connector's legacy one.
@@ -46,6 +52,18 @@ impl Account {
     }
 }
 
+pub(crate) fn supports_replies(provider: &str, driver: &str, scopes: Option<&str>) -> bool {
+    if provider != "threads" {
+        return false;
+    }
+    match scopes {
+        Some(scopes) => scopes
+            .split([',', ' '])
+            .any(|scope| scope == super::threads::MANAGE_REPLIES_SCOPE),
+        None => driver == "simulated",
+    }
+}
+
 /// How a read locks the account row. Every Social request has already locked the workspace, so
 /// this only keeps the row steady for the rest of the transaction.
 #[derive(Clone, Copy)]
@@ -58,7 +76,7 @@ macro_rules! account_query {
     ($lock:literal) => {
         concat!(
             "SELECT id, connected_by, visibility, members_can_publish, provider, provider_account_id,
-                driver, delivery_target, expires_at FROM social_accounts WHERE id=$1 AND workspace_id=$2 ",
+                driver, delivery_target, expires_at, scopes FROM social_accounts WHERE id=$1 AND workspace_id=$2 ",
             $lock
         )
     };
@@ -77,6 +95,7 @@ fn account(row: &laravel::db::Row) -> laravel::Result<Account> {
         driver: row.try_get("driver")?,
         delivery_target: row.try_get("delivery_target")?,
         expires_at: row.try_get("expires_at")?,
+        scopes: row.try_get("scopes")?,
     })
 }
 
@@ -453,6 +472,7 @@ struct Stored {
     avatar_url: Option<String>,
     health: String,
     expires_at: i64,
+    scopes: Option<String>,
     visibility: String,
     members_can_publish: bool,
     connected_by: uuid::Uuid,
@@ -470,6 +490,7 @@ pub(crate) struct Listed {
     avatar_url: Option<String>,
     health: String,
     expires_at: i64,
+    supports_replies: bool,
     visibility: String,
     members_can_publish: bool,
     mine: bool,
@@ -518,6 +539,7 @@ fn default_account(stored: &[Stored], access: Access, actor: uuid::Uuid, provide
             driver: entry.driver.clone(),
             delivery_target: entry.delivery_target.clone(),
             expires_at: entry.expires_at,
+            scopes: entry.scopes.clone(),
         })
 }
 
@@ -532,7 +554,7 @@ pub(crate) async fn load_visible(
     let stored = tx
         .query(
             "SELECT id, provider, provider_account_id, driver, delivery_target, display_name,
-                    avatar_url, health, expires_at, visibility, members_can_publish, connected_by,
+                    avatar_url, health, expires_at, scopes, visibility, members_can_publish, connected_by,
                     connected_at
                FROM social_accounts WHERE workspace_id=$1 AND (visibility='workspace' OR connected_by=$2)
               ORDER BY visibility DESC, provider, display_name, id
@@ -565,6 +587,7 @@ pub(crate) async fn load_visible(
                 can_unshare: grant.visibility == Visibility::Workspace
                     && access.allows(Action::UnshareAccount, grant.row()),
                 posting: false,
+                supports_replies: supports_replies(&entry.provider, &entry.driver, entry.scopes.as_deref()),
                 id: entry.id,
                 provider: entry.provider,
                 display_name: entry.display_name,

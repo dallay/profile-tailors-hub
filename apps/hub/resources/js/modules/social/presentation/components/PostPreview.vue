@@ -18,13 +18,33 @@ const props = defineProps<{
     evaluation: ChannelEvaluation;
     author: PreviewAuthor;
     images: string[];
+    threadItems?: { body: string; images: string[] }[];
     when?: string;
 }>();
 const { t } = useI18n();
 
 const name = computed(() => channelDisplayName(props.evaluation.network));
 const preview = computed(() => previews[props.evaluation.network] ?? GenericPostPreview);
-const textOver = computed(() => props.evaluation.status.count - props.evaluation.status.max);
+const textOver = computed(() => {
+    if (props.evaluation.threadItems?.length) {
+        const worst = props.evaluation.threadItems.reduce(
+            (max, item) => Math.max(max, item.status.count - item.status.max),
+            0,
+        );
+        return worst;
+    }
+    return props.evaluation.status.count - props.evaluation.status.max;
+});
+const anyTextOver = computed(() =>
+    props.evaluation.threadItems?.length
+        ? props.evaluation.threadItems.some((item) => item.status.over)
+        : props.evaluation.status.over,
+);
+const anyMediaOver = computed(() =>
+    props.evaluation.threadItems?.length
+        ? props.evaluation.threadItems.some((item) => item.media.over)
+        : props.evaluation.media.over,
+);
 </script>
 
 <template>
@@ -33,6 +53,9 @@ const textOver = computed(() => props.evaluation.status.count - props.evaluation
             <p class="flex items-center gap-1.5">
                 <SocialProviderIcon :provider="evaluation.network" class="size-3.5" />
                 {{ name }}
+                <span v-if="threadItems && threadItems.length > 1" class="text-xs text-muted-foreground">
+                    · {{ t('social.composer.thread.count', { count: threadItems.length }, threadItems.length) }}
+                </span>
             </p>
             <span
                 :class="
@@ -46,14 +69,14 @@ const textOver = computed(() => props.evaluation.status.count - props.evaluation
             </span>
         </div>
         <ul
-            v-if="evaluation.status.over || evaluation.media.over"
+            v-if="anyTextOver || anyMediaOver"
             class="flex flex-col gap-0.5 text-xs font-medium text-destructive"
             role="status"
         >
-            <li v-if="evaluation.status.over">
+            <li v-if="anyTextOver">
                 {{ t('social.composer.overLimit', { count: textOver, network: name }, textOver) }}
             </li>
-            <li v-if="evaluation.media.over">
+            <li v-if="anyMediaOver">
                 {{ t('social.composer.mediaOver', { network: name, max: evaluation.media.max }, evaluation.media.max) }}
             </li>
         </ul>
@@ -63,6 +86,7 @@ const textOver = computed(() => props.evaluation.status.count - props.evaluation
             :body="evaluation.body"
             :images="images"
             :network="evaluation.network"
+            :thread-items="threadItems"
             :when="when"
         />
     </section>
