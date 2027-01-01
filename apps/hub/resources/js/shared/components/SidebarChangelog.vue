@@ -27,7 +27,7 @@ const dates = computed(() => new Intl.DateTimeFormat(language.value, { dateStyle
 <template>
     <Dialog>
         <DialogTrigger as-child>
-            <SidebarMenuButton :aria-label="label" :tooltip="label">
+            <SidebarMenuButton :tooltip="label">
                 <History aria-hidden="true" />
                 <span>{{ t('common.changelog.title') }}</span>
                 <span class="ml-auto font-mono text-xs text-muted-foreground">v{{ version }}</span>
