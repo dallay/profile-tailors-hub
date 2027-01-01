@@ -10,12 +10,12 @@ test("Links: create collections and shortlinks, normalize slugs, edit, archive, 
   await setupSmokePage(page);
   await enroll(page, { name: "Links owner", email: "links-owner@example.test" });
 
-  // Open Links and verify the empty state on Short links.
+  // Step 1: Open Links and verify the empty state on Short links.
   await page.getByRole("navigation", { name: "Products" }).getByRole("link", { name: "Links", exact: true }).click();
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/links$/);
   await expect(page.getByText("No links yet", { exact: true })).toBeVisible();
 
-  // Create a collection first so the new shortlink can be grouped into it.
+  // Step 2: Create a collection first so the new shortlink can be grouped into it.
   const productNavigation = page.getByRole("navigation", { name: "Product navigation" });
   await productNavigation.getByRole("link", { name: "Collections", exact: true }).click();
   await expect(page).toHaveURL(/\/links\?view=collections$/);
@@ -30,7 +30,7 @@ test("Links: create collections and shortlinks, normalize slugs, edit, archive, 
   await expect(collectionCard).toBeVisible();
   await expect(collectionCard).toContainText("0 links");
 
-  // Create a shortlink, verifying live slug normalization and collection assignment.
+  // Step 3: Create a shortlink, verifying live slug normalization and collection assignment.
   await productNavigation.getByRole("link", { name: "Short links", exact: true }).click();
   await expect(page).toHaveURL(/\/links\?view=short-links$/);
   await page.getByRole("button", { name: "Create link", exact: true }).first().click();
@@ -48,12 +48,12 @@ test("Links: create collections and shortlinks, normalize slugs, edit, archive, 
   await expect(page.getByText("Collection: Launch campaign", { exact: true })).toBeVisible();
   await expect(page.getByText(/Active/)).toBeVisible();
 
-  // Verify the public redirect service resolves the active shortlink to its destination.
+  // Step 4: Verify the public redirect service resolves the active shortlink to its destination.
   const initialRedirect = await page.request.get(shortUrl, { maxRedirects: 0 });
   expect([301, 302, 307, 308]).toContain(initialRedirect.status());
   expect(initialRedirect.headers().location).toBe("https://example.com/launch");
 
-  // Edit the shortlink destination (slug remains locked) and verify persistence and updated redirect.
+  // Step 5: Edit the shortlink destination (slug remains locked) and verify persistence and updated redirect.
   await page.getByRole("button", { name: "Edit my-launch-link", exact: true }).click();
   const editDialog = page.getByRole("dialog", { name: "Edit link" });
   await expect(editDialog.getByLabel(/Short name/)).toBeDisabled();
@@ -67,7 +67,7 @@ test("Links: create collections and shortlinks, normalize slugs, edit, archive, 
   expect([301, 302, 307, 308]).toContain(updatedRedirect.status());
   expect(updatedRedirect.headers().location).toBe("https://example.com/launch-v2");
 
-  // Archive the shortlink and confirm the public redirect service stops redirecting.
+  // Step 6: Archive the shortlink and confirm the public redirect service stops redirecting.
   await page.getByRole("button", { name: "Edit my-launch-link", exact: true }).click();
   const archiveDialog = page.getByRole("dialog", { name: "Edit link" });
   await archiveDialog.getByRole("button", { name: "Archive", exact: true }).click();
@@ -77,7 +77,7 @@ test("Links: create collections and shortlinks, normalize slugs, edit, archive, 
   const archivedResponse = await page.request.get(shortUrl, { maxRedirects: 0 });
   expect([404, 410]).toContain(archivedResponse.status());
 
-  // Delete the collection via its confirmation dialog and verify it is removed.
+  // Step 7: Delete the collection via its confirmation dialog and verify it is removed.
   await productNavigation.getByRole("link", { name: "Collections", exact: true }).click();
   await expect(collectionCard).toContainText("1 link");
   await collectionCard.getByRole("button", { name: "Delete collection", exact: true }).click();

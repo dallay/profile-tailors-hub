@@ -8,13 +8,13 @@ test("Platform admin: deny non-admin access, switch tabs, invite and delete wait
   await setupSmokePage(page);
   await enroll(page, { name: "Platform Admin", email: "platform-admin@example.test" });
 
-  // Non-admin accounts are denied access to /platform.
+  // Step 1: Non-admin accounts are denied access to /platform.
   const deniedResponse = await page.request.get("/platform", { maxRedirects: 0 });
   expect(deniedResponse.status()).toBe(403);
   await page.goto("/platform");
   await expect(page.getByText("You don’t have permission to access this page.", { exact: true })).toBeVisible();
 
-  // Promote the user to platform administrator and seed a waitlist entry via SQL.
+  // Step 2: Promote the user to platform administrator and seed a waitlist entry via SQL.
   sql(
     "INSERT INTO platform_administrators (user_id) SELECT id FROM users WHERE email = 'platform-admin@example.test' ON CONFLICT DO NOTHING;",
   );
@@ -24,7 +24,7 @@ test("Platform admin: deny non-admin access, switch tabs, invite and delete wait
       "ON CONFLICT (email) DO UPDATE SET status = 'waiting';",
   );
 
-  // Load /platform as an administrator and verify the seeded waitlist entry.
+  // Step 3: Load /platform as an administrator and verify the seeded waitlist entry.
   await page.goto("/platform");
   await expect(page.getByRole("heading", { name: "Platform administration", exact: true })).toBeVisible();
   const entryRow = page
@@ -35,12 +35,12 @@ test("Platform admin: deny non-admin access, switch tabs, invite and delete wait
   await expect(entryRow).toBeVisible();
   await expect(entryRow).toContainText("Waiting");
 
-  // Mark the waitlist entry as invited via POST /platform/waitlist/{id}.
+  // Step 4: Mark the waitlist entry as invited via POST /platform/waitlist/{id}.
   await entryRow.getByRole("button", { name: "Mark invited", exact: true }).click();
   await expect(entryRow).toContainText("Invited");
   await expect(entryRow.getByRole("button", { name: "Mark waiting", exact: true })).toBeVisible();
 
-  // Switch across Accounts, Audit, Newsletter delivery, and back to Waitlist.
+  // Step 5: Switch across Accounts, Audit, Newsletter delivery, and back to Waitlist.
   await page.getByRole("button", { name: "Accounts", exact: true }).click();
   await expect(page.getByText(/platform-admin@example\.test.*platform administrator/)).toBeVisible();
 
@@ -54,7 +54,7 @@ test("Platform admin: deny non-admin access, switch tabs, invite and delete wait
   await page.getByRole("button", { name: "Waitlist", exact: true }).click();
   await expect(entryRow).toBeVisible();
 
-  // Delete the waitlist entry through its confirmation dialog and verify audit recording.
+  // Step 6: Delete the waitlist entry through its confirmation dialog and verify audit recording.
   await entryRow.getByRole("button", { name: "Delete", exact: true }).click();
   const confirmDialog = page.getByRole("alertdialog");
   await expect(confirmDialog).toContainText("Delete waitlist entry for waitlist-review@example.test?");

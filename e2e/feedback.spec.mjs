@@ -6,7 +6,7 @@ test("Feedback: renders Margindrop heading, account notice, and unconfigured fal
 }) => {
   test.setTimeout(90_000);
   await setupSmokePage(page);
-  // Avoid external Gravatar ?d=404 avatar lookups so console errors strictly reflect Hub behavior.
+  // Step 1: Avoid external Gravatar ?d=404 avatar lookups so console errors strictly reflect Hub behavior.
   const transparentPng = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
     "base64",
@@ -16,7 +16,7 @@ test("Feedback: renders Margindrop heading, account notice, and unconfigured fal
   );
   await enroll(page, { name: "Feedback member", email: "feedback-member@example.test" });
 
-  // Attach listeners right before navigating to Feedback.vue so we isolate errors from this route.
+  // Step 2: Attach listeners right before navigating to Feedback.vue so we isolate errors from this route.
   const consoleErrors = [];
   const pageErrors = [];
   page.on("console", (msg) => {
@@ -26,11 +26,11 @@ test("Feedback: renders Margindrop heading, account notice, and unconfigured fal
     pageErrors.push(error.message);
   });
 
-  // Navigate to the workspace Feedback integration page via the product rail.
+  // Step 3: Navigate to the workspace Feedback integration page via the product rail.
   await page.getByRole("navigation", { name: "Products" }).getByRole("link", { name: "Feedback", exact: true }).click();
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/feedback$/);
 
-  // Verify Feedback.vue renders heading, description, account notice, and unconfigured Margindrop fallback.
+  // Step 4: Verify Feedback.vue renders heading, description, account notice, and unconfigured Margindrop fallback.
   await expect(page.getByRole("heading", { name: "Margindrop", exact: true })).toBeVisible();
   await expect(
     page.getByText("Collect and review feedback in your existing Margindrop workspace.", { exact: true }),

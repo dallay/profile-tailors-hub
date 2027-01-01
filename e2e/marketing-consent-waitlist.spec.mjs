@@ -9,7 +9,7 @@ test("Marketing consent and waitlist: ConsentBanner persists choices and waitlis
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // Part 1: ConsentBanner reject-all, accept-all, and customize toggle persistence in localStorage (EN).
+  // Step 1: ConsentBanner reject-all, accept-all, and customize toggle persistence in localStorage (EN).
   await page.goto(marketingBase.origin);
   await page.evaluate(() => localStorage.removeItem("pt-consent"));
   await page.reload();
@@ -51,7 +51,7 @@ test("Marketing consent and waitlist: ConsentBanner persists choices and waitlis
   const customized = await page.evaluate(() => JSON.parse(localStorage.getItem("pt-consent") ?? "null"));
   expect(customized?.categories).toEqual({ necessary: true, analytics: toggledChecked === "true" });
 
-  // Part 2: Waitlist negative validation in EN (malformed email, empty email, unchecked consent API rejection, and API error feedback).
+  // Step 2: Waitlist negative validation in EN (malformed email, empty email, unchecked consent API rejection, and API error feedback).
   const waitlistRequests = [];
   page.on("request", (request) => {
     if (request.url().includes("/api/waitlists/")) {
@@ -106,7 +106,7 @@ test("Marketing consent and waitlist: ConsentBanner persists choices and waitlis
   await enForm.locator("[data-waitlist-submit]").click();
   await expect(enForm.locator("[data-waitlist-error]")).toHaveText("Too many requests. Try again in a minute.");
 
-  // Part 3: Spanish ConsentBanner controls and waitlist validation / API error feedback on /es/.
+  // Step 3: Spanish ConsentBanner controls and waitlist validation / API error feedback on /es/.
   await page.unroute("**/api/waitlists/*/entries");
   await page.goto(new URL("/es/", marketingBase).toString());
   await page.evaluate(() => localStorage.removeItem("pt-consent"));

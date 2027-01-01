@@ -16,7 +16,7 @@ test("Marketing pages: changelog index, changelog detail, and legal routes rende
     pageErrors.push(error.message);
   });
 
-  // Visit EN and ES changelog indexes and click through to a changelog detail page.
+  // Step 1: Visit EN and ES changelog indexes and click through to a changelog detail page.
   for (const locale of [
     { lang: "en", indexPath: "/changelog/", detailPath: `/changelog/${sampleSlug}/` },
     { lang: "es", indexPath: "/es/changelog/", detailPath: `/es/changelog/${sampleSlug}/` },
@@ -34,7 +34,7 @@ test("Marketing pages: changelog index, changelog detail, and legal routes rende
     await expect(page.locator("main h1").first()).toBeVisible();
   }
 
-  // Visit all legal and accessibility routes in both EN and ES.
+  // Step 2: Visit all legal and accessibility routes in both EN and ES.
   const routes = [
     { lang: "en", path: "/privacy/" },
     { lang: "en", path: "/terms/" },

@@ -8,7 +8,7 @@ test("Newsletters: preview and commit subscriber CSV import with row errors, and
   await setupSmokePage(page);
   await enroll(page, { name: "Newsletter Ops", email: "newsletter-ops@example.test" });
 
-  // Open Newsletters -> Subscribers and upload a CSV containing valid, duplicate, invalid, and unsubscribed rows.
+  // Step 1: Open Newsletters -> Subscribers and upload a CSV containing valid, duplicate, invalid, and unsubscribed rows.
   await page
     .getByRole("navigation", { name: "Products" })
     .getByRole("link", { name: "Newsletters", exact: true })
@@ -31,7 +31,7 @@ test("Newsletters: preview and commit subscriber CSV import with row errors, and
     buffer: Buffer.from(csvBody, "utf8"),
   });
 
-  // Preview the CSV dry-run and verify counts plus excluded row details.
+  // Step 2: Preview the CSV dry-run and verify counts plus excluded row details.
   await page.getByRole("button", { name: "Preview CSV", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Dry-run preview · subscribers\.csv/ })).toBeVisible();
   await expect(page.getByText("Excluded or invalid rows (3)", { exact: true })).toBeVisible();
@@ -39,12 +39,12 @@ test("Newsletters: preview and commit subscriber CSV import with row errors, and
   await expect(page.getByText("Invalid email", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Duplicate in file", { exact: true }).first()).toBeVisible();
 
-  // Confirm batch consent and commit the subscriber CSV import.
+  // Step 3: Confirm batch consent and commit the subscriber CSV import.
   await page.locator("#csv-import-consent-source").fill("Smoke test double opt-in export");
   await page.locator("#csv-import-confirmed").check();
   await page.getByRole("button", { name: "Confirm and start import", exact: true }).click();
 
-  // Wait for the background worker to finish processing the import job.
+  // Step 4: Wait for the background worker to finish processing the import job.
   await expect
     .poll(
       async () => {
@@ -58,7 +58,7 @@ test("Newsletters: preview and commit subscriber CSV import with row errors, and
     )
     .toBe(true);
 
-  // Inspect row errors inline and verify the errors CSV download endpoint succeeds.
+  // Step 5: Inspect row errors inline and verify the errors CSV download endpoint succeeds.
   await page.getByRole("button", { name: "View row errors (3)", exact: true }).click();
   await expect(page.getByText(/Row 4: not-an-email/)).toBeVisible();
 
@@ -71,11 +71,11 @@ test("Newsletters: preview and commit subscriber CSV import with row errors, and
   const errorsCsv = await errorsResponse.text();
   expect(errorsCsv).toContain("not-an-email");
 
-  // Confirm the eligible subscriber was imported into the publication.
+  // Step 6: Confirm the eligible subscriber was imported into the publication.
   await page.reload();
   await expect(page.getByText("alice.import@example.test", { exact: true })).toBeVisible();
 
-  // Configure a workspace Resend key on Sending settings so Domains can be managed against the local stub.
+  // Step 7: Configure a workspace Resend key on Sending settings so Domains can be managed against the local stub.
   await productNavigation.getByRole("link", { name: "Sending", exact: true }).click();
   await expect(page).toHaveURL(/\/newsletters\?.*tab=sending/);
   await page.locator("#resend-api-key").fill("re_smoke_test_9999");
@@ -83,7 +83,7 @@ test("Newsletters: preview and commit subscriber CSV import with row errors, and
   await expect(page.getByText("Resend key on file: ending in")).toBeVisible();
   await expect(page.getByText("9999", { exact: true })).toBeVisible();
 
-  // Create, verify, refresh, and delete a sending domain on /w/{workspace}/newsletters?tab=domains.
+  // Step 8: Create, verify, refresh, and delete a sending domain on /w/{workspace}/newsletters?tab=domains.
   await productNavigation.getByRole("link", { name: "Domains", exact: true }).click();
   await expect(page).toHaveURL(/\/newsletters\?.*tab=domains/);
   await expect(page.getByText("No sending domains yet", { exact: true })).toBeVisible();
