@@ -29,6 +29,7 @@ pilot_packaging:
     - .dockerignore
     - docker-bake.hcl
     - infra/pilot/compose.yaml
+    - infra/pilot/*.sql
     - .github/workflows/verify-compose.yml
     - .github/ci-impact.yml
     - .github/actions/ci-impact/**

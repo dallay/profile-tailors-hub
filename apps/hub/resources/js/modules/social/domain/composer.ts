@@ -87,6 +87,34 @@ export function connectedNetworks(channels: ChannelMap): PublishingChannelKey[] 
     return channelNetworks(channels).filter((network) => channels[network].connected);
 }
 
+/** Whether a single channel or any channel in the map has an enabled schedule with slots. */
+export function hasActiveSchedule(
+    channels: Partial<Record<PublishingChannelKey, Pick<ChannelMetadata, 'schedule'>>>,
+    network: PublishingNetworkFilter = 'all',
+): boolean {
+    const keys = network === 'all' ? channelNetworks(channels as Partial<ChannelMap>) : [network];
+    return keys.some((key) => {
+        const schedule = channels[key]?.schedule;
+        return Boolean(schedule?.enabled && schedule.slots.length > 0);
+    });
+}
+
+/**
+ * Resolves the target channel's connection metadata from `ChannelMap`. Rejects network-less
+ * requests in all-channels mode so connection actions never silently fall back to LinkedIn.
+ */
+export function connectionTarget(
+    pageNetwork: PublishingNetworkFilter,
+    channels: Partial<Record<PublishingChannelKey, Pick<ChannelMetadata, 'driver' | 'deliveryTarget'>>>,
+    explicit?: PublishingChannelKey,
+): { network: PublishingChannelKey; driver: string; deliveryTarget: DeliveryTarget } {
+    const network = explicit ?? (pageNetwork === 'all' ? undefined : pageNetwork);
+    if (!network) throw new Error('An explicit channel is required in all-channels mode.');
+    const channel = channels[network];
+    if (!channel) throw new Error(`Unknown channel: ${network}`);
+    return { network, driver: channel.driver, deliveryTarget: channel.deliveryTarget };
+}
+
 /**
  * Measures post text the way the server validates it: surrounding whitespace is trimmed and
  * characters are Unicode scalar values, so an emoji counts once, not as two UTF-16 units.

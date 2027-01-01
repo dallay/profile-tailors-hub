@@ -307,13 +307,17 @@ test("two accounts share an invited workspace without leaking the owner’s priv
       .poll(
         async () => {
           await member.reload();
-          return member.getByText(/simulated:[0-9a-f-]{36}/).count();
+          return member.getByText("Publicada", { exact: true }).count();
         },
         { timeout: 65_000, intervals: [1000] },
       )
       .toBeGreaterThan(0);
     await expect(member.getByText("Publicada", { exact: true })).toBeVisible();
-    await expect(member.getByText(/simulated:[0-9a-f-]{36}/)).toBeVisible();
+    await expect(member.getByText(/simulated:[0-9a-f-]{36}/)).toHaveCount(0);
+    const deliveredExternalId = sql(
+      `SELECT external_id FROM publications WHERE post_id = '${updatedPost}' AND state = 'published'`,
+    );
+    expect(deliveredExternalId).toMatch(/^simulated:[0-9a-f-]{36}$/);
     await member.getByRole("link", { name: "Publicadas", exact: true }).click();
     await expect(member).toHaveURL(/view=published/);
     await expect(member.getByRole("heading", { name: "Publicadas", exact: true })).toBeVisible();
@@ -1645,7 +1649,9 @@ test("Social Drafts and Media Library show their own workspace content, and idea
   await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
   await productNavigation.getByRole("link", { name: "Preferences", exact: true }).click();
   await expect(page).toHaveURL(/view=preferences/);
-  await expect(page.getByRole("heading", { name: "Posting schedule", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Posting schedule · LinkedIn", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Add time slot", exact: true }).click();
   await page.getByLabel("Day of week").selectOption("1");
   await page.getByLabel("Local time").fill("23:59");
@@ -3161,7 +3167,9 @@ test("product rail and contextual navigation switch products without changing wo
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("button", { name: "Connect LinkedIn", exact: true })).toBeVisible();
+  await expect(
+    contextualNavigation.getByRole("button", { name: "Connect LinkedIn", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();

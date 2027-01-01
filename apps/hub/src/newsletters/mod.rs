@@ -1002,6 +1002,9 @@ pub(crate) async fn queue_campaign(
 ) -> laravel::Result<()> {
     db::transaction(async move |tx| {
         authorize_owner(tx, workspace, user).await?;
+        if !infrastructure::delivery_enabled() {
+            return Err(laravel::abort(503));
+        }
         let publication = publications::resolve(tx, workspace, publication_id).await?;
         let revision = tx
             .query("SELECT revision FROM newsletter_campaigns WHERE id=$1 AND workspace_id=$2 AND publication_id=$3 AND state='draft' FOR UPDATE")

@@ -1,14 +1,14 @@
 <script lang="ts" setup>
-import { ArrowLeft, ArrowRight, Trash2 } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, CalendarClock, ExternalLink, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
 import { Spinner } from '@/components/ui/spinner';
 import ComposerWhenPicker from '@/modules/social/presentation/components/ComposerWhenPicker.vue';
 import { usePostComposerContext } from '@/modules/social/application/usePostComposer';
 import { channelDisplayName } from '@/modules/social/domain/composer';
+import { livePostUrl } from '@/modules/social/domain/posts';
 import { cn } from '@/lib/utils';
 
 const { t } = useI18n();
@@ -44,11 +44,21 @@ const {
 const customizeNext = computed(() => multiChannel.value && step.value === 'compose');
 const showDelivery = computed(() => canDeliver.value && !customizeNext.value);
 const quietSave = computed(() => showDelivery.value || customizeNext.value);
+const canDelete = computed(() =>
+    Boolean(selected.value?.can_delete && ['draft', 'cancelled'].includes(selected.value.state)),
+);
+const canCancel = computed(() =>
+    Boolean(selected.value?.can_cancel && ['scheduled', 'queued'].includes(selected.value.state)),
+);
+const canAuthor = computed(() => editable.value && !nothingToPostTo.value);
+const liveUrl = computed(() => (!editable.value && selected.value ? livePostUrl(selected.value) : null));
+const hasActions = computed(() => canDelete.value || canCancel.value || canAuthor.value || Boolean(liveUrl.value));
+const showFooter = computed(() => Boolean(error.value) || hasActions.value);
 </script>
 
 <template>
-    <footer class="flex flex-col gap-3 border-t px-5 py-3">
-        <template v-if="editable && !nothingToPostTo">
+    <footer v-if="showFooter" class="flex flex-col gap-3 border-t px-5 py-3">
+        <template v-if="canAuthor">
             <p v-if="!canSend" class="text-sm text-muted-foreground">
                 {{ t('social.composer.onlyAuthor', { author: selected?.author }) }}
             </p>
@@ -69,9 +79,9 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
             :message="error.message"
             @action="recoverFromError"
         />
-        <div class="flex flex-wrap items-center gap-2">
+        <div v-if="hasActions" class="flex flex-wrap items-center gap-2">
             <Button
-                v-if="selected?.can_delete && ['draft', 'cancelled'].includes(selected.state)"
+                v-if="canDelete"
                 :aria-label="t('social.composer.deleteDraft')"
                 :disabled="busy"
                 size="icon"
@@ -81,14 +91,16 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
             >
                 <Trash2 />
             </Button>
-            <Button
-                v-if="selected?.can_cancel && ['scheduled', 'queued'].includes(selected.state)"
-                :disabled="busy"
-                variant="outline"
-                @click="submit('cancel')"
+            <Button v-if="canCancel" :disabled="busy" variant="outline" @click="submit('cancel')"
                 >{{ t('social.composer.cancelDelivery') }}
             </Button>
-            <template v-if="editable && !nothingToPostTo">
+            <Button v-if="liveUrl" as-child class="sm:ml-auto" size="sm" variant="outline">
+                <a :href="liveUrl" rel="noopener noreferrer" target="_blank">
+                    <ExternalLink data-icon="inline-start" />
+                    {{ t('social.post.published.live') }}
+                </a>
+            </Button>
+            <template v-if="canAuthor">
                 <Button
                     v-if="step === 'customize'"
                     :disabled="busy || uploads > 0"
@@ -124,13 +136,14 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
                     <ArrowRight data-icon="inline-end" />
                 </Button>
                 <div v-if="showDelivery" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-                    <ButtonGroup class="max-sm:w-full">
+                    <div class="flex gap-2 max-sm:w-full" role="group">
                         <ComposerWhenPicker v-model:local="local" v-model:mode="scheduleMode" :zone="zone" />
                         <Button :disabled="primaryDisabled" class="min-w-32 max-sm:flex-1" @click="runPrimary">
                             <Spinner v-if="busy" data-icon="inline-start" />
+                            <CalendarClock v-else-if="scheduleMode === 'custom'" data-icon="inline-start" />
                             {{ primaryLabel }}
                         </Button>
-                    </ButtonGroup>
+                    </div>
                 </div>
             </template>
         </div>

@@ -37,6 +37,7 @@
         "needsTimes": "The queue needs posting times for every selected channel. Set them in Preferences.",
         "overLimit": "{count} character over the {network} limit | {count} characters over the {network} limit",
         "editPost": "Edit post · {state}",
+        "viewPost": "View post · {state}",
         "createPost": "Create post",
         "panels": "Composer panels",
         "edit": "Edit",
@@ -108,7 +109,8 @@
             "seeLess": "see less",
             "createdByYou": "You created this",
             "createdBy": "Created by {author}",
-            "edit": "Edit"
+            "edit": "Edit",
+            "viewDetails": "View details"
         },
         "preview": {
             "yourProfile": "Your {network} profile",
@@ -165,17 +167,20 @@
         "preferences": "Preferences",
         "today": "Today",
         "newPostFor": "New post for {day}, {time}",
+        "newChannelPostFor": "New {network} post for {day}, {time}",
         "new": "New",
+        "newForChannel": "New · {network}",
         "emptyTitle": "Nothing in the queue",
         "emptyDescription": "Posts waiting to publish will appear here."
     },
     "preferences": {
-        "title": "Posting schedule",
-        "intro": "Queue selects the next enabled local time. Nonexistent or repeated daylight-saving times are skipped.",
+        "channel": "Channel",
+        "title": "Posting schedule · {network}",
+        "intro": "Queue selects the next enabled local time for {network}. Nonexistent or repeated daylight-saving times are skipped.",
         "weekly": "Weekly schedule",
         "weeklyHelp": "Choose the days and local times available to Queue.",
         "enable": "Enable posting schedule",
-        "enableHelp": "Queue uses these slots for this channel and workspace member.",
+        "enableHelp": "Queue uses these slots for {network} and this workspace member.",
         "timeZone": "Time zone",
         "timeZoneHelp": "Enter an IANA time zone such as America/Los_Angeles.",
         "slots": "Posting slots",
@@ -512,6 +517,7 @@
         }
     },
     "states": {
+        "idea": "Idea",
         "ideas": "Ideas",
         "media": "Media",
         "draft": "Draft",

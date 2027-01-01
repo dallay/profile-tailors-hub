@@ -71,7 +71,7 @@ test('Publishing refreshes and submits the current delivery target', async () =>
     assert.match(navigation, /refreshPublishingData\(\(options\) => router\.reload\(options\)\)/);
     assert.match(
         composer,
-        /submitPublishingRequest\(\s*\(payload\) => post\([\s\S]*?payload,\s*props\.csrfToken\),\s*data,\s*props\.deliveryTarget,?\s*\)/,
+        /submitPublishingRequest\(\s*\(payload\) => post\([\s\S]*?payload,\s*props\.csrfToken\),\s*data,\s*(?:target|channelMeta)\.deliveryTarget,?\s*\)/,
     );
 
     const reloads = [];

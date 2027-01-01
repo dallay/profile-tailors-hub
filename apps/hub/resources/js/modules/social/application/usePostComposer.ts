@@ -11,6 +11,7 @@ import {
     canSaveComposer,
     canSendComposer,
     channelDisplayName,
+    connectionTarget,
     disconnectedChannels,
     evaluateChannels,
     formatBatchErrors,
@@ -24,7 +25,7 @@ import {
     type ScheduleMode,
 } from '@/modules/social/domain/composer';
 import { submitPublishingRequest } from '@/modules/social/domain/delivery-target';
-import type { PublishingPost } from '@/modules/social/domain/posts';
+import { isEditable, type PublishingPost } from '@/modules/social/domain/posts';
 import { nextFreeSlot as queueSlotAfter } from '@/modules/social/domain/queue';
 import { instant, wallTime } from '@/modules/social/domain/time';
 import type { PublishingView } from '@/lib/application-navigation';
@@ -193,13 +194,7 @@ export function usePostComposer(
     const nothingToPostTo = computed(() => !selected.value && selectableChannels.value.length === 0);
     /** A post is sent through its author's own connection, so only the author sends it. */
     const canSend = computed(() => !selected.value || selected.value.can_publish);
-    const editable = computed(
-        () =>
-            !selected.value ||
-            (['draft', 'failed', 'cancelled', 'scheduled'].includes(selected.value.state) &&
-                // Saving a waiting post takes it off the queue, which only who may cancel it can do.
-                (selected.value.state !== 'scheduled' || selected.value.can_cancel)),
-    );
+    const editable = computed(() => !selected.value || isEditable(selected.value));
     /** The composer can send only an editable post of the reader's own, through connected profiles. */
     const canDeliver = computed(() => editable.value && canSend.value && allSelectedConnected.value);
     const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
@@ -360,13 +355,15 @@ export function usePostComposer(
     }
 
     /** Opens a new post at a wall-clock time, or with no time when there is none. */
-    function createAtLocalTime(value: string) {
+    function createAtLocalTime(value: string, network?: PublishingChannelKey) {
         if (!value) {
             editor();
+            if (network) selectedChannels.value = [network];
             return;
         }
         editor(undefined, value.slice(0, 10));
         local.value = value;
+        if (network) selectedChannels.value = [network];
     }
 
     function publishNow() {
@@ -387,21 +384,21 @@ export function usePostComposer(
 
     type SubmitResult = { next?: string; path?: string };
 
-    function sendConnection(action: string): Promise<SubmitResult> {
-        const targetNetwork = connectTarget ?? (props.network === 'threads' ? 'threads' : 'linkedin');
+    async function sendConnection(action: string): Promise<SubmitResult> {
+        const target = connectionTarget(props.network, props.channels, connectTarget);
         connectTarget = undefined;
         // A failed connection is retried for the network it was meant for.
-        retryTarget = targetNetwork;
+        retryTarget = target.network;
         const data: Record<string, string | number | null> = {
             action,
             zone: zone.value,
             request_key: requestKey,
-            driver: props.driver,
+            driver: target.driver,
         };
         return submitPublishingRequest(
-            (payload) => post(base.value + action + '?network=' + targetNetwork, payload, props.csrfToken),
+            (payload) => post(base.value + action + '?network=' + target.network, payload, props.csrfToken),
             data,
-            props.deliveryTarget,
+            target.deliveryTarget,
         );
     }
 
