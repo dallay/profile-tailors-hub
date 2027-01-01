@@ -2,12 +2,15 @@
 import { driver, type Driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { CircleHelp } from '@lucide/vue';
-import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import { onBeforeUnmount, onMounted, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 
 const props = defineProps<{ accountId: string }>();
 const { t } = useI18n();
+const tourId = useId();
+const titleId = `${tourId}-title`;
+const descriptionId = `${tourId}-description`;
 const launcher = useTemplateRef<HTMLSpanElement>('launcher');
 let tour: Driver | undefined;
 let mounted = false;
@@ -72,11 +75,25 @@ function startTour() {
         disableActiveInteraction: true,
         skipMissingElement: true,
         focus: 'popover',
-        onPopoverRender: ({ wrapper, title }) => {
+        onPopoverRender: ({ wrapper, title, description }) => {
+            title.id = titleId;
             title.setAttribute('role', 'heading');
             title.setAttribute('aria-level', '2');
+            description.id = descriptionId;
             wrapper.setAttribute('role', 'dialog');
             wrapper.setAttribute('aria-modal', 'true');
+            if (title.textContent?.trim()) {
+                wrapper.setAttribute('aria-labelledby', titleId);
+                wrapper.removeAttribute('aria-label');
+            } else {
+                wrapper.removeAttribute('aria-labelledby');
+                wrapper.setAttribute('aria-label', t('dashboard.tour.launch'));
+            }
+            if (description.textContent?.trim()) {
+                wrapper.setAttribute('aria-describedby', descriptionId);
+            } else {
+                wrapper.removeAttribute('aria-describedby');
+            }
         },
         onPopoverPositioned: constrainPopover,
         onDestroyed: () => {

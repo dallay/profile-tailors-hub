@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
+import { escapeHeadText } from '@/lib/head-text';
 import { errorPageActions, type ErrorPageActionKind } from '@/lib/request-errors';
 
 const props = defineProps<{
@@ -34,6 +35,7 @@ const message = computed(() => {
     const description = messages[props.error.status];
     return description ? t(description) : props.error.message;
 });
+const pageTitle = computed(() => `${props.error.status}: ${t('common.errors.title')}`);
 const recoveryActions = computed(() => errorPageActions(props.error.status, signedIn.value, canGoBack.value));
 
 function runAction(kind: ErrorPageActionKind) {
@@ -44,6 +46,7 @@ function runAction(kind: ErrorPageActionKind) {
 </script>
 
 <template>
+    <Head><title>{{ escapeHeadText(pageTitle) }}</title></Head>
     <div class="flex min-h-dvh items-center justify-center bg-background px-6 text-foreground">
         <main class="grid max-w-md justify-items-center gap-6 text-center" aria-labelledby="error-heading">
             <div class="flex items-center gap-4 text-left text-muted-foreground">

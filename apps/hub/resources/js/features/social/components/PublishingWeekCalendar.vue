@@ -228,13 +228,14 @@ onUnmounted(() => clearInterval(clockTimer));
         class="min-h-96 max-h-[70vh] overflow-auto rounded-xl border bg-background"
         role="region"
     >
-        <table :aria-label="t('social.calendar.weekly')" class="block min-w-[888px]">
-            <thead class="sticky top-0 z-30 block bg-background">
+        <table :aria-label="t('social.calendar.weekly')" class="block min-w-[888px]" role="grid">
+            <thead class="sticky top-0 z-30 block bg-background" role="rowgroup">
                 <tr
                     :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
                     class="grid border-b"
+                    role="row"
                 >
-                    <th class="sticky left-0 z-40 border-r bg-background font-normal" scope="col">
+                    <th class="sticky left-0 z-40 border-r bg-background font-normal" role="columnheader" scope="col">
                         <span class="sr-only">{{ t('social.calendar.time') }}</span>
                     </th>
                     <th
@@ -248,6 +249,7 @@ onUnmounted(() => clearInterval(clockTimer));
                             )
                         "
                         class="min-w-0 border-r p-2 text-center font-normal last:border-r-0"
+                        role="columnheader"
                         scope="col"
                     >
                         <span class="block truncate font-medium">
@@ -256,15 +258,17 @@ onUnmounted(() => clearInterval(clockTimer));
                     </th>
                 </tr>
             </thead>
-            <tbody class="block">
+            <tbody class="block" role="rowgroup">
                 <tr
                     v-for="hour in TIMELINE_HOURS"
                     :key="hour"
                     :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
                     class="grid h-24 border-b last:border-b-0"
+                    role="row"
                 >
                     <th
                         class="sticky left-0 z-20 border-r bg-background pr-1 pt-1 text-right align-top text-xs font-normal text-muted-foreground"
+                        role="rowheader"
                         scope="row"
                     >
                         <span v-if="hour % 2 === 0">{{ formatHour(hour) }}</span>
@@ -282,13 +286,14 @@ onUnmounted(() => clearInterval(clockTimer));
                             )
                         "
                         class="group/slot relative min-w-0 border-r p-0 last:border-r-0"
+                        role="gridcell"
                     >
                         <button
                             :aria-label="slotLabel(date, hour)"
                             :data-calendar-slot="`${date.toString()}-${hour}`"
                             :disabled="isPastSlot(date, hour)"
                             :tabindex="slotTabIndex(date, hour)"
-                            class="absolute inset-0 z-0 flex size-full items-end justify-end rounded-none bg-transparent p-1.5 outline-none hover:bg-muted/40 focus-visible:z-20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:pointer-events-none"
+                            class="absolute inset-0 z-0 flex size-full items-end justify-end rounded-none bg-transparent p-1.5 outline-none hover:bg-muted/40 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-transparent disabled:pointer-events-none"
                             type="button"
                             @click="createAt(date, hour)"
                             @keydown="moveSlotFocus($event, date, hour)"
