@@ -9,6 +9,7 @@ import {
     channelNetworks,
     anyChannelConfirmsPublish,
     channelDisplayName,
+    connectionTarget,
     createThreadItem,
     disconnectedChannels,
     evaluateChannels,
@@ -403,13 +404,15 @@ export function usePostComposer(
     }
 
     /** Opens a new post at a wall-clock time, or with no time when there is none. */
-    function createAtLocalTime(value: string) {
+    function createAtLocalTime(value: string, network?: PublishingChannelKey) {
         if (!value) {
             editor();
+            if (network) selectedChannels.value = [network];
             return;
         }
         editor(undefined, value.slice(0, 10));
         local.value = value;
+        if (network) selectedChannels.value = [network];
     }
 
     function publishNow() {
@@ -430,21 +433,21 @@ export function usePostComposer(
 
     type SubmitResult = { next?: string; path?: string };
 
-    function sendConnection(action: string): Promise<SubmitResult> {
-        const targetNetwork = connectTarget ?? (props.network === 'threads' ? 'threads' : 'linkedin');
+    async function sendConnection(action: string): Promise<SubmitResult> {
+        const target = connectionTarget(props.network, props.channels, connectTarget);
         connectTarget = undefined;
         // A failed connection is retried for the network it was meant for.
-        retryTarget = targetNetwork;
+        retryTarget = target.network;
         const data: Record<string, string | number | null> = {
             action,
             zone: zone.value,
             request_key: requestKey,
-            driver: props.driver,
+            driver: target.driver,
         };
         return submitPublishingRequest(
-            (payload) => post(base.value + action + '?network=' + targetNetwork, payload, props.csrfToken),
+            (payload) => post(base.value + action + '?network=' + target.network, payload, props.csrfToken),
             data,
-            props.deliveryTarget,
+            target.deliveryTarget,
         );
     }
 

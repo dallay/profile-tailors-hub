@@ -187,3 +187,106 @@ async fn newsletter_referrals_count_only_subscribers_who_confirm_their_address(
     .await;
     Ok(())
 }
+
+fn transactional_only_app() -> Application {
+    app::testing::configure()
+        .with_env("NEWSLETTER_DELIVERY_ENABLED", "false")
+        .with_env("MAIL_MAILER", "resend")
+        .with_env("RESEND_API_KEY", "synthetic-test-key")
+        .create()
+}
+
+#[laravel::test(app = transactional_only_app)]
+async fn transactional_mail_remains_available_when_newsletter_delivery_is_disabled(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Transactional-only pilot"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Transactional-only pilot"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("pilot workspace");
+    app.get(format!("/w/{workspace}/newsletters"))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    let publication = db::table("newsletter_publications")
+        .filter(col("workspace_id").eq(workspace))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("pilot publication");
+    let mail = laravel::mail::fake();
+    app.post(format!(
+        "/newsletters/subscribe/{workspace}?publicationId={publication}"
+    ))
+    .form([("email", "subscriber@example.test"), ("consent", "true")])
+    .await
+    .assert_status(503);
+    assert_eq!(
+        db::table("newsletter_subscribers")
+            .filter(col("publication_id").eq(publication))
+            .count()
+            .await?,
+        0
+    );
+    mail.assert_nothing_sent();
+    app.post(format!(
+        "/w/{workspace}/newsletters/campaigns?publicationId={publication}"
+    ))
+    .acting_as(&owner)
+    .header("X-Inertia", "true")
+    .form([("subject", "Private pilot draft"), ("body", "Draft content")])
+    .await
+    .assert_redirect();
+    let campaign = db::table("newsletter_campaigns")
+        .filter(col("publication_id").eq(publication))
+        .filter(col("subject").eq("Private pilot draft"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("pilot draft");
+    app.post(format!(
+        "/w/{workspace}/newsletters/campaigns/{campaign}/send?publicationId={publication}"
+    ))
+    .acting_as(&owner)
+    .json(json!({"revision": 1, "review": "not-used-while-disabled", "acknowledged": true}))
+    .await
+    .assert_status(503);
+    app.assert_database_has("newsletter_campaigns", json!({"id": campaign, "state": "draft"}))
+        .await;
+    // Existing queued material must also remain untouched while the transport is disabled.
+    db::default_connection()?
+        .transaction(async move |tx| {
+            tx.query("UPDATE newsletter_campaigns SET state='queued' WHERE id=$1")
+                .bind(campaign)
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .await?;
+    app::newsletters::infrastructure::dispatch_monitored().await?;
+    assert!(!app::newsletters::infrastructure::deliver_one().await?);
+    app::newsletters::infrastructure::reconcile().await?;
+    app.assert_database_has("newsletter_campaigns", json!({"id": campaign, "state": "queued"}))
+        .await;
+    mail.assert_nothing_sent();
+    mail.assert_queued_times::<laravel::mail::Message>(0);
+
+    let unverified = laravel::model::create!(User {
+        name: "Pilot account",
+        email: "account@example.test",
+        password: "test-passphrase-good",
+    })
+    .await?;
+    app.post("/email/verification-notification")
+        .acting_as(&unverified)
+        .await
+        .assert_redirect_to("/verify-email");
+    mail.assert_queued_to::<laravel::auth::VerificationEmail>("account@example.test");
+    mail.assert_queued_times::<laravel::auth::VerificationEmail>(1);
+    Ok(())
+}

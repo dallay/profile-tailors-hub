@@ -42,7 +42,11 @@ jobs:
                   PT_PILOT_HUB_IMAGE: pt-hub-pilot:ci-validation
                   PT_PILOT_LINKS_IMAGE: pt-links-pilot:ci-validation
                   PT_PILOT_APP_KEY: synthetic-config-check-only
-                  PT_PILOT_DB_PASSWORD: synthetic-config-check-only
+                  PT_PILOT_REDIRECT_APP_KEY: synthetic-config-check-only
+                  PT_PILOT_DB_ADMIN_PASSWORD: synthetic-config-check-only
+                  PT_PILOT_MIGRATOR_DB_PASSWORD: synthetic-config-check-only
+                  PT_PILOT_RUNTIME_DB_PASSWORD: synthetic-config-check-only
+                  PT_PILOT_REDIRECT_DB_PASSWORD: synthetic-config-check-only
                   PT_PILOT_APP_URL: http://127.0.0.1:19890
                   PT_PILOT_LINKS_URL: http://127.0.0.1:19891
                   PT_PILOT_HUB_PORT: "19890"
@@ -97,9 +101,14 @@ jobs:
                     jq -e --arg revision "$BUILD_REVISION" 'length == 2 and all(.[]; .Architecture == "amd64" and
                       .Config.User == "10001:10001" and .Config.Labels["org.opencontainers.image.revision"] == $revision)'
 
-                  PT_PILOT_DB_PASSWORD="$(openssl rand -hex 32)"
+                  for key in PT_PILOT_DB_ADMIN_PASSWORD PT_PILOT_MIGRATOR_DB_PASSWORD \
+                    PT_PILOT_RUNTIME_DB_PASSWORD PT_PILOT_REDIRECT_DB_PASSWORD; do
+                    value="$(openssl rand -hex 32)"
+                    export "$key=$value"
+                  done
                   PT_PILOT_APP_KEY="base64:$(openssl rand -base64 32)"
-                  export PT_PILOT_DB_PASSWORD PT_PILOT_APP_KEY
+                  PT_PILOT_REDIRECT_APP_KEY="base64:$(openssl rand -base64 32)"
+                  export PT_PILOT_APP_KEY PT_PILOT_REDIRECT_APP_KEY
                   compose=(docker compose --project-name pt-hub-pilot-ci -f infra/pilot/compose.yaml)
                   trap '"${compose[@]}" down --volumes' EXIT
                   "${compose[@]}" up -d --wait --wait-timeout 180
@@ -107,8 +116,34 @@ jobs:
                   for url in "$PT_PILOT_APP_URL/up" "$PT_PILOT_LINKS_URL/up" "$PT_PILOT_APP_URL/login"; do
                     test "$(curl --fail --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$url")" = 200
                   done
-                  migrate_id="$("${compose[@]}" ps -a -q migrate)"
-                  test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$migrate_id")" = "exited 0"
+                  for service in migrate grant-runtime; do
+                    id="$("${compose[@]}" ps -a -q "$service")"
+                    test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$id")" = "exited 0"
+                  done
+                  "${compose[@]}" exec -T db psql -X -U postgres -d profiletailors -v ON_ERROR_STOP=1 <<'SQL'
+                  DO $$ BEGIN
+                    IF has_schema_privilege('pt_runtime', 'public', 'CREATE')
+                      OR has_table_privilege('pt_runtime', 'migrations', 'UPDATE')
+                      OR has_table_privilege('pt_redirect', 'users', 'SELECT')
+                      OR has_table_privilege('pt_redirect', 'sessions', 'SELECT')
+                      OR has_table_privilege('pt_redirect', 'cache', 'SELECT')
+                      OR has_column_privilege('pt_redirect', 'short_links', 'destination', 'UPDATE')
+                      OR NOT has_column_privilege('pt_redirect', 'short_links', 'clicks', 'UPDATE')
+                    THEN RAISE EXCEPTION 'Pilot role isolation failed'; END IF;
+                  END $$;
+                  SET ROLE pt_runtime;
+                  INSERT INTO workspaces(name, created_at, updated_at) VALUES ('Disposable pilot', now(), now());
+                  INSERT INTO short_links(workspace_id, slug, destination, created_at)
+                    SELECT id, 'pilot-role-proof', 'https://example.invalid/fixture', extract(epoch from now())::bigint
+                    FROM workspaces WHERE name = 'Disposable pilot';
+                  RESET ROLE;
+                  SQL
+                  redirect_status="$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' \
+                    "$PT_PILOT_LINKS_URL/pilot-role-proof")"
+                  test "$redirect_status" = 302
+                  clicks="$("${compose[@]}" exec -T db psql -X -U postgres -d profiletailors -Atc \
+                    "SELECT clicks FROM short_links WHERE slug='pilot-role-proof'")"
+                  test "$clicks" = 1
                   for service in worker scheduler; do
                     test "$(docker inspect --format '{{.State.Status}}' "$("${compose[@]}" ps -q "$service")")" = running
                   done
