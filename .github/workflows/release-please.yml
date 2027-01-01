@@ -72,7 +72,8 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               if: steps.gate.outputs.ready == 'true'
               with:
-                  ref: ${{ steps.gate.outputs.sha }}
+                  # Always checkout the protected branch, never an event-derived ref.
+                  ref: refs/heads/main
                   fetch-depth: 0
                   persist-credentials: false
 
@@ -86,6 +87,10 @@ jobs:
                   PUBLICATION_ENABLED: ${{ vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED }}
               run: |
                   set -euo pipefail
+                  if [[ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]]; then
+                      echo 'Protected main advanced before checkout; wait for its own CI.'
+                      exit 0
+                  fi
                   candidate="$(python3 .github/scripts/check-release-intent.py --describe-candidate)"
                   if [[ "$candidate" == null ]]; then
                       echo 'plan_ready=true' >> "$GITHUB_OUTPUT"
