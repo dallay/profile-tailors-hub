@@ -61,14 +61,14 @@ test('ConfirmActionDialog exposes required props, slot, and alert-dialog primiti
 
 test('all standardized views use ConfirmActionDialog and no migrated view imports AlertDialog directly', () => {
     const standardized = [
-        'features/social/pages/Publishing.vue',
+        'modules/social/presentation/pages/Publishing.vue',
         'pages/PlatformAdmin.vue',
         'pages/Links.vue',
         'pages/Workspaces/Settings.vue',
-        'features/social/components/MediaLibrary.vue',
-        'features/social/components/ChannelsSettings.vue',
-        'features/social/components/AccountSharing.vue',
-        'features/social/components/WorkspaceSharing.vue',
+        'modules/social/presentation/components/MediaLibrary.vue',
+        'modules/social/presentation/components/ChannelsSettings.vue',
+        'modules/social/presentation/components/AccountSharing.vue',
+        'modules/social/presentation/components/WorkspaceSharing.vue',
         'components/newsletters/NewsletterDomains.vue',
         'components/newsletters/NewsletterSending.vue',
         'components/newsletters/NewsletterTemplates.vue',

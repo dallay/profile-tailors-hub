@@ -21,10 +21,10 @@ import {
 } from '@lucide/vue';
 import { type Component, computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import SidebarChannels from '@/features/social/components/SidebarChannels.vue';
+import SidebarChannels from '@/modules/social/presentation/components/SidebarChannels.vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
-import type { ChannelAccount } from '@/features/social/domain/account-shares';
-import { channelNetworks, type ChannelMap } from '@/features/social/domain/composer';
+import type { ChannelAccount } from '@/modules/social/domain/account-shares';
+import { channelNetworks, type ChannelMap } from '@/modules/social/domain/composer';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import CreateWorkspaceDialog from '@/components/dashboard/CreateWorkspaceDialog.vue';

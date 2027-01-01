@@ -3,8 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const { foldText, previewAuthor, previewNetwork } =
-    await import('../../resources/js/features/social/domain/preview.ts');
+const { foldText, previewAuthor, previewNetwork } = await import('../../resources/js/modules/social/domain/preview.ts');
 
 test('a feed folds long posts after a number of characters or lines, whichever comes first', () => {
     const limits = { characters: 10, lines: 2 };
@@ -22,11 +21,14 @@ test('the author handle comes from the profile name', () => {
 });
 
 test('every network preview file is found by its network key', () => {
-    const dir = join(import.meta.dirname, '../../resources/js/features/social/components/previews');
+    const dir = join(import.meta.dirname, '../../resources/js/modules/social/presentation/components/previews');
     const networks = readdirSync(dir)
         .filter((file) => file.endsWith('Preview.vue'))
         .map((file) => previewNetwork(`./previews/${file}`));
     assert.ok(networks.includes('linkedin'));
     assert.ok(networks.includes('threads'));
-    assert.equal(previewNetwork('/resources/js/features/social/components/previews/FacebookPreview.vue'), 'facebook');
+    assert.equal(
+        previewNetwork('/resources/js/modules/social/presentation/components/previews/FacebookPreview.vue'),
+        'facebook',
+    );
 });
