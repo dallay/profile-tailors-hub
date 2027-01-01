@@ -250,6 +250,128 @@ async fn newsletter_archive_uses_publication_appearance_and_only_sent_issues(app
 }
 
 #[laravel::test]
+async fn newsletter_archive_hides_publications_of_archived_workspaces(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/workspaces")
+        .acting_as(&owner)
+        .json(json!({"name":"Archived newsletter archive"}))
+        .await
+        .assert_ok();
+    let workspace = db::table("workspaces")
+        .filter(col("name").eq("Archived newsletter archive"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("newsletter workspace");
+
+    app.post(format!("/w/{workspace}/newsletters/publications"))
+        .acting_as(&owner)
+        .header("X-Inertia", "true")
+        .form([("name", "Archived Signals")])
+        .await
+        .assert_redirect();
+    let publication = db::table("newsletter_publications")
+        .filter(col("workspace_id").eq(workspace))
+        .filter(col("name").eq("Archived Signals"))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("newsletter publication");
+
+    app.post(format!(
+        "/w/{workspace}/newsletters/subscribers?publicationId={publication}"
+    ))
+    .acting_as(&owner)
+    .header("X-Inertia", "true")
+    .form([
+        ("email", "archived-archive-reader@example.test"),
+        ("consent_source", "Archive signup"),
+        ("confirmed", "true"),
+    ])
+    .await
+    .assert_redirect();
+    app.post(format!(
+        "/w/{workspace}/newsletters/campaigns?publicationId={publication}"
+    ))
+    .acting_as(&owner)
+    .header("X-Inertia", "true")
+    .form([("subject", "Archived issue"), ("body", "Public issue content")])
+    .await
+    .assert_redirect();
+    let campaign = db::table("newsletter_campaigns")
+        .filter(col("publication_id").eq(publication))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("newsletter issue");
+    let subscriber = db::table("newsletter_subscribers")
+        .filter(col("publication_id").eq(publication))
+        .value::<uuid::Uuid>("id")
+        .await?
+        .expect("newsletter subscriber");
+    db::transaction(async move |tx| {
+        tx.query("UPDATE newsletter_campaigns SET state='queued' WHERE id=$1")
+            .bind(campaign)
+            .statement()
+            .await?;
+        tx.query(
+            "INSERT INTO newsletter_deliveries(campaign_id,subscriber_id,state,publication_id)
+             SELECT $1,$2,'sent',publication_id FROM newsletter_campaigns WHERE id=$1",
+        )
+        .bind(campaign)
+        .bind(subscriber)
+        .statement()
+        .await?;
+        Ok(())
+    })
+    .await?;
+
+    let archive_url = format!("/newsletters/publications/{publication}");
+    app.get(&archive_url)
+        .await
+        .assert_inertia()
+        .component("NewsletterArchive")
+        .equals("publication.name", "Archived Signals")
+        .has_count("issues", 1)
+        .equals("issues.0.subject", "Archived issue");
+
+    let workspace_actions = format!("/workspaces/{workspace}/actions");
+    app.post(&workspace_actions)
+        .acting_as(&owner)
+        .json(json!({"action":"leave"}))
+        .await
+        .assert_ok();
+    app.get(&archive_url).await.assert_not_found();
+
+    app.post(&workspace_actions)
+        .acting_as(&owner)
+        .json(json!({"action":"restore"}))
+        .await
+        .assert_ok();
+    app.get(&archive_url)
+        .await
+        .assert_inertia()
+        .component("NewsletterArchive")
+        .equals("publication.name", "Archived Signals")
+        .has_count("issues", 1)
+        .equals("issues.0.subject", "Archived issue");
+
+    app.post(format!(
+        "/w/{workspace}/newsletters/publications/{publication}/appearance"
+    ))
+    .acting_as(&owner)
+    .header("X-Inertia", "true")
+    .form([
+        ("name", "Archived Signals"),
+        ("description", ""),
+        ("accent_color", "#123456"),
+        ("public_enabled", "false"),
+    ])
+    .await
+    .assert_redirect();
+    app.get(&archive_url).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn database_rejects_mixed_newsletter_scopes(_app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     assert_eq!(owner.id.get_version_num(), 7);

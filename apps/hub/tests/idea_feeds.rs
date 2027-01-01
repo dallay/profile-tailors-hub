@@ -59,7 +59,7 @@ fn feeds(workspace: uuid::Uuid) -> String {
     format!("/w/{workspace}/ideas/feeds")
 }
 
-/// How often each path was asked for, and the `If-None-Match` each of its requests carried.
+/// How often each path was asked for, and the `If-None-Match` each request carried.
 #[derive(Clone, Default)]
 struct Seen {
     hits: Arc<Mutex<HashMap<String, usize>>>,
@@ -69,6 +69,10 @@ struct Seen {
 impl Seen {
     fn hits(&self, path: &str) -> usize {
         self.hits.lock().unwrap().get(path).copied().unwrap_or_default()
+    }
+
+    fn validators(&self, path: &str) -> Vec<Option<String>> {
+        self.validators.lock().unwrap().get(path).cloned().unwrap_or_default()
     }
 }
 
@@ -347,15 +351,7 @@ async fn a_refresh_saves_each_article_once_and_an_unchanged_feed_answers_not_mod
     let reading = page(&app, &team.member, team.workspace, &format!("?feed={changing}")).await;
     assert_eq!(titles(&reading), ["Gamma", "Beta", "Alpha revised"]);
     assert_eq!(item_count(unchanged).await?, 2);
-    assert_eq!(
-        // Both feeds are read at once, so only the unchanged feed's own requests show its validator.
-        seen.validators.lock().unwrap()["rss"]
-            .last()
-            .cloned()
-            .flatten()
-            .as_deref(),
-        Some("\"v1\"")
-    );
+    assert_eq!(seen.validators("rss"), vec![None, Some("\"v1\"".to_owned())]);
     Ok(())
 }
 
