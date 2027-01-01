@@ -69,8 +69,10 @@
         "customized": "Customized",
         "resetChannel": "Use the shared post",
         "mediaOver": "{network} takes up to {max} image. Remove some here. | {network} takes up to {max} images. Remove some here.",
+        "mediaOverBadge": "{count}/{max} images",
         "editChannel": "Edit the {network} post",
         "emptyChannel": "No text yet",
+        "emptyChannelBadge": "No text",
         "errors": {
             "authorOnly": "Only its author can send this post, and only its author or an owner can cancel or delete it."
         }
