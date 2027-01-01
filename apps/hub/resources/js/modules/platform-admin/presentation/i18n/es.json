@@ -7,7 +7,8 @@
         "accounts": "Cuentas",
         "audit": "Auditoría",
         "waitlist": "Lista de espera",
-        "deliveries": "Envíos de newsletters"
+        "deliveries": "Envíos de newsletters",
+        "features": "Funcionalidades"
     },
     "status": {
         "invited": "Invitado",
@@ -46,5 +47,26 @@
         "lastError": "Último error de despacho",
         "warning": "Un despacho completado no significa que se hayan entregado todos los mensajes. No reenvíes automáticamente una entrega incierta.",
         "unavailable": "La salud de los envíos no está disponible temporalmente."
+    },
+    "features": {
+        "everyone": "Para todos",
+        "everyoneHelp": "Un producto apagado desaparece del menú y sus páginas responden como no encontradas. No se borra nada y lo ya programado se envía.",
+        "exceptionCounts": "Excepciones: encendido en {on} y apagado en {off} espacios.",
+        "workspace": "Para un espacio",
+        "workspaceHelp": "El valor propio de un espacio prevalece sobre el valor para todos.",
+        "searchLabel": "Nombre o ID del espacio",
+        "search": "Buscar",
+        "results": "Espacios encontrados: {count}. Se muestran 20 como máximo.",
+        "noResults": "Ningún espacio coincide con «{search}».",
+        "exceptions": "Espacios con excepciones",
+        "noExceptions": "Todos los espacios siguen los valores para todos.",
+        "limitNotice": "Se muestran {shown} de {total}. Usa la búsqueda para encontrar el resto.",
+        "inheritOn": "Como todos (encendido)",
+        "inheritOff": "Como todos (apagado)",
+        "on": "Encendido",
+        "off": "Apagado",
+        "confirmOffTitle": "¿Apagar {product} para todos?",
+        "confirmOffDescription": "Nadie podrá abrirlo, ni ver o cancelar lo que tenga programado, que se enviará igualmente. Espacios que lo mantienen encendido por excepción: {count}.",
+        "confirmOff": "Apagar"
     }
 }

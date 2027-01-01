@@ -1,10 +1,18 @@
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { router } from '@inertiajs/vue3';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { Button } from '@/components/ui/button';
+import { formatRequestError } from '@/lib/request-errors';
 import { post } from '@/lib/workspace-requests';
+import FeatureSwitches from '@/modules/platform-admin/presentation/components/FeatureSwitches.vue';
+import {
+    type FeatureAdministration,
+    type SwitchChange,
+    switchUrl,
+    type WorkspaceSearch,
+} from '@/modules/platform-admin/domain/feature-switches';
 import WorkspaceShell from './Workspaces/WorkspaceShell.vue';
 
 type Entry = {
@@ -41,13 +49,19 @@ const props = defineProps<{
     accounts: Account[];
     audit: Audit[];
     deliveryHealth: DeliveryHealth | null;
+    featureSwitches: FeatureAdministration;
+    workspaceSearch: WorkspaceSearch | null;
     csrfToken: string;
 }>();
 const { t, locale } = useI18n();
 const error = ref(''),
     busy = ref(false),
-    tab = ref('waitlist');
+    tab = ref(props.workspaceSearch ? 'features' : 'waitlist');
 const pendingDelete = ref<Entry | null>(null);
+const pendingOff = ref<SwitchChange | null>(null);
+const keptOn = computed(
+    () => props.featureSwitches.features.find(({ name }) => name === pendingOff.value?.feature)?.enabledWorkspaces ?? 0,
+);
 
 async function change(entry: Entry, action: string) {
     if (busy.value) return;
@@ -70,12 +84,40 @@ async function confirmDelete() {
     pendingDelete.value = null;
 }
 
+async function saveSwitch(change: SwitchChange) {
+    if (busy.value) return;
+    busy.value = true;
+    error.value = '';
+    try {
+        await post(switchUrl(change), { state: change.state }, props.csrfToken);
+        // The shared `features` too: the administrator's own menu may have just changed.
+        router.reload({ only: ['featureSwitches', 'workspaceSearch', 'features', 'audit'] });
+    } catch (reason) {
+        error.value = formatRequestError(reason, t).message;
+    } finally {
+        busy.value = false;
+    }
+}
+
+/** Turning a product off for everyone reaches every workspace at once, so it asks first. */
+function changeSwitch(change: SwitchChange) {
+    if (change.state === 'disabled' && change.workspaceId === undefined) pendingOff.value = change;
+    else void saveSwitch(change);
+}
+
+async function confirmOff() {
+    if (!pendingOff.value) return;
+    await saveSwitch(pendingOff.value);
+    pendingOff.value = null;
+}
+
 function tabLabel(value: string) {
     const labels: Record<string, string> = {
         accounts: 'platform-admin.tabs.accounts',
         audit: 'platform-admin.tabs.audit',
         waitlist: 'platform-admin.tabs.waitlist',
         deliveries: 'platform-admin.tabs.deliveries',
+        features: 'platform-admin.tabs.features',
     };
     const label = labels[value];
     return label ? t(label) : value;
@@ -106,7 +148,7 @@ function statusLabel(value: string) {
         </div>
         <div class="flex flex-wrap gap-2">
             <Button
-                v-for="item in ['waitlist', 'accounts', 'audit', 'deliveries']"
+                v-for="item in ['waitlist', 'accounts', 'audit', 'deliveries', 'features']"
                 :key="item"
                 :variant="tab === item ? 'default' : 'outline'"
                 @click="tab = item"
@@ -177,6 +219,13 @@ function statusLabel(value: string) {
                 {{ event.actor_id ?? 'CLI' }} · {{ event.subject_id }}
             </div>
         </div>
+        <FeatureSwitches
+            v-else-if="tab === 'features'"
+            :administration="featureSwitches"
+            :busy="busy"
+            :found="workspaceSearch"
+            @change="changeSwitch"
+        />
         <section v-else-if="deliveryHealth" aria-labelledby="delivery-heading" class="space-y-4 rounded-lg border p-4">
             <div>
                 <h2 id="delivery-heading" class="font-semibold">
@@ -258,6 +307,23 @@ function statusLabel(value: string) {
             @cancel="pendingDelete = null"
             @confirm="confirmDelete"
             @update:open="(value) => !value && (pendingDelete = null)"
+        />
+        <ConfirmActionDialog
+            :busy="busy"
+            :confirm-label="t('platform-admin.features.confirmOff')"
+            :description="t('platform-admin.features.confirmOffDescription', { count: keptOn })"
+            :open="Boolean(pendingOff)"
+            :title="
+                pendingOff
+                    ? t('platform-admin.features.confirmOffTitle', {
+                          product: t(`common.navigation.products.${pendingOff.feature}`),
+                      })
+                    : ''
+            "
+            confirm-variant="destructive"
+            @cancel="pendingOff = null"
+            @confirm="confirmOff"
+            @update:open="(value) => !value && (pendingOff = null)"
         />
     </WorkspaceShell>
 </template>

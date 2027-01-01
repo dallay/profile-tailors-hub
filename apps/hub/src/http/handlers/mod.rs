@@ -49,6 +49,8 @@ pub(crate) mod unsplash_photos;
 pub mod workspaces;
 
 pub(crate) mod platform;
+pub(crate) mod platform_features;
+pub(crate) mod platform_workspace_features;
 
 pub(crate) mod feedback;
 pub mod newsletters;

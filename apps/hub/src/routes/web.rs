@@ -11,9 +11,9 @@ use crate::http::handlers::{
     newsletter_publications, newsletter_recommendations, newsletter_resend_accounts, newsletter_segments,
     newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
     newsletter_subscriber_import_previews, newsletter_subscriber_imports, newsletter_templates, newsletters, platform,
-    publishing, publishing_account_profiles, publishing_account_share_requests, publishing_account_shares,
-    publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, social_logins,
-    unsplash_photos, welcome, workspaces,
+    platform_features, platform_workspace_features, publishing, publishing_account_profiles,
+    publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
+    publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
 };
 use crate::http::middleware::{account_link_origin, require_feature, throttle_unsubscribe};
 
@@ -147,6 +147,11 @@ pub fn routes(route: &mut Router) {
             route.get("/", welcome::show);
             route.get("/platform", platform::index);
             route.post("/platform/waitlist/{id}", platform::update);
+            route.post("/platform/features/{feature}", platform_features::update);
+            route.post(
+                "/platform/workspaces/{workspace}/features/{feature}",
+                platform_workspace_features::update,
+            );
             route.middleware(require_feature(Feature::Links)).group(|route| {
                 route.get("/w/{workspace}/links", links::index);
                 route
