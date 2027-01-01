@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { postText } = await import('../../resources/js/features/social/domain/composer.ts');
+const { postText } = await import('../../resources/js/modules/social/domain/composer.ts');
 
 const threads = {
     network: 'threads',
@@ -27,7 +27,7 @@ test('composer ignores surrounding whitespace the server trims', () => {
 });
 
 test('publish now asks for confirmation only when it creates a public post', async () => {
-    const { confirmsBeforePublishing } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { confirmsBeforePublishing } = await import('../../resources/js/modules/social/domain/composer.ts');
     assert.equal(confirmsBeforePublishing('live'), true);
     for (const target of ['simulated', 'wiremock', null]) {
         assert.equal(confirmsBeforePublishing(target), false);
@@ -42,7 +42,7 @@ const linkedin = {
 
 test('each channel is measured on its own text and images, and a draft of its own overrides the shared post', async () => {
     const { effectiveChannelBody, evaluateChannels } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const caps = { linkedin: { ...linkedin, maxMedia: 20 }, threads: { ...threads, maxMedia: 2 } };
     const shared = { body: 'a'.repeat(600), mediaIds: ['m1', 'm2', 'm3'] };
 
@@ -77,7 +77,7 @@ test('each channel is measured on its own text and images, and a draft of its ow
 
 test('partial channel readiness identifies disconnected, unqueueable, and live-confirmation channels', async () => {
     const { anyChannelConfirmsPublish, disconnectedChannels, unqueueableChannels } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const channels = {
         linkedin: {
             connected: true,
@@ -102,7 +102,7 @@ test('partial channel readiness identifies disconnected, unqueueable, and live-c
 });
 
 test('formatBatchErrors formats per-channel and general batch validation errors', async () => {
-    const { formatBatchErrors } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { formatBatchErrors } = await import('../../resources/js/modules/social/domain/composer.ts');
     assert.equal(
         formatBatchErrors({
             errors: {
@@ -121,7 +121,7 @@ test('formatBatchErrors formats per-channel and general batch validation errors'
 
 test('networks come from the server map, and only set-up, unconnected ones are offered for connecting', async () => {
     const { channelNetworks, connectedNetworks, connectableNetworks, channelDisplayName } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const channel = (connected, driver) => ({ connected, driver });
     const channels = {
         linkedin: channel(true, 'live'),
@@ -138,7 +138,7 @@ test('networks come from the server map, and only set-up, unconnected ones are o
 });
 
 test('a new post starts on every channel it can, unless it was started from one chosen channel', async () => {
-    const { defaultChannels } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { defaultChannels } = await import('../../resources/js/modules/social/domain/composer.ts');
     assert.deepEqual(defaultChannels(['linkedin', 'threads'], null), ['linkedin', 'threads']);
     assert.deepEqual(defaultChannels(['linkedin', 'threads'], 'all'), ['linkedin', 'threads']);
     assert.deepEqual(defaultChannels(['linkedin', 'threads'], 'threads'), ['threads']);
@@ -148,7 +148,7 @@ test('a new post starts on every channel it can, unless it was started from one 
 
 test('composer separates savable drafts from sendable deliveries across over-limit channels and active uploads', async () => {
     const { canSaveComposer, canSendComposer, evaluateChannels } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const caps = { linkedin: { ...linkedin, maxMedia: 20 }, threads: { ...threads, maxMedia: 2 } };
 
     // Over-limit text and media on Threads still allow saving as a draft/idea, but block delivery.
@@ -197,10 +197,10 @@ test('composer UI templates surface Step 1 inline limits, Step 2 folded-row badg
         return content;
     };
 
-    const dialog = readVue('../../resources/js/features/social/components/PostComposerDialog.vue');
+    const dialog = readVue('../../resources/js/modules/social/presentation/components/PostComposerDialog.vue');
     assert.match(dialog, /:evaluations="multiChannel \? channelEvaluations : undefined"/);
 
-    const editor = readVue('../../resources/js/features/social/components/ComposerEditor.vue');
+    const editor = readVue('../../resources/js/modules/social/presentation/components/ComposerEditor.vue');
     assert.match(editor, /evaluations\?: ChannelEvaluation\[\];/);
     assert.match(
         editor,
@@ -211,16 +211,16 @@ test('composer UI templates surface Step 1 inline limits, Step 2 folded-row badg
     assert.match(editor, /v-for="item in evaluations"/);
     assert.match(editor, /v-for="item in mediaOverEvaluations"/);
 
-    const footer = readVue('../../resources/js/features/social/components/ComposerFooter.vue');
+    const footer = readVue('../../resources/js/modules/social/presentation/components/ComposerFooter.vue');
     assert.match(footer, /:disabled="busy \|\| unsavable"[\s\S]*?@click="submit\('idea'\)"/);
     assert.match(footer, /:disabled="busy \|\| unsavable"[\s\S]*?@click="submit\('save'\)"/);
     assert.match(footer, /:disabled="primaryDisabled"[\s\S]*?@click="runPrimary"/);
 
-    const summary = readVue('../../resources/js/features/social/components/ComposerChannelSummary.vue');
+    const summary = readVue('../../resources/js/modules/social/presentation/components/ComposerChannelSummary.vue');
     assert.match(summary, /v-if="evaluation\.status\.empty" variant="destructive"/);
     assert.match(summary, /v-else-if="evaluation\.status\.over"[^>]*variant="destructive"/);
     assert.match(summary, /v-if="evaluation\.media\.over"[^>]*variant="destructive"/);
 
-    const preview = readVue('../../resources/js/features/social/components/PostPreview.vue');
+    const preview = readVue('../../resources/js/modules/social/presentation/components/PostPreview.vue');
     assert.match(preview, /\{\{ evaluation\.status\.count \}\} \/ \{\{ evaluation\.status\.max \}\}/);
 });

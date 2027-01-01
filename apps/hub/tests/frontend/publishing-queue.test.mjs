@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { nextFreeSlot, queueDays } = await import('../../resources/js/features/social/domain/queue.ts');
+const { nextFreeSlot, queueDays } = await import('../../resources/js/modules/social/domain/queue.ts');
 
 const at = (value) => Date.parse(value) / 1000;
 

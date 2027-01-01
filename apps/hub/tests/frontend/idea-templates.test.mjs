@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { searchTemplates } = await import('../../resources/js/features/ideas/domain/templates.ts');
+const { searchTemplates } = await import('../../resources/js/modules/ideas/domain/templates.ts');
 
 const templates = [
     { title: 'Weekly recap', body: 'Three wins and one lesson' },

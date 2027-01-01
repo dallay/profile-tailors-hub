@@ -295,7 +295,7 @@ test('newsletter domain, sending, and posts forms use shared field primitives wi
 });
 
 test('MediaLibrary removes the hidden file input from the tab order and drops peer focus classes', () => {
-    const mediaLibrary = source('../../resources/js/features/social/components/MediaLibrary.vue');
+    const mediaLibrary = source('../../resources/js/modules/social/presentation/components/MediaLibrary.vue');
 
     assert.match(mediaLibrary, /<input[\s\S]*?:id="uploadInputId"[\s\S]*?tabindex="-1"[\s\S]*?type="file"/);
     assert.doesNotMatch(mediaLibrary, /\bsr-only peer\b/);
