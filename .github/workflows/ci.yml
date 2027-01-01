@@ -56,6 +56,12 @@ jobs:
               with:
                   rust-version: "1.99.0"
                   components: rustfmt, clippy, llvm-tools-preview
+                  cache: "false"
+
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+              if: steps.impact.outputs.integration == 'true'
+              with:
+                  save-if: ${{ github.ref == 'refs/heads/main' }}
 
             - name: Check formatting
               if: steps.impact.outputs.rust == 'true'

@@ -1,6 +1,8 @@
 name: Stress testing
 
 on:
+    push:
+        branches: [main]
     # Required by the main ruleset; do not skip the workflow by path.
     pull_request:
     merge_group:
@@ -18,13 +20,14 @@ permissions:
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     isolated:
         runs-on: ubuntu-24.04
         timeout-minutes: 20
         env:
+            CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
             STRESS_PROFILE: ${{ inputs.profile || 'smoke' }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +44,11 @@ jobs:
               with:
                   rust-version: "1.99.0"
                   components: ""
+                  cache: "false"
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+              if: steps.impact.outputs.integration == 'true'
+              with:
+                  save-if: ${{ github.ref == 'refs/heads/main' }}
             - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               if: steps.impact.outputs.integration == 'true'
               with:
