@@ -1,0 +1,139 @@
+# Private, disposable pilot. No public ingress or provider traffic.
+# Deploy only a reviewed immutable image; local candidate tags are for isolated rehearsals.
+x-hub: &hub
+    image: ${PT_PILOT_HUB_IMAGE:?Set the verified Hub image}
+    pull_policy: never
+    environment: &runtime-env
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_KEY: ${PT_PILOT_APP_KEY:?Set an independently generated application key}
+        APP_URL: ${PT_PILOT_APP_URL:?Set the private Hub origin}
+        DATABASE_URL: postgres://profiletailors:${PT_PILOT_DB_PASSWORD:?Set a generated hex password}@db:5432/profiletailors
+        DB_CONNECTION: postgres
+        SESSION_DRIVER: database
+        SESSION_ENCRYPT: 'true'
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+        INERTIA_SSR: 'false'
+        REGISTRATION_OPEN: 'false'
+        MAIL_MAILER: log
+        PUBLISHING_DRIVER: disabled
+        THREADS_DRIVER: disabled
+        LINKS_PUBLIC_URL: ${PT_PILOT_LINKS_URL:?Set the private redirect origin}
+        OTEL_SDK_DISABLED: 'true'
+    volumes:
+        - hub_storage:/app/storage
+    networks:
+        - pilot
+    read_only: true
+    tmpfs:
+        - /tmp
+    cap_drop:
+        - ALL
+    security_opt:
+        - no-new-privileges:true
+    init: true
+
+x-web-health: &web-health
+    test:
+        - CMD-SHELL
+        - >-
+            bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8000;
+            printf "GET /up HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3;
+            read -r status <&3; [[ "$$status" == HTTP/1.*" 200 "* ]]'
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 20s
+
+services:
+    db:
+        image: public.ecr.aws/docker/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        environment:
+            POSTGRES_DB: profiletailors
+            POSTGRES_USER: profiletailors
+            POSTGRES_PASSWORD: ${PT_PILOT_DB_PASSWORD:?Set a generated hex password}
+        volumes:
+            - postgres_data:/var/lib/postgresql
+        networks:
+            - pilot
+        healthcheck:
+            test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U profiletailors -d profiletailors]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+        restart: unless-stopped
+
+    migrate:
+        <<: *hub
+        command: [migrate, --force]
+        depends_on:
+            db:
+                condition: service_healthy
+
+    web:
+        <<: *hub
+        networks:
+            - pilot
+            - ingress
+        ports:
+            - 127.0.0.1:${PT_PILOT_HUB_PORT:?Set a free loopback port}:8000
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+        healthcheck: *web-health
+        restart: unless-stopped
+
+    worker:
+        <<: *hub
+        command: [queue:work, --sleep=1]
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+        restart: unless-stopped
+
+    scheduler:
+        <<: *hub
+        command: [schedule:work]
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+        restart: unless-stopped
+
+    redirect:
+        image: ${PT_PILOT_LINKS_IMAGE:?Set the verified redirect image}
+        pull_policy: never
+        environment:
+            <<: *runtime-env
+            APP_URL: ${PT_PILOT_LINKS_URL:?Set the private redirect origin}
+        ports:
+            - 127.0.0.1:${PT_PILOT_LINKS_PORT:?Set a free loopback port}:8000
+        networks:
+            - pilot
+            - ingress
+        read_only: true
+        tmpfs:
+            - /tmp
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        init: true
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+        healthcheck: *web-health
+        restart: unless-stopped
+
+volumes:
+    postgres_data:
+    hub_storage:
+
+networks:
+    pilot:
+        internal: true
+    # Only the two HTTP processes join this isolated ingress bridge. Docker does not publish ports on an internal-only network.
+    ingress:
+        driver: bridge
+        driver_opts:
+            com.docker.network.bridge.host_binding_ipv4: 127.0.0.1

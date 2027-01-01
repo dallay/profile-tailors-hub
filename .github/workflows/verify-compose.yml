@@ -25,6 +25,21 @@ jobs:
             - name: Validate Docker Compose syntax
               run: docker compose config --quiet
 
+            - name: Validate private pilot Compose and build targets
+              env:
+                  PT_PILOT_HUB_IMAGE: pt-hub-pilot:ci-validation
+                  PT_PILOT_LINKS_IMAGE: pt-links-pilot:ci-validation
+                  PT_PILOT_APP_KEY: synthetic-config-check-only
+                  PT_PILOT_DB_PASSWORD: synthetic-config-check-only
+                  PT_PILOT_APP_URL: http://127.0.0.1:19890
+                  PT_PILOT_LINKS_URL: http://127.0.0.1:19891
+                  PT_PILOT_HUB_PORT: "19890"
+                  PT_PILOT_LINKS_PORT: "19891"
+                  BUILD_REVISION: ${{ github.sha }}
+              run: |
+                  docker compose -f infra/pilot/compose.yaml config --quiet
+                  docker buildx bake -f docker-bake.hcl --print >/dev/null
+
             - name: Verify PostgreSQL network isolation
               run: |
                 db_networks="$(docker compose --profile mailpit --profile social-mocks --profile monitoring config --format json \
