@@ -7,7 +7,7 @@ import { pagePath } from '@/shared/pages';
 
 initializeTheme();
 
-const pages = import.meta.glob<DefineComponent>(['./pages/**/*.vue', './features/*/pages/**/*.vue'], {
+const pages = import.meta.glob<DefineComponent>(['./pages/**/*.vue', './modules/*/presentation/pages/**/*.vue'], {
     import: 'default',
 });
 

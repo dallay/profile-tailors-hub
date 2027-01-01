@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { boundAccount } = await import('../../resources/js/features/social/domain/account-shares.ts');
-const { isPublished, livePostUrl, postActions } = await import('../../resources/js/features/social/domain/posts.ts');
+const { boundAccount } = await import('../../resources/js/modules/social/domain/account-shares.ts');
+const { isPublished, livePostUrl, postActions } = await import('../../resources/js/modules/social/domain/posts.ts');
 
 test('only a post that went out opens read-only, a test result included', () => {
     assert.equal(isPublished({ state: 'published' }), true);

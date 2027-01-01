@@ -142,13 +142,13 @@ test('Error.vue reads shared accountName and wires recovery actions', () => {
 });
 
 test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState with calm attention zero-state', () => {
-    const publishing = readVue('../../resources/js/features/social/pages/Publishing.vue');
+    const publishing = readVue('../../resources/js/modules/social/presentation/pages/Publishing.vue');
     const composer = readFileSync(
-        new URL('../../resources/js/features/social/composables/usePostComposer.ts', import.meta.url),
+        new URL('../../resources/js/modules/social/application/usePostComposer.ts', import.meta.url),
         'utf8',
     );
-    const composerFooter = readVue('../../resources/js/features/social/components/ComposerFooter.vue');
-    const listPanel = readVue('../../resources/js/features/social/components/PostListPanel.vue');
+    const composerFooter = readVue('../../resources/js/modules/social/presentation/components/ComposerFooter.vue');
+    const listPanel = readVue('../../resources/js/modules/social/presentation/components/PostListPanel.vue');
     assert.match(composer, /formatRequestError\(reason, \(key\) => t\(key\),/);
     assert.match(composer, /uncertainDelivery: \['publish', 'queue', 'schedule'\]\.includes\(action\)/);
     assert.match(composer, /social\.composer\.errors\.authorOnly/);
@@ -160,7 +160,7 @@ test('Publishing.vue uses formatRequestError, ActionAlert, and ActionEmptyState 
 });
 
 test('PublishingQueue, Dashboard, and Links adopt ActionEmptyState and respect permissions and calm states', () => {
-    const queue = readVue('../../resources/js/features/social/components/PublishingQueue.vue');
+    const queue = readVue('../../resources/js/modules/social/presentation/components/PublishingQueue.vue');
     assert.match(queue.source, /<ActionEmptyState/);
     assert.match(queue.source, /props\.scheduleEnabled/);
     assert.match(queue.source, /props\.preferencesHref/);
