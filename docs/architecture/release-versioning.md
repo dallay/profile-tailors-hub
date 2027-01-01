@@ -52,7 +52,7 @@ lockfiles are not implicitly assigned to all consumers. Do not equate release se
 impact detection. A native workspace dependency graph works when the changed source has its own
 configured component, but it does not solve arbitrary shared/root paths.
 
-Use the following explicit routing until the CI impact gate is implemented and verified:
+Use this explicit release-intent routing (separate from CI impact detection):
 
 | Changed input | Required release intent for deployable components |
 | --- | --- |
@@ -60,7 +60,7 @@ Use the following explicit routing until the CI impact gate is implemented and v
 | `shared/web/` runtime changes | Marketing via node-workspace; reevaluate if Hub becomes a runtime consumer |
 | Marketing code, public pages or content | Marketing |
 | `shared/assets/` consumed by Hub or Marketing | Hub and Marketing |
-| `Cargo.toml`, `Cargo.lock`, `.cargo/`, Rust toolchain/build inputs | Core pair |
+| `Cargo.toml`, `Cargo.lock`, `.cargo/`, Rust toolchain, Dockerfile and Bake inputs | Core pair |
 | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, Node/build inputs shared by apps | Hub and Marketing |
 | Repository documentation only | None; do not run packaging or deployment |
 
@@ -80,6 +80,25 @@ against the affected deployable components and fail closed before creating tags 
 images. App-specific docs may be validated without packaging; product docs or content shipped in
 an application are not source-only documentation. No release workflow may rely on title scope
 alone, `extra-files`, or manually editing the manifest to compensate for missing releases.
+
+The existing required Documentation and configuration job now checks the exact reviewed
+PR merge, main push and merge-group ranges. It uses native component paths plus explicit
+attribution for shared inputs, and rejects unknown inputs or unrelated component attribution.
+Lockfile/build inputs remain conservative: even a tooling update can change runtime peer
+resolution. A pure documentation or test change does not require a release. For runtime code,
+`feat`, `fix`, `perf`, `revert`, `refactor` and `build` are explicitly visible in the
+Release Please changelog configuration; in particular refactors/build changes must not vanish
+because the upstream defaults hide them. A real Git merge uses newly reachable conventional
+commits, not its synthetic merge title. Native merge-queue compatibility still requires a real
+group-head CI run and external required-check verification.
+
+A manifest-changing release PR is checked separately: the first release must include all six
+reviewed initial version floors; later candidates derive affected components from each actual
+previous immutable tag to the reviewed source base. The component set must agree, the core
+versions must stay coordinated, and only corresponding changelogs, package version fields,
+local Cargo.lock version entries and the manifest may change. The gate does not grant token
+access or activate tags, publishing or deployment. The protected release workflow must still
+verify the exact merged candidate and artifact promotion contract before activation.
 
 ## Local no-write evidence
 

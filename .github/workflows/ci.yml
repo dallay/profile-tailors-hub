@@ -91,7 +91,7 @@ jobs:
               if: steps.impact.outputs.integration == 'true'
               with:
                   node-version-file: .node-version
-                  pnpm-version: "12.30.1"
+                  pnpm-version: "" # Read the exact version from package.json
                   cache: "true"
                   install-deps: "false"
 
@@ -143,7 +143,7 @@ jobs:
             - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               with:
                   node-version-file: .node-version
-                  pnpm-version: "12.30.1"
+                  pnpm-version: "" # Read the exact version from package.json
                   cache: "true"
                   install-deps: "false"
 
@@ -292,11 +292,24 @@ jobs:
         runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Verify reviewed release intent
+              if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+              env:
+                  RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+                  RELEASE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+                  RELEASE_GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
+                  RELEASE_TITLE: ${{ github.event.pull_request.title }}
+              run: python3 -B .github/scripts/check-release-intent.py
 
             - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               with:
                   node-version-file: .node-version
-                  pnpm-version: "12.30.1"
+                  pnpm-version: "" # Read the exact version from package.json
                   cache: "true"
                   install-deps: "false"
 
