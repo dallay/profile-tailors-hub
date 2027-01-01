@@ -53,7 +53,7 @@ fn is_loopback_url(url: &str) -> bool {
     let ip = host
         .parse::<SocketAddr>()
         .map(|address| address.ip())
-        .or_else(|_| host.parse::<IpAddr>());
+        .or_else(|_| host.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>());
     matches!(ip, Ok(ip) if ip.is_loopback()) || host == "localhost" || host.starts_with("localhost:")
 }
 
@@ -126,6 +126,7 @@ mod tests {
             "postgres://postgres:dev@127.0.0.1:5433/profiletailors",
             "postgres://postgres:dev@localhost:5432/app",
             "postgres://postgres:dev@[::1]:5432/app",
+            "postgres://postgres:dev@[::1]/app",
         ] {
             assert!(is_loopback_url(url), "{url}");
         }
