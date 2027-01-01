@@ -19,6 +19,7 @@ db_id=""
 app_pid=""
 links_pid=""
 marketing_pid=""
+resend_pid=""
 worker_pid=""
 scheduler_pid=""
 bridge_pid=""
@@ -29,13 +30,14 @@ cleanup() {
     sed "s#${db_password:-__none__}#[redacted]#g" "$scratch/links.log" | tail -n 80 >&2 || true
   fi
   if [[ -n "$marketing_pid" ]]; then kill "$marketing_pid" 2>/dev/null || true; fi
+  if [[ -n "$resend_pid" ]]; then kill "$resend_pid" 2>/dev/null || true; fi
   if [[ -n "$scheduler_pid" ]]; then kill "$scheduler_pid" 2>/dev/null || true; fi
   if [[ -n "$worker_pid" ]]; then kill "$worker_pid" 2>/dev/null || true; fi
   if [[ -n "$links_pid" ]]; then kill "$links_pid" 2>/dev/null || true; fi
   if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
   if [[ -n "$bridge_pid" ]]; then kill "$bridge_pid" 2>/dev/null || true; fi
   if [[ -n "$db_id" ]]; then docker rm -fv "$db_id" >/dev/null 2>&1 || true; fi
-  rm -f -- "$scratch/web.log" "$scratch/queue.log" "$scratch/scheduler.log" "$scratch/marketing.log" "$scratch/links.log" "$scratch/db-port"
+  rm -f -- "$scratch/web.log" "$scratch/queue.log" "$scratch/scheduler.log" "$scratch/marketing.log" "$scratch/links.log" "$scratch/resend.log" "$scratch/resend-port" "$scratch/db-port"
   rmdir -- "$scratch"
 }
 trap cleanup EXIT
@@ -84,6 +86,16 @@ export APP_URL="http://127.0.0.1:$app_port" APP_ENV=local APP_DEBUG=false
 export CORS_ALLOWED_ORIGINS="http://127.0.0.1:$marketing_port"
 export APP_KEY="base64:$(openssl rand -base64 32)"
 export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYPT_ROUNDS=4
+node scripts/pt-hub-resend-stub.mjs >"$scratch/resend-port" 2>"$scratch/resend.log" &
+resend_pid=$!
+for _ in {1..10}; do
+  kill -0 "$resend_pid"
+  if [[ -s "$scratch/resend-port" ]]; then break; fi
+  sleep 1
+done
+resend_port="$(cat "$scratch/resend-port")"
+[[ "$resend_port" =~ ^[0-9]+$ ]]
+export RESEND_API_BASE_URL="http://127.0.0.1:$resend_port"
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database
 # Pin Threads too: a developer's apps/hub/.env may point it at WireMock, and the suite expects it unset up.
 export THREADS_DRIVER=disabled
