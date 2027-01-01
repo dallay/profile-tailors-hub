@@ -18,6 +18,10 @@ BUILD_REVISION="$(git rev-parse HEAD)" docker buildx bake -f docker-bake.hcl \
   --set '*.platform=linux/arm64' --load
 ```
 
+The existing Verify Docker Compose workflow also exercises both native Linux AMD64 images when packaging
+inputs change. This is a no-push rehearsal, not release publication; unrelated documentation changes do not
+trigger an image build.
+
 The local tags are only for a throwaway test. For a reviewed release, preload its exact manifest digests, verify the
 revision and image IDs and reference those digests instead. `pull_policy: never` prevents a tag from being fetched
 implicitly. Do not promote a local build to a registry or change the release version to recover a missing artifact.

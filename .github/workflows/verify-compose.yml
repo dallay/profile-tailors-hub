@@ -13,7 +13,7 @@ permissions:
 jobs:
     test-compose:
         runs-on: ubuntu-24.04
-        timeout-minutes: 10
+        timeout-minutes: 30
         env:
             POSTGRES_PASSWORD: postgres
             GRAFANA_ADMIN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-compose-check
@@ -21,6 +21,14 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Plan affected checks
+              id: impact
+              uses: ./.github/actions/ci-impact
 
             - name: Validate Docker Compose syntax
               run: docker compose config --quiet
@@ -65,3 +73,44 @@ jobs:
             - name: Stop and clean up containers
               if: always()
               run: docker compose down -v
+
+            - name: Rehearse native Linux AMD64 pilot packaging
+              if: steps.impact.outputs.pilot_packaging == 'true'
+              shell: bash
+              env:
+                  BUILD_REVISION: ${{ github.sha }}
+                  PILOT_IMAGE_TAG: ci-validation
+                  PT_PILOT_HUB_IMAGE: pt-hub-pilot:ci-validation
+                  PT_PILOT_LINKS_IMAGE: pt-links-pilot:ci-validation
+                  PT_PILOT_APP_URL: http://127.0.0.1:19890
+                  PT_PILOT_LINKS_URL: http://127.0.0.1:19891
+                  PT_PILOT_HUB_PORT: "19890"
+                  PT_PILOT_LINKS_PORT: "19891"
+              run: |
+                  test "$(uname -m)" = x86_64
+                  docker buildx bake -f docker-bake.hcl --set '*.platform=linux/amd64' --load
+                  docker image inspect "$PT_PILOT_HUB_IMAGE" "$PT_PILOT_LINKS_IMAGE" |
+                    jq -e --arg revision "$BUILD_REVISION" 'length == 2 and all(.[]; .Architecture == "amd64" and
+                      .Config.User == "10001:10001" and .Config.Labels["org.opencontainers.image.revision"] == $revision)'
+
+                  PT_PILOT_DB_PASSWORD="$(openssl rand -hex 32)"
+                  PT_PILOT_APP_KEY="base64:$(openssl rand -base64 32)"
+                  export PT_PILOT_DB_PASSWORD PT_PILOT_APP_KEY
+                  compose=(docker compose --project-name pt-hub-pilot-ci -f infra/pilot/compose.yaml)
+                  trap '"${compose[@]}" down --volumes' EXIT
+                  "${compose[@]}" up -d --wait --wait-timeout 180
+
+                  for url in "$PT_PILOT_APP_URL/up" "$PT_PILOT_LINKS_URL/up" "$PT_PILOT_APP_URL/login"; do
+                    test "$(curl --fail --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$url")" = 200
+                  done
+                  migrate_id="$("${compose[@]}" ps -a -q migrate)"
+                  test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$migrate_id")" = "exited 0"
+                  for service in worker scheduler; do
+                    test "$(docker inspect --format '{{.State.Status}}' "$("${compose[@]}" ps -q "$service")")" = running
+                  done
+                  docker inspect --format '{{json .HostConfig.PortBindings}}' "$("${compose[@]}" ps -q db)" |
+                    jq -e '(. // {}) == {}'
+                  test "$("${compose[@]}" port web 8000)" = "127.0.0.1:$PT_PILOT_HUB_PORT"
+                  test "$("${compose[@]}" port redirect 8000)" = "127.0.0.1:$PT_PILOT_LINKS_PORT"
+                  "${compose[@]}" exec -T web test -s /app/public/build/manifest.json
+                  echo "Native AMD64 pilot: image identity, migration, worker, scheduler and loopback HTTP verified."

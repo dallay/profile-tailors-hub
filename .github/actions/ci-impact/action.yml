@@ -10,6 +10,9 @@ outputs:
     marketing:
         description: Run marketing-specific frontend checks
         value: ${{ steps.plan.outputs.marketing }}
+    pilot_packaging:
+        description: Run the native private pilot packaging rehearsal
+        value: ${{ steps.plan.outputs.pilot_packaging }}
 runs:
     using: composite
     steps:
@@ -65,10 +68,11 @@ runs:
               INTEGRATION: ${{ steps.paths.outputs.integration }}
               RUST: ${{ steps.paths.outputs.rust }}
               MARKETING: ${{ steps.paths.outputs.marketing }}
+              PILOT_PACKAGING: ${{ steps.paths.outputs.pilot_packaging }}
           run: |
             case "$COMPARE" in
               false)
-                INTEGRATION=true RUST=true MARKETING=true
+                INTEGRATION=true RUST=true MARKETING=true PILOT_PACKAGING=true
                 reason="full checks: no verified comparison range"
                 ;;
               true)
@@ -77,22 +81,24 @@ runs:
               *) echo "::error::Missing comparison decision"; exit 1 ;;
             esac
 
-            for value in "$INTEGRATION" "$RUST" "$MARKETING"; do
+            for value in "$INTEGRATION" "$RUST" "$MARKETING" "$PILOT_PACKAGING"; do
               case "$value" in
                 true|false) ;;
                 *) echo "::error::Invalid CI impact output"; exit 1 ;;
               esac
             done
-            if [[ "$INTEGRATION" == false && ( "$RUST" == true || "$MARKETING" == true ) ]]; then
+            if [[ "$INTEGRATION" == false && ( "$RUST" == true || "$MARKETING" == true || "$PILOT_PACKAGING" == true ) ]]; then
               echo "::error::Inconsistent CI impact outputs"
               exit 1
             fi
-            printf 'integration=%s\nrust=%s\nmarketing=%s\n' "$INTEGRATION" "$RUST" "$MARKETING" >> "$GITHUB_OUTPUT"
+            printf 'integration=%s\nrust=%s\nmarketing=%s\npilot_packaging=%s\n' \
+              "$INTEGRATION" "$RUST" "$MARKETING" "$PILOT_PACKAGING" >> "$GITHUB_OUTPUT"
             {
               printf '### CI impact\n\nEvent commit: `%s` (%s).\n\n' "$GITHUB_SHA" "$reason"
               printf '| Check group | Required for this change |\n| --- | --- |\n'
               printf '| Integration / Hub frontend | %s |\n| Rust | %s |\n| Marketing-specific frontend | %s |\n' \
                 "$INTEGRATION" "$RUST" "$MARKETING"
+              printf '| Native pilot packaging | %s |\n' "$PILOT_PACKAGING"
               echo
               echo 'A false result is an explicit no-op for that group, not a skipped required job.'
             } >> "$GITHUB_STEP_SUMMARY"
