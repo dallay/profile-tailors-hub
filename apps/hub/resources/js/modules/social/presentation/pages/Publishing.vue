@@ -53,7 +53,7 @@ import {
     type PublishingNetworkFilter,
 } from '@/modules/social/domain/composer';
 import { postList, type PostCounts } from '@/modules/social/domain/lists';
-import type { PublishingPost } from '@/modules/social/domain/posts';
+import { isEditable, type PublishingPost } from '@/modules/social/domain/posts';
 import type { ChannelSlots, Hold } from '@/modules/social/domain/queue';
 import type { TransferOverview } from '@/modules/social/domain/transfers';
 import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
@@ -202,8 +202,8 @@ function isClosedDay(day: CalendarDate) {
 }
 
 /**
- * A calendar entry opens beside itself, read-only once it went out; elsewhere a post opens in the
- * composer. The full view shows the same post whole.
+ * A calendar entry opens beside itself, read-only once it went out; elsewhere editable posts open
+ * in the composer and non-editable posts open in the read-only details dialog.
  */
 const viewing = shallowRef<{ post: PublishingPost; anchor: HTMLElement }>();
 const detailed = shallowRef<PublishingPost>();
@@ -214,7 +214,8 @@ const detailedPost = computed(() => current(detailed.value) ?? null);
 
 function openPost(entry: PublishingPost, anchor?: HTMLElement) {
     if (anchor) viewing.value = { post: entry, anchor };
-    else editor(entry);
+    else if (isEditable(entry)) editor(entry);
+    else openDetails(entry);
 }
 
 function editEntry(id: string, anchor?: HTMLElement) {

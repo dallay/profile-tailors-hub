@@ -37,6 +37,7 @@
         "needsTimes": "The queue needs posting times for every selected channel. Set them in Preferences.",
         "overLimit": "{count} character over the {network} limit | {count} characters over the {network} limit",
         "editPost": "Edit post · {state}",
+        "viewPost": "View post · {state}",
         "createPost": "Create post",
         "panels": "Composer panels",
         "edit": "Edit",
@@ -106,7 +107,8 @@
             "seeLess": "see less",
             "createdByYou": "You created this",
             "createdBy": "Created by {author}",
-            "edit": "Edit"
+            "edit": "Edit",
+            "viewDetails": "View details"
         },
         "preview": {
             "yourProfile": "Your {network} profile",
@@ -513,6 +515,7 @@
         }
     },
     "states": {
+        "idea": "Idea",
         "ideas": "Ideas",
         "media": "Media",
         "draft": "Draft",

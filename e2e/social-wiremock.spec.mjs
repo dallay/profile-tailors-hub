@@ -261,10 +261,12 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await expect(wholeResult.getByRole("button", { name: "Edit post" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // Opened from the list, a test result is read-only in the composer as well.
+  // Opened from the list, a test result opens in the read-only details dialog.
   await page.goto(`/w/${workspace}/publishing?view=list&network=all`);
   await page.getByRole("button", { name: new RegExp(threadsCopy) }).first().click();
-  await expect(page.getByRole("dialog").getByLabel("Post text", { exact: true })).not.toBeEditable();
+  const listResult = page.getByRole("dialog", { name: /^Published / });
+  await expect(listResult).toContainText(threadsCopy);
+  await expect(listResult.getByLabel("Post text", { exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Two networks, scheduled from a calendar slot: both appear on the calendar, nothing is sent yet.
