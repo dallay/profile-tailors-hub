@@ -31,7 +31,8 @@ NON_RELEASE_ROOT = {
 NON_RELEASE_DIRS = (".agents/", ".codegraph/", ".devcontainer/", ".github/", "docs/", "e2e/", "infra/", "deploy/", "specs/", "tests/")
 NON_RELEASE_SCRIPTS = {
     "check-demo-seed.sh", "ci-postgres-image.sh", "dev-down.sh", "dev-with-logs.sh", "ensure-compose-env.sh",
-    "filter_lychee_cache.py", "install-global-git-hooks.py", "pt-hub-db-bridge.mjs", "pt-hub-smoke.sh",
+    "filter_lychee_cache.py", "install-global-git-hooks.py", "pt-hub-db-bridge.mjs",
+    "pt-hub-resend-stub.mjs", "pt-hub-smoke.sh",
     "rehearse-newsletter-restore.sh", "test-rust.sh",
 }
 SHA = re.compile(r"[0-9a-f]{40}")

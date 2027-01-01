@@ -7,3 +7,4 @@ attribute it to the core release. This is a release-intent record, not the gener
 
 - Native Hub and Redirect release images carry the exact component version and source revision;
   the release artifact itself is smoke-tested before publication.
+- The newsletter domain deletion guard now uses a bounded existence query (merged with #199).
