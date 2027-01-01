@@ -167,6 +167,19 @@ export function evaluateChannels(
     });
 }
 
+/** Whether the composer can save a draft or idea: needs a channel, non-empty text, and no active uploads. */
+export function canSaveComposer(evaluations: readonly Pick<ChannelEvaluation, 'status'>[], uploads = 0): boolean {
+    return evaluations.length > 0 && uploads === 0 && evaluations.every((item) => !item.status.empty);
+}
+
+/** Whether the composer can publish, queue, or schedule: every channel must meet its text and media limits. */
+export function canSendComposer(
+    evaluations: readonly Pick<ChannelEvaluation, 'status' | 'media'>[],
+    uploads = 0,
+): boolean {
+    return canSaveComposer(evaluations, uploads) && evaluations.every((item) => !item.status.over && !item.media.over);
+}
+
 /** Returns selected channels that are not yet connected. */
 export function disconnectedChannels(
     selected: readonly PublishingChannelKey[],

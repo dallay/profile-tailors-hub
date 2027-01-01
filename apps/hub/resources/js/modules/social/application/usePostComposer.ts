@@ -8,6 +8,8 @@ import {
     defaultChannels,
     channelNetworks,
     anyChannelConfirmsPublish,
+    canSaveComposer,
+    canSendComposer,
     channelDisplayName,
     connectionTarget,
     disconnectedChannels,
@@ -133,11 +135,8 @@ export function usePostComposer(
     const sharedTextStatus = computed(() =>
         multiChannel.value || !channelEvaluations.value[0] ? null : channelEvaluations.value[0].status,
     );
-    const unsendable = computed(
-        () =>
-            composerChannels.value.length === 0 ||
-            channelEvaluations.value.some((item) => item.status.empty || item.status.over || item.media.over),
-    );
+    const unsavable = computed(() => !canSaveComposer(channelEvaluations.value, uploads.value));
+    const unsendable = computed(() => !canSendComposer(channelEvaluations.value, uploads.value));
     const disconnectedSelected = computed(() => disconnectedChannels(composerChannels.value, props.channels));
     const allSelectedConnected = computed(
         () => composerChannels.value.length > 0 && disconnectedSelected.value.length === 0,
@@ -578,6 +577,7 @@ export function usePostComposer(
         editable,
         canSend,
         canDeliver,
+        unsavable,
         unsendable,
         disconnectedSelected,
         scheduleMode,

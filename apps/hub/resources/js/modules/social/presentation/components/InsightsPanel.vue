@@ -32,7 +32,12 @@ const metrics = computed(() => [
                         </EmptyHeader>
                     </Empty>
                     <dl v-else class="grid gap-4 sm:grid-cols-3">
-                        <div v-for="metric in metrics" :key="metric.label" class="rounded-md border p-3">
+                        <div
+                            v-for="metric in metrics"
+                            :key="metric.label"
+                            data-slot="insight-metric"
+                            class="rounded-md border p-3"
+                        >
                             <dt class="text-sm text-muted-foreground">{{ metric.label }}</dt>
                             <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ metric.value }}</dd>
                         </div>

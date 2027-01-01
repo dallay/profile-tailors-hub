@@ -2,7 +2,7 @@ use super::{
     access::{self, Access, Action, Row, Visibility},
     account_shares,
     accounts::{self, Account, Lock, Profile},
-    domain::{Capability, Changed, capability, transition},
+    domain::{Capability, Changed, MAX_DRAFT_CHARACTERS, MAX_DRAFT_MEDIA, accepts_draft_text, capability, transition},
     infrastructure::{self, driver},
     listing::{self, Calendar, Counts, Window},
     now,
@@ -523,7 +523,14 @@ impl Author {
         (state, account): (&str, Option<&Account>),
     ) -> laravel::Result<()> {
         let body = input.body.as_deref().unwrap_or("").trim();
-        if !capability(self.threads).accepts_text(body) {
+        let sending = matches!(input.action.as_str(), "publish" | "schedule" | "queue");
+        let cap = capability(self.threads);
+        let text_ok = if sending {
+            cap.accepts_text(body)
+        } else {
+            accepts_draft_text(body)
+        };
+        if !text_ok {
             return Err(laravel::abort(422));
         }
         let due = match state {
@@ -559,7 +566,8 @@ impl Author {
         let images = input.media_ids.as_deref().unwrap_or_default();
         let list = images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
         let unique: std::collections::HashSet<_> = images.iter().collect();
-        if images.len() > capability(self.threads).max_media || unique.len() != images.len() {
+        let max_media = if sending { cap.max_media } else { MAX_DRAFT_MEDIA };
+        if images.len() > max_media || unique.len() != images.len() {
             return Err(laravel::abort(422));
         }
         if !images.is_empty() {
@@ -1048,13 +1056,10 @@ pub(crate) async fn batch_create(
             let net = ch_author.network();
             let cap = capability(threads);
             let images = channel.media_ids.clone().unwrap_or_else(|| shared_images.clone());
-            if images.len() > cap.max_media {
+            let max_media = if sending { cap.max_media } else { MAX_DRAFT_MEDIA };
+            if images.len() > max_media {
                 has_validation = true;
-                push_error(
-                    &mut errors,
-                    net,
-                    format!("Attach at most {} images.", cap.max_media),
-                );
+                push_error(&mut errors, net, format!("Attach at most {} images.", max_media));
             }
             let body = channel
                 .body
@@ -1066,12 +1071,19 @@ pub(crate) async fn batch_create(
             if body.is_empty() {
                 has_validation = true;
                 push_error(&mut errors, net, "Enter post text before continuing.");
-            } else if !cap.accepts_text(&body) {
+            } else if sending && !cap.accepts_text(&body) {
                 has_validation = true;
                 push_error(
                     &mut errors,
                     net,
                     format!("Text exceeds the {}-character limit.", cap.max_characters),
+                );
+            } else if !sending && !accepts_draft_text(&body) {
+                has_validation = true;
+                push_error(
+                    &mut errors,
+                    net,
+                    format!("Text exceeds the {MAX_DRAFT_CHARACTERS}-character draft limit."),
                 );
             }
 

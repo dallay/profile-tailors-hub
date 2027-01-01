@@ -222,7 +222,7 @@ export default [
     ignores: ["**/node_modules/**", "**/dist/**", "**/target/**"],
   },
   {
-    files: ["e2e/**/*.{js,mjs,ts}", "playwright.config.mjs", "playwright.config.ts"],
+    files: ["e2e/**/*.{js,mjs,ts}", "playwright.config.mjs"],
     languageOptions: {
       parser: tsParser,
       ecmaVersion: "latest",
@@ -252,19 +252,16 @@ export default [
       "dallay-playwright/require-test-steps": "error",
     },
   },
-  // Tracked legacy baselines: pre-existing specs awaiting incremental decomposition.
+  // Tracked legacy baselines: pre-existing multi-test specs awaiting incremental decomposition.
   {
     files: [
       "e2e/appearance.spec.mjs",
-      "e2e/example.spec.ts",
       "e2e/idea-feeds.spec.mjs",
       "e2e/idea-templates.spec.mjs",
       "e2e/ideas-board.spec.mjs",
       "e2e/marketing.spec.mjs",
       "e2e/media-pagination.spec.mjs",
       "e2e/newsletter-analytics.spec.mjs",
-      "e2e/profile-tailors-hub.spec.mjs",
-      "e2e/seed.spec.ts",
       "e2e/social-wiremock.spec.mjs",
       "e2e/ui-keyboard-interactions.spec.mjs",
     ],
@@ -273,19 +270,27 @@ export default [
       "dallay-playwright/require-test-steps": "off",
     },
   },
-  // Tracked legacy wait/timeout baselines outside the remediated pickSchedule helper.
+  // Tracked legacy baselines: single-test specs split from the monolithic hub spec awaiting test.step() annotations.
   {
-    files: ["e2e/profile-tailors-hub.spec.mjs"],
+    files: [
+      "e2e/newsletters/draft-identity-across-tabs.spec.mjs",
+      "e2e/newsletters/issue-blocks-editor-preview.spec.mjs",
+      "e2e/newsletters/issue-detail-navigation.spec.mjs",
+      "e2e/newsletters/issue-send-review.spec.mjs",
+      "e2e/newsletters/one-click-unsubscribe.spec.mjs",
+      "e2e/newsletters/publication-isolation-unsaved-state.spec.mjs",
+      "e2e/social/account-share-requests.spec.mjs",
+      "e2e/social/composer-network-customization.spec.mjs",
+      "e2e/social/long-channels-pagination-calendar.spec.mjs",
+      "e2e/social/month-calendar-busy-days.spec.mjs",
+      "e2e/social/private-post-approval.spec.mjs",
+      "e2e/social/shared-account-publishing.spec.mjs",
+      "e2e/social/week-calendar-hours.spec.mjs",
+      "e2e/workspaces/invited-workspace-isolation.spec.mjs",
+      "e2e/workspaces/product-rail-navigation.spec.mjs",
+    ],
     rules: {
-      "playwright/no-networkidle": "off",
-      "playwright/no-wait-for-timeout": "off",
-      "dallay-playwright/no-raw-set-timeout": "off",
-    },
-  },
-  {
-    files: ["e2e/social-wiremock.spec.mjs", "e2e/fixtures/pt-hub.mjs"],
-    rules: {
-      "playwright/no-wait-for-timeout": "off",
+      "dallay-playwright/require-test-steps": "off",
     },
   },
 ];

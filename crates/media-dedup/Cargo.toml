@@ -7,3 +7,11 @@ publish = false
 [dependencies]
 blake3 = "1"
 uuid = "1"
+
+# A site-level `#[allow(unsafe_code)]` with a `// SAFETY:` comment is the escape for a demonstrated
+# need that no safe API meets. Convention: .agents/skills/rust/SKILL.md
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

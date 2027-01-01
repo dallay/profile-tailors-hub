@@ -13,6 +13,14 @@ pre-commit:
                 - "apps/hub/resources/js/**/*.{js,ts,vue,css,json}"
                 - "apps/hub/vite.config.ts"
                 - "apps/hub/tsconfig*.json"
+        frontend-conventions:
+            root: apps/hub/
+            run: node --test tests/frontend/conventions.test.mjs tests/frontend/i18n-and-modules.test.mjs
+            glob:
+                - "apps/hub/resources/js/*.{js,ts,vue,css,json}"
+                - "apps/hub/resources/js/**/*.{js,ts,vue,css,json}"
+                - "apps/hub/resources/views/app.html"
+                - "apps/hub/tests/frontend/**/*.mjs"
         cooldown-alignment:
             run: python3 .github/scripts/check-dependency-cooldowns.py {staged_files}
             glob:

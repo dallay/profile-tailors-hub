@@ -9,6 +9,7 @@ x-hub: &hub
         APP_DEBUG: 'false'
         APP_KEY: ${PT_DEPLOY_APP_KEY:?Set an independently generated application key}
         APP_URL: ${PT_DEPLOY_HUB_URL:?Set the canonical HTTPS Hub URL}
+        HUB_TRUSTED_PROXY_IPS: ${PT_DEPLOY_TRUSTED_PROXY_IPS:-}
         DATABASE_URL: postgres://pt_runtime:${PT_DEPLOY_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}@db:5432/profiletailors
         DB_CONNECTION: postgres
         SESSION_DRIVER: database

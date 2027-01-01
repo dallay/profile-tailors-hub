@@ -61,7 +61,7 @@ const label = computed(() =>
             class="w-[min(26rem,calc(100vw-2rem))] gap-0 p-0"
             side="right"
         >
-            <header class="flex items-center gap-1 border-b py-2 pr-2 pl-4">
+            <div class="flex items-center gap-1 border-b py-2 pr-2 pl-4">
                 <p class="min-w-0 flex-1 truncate text-sm font-semibold tabular-nums">
                     {{ when || t('social.post.details.noTime') }}
                     <span class="ml-1 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
@@ -89,7 +89,7 @@ const label = computed(() =>
                 >
                     <Maximize2 />
                 </Button>
-            </header>
+            </div>
             <CalendarPostReschedule
                 v-if="rescheduling && actions?.reschedule"
                 :busy="busy"

@@ -29,11 +29,13 @@ Consult the installed framework docs (locate via
   Enforced by: cargo test · conventions::every_module_file_is_declared
 - Store owned values or IDs (never borrowed references) in job, workflow, and event structs. Derive
   `Queueable` on jobs and workflows, and `Event` on events.
+  Enforced by: cargo test · conventions::queued_and_event_structs_own_their_data
 - When using database-backed queues or workflows, add migrations using `laravel::queue::tables!()`
   or `laravel::workflow::tables!()` (new applications do not include workflow tables by default).
 - In workflows, keep `handle` deterministic across replays: wrap every side effect or
   non-deterministic read inside `run.step("name", ...)` and suspend with `run.sleep(...)` or
   waits—never block a worker thread with `tokio::time::sleep`.
+  Enforced by: cargo test · conventions::workflows_never_sleep_on_the_worker_thread
 - Keep scheduled callbacks in `src/console/mod.rs` thin: dispatch a job or call an action function
   so the underlying logic can be tested directly without running `schedule:run`.
 - Remember that tests route all jobs to the `sync` connection by default unless faked with
