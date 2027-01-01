@@ -95,7 +95,7 @@ export async function showMonthOf(page, day, english) {
   const label = new Intl.DateTimeFormat(english ? "en-US" : "es-ES", { month: "long", year: "numeric", timeZone: "UTC" }).format(day);
   const period = page.getByTestId("calendar-period");
   // A month label names no days, so wait until the week label has gone.
-  await expect(period).not.toHaveText(/\d+ –/);
+  await expect(period).not.toHaveText(/\d –/);
   if ((await period.textContent())?.trim() !== label) {
     const windowLoaded = page.waitForResponse((response) => {
       if (response.request().method() !== "GET") return false;

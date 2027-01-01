@@ -43,7 +43,9 @@ test("Newsletters open one issue's detail page from its list, the dashboard and 
   const details = page.getByRole("link", { name: "Details: Synthetic detail draft", exact: true });
   await expect(details).toHaveAttribute("aria-disabled", "true");
   // A mouse user can still click it; the click must not start a visit.
-  await details.click({ force: true });
+  const box = await details.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   releaseSave();
   await expect(page.getByText("Draft saved.")).toBeVisible();
   await expect(page).toHaveURL(/tab=drafts/);

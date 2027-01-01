@@ -83,6 +83,7 @@ export APP_URL="http://127.0.0.1:$app_port" APP_ENV=local APP_DEBUG=false
 # share its answer with the marketing origin.
 export CORS_ALLOWED_ORIGINS="http://127.0.0.1:$marketing_port"
 export APP_KEY="base64:$(openssl rand -base64 32)"
+export APP_CIPHER=AES-256-GCM
 export DB_CONNECTION=postgres SESSION_DRIVER=database CACHE_STORE=database BCRYPT_ROUNDS=4
 export REGISTRATION_OPEN=true MAIL_MAILER=log PUBLISHING_DRIVER=simulated QUEUE_CONNECTION=database
 # Pin Threads too: a developer's apps/hub/.env may point it at WireMock, and the suite expects it unset up.
