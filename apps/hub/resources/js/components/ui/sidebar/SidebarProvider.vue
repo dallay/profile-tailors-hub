@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { HTMLAttributes, Ref } from 'vue';
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { defaultDocument, useEventListener, useMediaQuery, useVModel } from '@vueuse/core';
 import { TooltipProvider } from 'reka-ui';
 import {
@@ -64,6 +64,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
 // We add a state so that we can do data-state="expanded" or "collapsed".
 // This makes it easier to style the sidebar with Tailwind classes.
 const state = computed(() => (open.value ? 'expanded' : 'collapsed'));
+const sidebarId = useId();
 
 provideSidebarContext({
     state,
@@ -72,6 +73,7 @@ provideSidebarContext({
     isMobile,
     openMobile,
     setOpenMobile,
+    sidebarId,
     toggleSidebar,
 });
 </script>

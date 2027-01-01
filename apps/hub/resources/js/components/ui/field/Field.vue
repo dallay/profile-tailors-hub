@@ -1,7 +1,7 @@
 <script lang="ts" setup>
-import type { HTMLAttributes } from 'vue';
+import { type HTMLAttributes, provide, useId } from 'vue';
 import type { FieldVariants } from '.';
-import { fieldVariants } from '.';
+import { createFieldContext, FIELD_CONTEXT_KEY, fieldVariants } from '.';
 import { cn } from 'cn';
 
 const props = withDefaults(
@@ -13,6 +13,8 @@ const props = withDefaults(
         orientation: 'vertical',
     },
 );
+
+provide(FIELD_CONTEXT_KEY, createFieldContext(useId()));
 </script>
 
 <template>

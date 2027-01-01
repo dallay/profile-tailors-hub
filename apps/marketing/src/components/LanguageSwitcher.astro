@@ -18,7 +18,7 @@ const otherLanguage = locale === "en" ? t.nav.languageSpanish : t.nav.languageEn
 <details class="relative" data-preference-menu data-language-menu>
     <summary
             aria-label={`${t.nav.language}: ${locale.toUpperCase()}`}
-            class="inline-flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-md border border-border bg-bg-primary px-2.5 font-display text-xs text-text-secondary transition-colors hover:bg-bg-secondary hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            class="inline-flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-md border border-border bg-bg-primary px-2.5 font-display text-xs text-text-secondary transition-colors hover:bg-bg-secondary hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-focus"
     >
         <svg
                 viewBox="0 0 24 24"
@@ -58,7 +58,7 @@ const otherLanguage = locale === "en" ? t.nav.languageSpanish : t.nav.languageEn
         <a
                 href={langHref}
                 aria-label={langLabel}
-                class="flex min-h-11 items-center gap-3 rounded-md px-3 font-display text-sm text-text-body transition-colors hover:bg-bg-secondary hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                class="flex min-h-11 items-center gap-3 rounded-md px-3 font-display text-sm text-text-body transition-colors hover:bg-bg-secondary hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-focus"
         >
             <span class="flex-1">{otherLanguage}</span>
             <span class="font-mono text-xs text-text-muted">{langSwitch}</span>

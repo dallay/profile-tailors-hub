@@ -1,8 +1,12 @@
 <script lang="ts" setup>
-import type { HTMLAttributes } from 'vue';
-import { useId } from 'vue';
+import { type HTMLAttributes, useAttrs, useId } from 'vue';
 import { useVModel } from '@vueuse/core';
 import { cn } from 'cn';
+import { useFieldDescribedBy } from '@/components/ui/field';
+
+defineOptions({
+    inheritAttrs: false,
+});
 
 const props = defineProps<{
     id?: string;
@@ -15,7 +19,9 @@ const emits = defineEmits<{
     (e: 'update:modelValue', payload: string | number): void;
 }>();
 
+const attrs = useAttrs();
 const fallbackId = useId();
+const describedBy = useFieldDescribedBy(() => attrs['aria-describedby']);
 const modelValue = useVModel(props, 'modelValue', emits, {
     passive: true,
     defaultValue: props.defaultValue,
@@ -24,7 +30,9 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 
 <template>
     <input
+        v-bind="attrs"
         :id="props.id ?? fallbackId"
+        :aria-describedby="describedBy"
         v-model="modelValue"
         :class="
             cn(

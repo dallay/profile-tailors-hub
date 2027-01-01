@@ -1,14 +1,29 @@
 <script lang="ts" setup>
-import type { HTMLAttributes } from 'vue';
+import { computed, type HTMLAttributes, inject, watchEffect } from 'vue';
 import { cn } from 'cn';
+import { FIELD_CONTEXT_KEY } from './context';
 
 const props = defineProps<{
+    id?: string;
     class?: HTMLAttributes['class'];
 }>();
+
+const fieldContext = inject(FIELD_CONTEXT_KEY, null);
+const resolvedId = computed(() => props.id ?? fieldContext?.descriptionId);
+
+watchEffect((onCleanup) => {
+    if (!fieldContext || !resolvedId.value) return;
+    const id = resolvedId.value;
+    fieldContext.registerDescription(id);
+    onCleanup(() => {
+        fieldContext.unregisterDescription(id);
+    });
+});
 </script>
 
 <template>
     <p
+        :id="resolvedId"
         :class="
             cn(
                 'text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-1.5 leading-normal font-normal group-has-data-horizontal/field:text-balance',
