@@ -305,10 +305,6 @@ test('shared brand theme and accessibility tokens satisfy WCAG 2.2 AA contrast i
 
     const nonTextPairs = {
         light: [
-            ['--border', '--background'],
-            ['--border', '--card'],
-            ['--border', '--muted'],
-            ['--sidebar-border', '--sidebar'],
             ['--input', '--background'],
             ['--input', '--card'],
             ['--ring', '--background'],
@@ -319,11 +315,6 @@ test('shared brand theme and accessibility tokens satisfy WCAG 2.2 AA contrast i
             ['--brand-focus', '--card'],
         ],
         dark: [
-            ['--border', '--background'],
-            ['--border', '--card'],
-            ['--border', '--popover'],
-            ['--border', '--muted'],
-            ['--sidebar-border', '--sidebar'],
             ['--input', '--background'],
             ['--input', '--card'],
             ['--input', '--popover'],
@@ -350,6 +341,35 @@ test('shared brand theme and accessibility tokens satisfy WCAG 2.2 AA contrast i
             );
         }
     }
+});
+
+// WCAG 1.4.11 asks 3:1 of what identifies a control (--input, --ring), not of dividers and card edges.
+// Raising these to 3:1 outlines every surface; the ceiling keeps them hairlines. See docs/brand/README.md.
+test('decorative borders stay visible hairlines in light and dark modes', () => {
+    const themeCss = source('../../../../shared/assets/brand/theme.css');
+
+    for (const [mode, selector] of [
+        ['light', ':root'],
+        ['dark', '.dark'],
+    ]) {
+        const tokens = parseCssBlock(themeCss, selector);
+        for (const [border, surface] of [
+            ['--border', '--background'],
+            ['--border', '--card'],
+            ['--sidebar-border', '--sidebar'],
+        ]) {
+            const ratio = contrastRatio(tokens[border], tokens[surface]);
+            assert.ok(
+                ratio >= 1.1 && ratio <= 2,
+                `${mode} ${border} on ${surface} must stay between 1.1:1 and 2:1 (got ${ratio.toFixed(2)}:1)`,
+            );
+        }
+    }
+});
+
+test('the shell header separator is vertically centred', () => {
+    const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
+    assert.match(shell, /<Separator\s+class="[^"]*data-\[orientation=vertical\]:self-center/);
 });
 
 test('unavailable calendar dates use accessible destructive text with strikethrough', () => {
