@@ -1,0 +1,22 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{% block heading %}{% endblock %}</h1>
+    <p>{% block introduction %}{% endblock %}</p>
+    {% if mail_text %}
+    <p><a href="{{ url }}">{% block action_text %}{% endblock %}</a></p>
+    {% else %}
+    {# Accessible red from the brand's red-text-light token; email clients need inline hex. #}
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 8px 0 24px;">
+        <tr><td bgcolor="#B91C1C" style="background-color: #B91C1C; border-radius: 10px;">
+            <a href="{{ url }}" style="display: inline-block; padding: 14px 22px; color: #FFFFFF; font-weight: 600; text-decoration: none; border-radius: 10px;">{{ self.action_text() }}</a>
+        </td></tr>
+    </table>
+    {% endif %}
+    <p>This link expires in {{ minutes }} minutes. {% block safety %}{% endblock %}</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}If the button doesn’t work, copy this link into your browser: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+{% endblock %}

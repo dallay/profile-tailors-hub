@@ -14,6 +14,7 @@ Configure the following in the deployment controller's protected environment, ne
 | --- | --- |
 | `PT_DEPLOY_HUB_URL`, `PT_DEPLOY_LINKS_URL` | Exact canonical HTTPS origins for this environment |
 | `PT_DEPLOY_INGRESS_NETWORK` | Dedicated internal reverse-proxy connection, unique per deployment |
+| `PT_DEPLOY_TRUSTED_PROXY_IPS` | Comma-separated exact proxy peer IPs on the dedicated ingress, not subnets or wildcards. Empty for direct rehearsal only; account links fail closed if the canonical HTTPS origin cannot be verified. |
 | `PT_DEPLOY_APP_KEY`, `PT_DEPLOY_REDIRECT_APP_KEY` | Independent random 32-byte keys, `base64:` prefix |
 | `PT_DEPLOY_DB_ADMIN_PASSWORD`, `PT_DEPLOY_MIGRATOR_DB_PASSWORD`, `PT_DEPLOY_RUNTIME_DB_PASSWORD`, `PT_DEPLOY_REDIRECT_DB_PASSWORD` | Independently generated hex passwords, scoped to the appropriate containers |
 | `PT_DEPLOY_MAIL_FROM_ADDRESS`, `PT_DEPLOY_MAIL_FROM_NAME` | Verified sender identity |
@@ -24,7 +25,7 @@ The first owner-only SMP release must keep registration, newsletter delivery and
 
 ## HTTPS ingress and operation
 
-No service publishes a host port, uses a shared proxy network, or carries proxy labels. On the deployment host attach the authorized edge proxy only to the dedicated ingress network (preserve its existing default route); target `http://profile-tailors-web:8000` and `http://profile-tailors-redirect:8000`. Configure distinct exact hosts and trusted TLS. For a private deployment, use exact owner-network/device peer addresses in both the router match and IP allowlist, without trusting arbitrary forwarding headers. Keep the route disabled until stack health, migration/grants, backup and denial from unauthorized sources are verified. No public tunnel, wildcard routing, or open host binding is part of this stack. Validate HTTPS, HSTS and Secure/HttpOnly/SameSite=Lax host-only session cookies through the actual proxy before admitting real data. A disconnected ingress must fail closed.
+No service publishes a host port, uses a shared proxy network, or carries proxy labels. On the deployment host attach the authorized edge proxy only to the dedicated ingress network (preserve its existing default route); target `http://profile-tailors-web:8000` and `http://profile-tailors-redirect:8000`. Configure distinct exact hosts and trusted TLS. For a private deployment, use exact owner-network/device peer addresses in both the router match and IP allowlist, without trusting arbitrary forwarding headers. Supply and verify the actual proxy peer addresses before enabling account mail. Keep the route disabled until stack health, migration/grants, backup and denial from unauthorized sources are verified. No public tunnel, wildcard routing, or open host binding is part of this stack. Validate HTTPS, HSTS and Secure/HttpOnly/SameSite=Lax host-only session cookies through the actual proxy before admitting real data. A disconnected ingress must fail closed.
 
 Start the first release with automatic promotion off until the release workflow is verified. For invite-only registration, the owner invokes `identity:bootstrap` interactively, choosing the intended name, email and password, signs in and requests/opens the genuine email verification link. Do not seed example users, bypass verification or write verification URLs into logs.
 
