@@ -12,6 +12,10 @@ const wiremock = process.env.SAAS_SMOKE_WIREMOCK_URL ?? "http://localhost:8089";
 test.skip(process.env.SAAS_SMOKE_SOCIAL !== "wiremock", "Needs SAAS_SMOKE_SOCIAL=wiremock and the WireMock container.");
 
 const shots = process.env.SAAS_SCREENSHOT_DIR;
+async function waitForSettledAnimations(page) {
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+}
+
 async function shot(page, name, options = {}) {
   if (!shots) return;
   await page.mouse.move(0, 0);
@@ -287,7 +291,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await composer.getByRole("button", { name: /, choose when to publish$/ }).click();
   await expect(page.locator('[data-slot="calendar-cell-trigger"]').first()).toBeVisible();
   await expect(page.getByLabel("Time", { exact: true })).toHaveValue("10:00");
-  await page.waitForTimeout(300);
+  await waitForSettledAnimations(page);
   await shot(page, "07a-date-panel");
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -301,7 +305,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   // An hour's entries sit beside the button that creates a post in it, in the same cell.
   const entryAt = (hour) =>
     page
-      .getByRole("cell")
+      .getByRole("gridcell")
       .filter({ has: page.locator(`[data-calendar-slot="${tomorrow}-${hour}"]`) })
       .getByRole("button", { name: /Scheduled for both networks/ });
   await entryAt(10).first().click();
@@ -314,7 +318,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
     await expect(page.getByRole("menuitem", { name: item })).toBeVisible();
   }
   await expect(page.getByRole("menuitem", { name: "Delete post" })).toHaveCount(0);
-  await page.waitForTimeout(200);
+  await waitForSettledAnimations(page);
   await shot(page, "07b-scheduled-popover-menu");
   await page.keyboard.press("Escape");
   await expect(scheduled).toBeVisible();
@@ -324,7 +328,7 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await expect(whole).toContainText("Scheduled for both networks.");
   await expect(whole).toContainText("You created this");
   await expect(whole.getByRole("button", { name: "Publish now" })).toBeVisible();
-  await page.waitForTimeout(200);
+  await waitForSettledAnimations(page);
   await shot(page, "07c-scheduled-full");
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
@@ -390,7 +394,8 @@ test("Social publishes to one and to two networks through WireMock, scheduled, q
   await composer.getByRole("button", { name: /^Edit the Threads post/ }).click();
   await composer.getByLabel("Threads post text", { exact: true }).fill(threadsCopy);
   await expect(composer.getByRole("button", { name: "Schedule", exact: true })).toBeVisible();
-  await page.waitForTimeout(300); // the footer's buttons fade when their state settles
+  await expect(composer.getByRole("button", { name: "Save draft", exact: true })).toHaveCSS("opacity", "1");
+  await waitForSettledAnimations(page);
   await shot(page, "09-customized-dark");
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
