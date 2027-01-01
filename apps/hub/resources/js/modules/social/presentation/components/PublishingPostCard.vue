@@ -1,11 +1,12 @@
 <script lang="ts" setup>
-import { AtSign, Lock, SquarePen } from '@lucide/vue';
+import { AtSign, ExternalLink, Eye, Lock, SquarePen } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Avatar, AvatarBadge, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { isEditable, livePostUrl } from '@/modules/social/domain/posts';
 import PublishingImageGrid from './PublishingImageGrid.vue';
 
 export type PostCardEntry = {
@@ -18,6 +19,7 @@ export type PostCardEntry = {
     visibility?: 'private' | 'workspace';
     driver?: string;
     external_id?: string | null;
+    can_cancel?: boolean;
 };
 
 const props = defineProps<{
@@ -52,6 +54,8 @@ const badgeVariant = computed(() => {
     if (props.entry.state === 'published') return 'secondary';
     return 'outline';
 });
+const editable = computed(() => isEditable(props.entry));
+const liveUrl = computed(() => livePostUrl({ state: props.entry.state, external_id: props.entry.external_id ?? null }));
 </script>
 
 <template>
@@ -112,11 +116,20 @@ const badgeVariant = computed(() => {
                         ? t('social.post.card.createdByYou')
                         : t('social.post.card.createdBy', { author: entry.author })
                 }}
-                <template v-if="entry.external_id"> · {{ entry.external_id }}</template>
             </p>
-            <Button size="sm" variant="outline" @click="emit('edit', entry.id)">
+            <Button v-if="liveUrl" as-child size="sm" variant="outline">
+                <a :href="liveUrl" rel="noopener noreferrer" target="_blank">
+                    <ExternalLink data-icon="inline-start" />
+                    {{ t('social.post.published.live') }}
+                </a>
+            </Button>
+            <Button v-if="editable" size="sm" variant="outline" @click="emit('edit', entry.id)">
                 <SquarePen data-icon="inline-start" />
                 {{ t('social.post.card.edit') }}
+            </Button>
+            <Button v-else size="sm" variant="outline" @click="emit('edit', entry.id)">
+                <Eye data-icon="inline-start" />
+                {{ t('social.post.card.viewDetails') }}
             </Button>
         </footer>
     </article>

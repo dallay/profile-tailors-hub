@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const { boundAccount } = await import('../../resources/js/modules/social/domain/account-shares.ts');
-const { isPublished, livePostUrl, postActions } = await import('../../resources/js/modules/social/domain/posts.ts');
+const { isEditable, isPublished, livePostUrl, postActions } =
+    await import('../../resources/js/modules/social/domain/posts.ts');
+
+const readSocial = (path) =>
+    readFileSync(new URL(`../../resources/js/modules/social/${path}`, import.meta.url), 'utf8');
 
 test('only a post that went out opens read-only, a test result included', () => {
     assert.equal(isPublished({ state: 'published' }), true);
@@ -112,5 +117,61 @@ test('every state a post can be in has its actions decided', () => {
     for (const [state, actions] of Object.entries(expected)) {
         assert.deepEqual(enabled(postActions({ ...allowed, state })), actions, state);
         assert.equal(isPublished({ state }), ['published', 'mocked'].includes(state), state);
+        assert.equal(isEditable({ state, can_cancel: true }), actions.includes('edit'), state);
     }
+});
+
+test('isEditable matches postActions.edit for every state and cancel permission', () => {
+    for (const state of [
+        'draft',
+        'scheduled',
+        'queued',
+        'publishing',
+        'published',
+        'mocked',
+        'failed',
+        'uncertain',
+        'cancelled',
+    ]) {
+        for (const can_cancel of [true, false]) {
+            const post = { ...allowed, state, can_cancel };
+            assert.equal(isEditable(post), postActions(post).edit, `${state} (can_cancel=${can_cancel})`);
+        }
+    }
+    assert.equal(isEditable({ state: 'scheduled' }), false, 'scheduled without can_cancel is read-only');
+    assert.equal(isEditable({ state: 'draft' }), true, 'draft is editable without can_cancel');
+});
+
+test('Publishing routes anchorless non-editable posts to the read-only details dialog', () => {
+    const publishing = readSocial('presentation/pages/Publishing.vue');
+    assert.match(publishing, /import \{[^}]*\bisEditable\b[^}]*\} from '@\/modules\/social\/domain\/posts'/);
+    assert.match(
+        publishing,
+        /function openPost\(entry: PublishingPost, anchor\?: HTMLElement\)\s*\{\s*if \(anchor\) viewing\.value = \{ post: entry, anchor \};\s*else if \(isEditable\(entry\)\) editor\(entry\);\s*else openDetails\(entry\);\s*\}/,
+    );
+});
+
+test('PublishingPostCard hides raw external_id and aligns footer actions with editability', () => {
+    const card = readSocial('presentation/components/PublishingPostCard.vue');
+    assert.doesNotMatch(card, /\{\{\s*entry\.external_id\s*\}\}/);
+    assert.match(card, /\bisEditable\b/);
+    assert.match(card, /\blivePostUrl\b/);
+    assert.match(card, /t\('social\.post\.published\.live'\)/);
+    assert.match(card, /t\('social\.post\.card\.edit'\)/);
+    assert.match(card, /t\('social\.post\.card\.viewDetails'\)/);
+});
+
+test('CalendarPostBody displays delivery errors through errorText', () => {
+    const body = readSocial('presentation/components/CalendarPostBody.vue');
+    assert.match(body, /usePostLabels/);
+    assert.match(body, /v-if="post\.error"/);
+    assert.match(body, /errorText\(post\.error\)/);
+});
+
+test('PostComposerDialog and ComposerFooter degrade cleanly for non-editable posts', () => {
+    const dialog = readSocial('presentation/components/PostComposerDialog.vue');
+    const footer = readSocial('presentation/components/ComposerFooter.vue');
+    assert.match(dialog, /t\('social\.composer\.viewPost'/);
+    assert.match(footer, /<footer v-if="showFooter"/);
+    assert.match(footer, /\blivePostUrl\b/);
 });

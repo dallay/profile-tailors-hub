@@ -1,8 +1,10 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import ChannelAvatar from '@/modules/social/presentation/components/ChannelAvatar.vue';
 import PublishingImageGrid from '@/modules/social/presentation/components/PublishingImageGrid.vue';
+import { usePostLabels } from '@/modules/social/application/usePostLabels';
 import type { PublishingPost } from '@/modules/social/domain/posts';
 import { foldText } from '@/modules/social/domain/preview';
 import { cn } from '@/lib/utils';
@@ -15,6 +17,7 @@ const props = defineProps<{
     full?: boolean;
 }>();
 const { t } = useI18n();
+const { errorText } = usePostLabels();
 
 const expanded = ref(false);
 watch(
@@ -57,6 +60,9 @@ const images = computed(() => props.post.media_ids.map((id) => `${props.mediaBas
             </p>
             <p v-else class="text-sm text-muted-foreground italic">{{ t('social.post.card.emptyPost') }}</p>
             <PublishingImageGrid v-if="full && images.length" :images="images" class="mt-1" />
+            <Alert v-if="post.error" variant="destructive" class="mt-1">
+                <AlertDescription>{{ errorText(post.error) }}</AlertDescription>
+            </Alert>
         </div>
         <div v-if="!full && images.length" class="relative size-24 shrink-0 overflow-hidden rounded-md border">
             <img :src="images[0]" alt="" class="size-full object-cover" />

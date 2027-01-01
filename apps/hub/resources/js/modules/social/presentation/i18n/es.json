@@ -37,6 +37,7 @@
         "needsTimes": "La cola necesita horarios en cada canal seleccionado. Configúralos en Preferencias.",
         "overLimit": "{count} carácter por encima del límite de {network} | {count} caracteres por encima del límite de {network}",
         "editPost": "Editar publicación · {state}",
+        "viewPost": "Ver publicación · {state}",
         "createPost": "Crear publicación",
         "panels": "Paneles del editor",
         "edit": "Editar",
@@ -106,7 +107,8 @@
             "seeLess": "ver menos",
             "createdByYou": "Lo creaste tú",
             "createdBy": "Creado por {author}",
-            "edit": "Editar"
+            "edit": "Editar",
+            "viewDetails": "Ver detalles"
         },
         "preview": {
             "yourProfile": "Tu perfil de {network}",
@@ -510,6 +512,7 @@
         }
     },
     "states": {
+        "idea": "Idea",
         "ideas": "Ideas",
         "media": "Imágenes",
         "draft": "Borrador",

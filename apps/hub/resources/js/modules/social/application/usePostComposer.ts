@@ -22,7 +22,7 @@ import {
     type ScheduleMode,
 } from '@/modules/social/domain/composer';
 import { submitPublishingRequest } from '@/modules/social/domain/delivery-target';
-import type { PublishingPost } from '@/modules/social/domain/posts';
+import { isEditable, type PublishingPost } from '@/modules/social/domain/posts';
 import { nextFreeSlot as queueSlotAfter } from '@/modules/social/domain/queue';
 import { instant, wallTime } from '@/modules/social/domain/time';
 import type { PublishingView } from '@/lib/application-navigation';
@@ -194,13 +194,7 @@ export function usePostComposer(
     const nothingToPostTo = computed(() => !selected.value && selectableChannels.value.length === 0);
     /** A post is sent through its author's own connection, so only the author sends it. */
     const canSend = computed(() => !selected.value || selected.value.can_publish);
-    const editable = computed(
-        () =>
-            !selected.value ||
-            (['draft', 'failed', 'cancelled', 'scheduled'].includes(selected.value.state) &&
-                // Saving a waiting post takes it off the queue, which only who may cancel it can do.
-                (selected.value.state !== 'scheduled' || selected.value.can_cancel)),
-    );
+    const editable = computed(() => !selected.value || isEditable(selected.value));
     /** The composer can send only an editable post of the reader's own, through connected profiles. */
     const canDeliver = computed(() => editable.value && canSend.value && allSelectedConnected.value);
     const previewWhen = computed(() => (local.value ? `${local.value.replace('T', ' ')} · ${zone.value}` : undefined));
