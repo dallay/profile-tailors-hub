@@ -8,12 +8,13 @@ import {
     defaultChannels,
     channelNetworks,
     anyChannelConfirmsPublish,
+    canSaveComposer,
+    canSendComposer,
     channelDisplayName,
     connectionTarget,
     createThreadItem,
     disconnectedChannels,
     evaluateChannels,
-    evaluationInvalid,
     formatBatchErrors,
     requiresThreadsReconnect,
     unqueueableChannels,
@@ -141,9 +142,8 @@ export function usePostComposer(
     const sharedTextStatus = computed(() =>
         multiChannel.value || !channelEvaluations.value[0] ? null : channelEvaluations.value[0].status,
     );
-    const unsendable = computed(
-        () => composerChannels.value.length === 0 || channelEvaluations.value.some(evaluationInvalid),
-    );
+    const unsavable = computed(() => !canSaveComposer(channelEvaluations.value, uploads.value));
+    const unsendable = computed(() => !canSendComposer(channelEvaluations.value, uploads.value));
     const needsThreadsReconnect = computed(() => requiresThreadsReconnect(channelEvaluations.value, props.channels));
     const disconnectedSelected = computed(() => disconnectedChannels(composerChannels.value, props.channels));
     const allSelectedConnected = computed(
@@ -642,6 +642,7 @@ export function usePostComposer(
         editable,
         canSend,
         canDeliver,
+        unsavable,
         unsendable,
         disconnectedSelected,
         scheduleMode,

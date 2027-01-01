@@ -261,6 +261,42 @@ export function evaluateChannels(
     });
 }
 
+/** Whether the composer can save a draft or idea: needs a channel, non-empty text, and no active uploads. */
+export function canSaveComposer(
+    evaluations: readonly (Pick<ChannelEvaluation, 'status'> &
+        Partial<Pick<ChannelEvaluation, 'threadItems' | 'maxThreadItems'>>)[],
+    uploads = 0,
+): boolean {
+    return (
+        evaluations.length > 0 &&
+        uploads === 0 &&
+        evaluations.every((item) => {
+            if (item.threadItems && item.threadItems.length > 0) {
+                const maxItems = item.maxThreadItems ?? MAX_THREADS_CHAIN_ITEMS;
+                return item.threadItems.length <= maxItems && item.threadItems.every((entry) => !entry.status.empty);
+            }
+            return !item.status.empty;
+        })
+    );
+}
+
+/** Whether the composer can publish, queue, or schedule: every channel must meet its text and media limits. */
+export function canSendComposer(
+    evaluations: readonly (Pick<ChannelEvaluation, 'status' | 'media'> &
+        Partial<Pick<ChannelEvaluation, 'threadItems' | 'maxThreadItems'>>)[],
+    uploads = 0,
+): boolean {
+    return (
+        canSaveComposer(evaluations, uploads) &&
+        evaluations.every((item) => {
+            if (item.threadItems && item.threadItems.length > 0) {
+                return item.threadItems.every((entry) => !entry.status.over && !entry.media.over);
+            }
+            return !item.status.over && !item.media.over;
+        })
+    );
+}
+
 /** Returns selected channels that are not yet connected. */
 export function disconnectedChannels(
     selected: readonly PublishingChannelKey[],

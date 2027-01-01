@@ -1,25 +1,32 @@
-# Private, disposable pilot. No public ingress or provider traffic.
-# Deploy only a reviewed immutable image; local candidate tags are for isolated rehearsals.
+# Production topology. Feed reviewed immutable artifacts and environment-specific secrets at deployment.
+# No published ports. The first private pilot leaves all outbound product providers disabled.
+name: profile-tailors
 x-hub: &hub
-    image: ${PT_PILOT_HUB_IMAGE:?Set the verified Hub image}
+    image: ${PT_DEPLOY_HUB_IMAGE:?Set the verified immutable Hub image}
     pull_policy: never
     environment: &runtime-env
         APP_ENV: production
         APP_DEBUG: 'false'
-        APP_KEY: ${PT_PILOT_APP_KEY:?Set an independently generated application key}
-        APP_URL: ${PT_PILOT_APP_URL:?Set the private Hub origin}
-        DATABASE_URL: postgres://pt_runtime:${PT_PILOT_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}@db:5432/profiletailors
+        APP_KEY: ${PT_DEPLOY_APP_KEY:?Set an independently generated application key}
+        APP_URL: ${PT_DEPLOY_HUB_URL:?Set the canonical HTTPS Hub URL}
+        DATABASE_URL: postgres://pt_runtime:${PT_DEPLOY_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}@db:5432/profiletailors
         DB_CONNECTION: postgres
         SESSION_DRIVER: database
         SESSION_ENCRYPT: 'true'
+        SESSION_SECURE_COOKIE: 'true'
+        SESSION_HTTP_ONLY: 'true'
+        SESSION_SAME_SITE: lax
         CACHE_STORE: database
         QUEUE_CONNECTION: database
         INERTIA_SSR: 'false'
-        REGISTRATION_OPEN: 'false'
-        MAIL_MAILER: log
-        PUBLISHING_DRIVER: disabled
-        THREADS_DRIVER: disabled
-        LINKS_PUBLIC_URL: ${PT_PILOT_LINKS_URL:?Set the private redirect origin}
+        REGISTRATION_OPEN: ${PT_DEPLOY_REGISTRATION_OPEN:-false}
+        MAIL_MAILER: resend
+        MAIL_FROM_ADDRESS: ${PT_DEPLOY_MAIL_FROM_ADDRESS:?Set a verified sender address}
+        MAIL_FROM_NAME: ${PT_DEPLOY_MAIL_FROM_NAME:-Profile Tailors}
+        NEWSLETTER_DELIVERY_ENABLED: ${PT_DEPLOY_NEWSLETTER_DELIVERY_ENABLED:-false}
+        PUBLISHING_DRIVER: ${PT_DEPLOY_PUBLISHING_DRIVER:-disabled}
+        THREADS_DRIVER: ${PT_DEPLOY_THREADS_DRIVER:-disabled}
+        LINKS_PUBLIC_URL: ${PT_DEPLOY_LINKS_URL:?Set the canonical HTTPS redirect URL}
         OTEL_SDK_DISABLED: 'true'
     volumes:
         - hub_storage:/app/storage
@@ -33,6 +40,9 @@ x-hub: &hub
     security_opt:
         - no-new-privileges:true
     init: true
+    logging: &bounded-logs
+        driver: json-file
+        options: {max-size: 10m, max-file: "3"}
 
 x-web-health: &web-health
     test:
@@ -49,13 +59,14 @@ x-web-health: &web-health
 services:
     db:
         image: public.ecr.aws/docker/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        pull_policy: never
         environment:
             POSTGRES_DB: profiletailors
             POSTGRES_USER: postgres
-            POSTGRES_PASSWORD: ${PT_PILOT_DB_ADMIN_PASSWORD:?Set a generated hex bootstrap password}
-            PT_PILOT_MIGRATOR_DB_PASSWORD: ${PT_PILOT_MIGRATOR_DB_PASSWORD:?Set migration password}
-            PT_PILOT_RUNTIME_DB_PASSWORD: ${PT_PILOT_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}
-            PT_PILOT_REDIRECT_DB_PASSWORD: ${PT_PILOT_REDIRECT_DB_PASSWORD:?Set redirect password}
+            POSTGRES_PASSWORD: ${PT_DEPLOY_DB_ADMIN_PASSWORD:?Set a generated hex bootstrap password}
+            PT_PILOT_MIGRATOR_DB_PASSWORD: ${PT_DEPLOY_MIGRATOR_DB_PASSWORD:?Set migration password}
+            PT_PILOT_RUNTIME_DB_PASSWORD: ${PT_DEPLOY_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}
+            PT_PILOT_REDIRECT_DB_PASSWORD: ${PT_DEPLOY_REDIRECT_DB_PASSWORD:?Set redirect password}
         volumes:
             - postgres_data:/var/lib/postgresql
             - type: bind
@@ -78,13 +89,14 @@ services:
             timeout: 5s
             retries: 20
         restart: unless-stopped
+        logging: *bounded-logs
 
     migrate:
         <<: *hub
         command: [migrate, --force]
         environment:
             <<: *runtime-env
-            DATABASE_URL: postgres://pt_migrator:${PT_PILOT_MIGRATOR_DB_PASSWORD:?Set migration password}@db:5432/profiletailors
+            DATABASE_URL: postgres://pt_migrator:${PT_DEPLOY_MIGRATOR_DB_PASSWORD:?Set migration password}@db:5432/profiletailors
         depends_on:
             db:
                 condition: service_healthy
@@ -99,7 +111,7 @@ services:
             PGHOST: db
             PGDATABASE: profiletailors
             PGUSER: pt_migrator
-            PGPASSWORD: ${PT_PILOT_MIGRATOR_DB_PASSWORD:?Set migration password}
+            PGPASSWORD: ${PT_DEPLOY_MIGRATOR_DB_PASSWORD:?Set migration password}
         volumes:
             - type: bind
               source: ./grant-runtime.sql
@@ -116,6 +128,7 @@ services:
             - ALL
         security_opt:
             - no-new-privileges:true
+        logging: *bounded-logs
         depends_on:
             migrate:
                 condition: service_completed_successfully
@@ -123,10 +136,9 @@ services:
     web:
         <<: *hub
         networks:
-            - pilot
-            - ingress
-        ports:
-            - 127.0.0.1:${PT_PILOT_HUB_PORT:?Set a free loopback port}:8000
+            pilot: {}
+            ingress:
+                aliases: [profile-tailors-web]
         depends_on:
             grant-runtime:
                 condition: service_completed_successfully
@@ -136,6 +148,12 @@ services:
     worker:
         <<: *hub
         command: [queue:work, --sleep=1]
+        environment:
+            <<: *runtime-env
+            RESEND_API_KEY: ${PT_DEPLOY_RESEND_API_KEY:?Set only the dedicated sending-only Resend credential}
+        networks:
+            - pilot
+            - mail-egress
         depends_on:
             grant-runtime:
                 condition: service_completed_successfully
@@ -150,21 +168,20 @@ services:
         restart: unless-stopped
 
     redirect:
-        image: ${PT_PILOT_LINKS_IMAGE:?Set the verified redirect image}
+        image: ${PT_DEPLOY_LINKS_IMAGE:?Set the verified immutable redirect image}
         pull_policy: never
         environment:
             <<: *runtime-env
-            APP_URL: ${PT_PILOT_LINKS_URL:?Set the private redirect origin}
-            APP_KEY: ${PT_PILOT_REDIRECT_APP_KEY:?Set an independently generated redirect key}
-            DATABASE_URL: postgres://pt_redirect:${PT_PILOT_REDIRECT_DB_PASSWORD:?Set redirect password}@db:5432/profiletailors
+            APP_URL: ${PT_DEPLOY_LINKS_URL:?Set the canonical HTTPS redirect URL}
+            APP_KEY: ${PT_DEPLOY_REDIRECT_APP_KEY:?Set an independently generated redirect key}
+            DATABASE_URL: postgres://pt_redirect:${PT_DEPLOY_REDIRECT_DB_PASSWORD:?Set redirect password}@db:5432/profiletailors
             SESSION_DRIVER: memory
             DB_CACHE_TABLE: redirect_state.cache
             DB_CACHE_LOCK_TABLE: redirect_state.cache_locks
-        ports:
-            - 127.0.0.1:${PT_PILOT_LINKS_PORT:?Set a free loopback port}:8000
         networks:
-            - pilot
-            - ingress
+            pilot: {}
+            ingress:
+                aliases: [profile-tailors-redirect]
         read_only: true
         tmpfs:
             - /tmp
@@ -173,6 +190,7 @@ services:
         security_opt:
             - no-new-privileges:true
         init: true
+        logging: *bounded-logs
         depends_on:
             grant-runtime:
                 condition: service_completed_successfully
@@ -186,8 +204,10 @@ volumes:
 networks:
     pilot:
         internal: true
-    # Only the two HTTP processes join this isolated ingress bridge. Docker does not publish ports on an internal-only network.
+    # Only web and redirect are on this private ingress. Attach the proxy explicitly.
     ingress:
+        name: ${PT_DEPLOY_INGRESS_NETWORK:?Set a unique private ingress network name}
+        internal: true
+    # Only the account mail worker has outbound network connectivity. No ports.
+    mail-egress:
         driver: bridge
-        driver_opts:
-            com.docker.network.bridge.host_binding_ipv4: 127.0.0.1

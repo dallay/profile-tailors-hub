@@ -2,7 +2,7 @@ use super::{
     access::{self, Access, Action, Row, Visibility},
     account_shares,
     accounts::{self, Account, Lock, Profile},
-    domain::{Capability, Changed, capability, transition},
+    domain::{Capability, Changed, MAX_DRAFT_CHARACTERS, MAX_DRAFT_MEDIA, accepts_draft_text, capability, transition},
     infrastructure::{self, driver},
     listing::{self, Calendar, Counts, Window},
     now,
@@ -553,6 +553,8 @@ impl Author {
         (previous, state, account): (&str, &str, Option<&Account>),
     ) -> laravel::Result<()> {
         let cap = capability(self.threads);
+        let sending = matches!(input.action.as_str(), "publish" | "schedule" | "queue");
+        let max_media = if sending { cap.max_media } else { MAX_DRAFT_MEDIA };
         let items: Vec<(String, Vec<uuid::Uuid>)> = match input.thread_items.as_deref() {
             Some(raw_items) if !raw_items.is_empty() => {
                 if (!self.threads && raw_items.len() > 1) || raw_items.len() > cap.max_thread_items {
@@ -561,12 +563,17 @@ impl Author {
                 let mut normalized = Vec::with_capacity(raw_items.len());
                 for item in raw_items {
                     let trimmed = item.body.trim();
-                    if !cap.accepts_text(trimmed) {
+                    let text_ok = if sending {
+                        cap.accepts_text(trimmed)
+                    } else {
+                        accepts_draft_text(trimmed)
+                    };
+                    if !text_ok {
                         return Err(laravel::abort(422));
                     }
                     let media_ids = item.media_ids.as_deref().unwrap_or_default();
                     let unique: std::collections::HashSet<_> = media_ids.iter().collect();
-                    if media_ids.len() > cap.max_media || unique.len() != media_ids.len() {
+                    if media_ids.len() > max_media || unique.len() != media_ids.len() {
                         return Err(laravel::abort(422));
                     }
                     normalized.push((trimmed.to_owned(), media_ids.to_vec()));
@@ -576,12 +583,17 @@ impl Author {
             Some(_) => return Err(laravel::abort(422)),
             None => {
                 let body = input.body.as_deref().unwrap_or("").trim();
-                if !cap.accepts_text(body) {
+                let text_ok = if sending {
+                    cap.accepts_text(body)
+                } else {
+                    accepts_draft_text(body)
+                };
+                if !text_ok {
                     return Err(laravel::abort(422));
                 }
                 let images = input.media_ids.as_deref().unwrap_or_default();
                 let unique: std::collections::HashSet<_> = images.iter().collect();
-                if images.len() > cap.max_media || unique.len() != images.len() {
+                if images.len() > max_media || unique.len() != images.len() {
                     return Err(laravel::abort(422));
                 }
                 vec![(body.to_owned(), images.to_vec())]
@@ -1246,6 +1258,7 @@ pub(crate) async fn batch_create(
             };
             let net = ch_author.network();
             let cap = capability(threads);
+            let max_media = if sending { cap.max_media } else { MAX_DRAFT_MEDIA };
             let (body, images, thread_items) = if let Some(raw_items) = channel.thread_items.as_ref() {
                 if !threads && raw_items.len() > 1 {
                     has_validation = true;
@@ -1268,7 +1281,7 @@ pub(crate) async fn batch_create(
                     if item_body.is_empty() {
                         has_validation = true;
                         push_error(&mut errors, net, format!("Post {} cannot be empty.", idx + 1));
-                    } else if !cap.accepts_text(&item_body) {
+                    } else if sending && !cap.accepts_text(&item_body) {
                         has_validation = true;
                         push_error(
                             &mut errors,
@@ -1279,14 +1292,24 @@ pub(crate) async fn batch_create(
                                 cap.max_characters
                             ),
                         );
-                    }
-                    let item_media = item.media_ids.as_deref().unwrap_or_default();
-                    if item_media.len() > cap.max_media {
+                    } else if !sending && !accepts_draft_text(&item_body) {
                         has_validation = true;
                         push_error(
                             &mut errors,
                             net,
-                            format!("Post {} can attach at most {} images.", idx + 1, cap.max_media),
+                            format!(
+                                "Post {} exceeds the {MAX_DRAFT_CHARACTERS}-character draft limit.",
+                                idx + 1
+                            ),
+                        );
+                    }
+                    let item_media = item.media_ids.as_deref().unwrap_or_default();
+                    if item_media.len() > max_media {
+                        has_validation = true;
+                        push_error(
+                            &mut errors,
+                            net,
+                            format!("Post {} can attach at most {} images.", idx + 1, max_media),
                         );
                     }
                     normalized.push((item_body, item_media.to_vec()));
@@ -1295,13 +1318,9 @@ pub(crate) async fn batch_create(
                 (root_body, root_images, normalized)
             } else {
                 let images = channel.media_ids.clone().unwrap_or_else(|| shared_images.clone());
-                if images.len() > cap.max_media {
+                if images.len() > max_media {
                     has_validation = true;
-                    push_error(
-                        &mut errors,
-                        net,
-                        format!("Attach at most {} images.", cap.max_media),
-                    );
+                    push_error(&mut errors, net, format!("Attach at most {} images.", max_media));
                 }
                 let body = channel
                     .body
@@ -1313,12 +1332,19 @@ pub(crate) async fn batch_create(
                 if body.is_empty() {
                     has_validation = true;
                     push_error(&mut errors, net, "Enter post text before continuing.");
-                } else if !cap.accepts_text(&body) {
+                } else if sending && !cap.accepts_text(&body) {
                     has_validation = true;
                     push_error(
                         &mut errors,
                         net,
                         format!("Text exceeds the {}-character limit.", cap.max_characters),
+                    );
+                } else if !sending && !accepts_draft_text(&body) {
+                    has_validation = true;
+                    push_error(
+                        &mut errors,
+                        net,
+                        format!("Text exceeds the {MAX_DRAFT_CHARACTERS}-character draft limit."),
                     );
                 }
                 (body, images, Vec::new())

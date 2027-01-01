@@ -182,8 +182,14 @@ test('Threads chain helpers add up to 20 items, reorder, and never remove the la
 });
 
 test('evaluateChannels evaluates every Threads item and requiresThreadsReconnect guards legacy accounts', async () => {
-    const { createThreadItem, evaluateChannels, evaluationInvalid, requiresThreadsReconnect } =
-        await import('../../resources/js/modules/social/domain/composer.ts');
+    const {
+        createThreadItem,
+        evaluateChannels,
+        evaluationInvalid,
+        canSaveComposer,
+        canSendComposer,
+        requiresThreadsReconnect,
+    } = await import('../../resources/js/modules/social/domain/composer.ts');
 
     const caps = {
         linkedin: { ...linkedin, maxMedia: 20, maxThreadItems: 1 },
@@ -200,6 +206,19 @@ test('evaluateChannels evaluates every Threads item and requiresThreadsReconnect
     assert.equal(thEval.body, 'Root post');
     assert.deepEqual(thEval.mediaIds, ['m1']);
     assert.equal(evaluationInvalid(thEval), true);
+    // Over-limit Threads reply can still be saved as a draft, but blocks delivery.
+    assert.equal(canSaveComposer(evals, 0), true);
+    assert.equal(canSendComposer(evals, 0), false);
+
+    // Empty Threads reply blocks both saving and sending.
+    const emptyReply = evaluateChannels(
+        ['threads'],
+        shared,
+        { threads: { threadItems: [createThreadItem('Root', ['m1']), createThreadItem('   ', [])] } },
+        caps,
+    );
+    assert.equal(canSaveComposer(emptyReply, 0), false);
+    assert.equal(canSendComposer(emptyReply, 0), false);
 
     // Fixing item 1 makes the thread valid
     const validThread = evaluateChannels(
@@ -209,6 +228,8 @@ test('evaluateChannels evaluates every Threads item and requiresThreadsReconnect
         caps,
     );
     assert.equal(evaluationInvalid(validThread[0]), false);
+    assert.equal(canSaveComposer(validThread, 0), true);
+    assert.equal(canSendComposer(validThread, 0), true);
 
     // Reconnect check triggers only for multi-item Threads on connected accounts lacking supportsReplies
     assert.equal(requiresThreadsReconnect(validThread, { threads: { connected: true, supportsReplies: false } }), true);
@@ -218,6 +239,85 @@ test('evaluateChannels evaluates every Threads item and requiresThreadsReconnect
         requiresThreadsReconnect(singleThreads, { threads: { connected: true, supportsReplies: false } }),
         false,
     );
+});
+
+test('composer separates savable drafts from sendable deliveries across over-limit channels and active uploads', async () => {
+    const { canSaveComposer, canSendComposer, evaluateChannels } =
+        await import('../../resources/js/modules/social/domain/composer.ts');
+    const caps = { linkedin: { ...linkedin, maxMedia: 20 }, threads: { ...threads, maxMedia: 2 } };
+
+    // Over-limit text and media on Threads still allow saving as a draft/idea, but block delivery.
+    const overLimit = evaluateChannels(
+        ['linkedin', 'threads'],
+        { body: 'a'.repeat(600), mediaIds: ['m1', 'm2', 'm3'] },
+        {},
+        caps,
+    );
+    assert.equal(canSaveComposer(overLimit, 0), true);
+    assert.equal(canSendComposer(overLimit, 0), false);
+
+    // Active uploads block both saving and sending.
+    assert.equal(canSaveComposer(overLimit, 1), false);
+    assert.equal(canSendComposer(overLimit, 1), false);
+
+    // Empty text on any channel or no selected channels blocks both saving and sending.
+    const emptyChannel = evaluateChannels(
+        ['linkedin', 'threads'],
+        { body: 'Shared body', mediaIds: [] },
+        { threads: { body: '   ' } },
+        caps,
+    );
+    assert.equal(canSaveComposer(emptyChannel, 0), false);
+    assert.equal(canSendComposer(emptyChannel, 0), false);
+    assert.equal(canSaveComposer([], 0), false);
+    assert.equal(canSendComposer([], 0), false);
+
+    // Compliant channels allow both saving and sending.
+    const compliant = evaluateChannels(
+        ['linkedin', 'threads'],
+        { body: 'Short shared update', mediaIds: ['m1'] },
+        {},
+        caps,
+    );
+    assert.equal(canSaveComposer(compliant, 0), true);
+    assert.equal(canSendComposer(compliant, 0), true);
+});
+
+test('composer UI templates surface Step 1 inline limits, Step 2 folded-row badges, separate save state, and preview counts', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { parse } = await import('@vue/compiler-sfc');
+    const readVue = (relativePath) => {
+        const content = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+        assert.deepEqual(parse(content).errors, []);
+        return content;
+    };
+
+    const dialog = readVue('../../resources/js/modules/social/presentation/components/PostComposerDialog.vue');
+    assert.match(dialog, /:evaluations="multiChannel \? channelEvaluations : undefined"/);
+
+    const editor = readVue('../../resources/js/modules/social/presentation/components/ComposerEditor.vue');
+    assert.match(editor, /evaluations\?: ChannelEvaluation\[\];/);
+    assert.match(
+        editor,
+        /hasError && 'border-destructive focus-within:border-destructive focus-within:ring-destructive\/20'/,
+    );
+    assert.match(editor, /:aria-describedby="hasCounter \? countId : undefined"/);
+    assert.match(editor, /:aria-invalid="hasError \|\| undefined"/);
+    assert.match(editor, /v-for="item in evaluations"/);
+    assert.match(editor, /v-for="item in mediaOverEvaluations"/);
+
+    const footer = readVue('../../resources/js/modules/social/presentation/components/ComposerFooter.vue');
+    assert.match(footer, /:disabled="busy \|\| unsavable"[\s\S]*?@click="submit\('idea'\)"/);
+    assert.match(footer, /:disabled="busy \|\| unsavable"[\s\S]*?@click="submit\('save'\)"/);
+    assert.match(footer, /:disabled="primaryDisabled"[\s\S]*?@click="runPrimary"/);
+
+    const summary = readVue('../../resources/js/modules/social/presentation/components/ComposerChannelSummary.vue');
+    assert.match(summary, /v-if="evaluation\.status\.empty" variant="destructive"/);
+    assert.match(summary, /v-else-if="evaluation\.status\.over"[^>]*variant="destructive"/);
+    assert.match(summary, /v-if="evaluation\.media\.over"[^>]*variant="destructive"/);
+
+    const preview = readVue('../../resources/js/modules/social/presentation/components/PostPreview.vue');
+    assert.match(preview, /\{\{ evaluation\.status\.count \}\} \/ \{\{ evaluation\.status\.max \}\}/);
 });
 
 test('connectionTarget resolves per-channel driver and deliveryTarget and rejects network-less calls in all-channels mode', async () => {

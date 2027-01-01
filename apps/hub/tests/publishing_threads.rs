@@ -177,13 +177,28 @@ async fn threads_validation_rejects_empty_over_limit_over_20_and_linkedin_multi_
         .await
         .assert_status(422);
 
-    // 2. Item exceeding 500 Unicode scalar values rejected with 422.
+    // 2. Item exceeding 500 Unicode scalar values can be saved as a draft, but is rejected with 422 on delivery.
     let over_limit = "a".repeat(501);
     app.post(format!("/w/{workspace}/publishing/posts?network=threads"))
         .acting_as(&owner)
         .json(json!({
             "action": "save",
+            "request_key": "val-2-draft",
+            "thread_items": [
+                { "body": "Valid root", "media_ids": [] },
+                { "body": over_limit, "media_ids": [] }
+            ]
+        }))
+        .await
+        .assert_ok();
+
+    app.post(format!("/w/{workspace}/publishing/posts?network=threads"))
+        .acting_as(&owner)
+        .json(json!({
+            "action": "publish",
             "request_key": "val-2",
+            "driver": "simulated",
+            "expected_delivery_target": "simulated",
             "thread_items": [
                 { "body": "Valid root", "media_ids": [] },
                 { "body": over_limit, "media_ids": [] }

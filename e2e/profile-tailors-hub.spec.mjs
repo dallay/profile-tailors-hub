@@ -1043,7 +1043,8 @@ test("Social composer counts characters like the server and previews the post", 
       english ? "2 characters over the Threads limit" : "2 caracteres por encima del límite de Threads",
     );
     await expect(text).toHaveAttribute("aria-invalid", "true");
-    await expect(save).toBeDisabled();
+    // Over-limit text still warns and marks the field invalid, while Save draft stays enabled for work-in-progress drafts.
+    await expect(save).toBeEnabled();
 
     const draft = english ? "A short post for the preview" : "Una publicación corta para la vista previa";
     await text.fill(draft);
@@ -1086,18 +1087,21 @@ test("Social composer writes once, then customizes each network against its own 
   await page.getByRole("button", { name: "Connect simulator", exact: true }).click();
   await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
 
-  // Both channels are selected for a new post across all channels; the shared post has no counter of its own.
+  // Both channels are selected for a new post across all channels; Step 1 surfaces per-channel limits inline while keeping Save draft enabled.
   await page.goto(`/w/${workspace}/publishing?network=all`);
   await page.getByRole("button", { name: "New post", exact: true }).first().click();
   const composer = page.getByRole("dialog");
   const shared = "L".repeat(600);
-  await composer.getByLabel("Post text", { exact: true }).fill(shared);
-  await expect(composer.locator("#post-text-count")).toHaveCount(0);
+  const sharedText = composer.getByLabel("Post text", { exact: true });
+  await sharedText.fill(shared);
+  await expect(composer.locator("#post-text-count")).toContainText("600 / 3000");
+  await expect(composer.locator("#post-text-count")).toContainText("100 characters over the Threads limit");
+  await expect(sharedText).toHaveAttribute("aria-invalid", "true");
   await expect(composer.getByRole("button", { name: "Copy per channel" })).toHaveCount(0);
   const threadsPreview = composer.getByRole("region", { name: "Preview on Threads" });
   await expect(threadsPreview).toContainText("100 characters over the Threads limit");
   await expect(composer.getByRole("region", { name: "Preview on LinkedIn" })).toContainText(shared.slice(0, 50));
-  await expect(composer.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await expect(composer.getByRole("button", { name: "Save draft", exact: true })).toBeEnabled();
 
   // Each network gets its own editor and counter; fixing Threads leaves LinkedIn's text alone.
   await composer.getByRole("button", { name: "Customize for each network" }).click();

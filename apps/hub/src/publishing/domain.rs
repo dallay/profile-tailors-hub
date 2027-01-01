@@ -41,6 +41,16 @@ pub struct Capability {
     pub max_media_pixels: u32,
 }
 
+/// Shared storage ceiling for saved drafts before they are trimmed to a stricter channel limit.
+pub const MAX_DRAFT_CHARACTERS: usize = 20_000;
+/// Shared storage ceiling for images attached to a saved draft.
+pub const MAX_DRAFT_MEDIA: usize = 20;
+
+/// Checks whether trimmed draft text is non-empty and within the shared storage ceiling.
+pub fn accepts_draft_text(body: &str) -> bool {
+    !body.is_empty() && body.chars().count() <= MAX_DRAFT_CHARACTERS
+}
+
 impl Capability {
     pub fn accepts_text(&self, body: &str) -> bool {
         !body.is_empty() && body.chars().count() <= self.max_characters
@@ -93,6 +103,14 @@ mod tests {
         assert!(!threads.accepts_text(""));
         assert!(capability(false).accepts_text(&"a".repeat(3000)));
         assert!(!capability(false).accepts_text(&"a".repeat(3001)));
+    }
+
+    #[test]
+    fn draft_text_allows_over_channel_limit_up_to_storage_ceiling() {
+        assert!(!accepts_draft_text(""));
+        assert!(accepts_draft_text(&"😀".repeat(600)));
+        assert!(accepts_draft_text(&"a".repeat(MAX_DRAFT_CHARACTERS)));
+        assert!(!accepts_draft_text(&"a".repeat(MAX_DRAFT_CHARACTERS + 1)));
     }
     #[test]
     fn ambiguous_and_completed_deliveries_are_never_replayed() {

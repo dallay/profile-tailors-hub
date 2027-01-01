@@ -69,8 +69,10 @@
         "customized": "Personalizado",
         "resetChannel": "Usar la publicación común",
         "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí.",
+        "mediaOverBadge": "{count}/{max} imágenes",
         "editChannel": "Editar la publicación de {network}",
         "emptyChannel": "Todavía sin texto",
+        "emptyChannelBadge": "Sin texto",
         "thread": {
             "add": "Añadir al hilo",
             "postLabel": "Publicación {index} de {total} del hilo",

@@ -24,7 +24,7 @@ const {
     nothingToPostTo,
     canSend,
     canDeliver,
-    unsendable,
+    unsavable,
     needsThreadsReconnect,
     disconnectedSelected,
     scheduleMode,
@@ -126,14 +126,14 @@ const showFooter = computed(() => Boolean(error.value) || hasActions.value);
                 <!-- An idea holds one text: it is offered only while no channel has text of its own. -->
                 <Button
                     v-if="!selected && step === 'compose' && !Object.keys(channelDrafts).length"
-                    :disabled="busy || unsendable"
+                    :disabled="busy || unsavable"
                     class="text-muted-foreground"
                     variant="ghost"
                     @click="submit('idea')"
                     >{{ t('social.composer.saveIdea') }}
                 </Button>
                 <Button
-                    :disabled="busy || unsendable"
+                    :disabled="busy || unsavable"
                     :class="cn(quietSave && 'text-muted-foreground', !quietSave && 'max-sm:flex-1 sm:ml-auto')"
                     :variant="quietSave ? 'ghost' : 'default'"
                     @click="submit('save')"
