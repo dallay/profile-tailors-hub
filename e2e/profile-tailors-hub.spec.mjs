@@ -1641,7 +1641,9 @@ test("Social Drafts and Media Library show their own workspace content, and idea
   await page.goto(`/w/${workspace}/publishing?view=drafts&network=linkedin`);
   await productNavigation.getByRole("link", { name: "Preferences", exact: true }).click();
   await expect(page).toHaveURL(/view=preferences/);
-  await expect(page.getByRole("heading", { name: "Posting schedule", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Posting schedule · LinkedIn", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Add time slot", exact: true }).click();
   await page.getByLabel("Day of week").selectOption("1");
   await page.getByLabel("Local time").fill("23:59");
@@ -3157,7 +3159,9 @@ test("product rail and contextual navigation switch products without changing wo
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("button", { name: "Connect LinkedIn", exact: true })).toBeVisible();
+  await expect(
+    contextualNavigation.getByRole("button", { name: "Connect LinkedIn", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Ideas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Media", exact: true })).toHaveCount(0);
   await page.reload();
