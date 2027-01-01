@@ -172,16 +172,18 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
     // Calendar partial reload (matching useCalendarPeriod.ts) runs <= 4 SQL statements in 1 tx.
     let calendar_url =
         format!("/w/{large}/publishing?network=linkedin&view=month&from=1999990000&to=2003000000&zone=UTC");
+    let page = app.get(&calendar_url).acting_as(&owner).await.assert_inertia();
+    let inertia_version = page.page().version.clone();
     take_queries(&log);
-    let partial = app
-        .get(&calendar_url)
-        .header("X-Inertia", "true")
-        .header("X-Inertia-Partial-Component", "social/Publishing")
-        .header(
-            "X-Inertia-Partial-Data",
-            "posts,calendar,postCounts,heldSlots,nextCursor,prevCursor",
-        )
-        .acting_as(&owner)
+    let partial = page
+        .reload_only(&[
+            "posts",
+            "calendar",
+            "postCounts",
+            "heldSlots",
+            "nextCursor",
+            "prevCursor",
+        ])
         .await;
     let partial_queries = take_queries(&log);
     let handler_sql: Vec<&String> = partial_queries.iter().filter(|sql| is_handler_sql(sql)).collect();
@@ -203,8 +205,7 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
                 && !sql.contains("social_account_share_requests")),
         "calendar partial reload must skip schedule, transfer, and share queries: {partial_queries:#?}"
     );
-    let partial_inertia = partial.assert_inertia();
-    let partial_days = partial_inertia
+    let partial_days = partial
         .prop("calendar")
         .expect("calendar")
         .get("days")
@@ -226,6 +227,7 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
     let denied = app
         .get(&calendar_url)
         .header("X-Inertia", "true")
+        .header("X-Inertia-Version", &inertia_version)
         .header("X-Inertia-Partial-Component", "social/Publishing")
         .header(
             "X-Inertia-Partial-Data",
