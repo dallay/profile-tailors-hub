@@ -369,7 +369,7 @@ test('decorative borders stay visible hairlines in light and dark modes', () => 
 
 test('the shell header separator is vertically centred', () => {
     const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
-    assert.match(shell, /<Separator class="[^"]*data-\[orientation=vertical\]:self-center/);
+    assert.match(shell, /<Separator\s+class="[^"]*data-\[orientation=vertical\]:self-center/);
 });
 
 test('unavailable calendar dates use accessible destructive text with strikethrough', () => {
