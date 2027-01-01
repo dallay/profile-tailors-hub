@@ -6,4 +6,7 @@ disallowed-methods = [
     { path = "std::time::SystemTime::now", reason = "Read current time via `laravel::now()` so tests can control time with app.travel(...). Convention: writing-laravel-rust-apps" },
     { path = "std::env::var", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: writing-laravel-rust-apps" },
     { path = "std::env::var_os", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: writing-laravel-rust-apps" },
+    { path = "std::env::vars", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: writing-laravel-rust-apps" },
+    { path = "std::env::vars_os", reason = "Read environment variables through `src/config/` rather than scattering env reads. Convention: writing-laravel-rust-apps" },
+    { path = "jiff::ZonedDateTime::now", reason = "Read current time via `laravel::now()` so tests can control time with app.travel(...). Convention: writing-laravel-rust-apps" },
 ]

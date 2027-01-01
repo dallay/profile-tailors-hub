@@ -33,6 +33,7 @@ the documentation URL for any component.
 3. **Use built-in variants before custom styles.** `variant="outline"`, `size="sm"`, etc.
 4. **Use semantic colors.** `bg-primary`, `text-muted-foreground` — never raw values like
    `bg-blue-500`.
+   Enforced by: node --test · conventions::semantic_colors_only (only Tailwind palette colours; `black`/`white` stay allowed for scrims)
 
 ## Critical Rules
 
@@ -41,18 +42,21 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 ### Styling & Tailwind → [styling.md](./rules/styling.md)
 
 - **`class` for layout, not styling.** Never override component colors or typography.
-- **No `space-x-*` or `space-y-*`.** Use `flex` with `gap-*`. For vertical stacks,
-  `flex flex-col gap-*`.
-- **Use `size-*` when width and height are equal.** `size-10` not `w-10 h-10`.
-- **Use `truncate` shorthand.** Not `overflow-hidden text-ellipsis whitespace-nowrap`.
-- **No manual `dark:` color overrides.** Use semantic tokens (`bg-background`,
-  `text-muted-foreground`).
+- **No `space-x-*` or `space-y-*`.** Use `flex` with `gap-*`.
+  Enforced by: node --test · conventions::no_space_utilities
+- **Use `size-*` when width and height are equal.**
+  Enforced by: node --test · conventions::size_utility_for_equal_dimensions
+- **Use the `truncate` shorthand.**
+  Enforced by: node --test · conventions::truncate_shorthand
+- **No manual `dark:` color overrides.** Use semantic tokens.
+  Enforced by: node --test · conventions::no_manual_dark_color_overrides
 - **Use `cn()` for conditional classes.**
   **Why**: `cn()` merges the conditional class lists that manual template literal ternaries break
   when one side is empty.
   Enforced by: node --test · conventions::conditional_classes_use_cn
-- **No manual `z-index` on overlay components.** Dialog, Sheet, Popover, etc. handle their own
-  stacking.
+- **No manual `z-index` on overlay components.**
+  **Why**: Dialog, Sheet, Popover and the other overlays manage their own stacking.
+  Enforced by: node --test · conventions::overlays_skip_manual_z_index
 
 ### Forms & Inputs → [forms.md](./rules/forms.md)
 
@@ -69,6 +73,7 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
   disabled: `data-disabled` on `Field`, `disabled` on the control.
 - **Form state comes from a form library** (vee-validate, TanStack Form, Formisch) wired into
   `Field`. Don't use the legacy `Form`/`FormField` components.
+  Enforced by: node --test · conventions::no_legacy_form_components (only the legacy `Form`/`FormField` half)
 
 ### Component Structure → [composition.md](./rules/composition.md)
 
@@ -83,6 +88,7 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 - **Use full Card composition.** `CardHeader`/`CardTitle`/`CardDescription`/`CardContent`/
   `CardFooter`. Don't dump everything in `CardContent`.
 - **Button has no `isPending`/`isLoading`.** Compose with `Spinner` + `data-icon` + `disabled`.
+  Enforced by: node --test · conventions::buttons_have_no_loading_props
 - **`TabsTrigger` must be inside `TabsList`.** Never render triggers directly in `Tabs`.
 - **`Avatar` always needs `AvatarFallback`.** For when the image fails to load.
 
@@ -95,7 +101,9 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 - **Toast via `vue-sonner`.** Use `toast()` from `vue-sonner`. Mount `<Toaster />` (from the
   `sonner` component) once in the root layout and import `vue-sonner/style.css`.
 - **Use `Separator`** instead of `<hr>` or `<div class="border-t">`.
+  Enforced by: node --test · conventions::separators_and_skeletons_from_ui
 - **Use `Skeleton`** for loading placeholders. No custom `animate-pulse` divs.
+  Enforced by: node --test · conventions::separators_and_skeletons_from_ui
 - **Use `Badge`** instead of custom styled spans.
 
 ### Icons → [icons.md](./rules/icons.md)
@@ -105,6 +113,7 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
   ignore it, space icons with `gap-2`, and size them automatically.)
 - **No sizing classes on icons inside components.** Components handle icon sizing via CSS. No
   `size-4` or `w-4 h-4`.
+  Enforced by: node --test · conventions::icons_in_buttons_carry_no_size_classes (only inside `Button`)
 - **Pass icons as objects, not string keys.** `:icon="CheckIcon"`, not a string lookup.
 
 ### CLI
