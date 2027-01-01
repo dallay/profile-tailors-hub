@@ -18,6 +18,9 @@ The Social-specific claim and LinkedIn-first availability boundary are in [Messa
   reserved for the mark and the primary call to action. The primary red carries white text at WCAG AA (5.3:1 light,
   4.6:1 dark). Use `brand-red-text` for small red text on neutral surfaces, and the distinct destructive variant with an
   accessible label and icon; never rely on red alone.
+- Keep `border` and `sidebar-border` as quiet hairlines (at most 2:1). They draw dividers and card edges, which WCAG
+  1.4.11 does not require to reach 3:1; raising them outlines every surface. `input` and `ring` identify form fields and
+  focus, so those do stay at 3:1 or more.
 - v3.3 recolors the mark to match: `#CD1F2A` (`oklch(0.545 0.205 25)`, the light primary) on light surfaces and
   `#F75D59` (`oklch(0.68 0.19 25)`) on dark ones, 5.6:1 on the dark background and 5.2:1 on dark cards (light mark: 5.3:1 on the light background). Buttons
   keep the v3.2 primary. The adaptive vectors (`isotype.svg`, `favicon.svg`, `app-icon.svg`) switch colour with
