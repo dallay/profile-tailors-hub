@@ -14,6 +14,8 @@ crates/            Rust libraries, never deployment roots
 shared/            reusable web code and brand assets
 ```
 
+Enforced by: cargo test · conventions::crates_are_libraries
+
 The root holds the Cargo and pnpm workspaces, lockfiles, Compose database configuration, and CI.
 Start Laravel from `apps/hub`, or set its external `APP_BASE_PATH` to that directory when
 deploying the existing image layout differently. Keep the process working directory aligned with

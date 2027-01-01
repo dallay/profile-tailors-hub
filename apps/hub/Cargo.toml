@@ -43,5 +43,11 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 [dev-dependencies]
 tokio-postgres = "0.7"
 
+# A site-level `#[allow(unsafe_code)]` with a `// SAFETY:` comment is the escape for a demonstrated
+# need that no safe API meets. Convention: .agents/skills/rust/SKILL.md
+[lints.rust]
+unsafe_code = "deny"
+
 [lints.clippy]
 disallowed_methods = "deny"
+undocumented_unsafe_blocks = "deny"

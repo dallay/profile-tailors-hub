@@ -17,6 +17,8 @@ documentation bundled with the installed `laravel-rust` version.
   records, or external service failures.
 - Keep `unsafe` out of first-party code unless a safe API cannot meet a demonstrated need. Isolate
   each unsafe operation, document its safety requirements, and test the surrounding contract.
+  Enforced by: rustc · unsafe_code
+  Enforced by: clippy · undocumented_unsafe_blocks
 - Use established crates for security-sensitive primitives. Do not implement cryptography or weaken
   compiler and lint checks to make code pass.
 - Validate and bound external input. Do not log secrets, credentials, or private user data; avoid

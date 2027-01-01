@@ -14,7 +14,7 @@ use crate::http::handlers::{
     publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, social_logins,
     unsplash_photos, welcome, workspaces,
 };
-use crate::http::middleware::throttle_unsubscribe;
+use crate::http::middleware::{account_link_origin, throttle_unsubscribe};
 
 pub mod urls {
     use crate::http::handlers::{newsletter_campaigns, newsletters, platform, workspaces};
@@ -107,14 +107,19 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(5).bucket("login"));
         route
             .post("/register", auth::register)
+            .middleware(account_link_origin)
             .middleware(Throttle::per_minute(4).bucket("register"));
         route.get("/forgot-password", auth::show_forgot);
         route
             .post("/forgot-password", auth::forgot)
+            .middleware(account_link_origin)
             .middleware(Throttle::per_minute(4).bucket("forgot-password"));
-        route.get("/reset-password/{token}", auth::show_reset);
+        route
+            .get("/reset-password/{token}", auth::show_reset)
+            .middleware(account_link_origin);
         route
             .post("/reset-password", auth::reset)
+            .middleware(account_link_origin)
             .middleware(Throttle::per_minute(5).bucket("reset-password"));
         route
             .get("/auth/{provider}/redirect", social_logins::create)
@@ -129,9 +134,11 @@ pub fn routes(route: &mut Router) {
         route.get("/verify-email", auth::verification_notice);
         route
             .get("/verify-email/{id}/{hash}", auth::verify_email)
+            .middleware(account_link_origin)
             .middleware(Throttle::per_minute(10).bucket("verify-email"));
         route
             .post("/email/verification-notification", auth::resend)
+            .middleware(account_link_origin)
             .middleware(Throttle::per_minute(2).bucket("resend-verification"));
         route.post("/logout", auth::logout);
 

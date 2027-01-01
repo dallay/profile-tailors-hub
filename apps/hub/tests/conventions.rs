@@ -190,34 +190,130 @@ fn collect_rust_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-/// Convention: Keep [lib] name = "app" in Cargo.toml (AGENTS.md)
+/// Convention: Keep `[lib] name = "app"` in Cargo.toml (writing-laravel-rust-apps)
 #[test]
 fn cargo_toml_keeps_lib_name_as_app() {
-    let cargo_toml = fs::read_to_string("Cargo.toml").expect("Cargo.toml should exist");
-    assert!(
-        cargo_toml.contains("name = \"app\""),
-        "Cargo.toml must define `name = \"app\"` under [lib]. Convention: AGENTS.md"
+    let cargo_toml = read_file(Path::new("Cargo.toml"));
+    assert_eq!(
+        lib_name(&cargo_toml).as_deref(),
+        Some("app"),
+        "apps/hub/Cargo.toml must keep `name = \"app\"` inside its [lib] table, whatever the package \
+         is called, because tests import application types from `app::*`. \
+         Convention: .agents/skills/writing-laravel-rust-apps/SKILL.md"
     );
 }
 
-/// Convention: Avoid catch-all helpers, common, or utils modules (AGENTS.md)
+#[test]
+fn lib_name_check_flags_a_name_outside_the_lib_table() {
+    assert_eq!(lib_name("[package]\nname = \"app\"\n"), None);
+    assert_eq!(
+        lib_name("[package]\nname = \"app\"\n\n[lib]\nname = \"hub\"\n").as_deref(),
+        Some("hub")
+    );
+    assert_eq!(
+        lib_name("[package]\nname = \"hub\"\n\n# keep it\n[lib]\nname = \"app\" # tests\n").as_deref(),
+        Some("app")
+    );
+}
+
+/// The `name` key of the `[lib]` table, so a package or dependency called `app` does not count.
+fn lib_name(cargo_toml: &str) -> Option<String> {
+    let mut in_lib = false;
+
+    for line in cargo_toml.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if line.starts_with('[') {
+            in_lib = line == "[lib]";
+            continue;
+        }
+        if !in_lib {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() == "name" {
+            return Some(value.trim().trim_matches('"').to_string());
+        }
+    }
+
+    None
+}
+
+/// Convention: Avoid catch-all helpers, common, or utils modules (writing-laravel-rust-apps)
 #[test]
 fn no_catch_all_helper_common_or_utils_modules() {
-    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+    let mut roots = vec![PathBuf::from("src"), PathBuf::from("../../apps/links-redirect/src")];
+    for crate_dir in workspace_crates() {
+        roots.push(crate_dir.join("src"));
+    }
 
     let mut violations = Vec::new();
-    for file in files {
-        let name = file.file_name().unwrap().to_string_lossy().to_lowercase();
-        if name.contains("helper") || name.contains("common") || name.contains("util") {
-            violations.push(file);
+    for root in &roots {
+        let files =
+            collect_rust_files(root).unwrap_or_else(|error| panic!("{} must be readable: {error}", root.display()));
+        for file in files {
+            let relative = file.strip_prefix(root).unwrap_or(&file);
+            if let Some(name) = catch_all_module_name(relative) {
+                violations.push(format!("{}: `{name}`", file.display()));
+            }
         }
     }
 
     assert!(
         violations.is_empty(),
-        "Found catch-all modules in src: {:?}. Convention: AGENTS.md",
-        violations
+        "Found catch-all modules: {violations:?}. Move each function into the domain module that \
+         owns it instead of a helpers, common or utils module. \
+         Convention: .agents/skills/writing-laravel-rust-apps/SKILL.md"
     );
+}
+
+#[test]
+fn catch_all_check_flags_a_module_file_or_directory() {
+    assert_eq!(
+        catch_all_module_name(Path::new("string_utils.rs")).as_deref(),
+        Some("string_utils")
+    );
+    assert_eq!(
+        catch_all_module_name(Path::new("utils/mod.rs")).as_deref(),
+        Some("utils")
+    );
+    assert_eq!(
+        catch_all_module_name(Path::new("common/format.rs")).as_deref(),
+        Some("common")
+    );
+    assert_eq!(catch_all_module_name(Path::new("newsletters/delivery.rs")), None);
+}
+
+/// The first path component, or file stem, that names a catch-all module.
+fn catch_all_module_name(relative: &Path) -> Option<String> {
+    let components: Vec<String> = relative
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().to_string())
+        .collect();
+    let last = components.len().saturating_sub(1);
+
+    components.into_iter().enumerate().find_map(|(index, component)| {
+        let name = if index == last {
+            component.trim_end_matches(".rs").to_string()
+        } else {
+            component
+        };
+        let lowered = name.to_lowercase();
+        (lowered.contains("helper") || lowered.contains("common") || lowered.contains("util")).then_some(name)
+    })
+}
+
+/// The directories under `crates/`, each a workspace library.
+fn workspace_crates() -> Vec<PathBuf> {
+    let mut crates: Vec<PathBuf> = fs::read_dir("../../crates")
+        .expect("the workspace crates must be readable")
+        .map(|entry| entry.expect("the workspace crates must be readable").path())
+        .filter(|path| path.is_dir())
+        .collect();
+    crates.sort();
+    assert!(!crates.is_empty(), "crates/ must contain at least one crate");
+    crates
 }
 
 /// Convention: Social decides access in one module
@@ -266,36 +362,84 @@ fn newsletters_and_links_access_uses_workspaces_access() {
     );
 }
 
-/// Convention: Keep a model's factory and policy in the same file as the model (AGENTS.md)
+/// Convention: Keep a model, its policy and its factory in `src/models/<model>.rs`, ordered model,
+/// then policy, then factory (database-and-models)
 #[test]
 fn policies_and_factories_live_in_model_files() {
     assert!(
         !Path::new("src/policies").exists(),
-        "src/policies directory must not exist. Policies belong in src/models/<model>.rs. Convention: AGENTS.md"
+        "src/policies directory must not exist. Policies belong in src/models/<model>.rs. \
+         Convention: .agents/skills/database-and-models/SKILL.md"
     );
     assert!(
         !Path::new("src/factories").exists(),
-        "src/factories directory must not exist. Factories belong in src/models/<model>.rs. Convention: AGENTS.md"
+        "src/factories directory must not exist. Factories belong in src/models/<model>.rs. \
+         Convention: .agents/skills/database-and-models/SKILL.md"
     );
 
     let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
 
-    let mut misplaced_policies = Vec::new();
+    let mut violations = Vec::new();
     for file in files {
-        if file.starts_with("src/models") {
-            continue;
-        }
-        let content = fs::read_to_string(&file).unwrap_or_default();
-        if content.contains("#[policy") {
-            misplaced_policies.push(file);
+        let in_models = file.starts_with("src/models");
+        for violation in model_file_violations(&read_file(&file), in_models) {
+            violations.push(format!("{}: {violation}", file.display()));
         }
     }
 
     assert!(
-        misplaced_policies.is_empty(),
-        "Found #[policy] outside src/models/: {:?}. Convention: AGENTS.md",
-        misplaced_policies
+        violations.is_empty(),
+        "Move each `#[policy]` and `#[factory(...)]` into its model's src/models/<model>.rs and \
+         order the file top-down as model, then policy, then factory. Violations: {violations:?}. \
+         Convention: .agents/skills/database-and-models/SKILL.md"
     );
+}
+
+#[test]
+fn model_file_check_flags_a_misplaced_or_misordered_policy_and_factory() {
+    let misplaced = "#[policy]\nimpl PostPolicy {}\n#[factory(Post)]\nfn post() {}\n";
+    assert_eq!(model_file_violations(misplaced, false).len(), 2);
+
+    let misordered = "#[factory(Post)]\nfn post() {}\n#[policy]\nimpl PostPolicy {}\n#[model]\npub struct Post {}\n";
+    assert_eq!(model_file_violations(misordered, true).len(), 3);
+
+    let ordered = "// #[factory(Post)] comes last\n#[model]\npub struct Post {}\n#[policy]\nimpl PostPolicy {}\n#[factory(Post)]\nfn post() {}\n";
+    assert!(model_file_violations(ordered, true).is_empty());
+    assert!(model_file_violations("// #[policy]\nfn route() {}\n", false).is_empty());
+}
+
+/// A policy or factory outside `src/models/`, or one that a model file declares out of the
+/// model-policy-factory order.
+fn model_file_violations(source: &str, in_models: bool) -> Vec<String> {
+    let code = strip_rust_comments(source);
+    let model = code.find("#[model");
+    let policy = code.find("#[policy");
+    let factory = code.find("#[factory(");
+    let mut violations = Vec::new();
+
+    if !in_models {
+        if policy.is_some() {
+            violations.push("`#[policy]` outside src/models/".to_string());
+        }
+        if factory.is_some() {
+            violations.push("`#[factory(...)]` outside src/models/".to_string());
+        }
+        return violations;
+    }
+
+    for (earlier, later, message) in [
+        (model, policy, "`#[policy]` comes before `#[model]`"),
+        (model, factory, "`#[factory(...)]` comes before `#[model]`"),
+        (policy, factory, "`#[factory(...)]` comes before `#[policy]`"),
+    ] {
+        if let (Some(earlier), Some(later)) = (earlier, later)
+            && later < earlier
+        {
+            violations.push(message.to_string());
+        }
+    }
+
+    violations
 }
 
 /// Convention: UI components in resources/js/components/ui/ must live in their dedicated component folder with index.ts
@@ -438,6 +582,12 @@ fn read_file(path: &Path) -> String {
 fn github_actions_are_pinned_to_commit_shas() {
     let mut files = collect_files(Path::new("../../.github/workflows"), &["yml", "yaml"])
         .expect("the workflow directory must be readable");
+    files.extend(
+        collect_files(Path::new("../../.github/actions"), &["yml", "yaml"])
+            .expect("the composite action directory must be readable")
+            .into_iter()
+            .filter(|file| file.file_stem().is_some_and(|stem| stem == "action")),
+    );
     files.sort();
 
     assert!(
@@ -1452,4 +1602,860 @@ fn custom_handler_verbs(source: &str) -> Vec<String> {
         .into_iter()
         .filter(|name| !CRUD_VERBS.contains(&name.as_str()))
         .collect()
+}
+
+/// This file quotes every forbidden pattern in its own fixtures, so the rules that scan `tests/`
+/// skip it.
+const CONVENTIONS_FILE: &str = "tests/conventions.rs";
+
+/// Strips the comments and blanks the inside of every string and character literal, so braces,
+/// parentheses and `&` inside a literal never count as code.
+fn code_without_literals(source: &str) -> String {
+    let chars: Vec<char> = strip_rust_comments(source).chars().collect();
+    let mut code = String::with_capacity(chars.len());
+    let mut index = 0;
+
+    while index < chars.len() {
+        let current = chars[index];
+        if let Some(end) = raw_string_end(&chars, index) {
+            code.extend(chars[index..end].iter().map(|c| if *c == '\n' { '\n' } else { ' ' }));
+            index = end;
+            continue;
+        }
+        let quote = match current {
+            '"' => Some('"'),
+            '\'' if is_char_literal(&chars, index) => Some('\''),
+            _ => None,
+        };
+        let Some(quote) = quote else {
+            code.push(current);
+            index += 1;
+            continue;
+        };
+        code.push(' ');
+        index += 1;
+        while index < chars.len() {
+            let character = chars[index];
+            index += 1;
+            if character == '\\' {
+                code.push_str("  ");
+                index += 1;
+                continue;
+            }
+            code.push(if character == '\n' { '\n' } else { ' ' });
+            if character == quote {
+                break;
+            }
+        }
+    }
+
+    code
+}
+
+/// The byte index of the bracket that closes the one at `open`, in code without literals.
+fn matching_close(code: &str, open: usize) -> Option<usize> {
+    let bytes = code.as_bytes();
+    let (opening, closing) = match bytes.get(open)? {
+        b'{' => (b'{', b'}'),
+        b'(' => (b'(', b')'),
+        _ => return None,
+    };
+    let mut depth = 0usize;
+    for (index, byte) in bytes.iter().enumerate().skip(open) {
+        if *byte == opening {
+            depth += 1;
+        } else if *byte == closing {
+            depth -= 1;
+            if depth == 0 {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
+/// Every Rust file under `tests/` except this one.
+fn test_files() -> Vec<PathBuf> {
+    collect_rust_files(Path::new("tests"))
+        .expect("tests/ must be readable")
+        .into_iter()
+        .filter(|file| file != Path::new(CONVENTIONS_FILE))
+        .collect()
+}
+
+/// Convention: Workflows suspend with `run.sleep(...)`, never a thread sleep
+/// (queues-and-workflows)
+#[test]
+fn workflows_never_sleep_on_the_worker_thread() {
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+
+    let mut violations = Vec::new();
+    for file in files {
+        for violation in workflow_sleep_violations(&read_file(&file)) {
+            violations.push(format!("{}: {violation}", file.display()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "A workflow suspends with `run.sleep(...)` so the wait survives replays and frees the \
+         worker; never block it with `tokio::time::sleep` or `thread::sleep`. Violations: \
+         {violations:?}. Convention: .agents/skills/queues-and-workflows/SKILL.md"
+    );
+}
+
+#[test]
+fn workflow_sleep_check_flags_a_thread_sleep() {
+    let workflow = "#[workflow]\nimpl Import {\n    async fn handle(run: Run) {\n        tokio::time::sleep(d).await;\n        std::thread::sleep(d);\n        run.sleep(1.days()).await?;\n    }\n}\n";
+    assert_eq!(workflow_sleep_violations(workflow).len(), 2);
+
+    let job = "impl Job {\n    async fn handle() {\n        tokio::time::sleep(d).await;\n    }\n}\n";
+    assert!(workflow_sleep_violations(job).is_empty(), "only workflow files count");
+
+    let suspended = "#[workflow]\nimpl Import {\n    async fn handle(run: Run) {\n        // tokio::time::sleep(d)\n        run.sleep(1.days()).await?;\n    }\n}\n";
+    assert!(workflow_sleep_violations(suspended).is_empty());
+}
+
+/// The lines of a workflow file that block the thread instead of suspending the run.
+fn workflow_sleep_violations(source: &str) -> Vec<String> {
+    let code = strip_rust_comments(source);
+    if !code.contains("#[workflow") {
+        return Vec::new();
+    }
+
+    code.lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            ["tokio::time::sleep", "thread::sleep", "time::sleep("]
+                .iter()
+                .any(|pattern| line.contains(pattern))
+        })
+        .map(|(number, line)| format!("line {}: `{}`", number + 1, line.trim()))
+        .collect()
+}
+
+/// The subsystems whose fake returns a guard that undoes the fake when dropped.
+const GUARDED_FAKES: [&str; 8] = [
+    "queue",
+    "mail",
+    "notification",
+    "event",
+    "client",
+    "storage",
+    "broadcast",
+    "process",
+];
+
+/// Convention: Bind every fake handle to a named variable (testing-laravel-rust-apps)
+#[test]
+fn test_fakes_keep_their_handle() {
+    let mut files = test_files();
+    files.extend(collect_rust_files(Path::new("src")).expect("src/ must be readable"));
+
+    let mut violations = Vec::new();
+    for file in files {
+        for violation in dropped_fake_violations(&read_file(&file)) {
+            violations.push(format!("{}: {violation}", file.display()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "A dropped fake handle disables the fake at once. Bind it to a named variable, such as \
+         `let mail = mail::fake();` or `let disk = storage::fake(\"public\")?;`. Violations: \
+         {violations:?}. Convention: .agents/skills/testing-laravel-rust-apps/SKILL.md"
+    );
+}
+
+#[test]
+fn dropped_fake_check_flags_a_discarded_handle() {
+    let source = "let _ = mail::fake();\nlet _ = laravel::queue::fake();\nstorage::fake(\"public\")?;\nlaravel::storage::fake(\"s3\").unwrap();\n";
+    assert_eq!(dropped_fake_violations(source).len(), 4);
+
+    let kept = "let mail = mail::fake();\nlet _disk = storage::fake(\"public\")?;\nfeature::fake(features::new_api, true);\n// let _ = mail::fake();\nlet _ = social::fake();\n";
+    assert!(
+        dropped_fake_violations(kept).is_empty(),
+        "{:?}",
+        dropped_fake_violations(kept)
+    );
+}
+
+/// The lines that drop a guarded fake: `let _ = <subsystem>::fake(...)`, or a `storage::fake(...)`
+/// statement whose result nobody binds (the other fakes are `#[must_use]`, so rustc warns there).
+fn dropped_fake_violations(source: &str) -> Vec<String> {
+    let mut violations = Vec::new();
+
+    for (number, line) in strip_rust_comments(source).lines().enumerate() {
+        let trimmed = line.trim();
+        let discarded = trimmed
+            .strip_prefix("let _")
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix('='))
+            .map(str::trim_start);
+        let call_head = |expression: &str| expression.split('(').next().unwrap_or_default().to_string();
+
+        let dropped = match discarded {
+            Some(expression) => {
+                let head = call_head(expression);
+                GUARDED_FAKES.iter().any(|subsystem| is_fake_path(&head, subsystem))
+            }
+            None => {
+                let head = call_head(trimmed);
+                trimmed.contains('(') && is_fake_path(&head, "storage")
+            }
+        };
+        if dropped {
+            violations.push(format!("line {}: `{trimmed}`", number + 1));
+        }
+    }
+
+    violations
+}
+
+fn is_fake_path(head: &str, subsystem: &str) -> bool {
+    let call = format!("{subsystem}::fake");
+    head == call || head.ends_with(&format!("::{call}"))
+}
+
+/// Tables that a framework macro creates (`database-and-models`).
+const FRAMEWORK_TABLES: [&str; 7] = [
+    "sessions",
+    "jobs",
+    "job_batches",
+    "failed_jobs",
+    "cache",
+    "cache_locks",
+    "features",
+];
+
+/// Framework tables that a migration wrote by hand before the rule. Migrations are forward-only, so
+/// these files stay as they are. This list only shrinks: every entry must still exist and still
+/// break the rule.
+const FRAMEWORK_TABLE_BASELINE: [(&str, &str); 1] = [(
+    "database/migrations/0001_01_01_000000_create_users_table.rs",
+    "sessions",
+)];
+
+/// Convention: Framework-managed tables come from their macros (database-and-models)
+#[test]
+fn framework_tables_use_their_macros() {
+    let files = collect_rust_files(Path::new("database/migrations")).expect("the migration directory must be readable");
+    assert!(
+        !files.is_empty(),
+        "The migration directory must contain at least one migration"
+    );
+
+    let baseline: BTreeSet<(String, String)> = FRAMEWORK_TABLE_BASELINE
+        .iter()
+        .map(|(file, table)| (file.to_string(), table.to_string()))
+        .collect();
+    let mut found = BTreeSet::new();
+    let mut violations = Vec::new();
+
+    for file in &files {
+        let path = file.display().to_string();
+        for table in hand_created_framework_tables(&read_file(file)) {
+            if !baseline.contains(&(path.clone(), table.clone())) {
+                violations.push(format!("{path}: `{table}`"));
+            }
+            found.insert((path.clone(), table));
+        }
+    }
+    for (file, table) in baseline.difference(&found) {
+        violations.push(format!("{file}: `{table}` is baselined but no longer breaks the rule"));
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Create framework tables with `laravel::session::table!()`, `laravel::queue::tables!()`, \
+         `laravel::cache::tables!()`, `laravel::feature::table!()` or `laravel::workflow::tables!()` \
+         instead of writing their schema. Violations: {violations:?}. \
+         Convention: .agents/skills/database-and-models/SKILL.md"
+    );
+}
+
+#[test]
+fn framework_table_check_flags_a_hand_written_schema() {
+    let source = "tx.schema()\n    .create(\"sessions\", |table| {})\n    .create(\n        \"workflow_runs\", |table| {})\n    .create(\"posts\", |table| {});\n// .create(\"jobs\", |table| {})\n";
+
+    assert_eq!(
+        hand_created_framework_tables(source),
+        vec!["sessions".to_string(), "workflow_runs".to_string()]
+    );
+    assert!(hand_created_framework_tables("laravel::session::table!()").is_empty());
+}
+
+/// The framework tables that `.create("…")` builds by hand.
+fn hand_created_framework_tables(source: &str) -> Vec<String> {
+    let code = strip_rust_comments(source);
+    let mut tables = Vec::new();
+
+    for (position, _) in code.match_indices(".create(") {
+        let rest = code[position + ".create(".len()..].trim_start();
+        let Some(rest) = rest.strip_prefix('"') else {
+            continue;
+        };
+        let name: String = rest.chars().take_while(|character| *character != '"').collect();
+        if FRAMEWORK_TABLES.contains(&name.as_str()) || name.starts_with("workflow") {
+            tables.push(name);
+        }
+    }
+
+    tables
+}
+
+/// Convention: Job, workflow and event structs own their data (queues-and-workflows)
+#[test]
+fn queued_and_event_structs_own_their_data() {
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+
+    let mut violations = Vec::new();
+    for file in files {
+        for violation in borrowed_payload_violations(&read_file(&file)) {
+            violations.push(format!("{}: {violation}", file.display()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Structs that derive `Queueable` or `Event` are serialized and outlive the request, so \
+         they store owned values or IDs: no lifetime parameters and no `&` fields. Violations: \
+         {violations:?}. Convention: .agents/skills/queues-and-workflows/SKILL.md"
+    );
+}
+
+#[test]
+fn borrowed_payload_check_flags_a_lifetime_and_a_reference() {
+    let source = "#[derive(Queueable)]\npub struct Import<'a> {\n    pub rows: Vec<u8>,\n    pub name: &'a str,\n}\n#[derive(Debug, laravel::event::Event)]\nstruct Sent(&'static str);\n";
+    assert_eq!(borrowed_payload_violations(source).len(), 3);
+
+    let owned = "#[derive(Queueable)]\n#[serde(rename = \"a&b\")]\npub struct Import {\n    pub id: Uuid,\n    pub name: String,\n}\n#[derive(Event)]\npub struct Sent {\n    pub id: u64,\n}\n#[derive(Debug)]\nstruct View<'a> {\n    name: &'a str,\n}\n";
+    assert!(
+        borrowed_payload_violations(owned).is_empty(),
+        "{:?}",
+        borrowed_payload_violations(owned)
+    );
+}
+
+/// The lifetime parameters and borrowed fields of the structs that derive `Queueable` or `Event`.
+fn borrowed_payload_violations(source: &str) -> Vec<String> {
+    let code = code_without_literals(source);
+    let mut violations = Vec::new();
+
+    for (position, _) in code.match_indices("#[derive(") {
+        let open = position + "#[derive".len();
+        let Some(close) = matching_close(&code, open) else {
+            continue;
+        };
+        let derives_payload = code[open + 1..close].split(',').any(|derive| {
+            let name = derive.trim().rsplit("::").next().unwrap_or_default();
+            name == "Queueable" || name == "Event"
+        });
+        if !derives_payload {
+            continue;
+        }
+
+        let after = &code[close..];
+        let Some(item) = after
+            .find("struct ")
+            .filter(|item| after.find("enum ").is_none_or(|e| *item < e))
+        else {
+            continue;
+        };
+        let header_start = close + item + "struct ".len();
+        let name: String = code[header_start..]
+            .chars()
+            .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+            .collect();
+        let Some(body_offset) = code[header_start..].find(['{', '(', ';']) else {
+            continue;
+        };
+        let body_open = header_start + body_offset;
+        if code[header_start..body_open].contains('\'') {
+            violations.push(format!("`{name}` has a lifetime parameter"));
+        }
+        if let Some(body_close) = matching_close(&code, body_open)
+            && code[body_open..body_close].contains('&')
+        {
+            violations.push(format!("`{name}` has a borrowed field"));
+        }
+    }
+
+    violations
+}
+
+/// Convention: Register one session guard for one `User` type (auth-and-authorization)
+#[test]
+fn one_session_guard() {
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+
+    let registrations: Vec<String> = files
+        .iter()
+        .flat_map(|file| std::iter::repeat_n(file.display().to_string(), session_guard_count(&read_file(file))))
+        .collect();
+
+    assert_eq!(
+        registrations.len(),
+        1,
+        "Register exactly one session guard (`auth.session::<model::Users<User>>()` in src/app.rs) \
+         and represent roles on `User`, checked in policies, instead of adding guards. \
+         Registrations: {registrations:?}. Convention: .agents/skills/auth-and-authorization/SKILL.md"
+    );
+}
+
+#[test]
+fn session_guard_check_counts_each_registration() {
+    assert_eq!(
+        session_guard_count("auth.session::<model::Users<User>>();\nauth.session::<model::Users<Admin>>();\n"),
+        2
+    );
+    assert_eq!(session_guard_count("// auth.session::<model::Users<Admin>>();\n"), 0);
+}
+
+fn session_guard_count(source: &str) -> usize {
+    strip_rust_comments(source).matches(".session::<").count()
+}
+
+/// Convention: Every function inside a `#[policy]` block is an ability (auth-and-authorization)
+#[test]
+fn policy_helpers_live_outside_policy_impls() {
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+
+    let mut violations = Vec::new();
+    for file in files {
+        for helper in private_policy_functions(&read_file(&file)) {
+            violations.push(format!("{}: {helper}", file.display()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Every function inside a `#[policy]` impl is an ability. Move private helpers into a \
+         separate `impl PostPolicy` block without `#[policy]`. Violations: {violations:?}. \
+         Convention: .agents/skills/auth-and-authorization/SKILL.md"
+    );
+}
+
+#[test]
+fn policy_helper_check_flags_a_private_function() {
+    let source = "#[policy]\nimpl PostPolicy {\n    pub async fn update(user: &User, post: &Post) -> bool {\n        let check = |x: u8| { x > 1 };\n        owns(user, post)\n    }\n\n    fn owns(user: &User, post: &Post) -> bool {\n        format!(\"{}\", 1).is_empty()\n    }\n}\n\nimpl PostPolicy {\n    fn helper() {}\n}\n";
+
+    assert_eq!(private_policy_functions(source), vec!["owns".to_string()]);
+    assert!(private_policy_functions("impl PostPolicy {\n    fn helper() {}\n}\n").is_empty());
+}
+
+/// The functions without `pub` declared directly inside an impl block annotated `#[policy]`.
+fn private_policy_functions(source: &str) -> Vec<String> {
+    let code = code_without_literals(source);
+    let mut helpers = Vec::new();
+
+    for (position, _) in code.match_indices("#[policy") {
+        let Some(open) = code[position..].find('{').map(|offset| position + offset) else {
+            continue;
+        };
+        let Some(close) = matching_close(&code, open) else {
+            continue;
+        };
+
+        let mut depth = 0usize;
+        for line in code[open + 1..close].lines() {
+            if depth == 0 {
+                let trimmed = line.trim_start();
+                let declaration = ["async ", "const ", "unsafe "]
+                    .iter()
+                    .fold(trimmed, |rest, qualifier| rest.strip_prefix(qualifier).unwrap_or(rest));
+                if let Some(rest) = declaration.strip_prefix("fn ") {
+                    let name: String = rest
+                        .chars()
+                        .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+                        .collect();
+                    helpers.push(name);
+                }
+            }
+            for character in line.chars() {
+                match character {
+                    '{' => depth += 1,
+                    '}' => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    helpers
+}
+
+/// Rules that the Rust field type already enforces.
+const TYPE_RULES: [&str; 4] = ["string", "integer", "numeric", "boolean"];
+
+/// Convention: `#[validate(...)]` skips type rules the field type enforces (validation-and-input)
+#[test]
+fn validate_attributes_skip_type_rules() {
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+
+    let mut violations = Vec::new();
+    for file in files {
+        for rule in redundant_type_rules(&read_file(&file)) {
+            violations.push(format!("{}: `{rule}`", file.display()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Drop `string`, `integer`, `numeric` and `boolean` from `#[validate(...)]`: the Rust field \
+         type already enforces them. Violations: {violations:?}. \
+         Convention: .agents/skills/validation-and-input/SKILL.md"
+    );
+}
+
+#[test]
+fn type_rule_check_flags_a_bare_type_rule() {
+    let source = "#[validate(required, string, max_length(255))]\n#[validate(integer)]\n";
+    assert_eq!(
+        redundant_type_rules(source),
+        vec!["string".to_string(), "integer".to_string()]
+    );
+
+    let clean =
+        "#[validate(required, max_length(255), unique(Post::title))]\n// #[validate(string)]\n#[validate(anyone)]\n";
+    assert!(redundant_type_rules(clean).is_empty());
+}
+
+/// The bare type rules at the top level of every `#[validate(...)]` attribute.
+fn redundant_type_rules(source: &str) -> Vec<String> {
+    let code = code_without_literals(source);
+    let mut rules = Vec::new();
+
+    for (position, _) in code.match_indices("#[validate(") {
+        let open = position + "#[validate".len();
+        let Some(close) = matching_close(&code, open) else {
+            continue;
+        };
+        let mut depth = 0usize;
+        let mut argument = String::new();
+        for character in code[open + 1..close].chars().chain([',']) {
+            match character {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    let rule = argument.trim();
+                    if TYPE_RULES.contains(&rule) {
+                        rules.push(rule.to_string());
+                    }
+                    argument.clear();
+                    continue;
+                }
+                _ => {}
+            }
+            argument.push(character);
+        }
+    }
+
+    rules
+}
+
+/// Convention: Tests never invoke `schedule:run` (testing-laravel-rust-apps)
+#[test]
+fn tests_never_run_the_scheduler() {
+    let mut files = test_files();
+    files.extend(
+        collect_rust_files(Path::new("src"))
+            .expect("src/ must be readable")
+            .into_iter()
+            .filter(|file| {
+                file.file_name().is_some_and(|name| name == "tests.rs")
+                    || file.components().any(|c| c.as_os_str() == "tests")
+            }),
+    );
+
+    let violations: Vec<String> = files
+        .iter()
+        .filter(|file| runs_the_scheduler(&read_file(file)))
+        .map(|file| file.display().to_string())
+        .collect();
+
+    assert!(
+        violations.is_empty(),
+        "Tests must not invoke `schedule:run`. Have the schedule dispatch a job or call a function, \
+         and test that job (`app.job(...)`) or function directly. Violations: {violations:?}. \
+         Convention: .agents/skills/testing-laravel-rust-apps/SKILL.md"
+    );
+}
+
+#[test]
+fn scheduler_check_flags_a_schedule_run() {
+    assert!(runs_the_scheduler("app.artisan(\"schedule:run\").await?;"));
+    assert!(!runs_the_scheduler(
+        "// never call schedule:run here\napp.job(Publish).await?;"
+    ));
+}
+
+fn runs_the_scheduler(source: &str) -> bool {
+    strip_rust_comments(source).contains("schedule:run")
+}
+
+/// Convention: `crates/` holds Rust libraries, never deployment roots
+/// (docs/architecture/profile-tailors-rust-suite.md)
+#[test]
+fn crates_are_libraries() {
+    let mut violations = Vec::new();
+
+    for crate_dir in workspace_crates() {
+        let files = collect_all_files(&crate_dir)
+            .unwrap_or_else(|error| panic!("{} must be readable: {error}", crate_dir.display()));
+        let relative: Vec<String> = files
+            .iter()
+            .map(|file| {
+                file.strip_prefix(&crate_dir)
+                    .unwrap_or(file)
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        let cargo_toml = read_file(&crate_dir.join("Cargo.toml"));
+        for root in deployment_roots(&relative, &cargo_toml) {
+            violations.push(format!("{}: {root}", crate_dir.display()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Crates under crates/ are libraries. Move a binary, `[[bin]]` target or Dockerfile into an \
+         app under apps/ that depends on the crate. Violations: {violations:?}. \
+         Convention: docs/architecture/profile-tailors-rust-suite.md"
+    );
+}
+
+#[test]
+fn deployment_root_check_flags_a_binary_or_dockerfile() {
+    let files = [
+        "src/lib.rs".to_string(),
+        "src/main.rs".to_string(),
+        "src/bin/worker.rs".to_string(),
+        "Dockerfile".to_string(),
+        "deploy/api.Dockerfile".to_string(),
+    ];
+    let cargo_toml = "[package]\nname = \"x\"\n\n[[bin]]\nname = \"x\"\n";
+    assert_eq!(deployment_roots(&files, cargo_toml).len(), 5);
+
+    let library = ["src/lib.rs".to_string(), "tests/content_id.rs".to_string()];
+    assert!(deployment_roots(&library, "[package]\nname = \"x\"\n# [[bin]]\n").is_empty());
+}
+
+/// The files and Cargo targets that would make a crate a deployment root.
+fn deployment_roots(files: &[String], cargo_toml: &str) -> Vec<String> {
+    let mut roots: Vec<String> = files
+        .iter()
+        .filter(|file| {
+            let name = file.rsplit('/').next().unwrap_or_default();
+            file.as_str() == "src/main.rs"
+                || file.starts_with("src/bin/")
+                || name.starts_with("Dockerfile")
+                || name.ends_with(".Dockerfile")
+        })
+        .cloned()
+        .collect();
+    if cargo_toml.lines().any(|line| line.trim() == "[[bin]]") {
+        roots.push("Cargo.toml declares `[[bin]]`".to_string());
+    }
+    roots
+}
+
+fn collect_all_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|error| format!("{}: {error}", dir.display()))?.path();
+        if path.is_dir() {
+            files.extend(collect_all_files(&path)?);
+        } else {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// Raw SQL writes that predate the typed-model rule (database-and-models). This list only shrinks:
+/// lower an entry's count, or remove it, when its file moves writes to `create!` / `update!`.
+const RAW_SQL_WRITE_BASELINE: &[(&str, usize)] = &[
+    ("src/console/demo.rs", 1),
+    ("src/console/mod.rs", 2),
+    ("src/ideas/entries.rs", 3),
+    ("src/ideas/feeds.rs", 7),
+    ("src/ideas/groups.rs", 2),
+    ("src/ideas/placement.rs", 1),
+    ("src/ideas/tags.rs", 2),
+    ("src/ideas/templates.rs", 2),
+    ("src/identity/laravel_adapter.rs", 1),
+    ("src/links/collections.rs", 2),
+    ("src/links/domains.rs", 2),
+    ("src/links/preferences.rs", 1),
+    ("src/listeners/workspace_activity.rs", 1),
+    ("src/media/duplicates.rs", 5),
+    ("src/media/mod.rs", 3),
+    ("src/newsletters/delivery.rs", 8),
+    ("src/newsletters/domains.rs", 2),
+    ("src/newsletters/imports.rs", 13),
+    ("src/newsletters/infrastructure/operations.rs", 2),
+    ("src/newsletters/infrastructure/reconciliation_store.rs", 1),
+    ("src/newsletters/mod.rs", 6),
+    ("src/newsletters/providers.rs", 1),
+    ("src/newsletters/public.rs", 31),
+    ("src/newsletters/publications.rs", 3),
+    ("src/newsletters/recommendations.rs", 1),
+    ("src/newsletters/review.rs", 1),
+    ("src/newsletters/segments.rs", 1),
+    ("src/newsletters/senders.rs", 1),
+    ("src/newsletters/sequences.rs", 12),
+    ("src/newsletters/templates.rs", 1),
+    ("src/newsletters/unsubscribe.rs", 1),
+    ("src/newsletters/webhook.rs", 6),
+    ("src/outbox/mod.rs", 3),
+    ("src/platform/mod.rs", 4),
+    ("src/publishing/access.rs", 5),
+    ("src/publishing/account_shares.rs", 3),
+    ("src/publishing/accounts.rs", 7),
+    ("src/publishing/application.rs", 10),
+    ("src/publishing/profiles.rs", 2),
+    ("src/publishing/schedule.rs", 8),
+    ("src/publishing/tests.rs", 3),
+    ("src/publishing/transfer.rs", 14),
+    ("src/publishing/worker.rs", 5),
+    ("src/workspaces/access.rs", 3),
+    ("src/workspaces/read_model.rs", 9),
+];
+
+/// Convention: Write records with `create!` and `update!` (database-and-models)
+#[test]
+fn records_are_written_with_model_macros() {
+    let files = collect_rust_files(Path::new("src")).expect("src/ must be readable");
+    let found: Vec<(String, usize)> = files
+        .iter()
+        .map(|file| (file.display().to_string(), raw_sql_writes(&read_file(file))))
+        .filter(|(_, count)| *count > 0)
+        .collect();
+
+    let violations = count_ratchet_violations(&found, RAW_SQL_WRITE_BASELINE);
+    assert!(
+        violations.is_empty(),
+        "Write records through a typed model with `create!(Model {{ .. }})` and `update!(..)` \
+         instead of a raw `INSERT INTO` / `UPDATE .. SET` string. Violations: {violations:?}. \
+         Convention: .agents/skills/database-and-models/SKILL.md"
+    );
+}
+
+#[test]
+fn raw_sql_write_check_counts_inserts_and_updates() {
+    let source = "tx.query(\"INSERT INTO posts (title) VALUES ($1)\", &[]);\n\
+                  tx.execute(r#\"\n    UPDATE posts\n    SET title = $1\"#, &[]);\n\
+                  tx.query(\"insert into tags (name) values ($1)\", &[]);\n";
+    assert_eq!(raw_sql_writes(source), 3);
+
+    let reads = "// INSERT INTO posts\ntx.query(\"SELECT id FROM posts\", &[]);\n\
+                 tx.query(\"INSERT INTO t VALUES (1) ON CONFLICT (id) DO UPDATE SET n = 1\", &[]);\n\
+                 create!(Post {{ title }});\nupdate!(post, title);\n";
+    assert_eq!(
+        raw_sql_writes(reads),
+        1,
+        "only the INSERT counts, not the upsert's DO UPDATE SET"
+    );
+}
+
+/// `INSERT INTO <table>` and `UPDATE <table> SET` statements, comments excluded.
+fn raw_sql_writes(source: &str) -> usize {
+    let code = strip_rust_comments(source).to_ascii_uppercase();
+    let words: Vec<&str> = code
+        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .filter(|word| !word.is_empty())
+        .collect();
+
+    words
+        .windows(3)
+        .filter(|window| match window {
+            ["INSERT", "INTO", _] => true,
+            ["UPDATE", table, "SET"] => *table != "SET",
+            _ => false,
+        })
+        .count()
+}
+
+/// Per-file counts against a baseline that only shrinks: a file may not go above its entry, and an
+/// entry above the real count must be lowered.
+fn count_ratchet_violations(found: &[(String, usize)], baseline: &[(&str, usize)]) -> Vec<String> {
+    let mut violations = Vec::new();
+    for (file, count) in found {
+        let allowed = baseline
+            .iter()
+            .find(|(path, _)| path == file)
+            .map_or(0, |(_, allowed)| *allowed);
+        if *count > allowed {
+            violations.push(format!("{file} has {count} where the baseline allows {allowed}"));
+        }
+    }
+    for (path, allowed) in baseline {
+        let count = found
+            .iter()
+            .find(|(file, _)| file == path)
+            .map_or(0, |(_, count)| *count);
+        if count < *allowed {
+            violations.push(format!(
+                "{path} has {count} left but the baseline says {allowed}: lower or remove its entry"
+            ));
+        }
+    }
+    violations
+}
+
+#[test]
+fn count_ratchet_flags_growth_and_stale_entries() {
+    let found = vec![("a.rs".to_owned(), 2), ("b.rs".to_owned(), 1)];
+    let violations = count_ratchet_violations(&found, &[("a.rs", 1), ("c.rs", 1)]);
+    assert_eq!(violations.len(), 3, "{violations:?}");
+    assert!(count_ratchet_violations(&found, &[("a.rs", 2), ("b.rs", 1)]).is_empty());
+}
+
+/// Status assertions that predate the named helpers. This list only shrinks.
+const STATUS_HELPER_BASELINE: &[(&str, usize)] = &[
+    ("tests/newsletter_metrics.rs", 1),
+    ("tests/newsletter_subscriber_imports.rs", 5),
+    ("tests/platform.rs", 3),
+    ("tests/publishing_schedule.rs", 1),
+    ("tests/publishing_sharing.rs", 6),
+    ("tests/publishing_transfer.rs", 7),
+    ("tests/workspaces.rs", 2),
+];
+
+/// Convention: tests assert 404 and 403 with `assert_not_found()` / `assert_forbidden()`
+/// (canonical example: tests/ideas.rs)
+#[test]
+fn tests_use_named_status_assertions() {
+    let found: Vec<(String, usize)> = test_files()
+        .iter()
+        .map(|file| (file.display().to_string(), raw_status_assertions(&read_file(file))))
+        .filter(|(_, count)| *count > 0)
+        .collect();
+
+    let violations = count_ratchet_violations(&found, STATUS_HELPER_BASELINE);
+    assert!(
+        violations.is_empty(),
+        "Use `.assert_not_found()` instead of `.assert_status(404)` and `.assert_forbidden()` \
+         instead of `.assert_status(403)`. Violations: {violations:?}. \
+         Convention: .agents/skills/testing-laravel-rust-apps/SKILL.md (canonical example: tests/ideas.rs)"
+    );
+}
+
+#[test]
+fn raw_status_assertion_check_flags_404_and_403() {
+    let source = "response.assert_status(404);\nresponse.assert_status( 403 );\n\
+                  response.assert_status(409);\n// response.assert_status(404);\nresponse.assert_not_found();\n";
+    assert_eq!(raw_status_assertions(source), 2);
+}
+
+fn raw_status_assertions(source: &str) -> usize {
+    let compact: String = strip_rust_comments(source)
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    compact.matches(".assert_status(404)").count() + compact.matches(".assert_status(403)").count()
 }

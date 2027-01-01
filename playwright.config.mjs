@@ -12,8 +12,12 @@ if (
   throw new Error("Use pnpm test:e2e to start an isolated smoke-test environment.");
 }
 
+const isWireMock = process.env.SAAS_SMOKE_SOCIAL === "wiremock";
+
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: isWireMock ? "**/social-wiremock.spec.mjs" : "**/*.spec.mjs",
+  ...(isWireMock ? {} : { testIgnore: "**/social-wiremock.spec.mjs" }),
   fullyParallel: false,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
