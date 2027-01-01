@@ -51,7 +51,7 @@ jobs:
               timeout-minutes: 3
               run: bash .github/scripts/ci-postgres-service.sh start
 
-            - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+            - uses: dallay/common-actions/actions/setup-rust@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               if: steps.impact.outputs.integration == 'true'
               with:
                   rust-version: "1.99.0"
@@ -81,7 +81,7 @@ jobs:
 
             - name: Upload Rust coverage to Codecov
               if: steps.impact.outputs.rust == 'true'
-              uses: dallay/common-actions/actions/codecov@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+              uses: dallay/common-actions/actions/codecov@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               with:
                   codecov-token: ${{ secrets.CODECOV_TOKEN }}
                   files: coverage-rust.info
@@ -178,7 +178,7 @@ jobs:
               run: pnpm --filter @profiletailors/shared-web test:coverage
 
             - name: Upload shared web coverage to Codecov
-              uses: dallay/common-actions/actions/codecov@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+              uses: dallay/common-actions/actions/codecov@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               with:
                   codecov-token: ${{ secrets.CODECOV_TOKEN }}
                   files: shared/web/coverage/lcov.info
