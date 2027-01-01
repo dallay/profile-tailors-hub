@@ -1,17 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { enroll, sql } from "./fixtures/pt-hub.mjs";
-
-const base = new URL(process.env.PT_HUB_SMOKE_URL);
+import { enroll, setupSmokePage, sql } from "./fixtures/pt-hub.mjs";
 
 test("Platform admin: deny non-admin access, switch tabs, invite and delete waitlist entries with audit records", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.context().addCookies([
-    { name: "pt_theme", value: "light", url: base.origin },
-    { name: "pt_language", value: "en", url: base.origin },
-  ]);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await setupSmokePage(page);
   await enroll(page, { name: "Platform Admin", email: "platform-admin@example.test" });
 
   // Non-admin accounts are denied access to /platform.

@@ -1,17 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { enroll, makeWorkspace } from "./fixtures/pt-hub.mjs";
-
-const base = new URL(process.env.PT_HUB_SMOKE_URL);
+import { enroll, makeWorkspace, setupSmokePage } from "./fixtures/pt-hub.mjs";
 
 test("Workspaces archived and logout: archive, restore a workspace, sign out, and block unauthenticated access", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.context().addCookies([
-    { name: "pt_theme", value: "light", url: base.origin },
-    { name: "pt_language", value: "en", url: base.origin },
-  ]);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await setupSmokePage(page);
   await enroll(page, { name: "Archive owner", email: "archive-logout@example.test" });
 
   // Create a team workspace that can be archived by leaving as the sole member.

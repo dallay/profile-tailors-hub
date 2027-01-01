@@ -27,6 +27,17 @@ export function logSince(offsets) {
     .replaceAll("&amp;", "&");
 }
 
+export async function setupSmokePage(
+  page,
+  { theme = "light", language = "en", viewport = { width: 1280, height: 900 } } = {},
+) {
+  await page.context().addCookies([
+    { name: "pt_theme", value: theme, url: base.origin },
+    { name: "pt_language", value: language, url: base.origin },
+  ]);
+  await page.setViewportSize(viewport);
+}
+
 export async function enroll(page, { name, email, invite, showTour = false }) {
   const logStart = logOffsets();
   await page.goto(invite ?? "/register");

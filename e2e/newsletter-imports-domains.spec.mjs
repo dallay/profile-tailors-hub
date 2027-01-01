@@ -1,17 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { enroll } from "./fixtures/pt-hub.mjs";
-
-const base = new URL(process.env.PT_HUB_SMOKE_URL);
+import { enroll, setupSmokePage } from "./fixtures/pt-hub.mjs";
 
 test("Newsletters: preview and commit subscriber CSV import with row errors, and manage sending domains", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.context().addCookies([
-    { name: "pt_theme", value: "light", url: base.origin },
-    { name: "pt_language", value: "en", url: base.origin },
-  ]);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await setupSmokePage(page);
   await enroll(page, { name: "Newsletter Ops", email: "newsletter-ops@example.test" });
 
   // Open Newsletters -> Subscribers and upload a CSV containing valid, duplicate, invalid, and unsubscribed rows.

@@ -1,18 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { enroll } from "./fixtures/pt-hub.mjs";
+import { enroll, setupSmokePage } from "./fixtures/pt-hub.mjs";
 
-const base = new URL(process.env.PT_HUB_SMOKE_URL);
 const linksBase = new URL(process.env.LINKS_PUBLIC_URL);
 
 test("Links: create collections and shortlinks, normalize slugs, edit, archive, and resolve redirects", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.context().addCookies([
-    { name: "pt_theme", value: "light", url: base.origin },
-    { name: "pt_language", value: "en", url: base.origin },
-  ]);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await setupSmokePage(page);
   await enroll(page, { name: "Links owner", email: "links-owner@example.test" });
 
   // Open Links and verify the empty state on Short links.

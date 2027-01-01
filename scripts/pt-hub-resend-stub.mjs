@@ -47,51 +47,64 @@ function sampleRecords(name, status) {
   ];
 }
 
+const VERIFY_DOMAIN_PATH = /^\/domains\/([^/]+)\/verify$/;
+const DOMAIN_PATH = /^\/domains\/([^/]+)$/;
+
+async function handleCreateDomain(request, response) {
+  try {
+    const body = await readJson(request);
+    const id = `re_dom_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+    const name = String(body.name ?? "");
+    const domain = {
+      id,
+      name,
+      region: String(body.region ?? "us-east-1"),
+      status: "pending",
+      records: sampleRecords(name, "not_started"),
+    };
+    domains.set(id, domain);
+    return sendJson(response, 200, domain);
+  } catch {
+    return sendJson(response, 400, { message: "Invalid JSON payload" });
+  }
+}
+
+function handleVerifyDomain(id, response) {
+  const domain = domains.get(id);
+  if (!domain) return sendJson(response, 404, { message: "Domain not found" });
+  domain.status = "verified";
+  domain.records = sampleRecords(domain.name, "verified");
+  return sendJson(response, 200, { object: "domain", id: domain.id });
+}
+
+function handleDomainById(method, id, response) {
+  const domain = domains.get(id);
+  if (!domain) return sendJson(response, 404, { message: "Domain not found" });
+  if (method === "GET") return sendJson(response, 200, domain);
+  if (method === "DELETE") {
+    domains.delete(id);
+    return sendJson(response, 200, { object: "domain", id, deleted: true });
+  }
+  return sendJson(response, 404, { message: "Not found" });
+}
+
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (request.method === "GET" && url.pathname === "/health") {
     return sendJson(response, 200, { ok: true });
   }
-
   if (request.method === "POST" && url.pathname === "/domains") {
-    try {
-      const body = await readJson(request);
-      const id = `re_dom_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-      const domain = {
-        id,
-        name: String(body.name ?? ""),
-        region: String(body.region ?? "us-east-1"),
-        status: "pending",
-        records: sampleRecords(String(body.name ?? ""), "not_started"),
-      };
-      domains.set(id, domain);
-      return sendJson(response, 200, domain);
-    } catch {
-      return sendJson(response, 400, { message: "Invalid JSON payload" });
-    }
+    return handleCreateDomain(request, response);
   }
 
-  const verifyMatch = url.pathname.match(/^\/domains\/([^/]+)\/verify$/);
+  const verifyMatch = VERIFY_DOMAIN_PATH.exec(url.pathname);
   if (request.method === "POST" && verifyMatch) {
-    const domain = domains.get(verifyMatch[1]);
-    if (!domain) return sendJson(response, 404, { message: "Domain not found" });
-    domain.status = "verified";
-    domain.records = sampleRecords(domain.name, "verified");
-    return sendJson(response, 200, { object: "domain", id: domain.id });
+    return handleVerifyDomain(verifyMatch[1], response);
   }
 
-  const domainMatch = url.pathname.match(/^\/domains\/([^/]+)$/);
+  const domainMatch = DOMAIN_PATH.exec(url.pathname);
   if (domainMatch) {
-    const id = domainMatch[1];
-    const domain = domains.get(id);
-    if (!domain) return sendJson(response, 404, { message: "Domain not found" });
-    if (request.method === "GET") {
-      return sendJson(response, 200, domain);
-    }
-    if (request.method === "DELETE") {
-      domains.delete(id);
-      return sendJson(response, 200, { object: "domain", id, deleted: true });
-    }
+    return handleDomainById(request.method, domainMatch[1], response);
   }
 
   return sendJson(response, 404, { message: "Not found" });

@@ -1,16 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { enroll } from "./fixtures/pt-hub.mjs";
-
-const base = new URL(process.env.PT_HUB_SMOKE_URL);
+import { enroll, setupSmokePage } from "./fixtures/pt-hub.mjs";
 
 test("Feedback: renders Margindrop heading, account notice, and unconfigured fallback without errors", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await page.context().addCookies([
-    { name: "pt_theme", value: "light", url: base.origin },
-    { name: "pt_language", value: "en", url: base.origin },
-  ]);
+  await setupSmokePage(page);
   // Avoid external Gravatar ?d=404 avatar lookups so console errors strictly reflect Hub behavior.
   const transparentPng = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -19,7 +14,6 @@ test("Feedback: renders Margindrop heading, account notice, and unconfigured fal
   await page.route("https://gravatar.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: transparentPng }),
   );
-  await page.setViewportSize({ width: 1280, height: 900 });
   await enroll(page, { name: "Feedback member", email: "feedback-member@example.test" });
 
   // Attach listeners right before navigating to Feedback.vue so we isolate errors from this route.
