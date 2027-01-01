@@ -1,0 +1,5 @@
+# No outbound product or email calls in a disposable deployment rehearsal.
+# Use only isolated synthetic credentials and a unique Compose project/network.
+networks:
+    mail-egress:
+        internal: true
