@@ -31,7 +31,7 @@ const t = useTranslations(locale);
 
             <a
                     href="#waitlist"
-                    class="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-medium text-brand-on-primary transition-opacity duration-200 hover:shadow-sm"
+                    class="inline-flex min-h-12 items-center justify-center rounded-full bg-brand-action px-6 font-display text-sm font-medium text-brand-on-primary transition-opacity duration-200 hover:shadow-sm"
             >
                 {t.nav.join}
             </a>
@@ -41,7 +41,7 @@ const t = useTranslations(locale);
                             {index === 0 ? (
                                     <a
                                             href={t.trust.githubHref}
-                                            class="underline decoration-text-secondary underline-offset-4 hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                                            class="underline decoration-text-secondary underline-offset-4 hover:text-text-display focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-focus"
                                     >
                                         {item}
                                     </a>
@@ -80,11 +80,11 @@ const t = useTranslations(locale);
                             placeholder={t.hero.ideaPlaceholder}
                             aria-describedby={`idea-demo-note-${locale}`}
                             data-idea-demo-input
-                            class="min-h-12 min-w-0 flex-1 rounded-md border border-border-visible bg-bg-primary px-3 font-display text-base text-text-display placeholder:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            class="min-h-12 min-w-0 flex-1 rounded-md border border-border-visible bg-bg-primary px-3 font-display text-base text-text-display placeholder:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-focus"
                     />
                     <button
                             type="submit"
-                            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-accent px-3 font-display text-sm font-medium text-brand-on-primary transition-opacity hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5"
+                            class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-brand-action px-3 font-display text-sm font-medium text-brand-on-primary transition-opacity hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-focus sm:px-5"
                     >
                         <span class="sm:hidden">{t.hero.ideaActionShort}</span>
                         <span class="hidden sm:inline">{t.hero.ideaAction}</span>

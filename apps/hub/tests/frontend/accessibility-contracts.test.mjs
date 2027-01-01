@@ -204,6 +204,217 @@ test('platform admin exposes delivery health as unavailable without blocking oth
     assert.match(platformAdmin, /<output v-else/);
 });
 
+function parseCssBlock(css, selector) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+    assert.ok(match, `expected CSS block for ${selector}`);
+
+    const tokens = {};
+    for (const [, name, value] of match[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+        tokens[name] = value.trim();
+    }
+    return tokens;
+}
+
+function resolveTokenValue(name, tokens, seen = new Set()) {
+    assert.ok(!seen.has(name), `cyclic CSS variable reference: ${name}`);
+    const raw = tokens[name];
+    assert.ok(raw, `missing CSS variable ${name}`);
+    const ref = raw.match(/^var\((--[a-z0-9-]+)\)$/i);
+    if (!ref) return raw;
+    seen.add(name);
+    return resolveTokenValue(ref[1], tokens, seen);
+}
+
+function oklchToRelativeLuminance(value) {
+    const match = value.match(/^oklch\(\s*([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s*\)$/i);
+    assert.ok(match, `expected oklch() color, received: ${value}`);
+
+    const L = Number(match[1]);
+    const C = Number(match[2]);
+    const hRad = (Number(match[3]) * Math.PI) / 180;
+    const a = C * Math.cos(hRad);
+    const b = C * Math.sin(hRad);
+
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+
+    const l = l_ ** 3;
+    const m = m_ ** 3;
+    const s = s_ ** 3;
+
+    const clamp = (channel) => Math.min(1, Math.max(0, channel));
+    const r = clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+    const g = clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+    const bl = clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+}
+
+function contrastRatio(first, second) {
+    const l1 = oklchToRelativeLuminance(first);
+    const l2 = oklchToRelativeLuminance(second);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test('shared brand theme and accessibility tokens satisfy WCAG 2.2 AA contrast in light and dark modes', () => {
+    const themeCss = source('../../../../shared/assets/brand/theme.css');
+    const accessibilityCss = source('../../../../shared/assets/brand/accessibility.css');
+    const tokensJson = JSON.parse(source('../../../../shared/assets/brand/tokens.json'));
+
+    const lightTheme = parseCssBlock(themeCss, ':root');
+    const darkTheme = parseCssBlock(themeCss, '.dark');
+    const lightAccessibility = parseCssBlock(accessibilityCss, ':root');
+    const darkAccessibility = parseCssBlock(accessibilityCss, '.dark');
+    const accessibilityThemeInline = parseCssBlock(accessibilityCss, '@theme inline');
+
+    assert.equal(lightAccessibility['--brand-action'], 'var(--primary)');
+    assert.equal(lightAccessibility['--brand-focus'], 'var(--primary)');
+    assert.equal(accessibilityThemeInline['--color-brand-action'], 'var(--brand-action)');
+    assert.equal(accessibilityThemeInline['--color-brand-focus'], 'var(--brand-focus)');
+
+    for (const [key, value] of Object.entries(tokensJson.light)) {
+        assert.equal(lightTheme[`--${key}`], value, `tokens.json light.${key} should match theme.css`);
+    }
+    for (const [key, value] of Object.entries(tokensJson.dark)) {
+        assert.equal(darkTheme[`--${key}`], value, `tokens.json dark.${key} should match theme.css`);
+    }
+
+    const modes = {
+        light: { ...lightTheme, ...lightAccessibility },
+        dark: { ...lightTheme, ...lightAccessibility, ...darkTheme, ...darkAccessibility },
+    };
+
+    const textPairs = [
+        ['--foreground', '--background'],
+        ['--card-foreground', '--card'],
+        ['--popover-foreground', '--popover'],
+        ['--primary-foreground', '--primary'],
+        ['--brand-on-primary', '--brand-action'],
+        ['--secondary-foreground', '--secondary'],
+        ['--accent-foreground', '--accent'],
+        ['--muted-foreground', '--muted'],
+        ['--muted-foreground', '--background'],
+        ['--destructive-foreground', '--destructive'],
+        ['--brand-destructive-text', '--background'],
+        ['--brand-destructive-text', '--card'],
+        ['--brand-red-text', '--background'],
+        ['--brand-red-text', '--card'],
+    ];
+
+    const nonTextPairs = {
+        light: [
+            ['--border', '--background'],
+            ['--border', '--card'],
+            ['--border', '--muted'],
+            ['--sidebar-border', '--sidebar'],
+            ['--input', '--background'],
+            ['--input', '--card'],
+            ['--ring', '--background'],
+            ['--ring', '--card'],
+            ['--ring', '--muted'],
+            ['--sidebar-ring', '--sidebar'],
+            ['--brand-focus', '--background'],
+            ['--brand-focus', '--card'],
+        ],
+        dark: [
+            ['--border', '--background'],
+            ['--border', '--card'],
+            ['--border', '--popover'],
+            ['--border', '--muted'],
+            ['--sidebar-border', '--sidebar'],
+            ['--input', '--background'],
+            ['--input', '--card'],
+            ['--input', '--popover'],
+            ['--ring', '--background'],
+            ['--ring', '--card'],
+            ['--ring', '--popover'],
+            ['--sidebar-ring', '--sidebar'],
+            ['--brand-focus', '--background'],
+            ['--brand-focus', '--card'],
+        ],
+    };
+
+    for (const mode of ['light', 'dark']) {
+        const tokens = modes[mode];
+        for (const [fg, bg] of textPairs) {
+            const ratio = contrastRatio(resolveTokenValue(fg, tokens), resolveTokenValue(bg, tokens));
+            assert.ok(ratio >= 4.5, `${mode} text pair ${fg} on ${bg} must reach 4.5:1 (got ${ratio.toFixed(2)}:1)`);
+        }
+        for (const [indicator, surface] of nonTextPairs[mode]) {
+            const ratio = contrastRatio(resolveTokenValue(indicator, tokens), resolveTokenValue(surface, tokens));
+            assert.ok(
+                ratio >= 3.0,
+                `${mode} non-text pair ${indicator} on ${surface} must reach 3.0:1 (got ${ratio.toFixed(2)}:1)`,
+            );
+        }
+    }
+});
+
+test('unavailable calendar dates use accessible destructive text with strikethrough', () => {
+    const trigger = source('../../resources/js/components/ui/calendar/CalendarCellTrigger.vue');
+
+    assert.match(trigger, /data-\[unavailable\]:text-brand-destructive-text/);
+    assert.match(trigger, /data-\[unavailable\]:line-through/);
+    assert.doesNotMatch(trigger, /data-\[unavailable\]:text-destructive-foreground/);
+});
+
+test('marketing templates and styles bind CTAs and focus rings to brand-action and brand-focus', () => {
+    const marketingFiles = [
+        '../../../../apps/marketing/src/components/Nav.astro',
+        '../../../../apps/marketing/src/components/Hero.astro',
+        '../../../../apps/marketing/src/components/WorkspacePreview.astro',
+        '../../../../apps/marketing/src/components/ThemeToggle.astro',
+        '../../../../apps/marketing/src/components/FinalCta.astro',
+        '../../../../apps/marketing/src/components/LanguageSwitcher.astro',
+        '../../../../apps/marketing/src/components/consent/ConsentBanner.astro',
+        '../../../../apps/marketing/src/styles/global.css',
+    ];
+
+    for (const path of marketingFiles) {
+        const content = source(path);
+        assert.doesNotMatch(
+            content,
+            /\bbg-accent(?:\/\d+)?\b/,
+            `${path} must use bg-brand-action instead of bg-accent`,
+        );
+        assert.doesNotMatch(
+            content,
+            /\boutline-accent\b/,
+            `${path} must use outline-brand-focus instead of outline-accent`,
+        );
+        assert.doesNotMatch(
+            content,
+            /\baccent-accent\b/,
+            `${path} must use accent-brand-action instead of accent-accent`,
+        );
+        assert.doesNotMatch(
+            content,
+            /var\(--(?:color-)?accent\b/,
+            `${path} must use --brand-action or --brand-focus instead of --accent`,
+        );
+    }
+
+    const sharedCss = source('../../../../shared/assets/brand/accessibility.css');
+    const globalCss = source('../../../../apps/marketing/src/styles/global.css');
+    assert.match(sharedCss, /\.skip-link\s*\{[\s\S]*?background:\s*var\(--brand-action\)/);
+    assert.match(
+        sharedCss,
+        /\.skip-link:focus\b[\s\S]*?\.skip-link:focus-visible\s*\{[\s\S]*?outline:\s*2px solid var\(--brand-focus\)/,
+    );
+    assert.match(globalCss, /::selection\s*\{[\s\S]*?background-color:\s*var\(--brand-action\)/);
+    assert.match(globalCss, /:focus-visible\s*\{[\s\S]*?outline:\s*2px solid var\(--brand-focus\)/);
+});
+
+test('month calendar cells use opaque surface backgrounds over the grid border container', () => {
+    const cell = source('../../resources/js/features/social/components/MonthDayCell.vue');
+
+    assert.match(cell, /inCurrentMonth && 'bg-background'/);
+    assert.match(cell, /!inCurrentMonth && 'bg-muted'/);
+    assert.doesNotMatch(cell, /\bbg-muted\/\d+\b/);
+});
+
 test('workspace shell exposes a localized skip link and keeps header outside main', () => {
     const inset = source('../../resources/js/components/ui/sidebar/SidebarInset.vue');
     const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');

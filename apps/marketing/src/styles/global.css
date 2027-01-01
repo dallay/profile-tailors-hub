@@ -145,7 +145,7 @@ input {
 }
 
 ::selection {
-    background-color: var(--accent);
+    background-color: var(--brand-action);
     color: var(--brand-on-primary);
 }
 
@@ -155,10 +155,10 @@ input {
 }
 
 :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--brand-focus);
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--bg-primary),
-    0 0 0 4px var(--accent);
+    0 0 0 4px var(--brand-focus);
 }
 
 :focus:not(:focus-visible) {
