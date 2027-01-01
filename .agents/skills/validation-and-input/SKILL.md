@@ -25,6 +25,7 @@ nested/list validation, custom messages, and custom rule APIs.
 - Use parenthesized rule arguments in `#[validate(...)]` (e.g., `max_length(255)`, `min_value(1)`,
   `unique(Post::title)`, `exists(Post::id)`). You do not need type rules like `string` or `integer`
   because the Rust field types enforce them.
+  Enforced by: cargo test · conventions::validate_attributes_skip_type_rules
 - Attach `fills = Model` (`#[laravel::input(fills = Post)]`) when the form writes to a model so
   `create!(Post { ..form })` only fills declared fields and ignores any extra submitted fields.
 - Use `Option<T>` for nullable fields (empty text inputs are trimmed and converted to `null` by

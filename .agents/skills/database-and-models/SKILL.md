@@ -20,11 +20,13 @@ Consult the installed framework docs (locate via
 - Keep each model, its model-specific enums, its authorization policy, and its factory together in
   the same `src/models/<model>.rs` file—ordered top-down as model, then policy, then factory—and
   re-export them from `src/models/mod.rs`.
+  Enforced by: cargo test · conventions::policies_and_factories_live_in_model_files
 - Filter and order with typed model columns (`Post::votes.gt(100) & Post::published_at.is_not_null()`,
   `Post::published_at.desc()`) so column
   names and types are checked at compile time.
 - Write records with `create!` and `update!`, using `#[laravel::input(fills = Post)]` fill structs
   for request data so untrusted fields can never be mass-assigned.
+  Enforced by: cargo test · conventions::records_are_written_with_model_macros (only raw `INSERT INTO` / `UPDATE … SET` strings)
 - Relationships (`#[belongs_to]`, `#[has_many]`, `#[has_one]`, `#[belongs_to_many]`) are never
   lazy-loaded in Laravel for Rust. Eager load what you need with `.with(...)` (e.g.,
   `.with((Post::user, Post::comments))`), or query them explicitly via `post.comments()`.
@@ -81,6 +83,7 @@ pub struct Post {
 - Use the built-in macros for framework-managed tables rather than hand-writing their schemas:
   `laravel::cache::tables!()`, `laravel::feature::table!()`, `laravel::queue::tables!()`,
   `laravel::session::table!()`, and `laravel::workflow::tables!()`.
+  Enforced by: cargo test · conventions::framework_tables_use_their_macros
 
 ```rust
 // database/migrations/2026_10_27_143000_create_posts_table.rs
