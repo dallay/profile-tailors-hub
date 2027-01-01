@@ -13,6 +13,7 @@ integration: &non_docs
     - '!docs/testing/**/*.md'
     - '!docs/evidence/**/*.md'
     - '!docs/brand/*.md'
+    - '!infra/deploy/README.md'
 rust:
     - *non_docs
     - '!apps/marketing/**'
@@ -28,8 +29,9 @@ pilot_packaging:
     - Dockerfile
     - .dockerignore
     - docker-bake.hcl
-    - infra/pilot/compose.yaml
-    - infra/pilot/*.sql
+    - infra/deploy/compose*.yaml
+    - infra/deploy/*.sql
+    - infra/deploy/.env.example
     - .github/workflows/verify-compose.yml
     - .github/ci-impact.yml
     - .github/actions/ci-impact/**
