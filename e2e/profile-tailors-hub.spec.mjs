@@ -105,7 +105,7 @@ async function pickSchedule(page, value, english = false) {
   const picker = schedulePicker(page, english);
   if (!(await picker.isVisible())) await chooseScheduleMode(page, "custom", english);
   const calendar = page.locator('[data-slot="calendar-cell-trigger"]').first();
-  await page.waitForTimeout(200); // let a panel that is opening settle before deciding
+  await expect(picker.getByRole("button").first()).toBeVisible();
   if (!(await calendar.isVisible())) await picker.getByRole("button").first().click();
   const cells = page.locator('[data-slot="calendar-cell-trigger"]:not([data-outside-view])');
   await expect(cells.first()).toBeVisible();
