@@ -12,6 +12,7 @@ export type PublishingCapability = {
     maxCharacters: number;
     characterCount: 'unicode_scalar_values';
     maxMedia?: number;
+    maxThreadItems?: number;
     mediaTypes?: string[];
     maxMediaBytes?: number;
     maxMediaPixels?: number;
@@ -26,6 +27,8 @@ export type ChannelSchedule = {
 export type ChannelMetadata = {
     network: PublishingChannelKey;
     connected: boolean;
+    /** Whether the connected account has permission to publish chained replies (Threads). */
+    supportsReplies?: boolean;
     /** The account the reader's posts on this channel go out through unless they pick another. */
     account?: string | null;
     /** Whether the reader may change that account's posting schedule. */
@@ -42,8 +45,23 @@ export type ChannelMap = Record<PublishingChannelKey, ChannelMetadata>;
 
 export type PostTextStatus = { count: number; max: number; empty: boolean; over: boolean };
 
+/** One editable post inside a Threads thread chain. */
+export type ThreadDraftItem = {
+    id: string;
+    body: string;
+    mediaIds: string[];
+};
+
+export type ThreadItemEvaluation = {
+    id: string;
+    body: string;
+    mediaIds: string[];
+    status: PostTextStatus;
+    media: MediaStatus;
+};
+
 /** What one channel's post carries of its own; anything left out follows the shared post. */
-export type ChannelDraft = { body?: string; mediaIds?: string[] };
+export type ChannelDraft = { body?: string; mediaIds?: string[]; threadItems?: ThreadDraftItem[] };
 
 export type MediaStatus = { count: number; max: number; over: boolean };
 
@@ -52,10 +70,59 @@ export type ChannelEvaluation = {
     network: PublishingChannelKey;
     body: string;
     mediaIds: string[];
+    threadItems?: ThreadItemEvaluation[];
+    maxThreadItems: number;
     customized: boolean;
     status: PostTextStatus;
     media: MediaStatus;
 };
+
+export const MAX_THREADS_CHAIN_ITEMS = 20;
+
+let threadItemSeq = 0;
+
+export function createThreadItem(body = '', mediaIds: readonly string[] = []): ThreadDraftItem {
+    threadItemSeq += 1;
+    return { id: `thread-item-${threadItemSeq}`, body, mediaIds: [...mediaIds] };
+}
+
+export function addThreadItem(items: readonly ThreadDraftItem[], max = MAX_THREADS_CHAIN_ITEMS): ThreadDraftItem[] {
+    if (items.length >= max) return [...items];
+    return [...items, createThreadItem()];
+}
+
+export function removeThreadItem(items: readonly ThreadDraftItem[], index: number): ThreadDraftItem[] {
+    if (items.length <= 1 || index < 0 || index >= items.length) return [...items];
+    return items.filter((_, i) => i !== index);
+}
+
+export function moveThreadItem(items: readonly ThreadDraftItem[], from: number, to: number): ThreadDraftItem[] {
+    if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return [...items];
+    const next = [...items];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    return next;
+}
+
+export function evaluationInvalid(evaluation: ChannelEvaluation): boolean {
+    if (evaluation.threadItems && evaluation.threadItems.length > 0) {
+        return (
+            evaluation.threadItems.length > evaluation.maxThreadItems ||
+            evaluation.threadItems.some((item) => item.status.empty || item.status.over || item.media.over)
+        );
+    }
+    return evaluation.status.empty || evaluation.status.over || evaluation.media.over;
+}
+
+export function requiresThreadsReconnect(
+    evaluations: readonly ChannelEvaluation[],
+    channels: Partial<Record<PublishingChannelKey, Pick<ChannelMetadata, 'connected' | 'supportsReplies'>>>,
+): boolean {
+    const threadsEval = evaluations.find((item) => item.network === 'threads');
+    if (!threadsEval || (threadsEval.threadItems?.length ?? 1) <= 1) return false;
+    const meta = channels.threads;
+    return Boolean(meta?.connected && meta.supportsReplies === false);
+}
 
 const networkNames: Record<string, string> = { linkedin: 'LinkedIn', threads: 'Threads' };
 
@@ -145,20 +212,47 @@ export function evaluateChannels(
     selected: readonly PublishingChannelKey[],
     shared: { body: string; mediaIds: readonly string[] },
     drafts: Partial<Record<PublishingChannelKey, ChannelDraft>>,
-    capabilities: Partial<Record<PublishingChannelKey, Pick<PublishingCapability, 'maxCharacters' | 'maxMedia'>>>,
+    capabilities: Partial<
+        Record<PublishingChannelKey, Pick<PublishingCapability, 'maxCharacters' | 'maxMedia' | 'maxThreadItems'>>
+    >,
 ): ChannelEvaluation[] {
     return selected.flatMap((network) => {
         const capability = capabilities[network];
         if (!capability) return [];
         const draft = drafts[network];
+        const max = capability.maxMedia ?? 1;
+        const maxThreadItems = capability.maxThreadItems ?? (network === 'threads' ? MAX_THREADS_CHAIN_ITEMS : 1);
+        const rawThreadItems = network === 'threads' ? draft?.threadItems : undefined;
+        if (rawThreadItems && rawThreadItems.length > 0) {
+            const evaluatedItems: ThreadItemEvaluation[] = rawThreadItems.map((item) => ({
+                id: item.id,
+                body: item.body,
+                mediaIds: [...item.mediaIds],
+                status: postText(item.body, capability),
+                media: { count: item.mediaIds.length, max, over: item.mediaIds.length > max },
+            }));
+            const root = evaluatedItems[0];
+            return [
+                {
+                    network,
+                    body: root.body,
+                    mediaIds: root.mediaIds,
+                    threadItems: evaluatedItems,
+                    maxThreadItems,
+                    customized: draft?.body !== undefined || draft?.mediaIds !== undefined || rawThreadItems.length > 1,
+                    status: root.status,
+                    media: root.media,
+                },
+            ];
+        }
         const body = effectiveChannelBody(shared.body, drafts, network);
         const mediaIds = [...(draft?.mediaIds ?? shared.mediaIds)];
-        const max = capability.maxMedia ?? 1;
         return [
             {
                 network,
                 body,
                 mediaIds,
+                maxThreadItems,
                 customized: draft?.body !== undefined || draft?.mediaIds !== undefined,
                 status: postText(body, capability),
                 media: { count: mediaIds.length, max, over: mediaIds.length > max },
@@ -168,16 +262,39 @@ export function evaluateChannels(
 }
 
 /** Whether the composer can save a draft or idea: needs a channel, non-empty text, and no active uploads. */
-export function canSaveComposer(evaluations: readonly Pick<ChannelEvaluation, 'status'>[], uploads = 0): boolean {
-    return evaluations.length > 0 && uploads === 0 && evaluations.every((item) => !item.status.empty);
+export function canSaveComposer(
+    evaluations: readonly (Pick<ChannelEvaluation, 'status'> &
+        Partial<Pick<ChannelEvaluation, 'threadItems' | 'maxThreadItems'>>)[],
+    uploads = 0,
+): boolean {
+    return (
+        evaluations.length > 0 &&
+        uploads === 0 &&
+        evaluations.every((item) => {
+            if (item.threadItems && item.threadItems.length > 0) {
+                const maxItems = item.maxThreadItems ?? MAX_THREADS_CHAIN_ITEMS;
+                return item.threadItems.length <= maxItems && item.threadItems.every((entry) => !entry.status.empty);
+            }
+            return !item.status.empty;
+        })
+    );
 }
 
 /** Whether the composer can publish, queue, or schedule: every channel must meet its text and media limits. */
 export function canSendComposer(
-    evaluations: readonly Pick<ChannelEvaluation, 'status' | 'media'>[],
+    evaluations: readonly (Pick<ChannelEvaluation, 'status' | 'media'> &
+        Partial<Pick<ChannelEvaluation, 'threadItems' | 'maxThreadItems'>>)[],
     uploads = 0,
 ): boolean {
-    return canSaveComposer(evaluations, uploads) && evaluations.every((item) => !item.status.over && !item.media.over);
+    return (
+        canSaveComposer(evaluations, uploads) &&
+        evaluations.every((item) => {
+            if (item.threadItems && item.threadItems.length > 0) {
+                return item.threadItems.every((entry) => !entry.status.over && !entry.media.over);
+            }
+            return !item.status.over && !item.media.over;
+        })
+    );
 }
 
 /** Returns selected channels that are not yet connected. */

@@ -186,7 +186,7 @@ pub(crate) async fn delete(workspace: uuid::Uuid, user: uuid::Uuid, id: uuid::Uu
     let provider_id = db::transaction(async move |tx| {
         access::require_owner(tx, workspace, user, Lock::Exclusive).await?;
         if tx
-            .query("SELECT id FROM newsletter_publication_senders WHERE domain_id=$1 AND workspace_id=$2")
+            .query("SELECT 1 FROM newsletter_publication_senders WHERE domain_id=$1 AND workspace_id=$2 LIMIT 1")
             .bind(id)
             .bind(workspace)
             .select_one()

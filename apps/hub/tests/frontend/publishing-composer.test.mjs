@@ -146,6 +146,101 @@ test('a new post starts on every channel it can, unless it was started from one 
     assert.deepEqual(defaultChannels(['linkedin'], 'threads'), ['linkedin']);
 });
 
+test('Threads chain helpers add up to 20 items, reorder, and never remove the last item', async () => {
+    const { createThreadItem, addThreadItem, removeThreadItem, moveThreadItem, MAX_THREADS_CHAIN_ITEMS } =
+        await import('../../resources/js/modules/social/domain/composer.ts');
+
+    let items = [createThreadItem('First', ['m1'])];
+    items = addThreadItem(items);
+    items[1].body = 'Second';
+    items = addThreadItem(items);
+    items[2].body = 'Third';
+    assert.equal(items.length, 3);
+
+    // Reorder item 2 to position 0
+    const reordered = moveThreadItem(items, 2, 0);
+    assert.deepEqual(
+        reordered.map((item) => item.body),
+        ['Third', 'First', 'Second'],
+    );
+
+    // Remove item 1
+    const afterRemove = removeThreadItem(reordered, 1);
+    assert.deepEqual(
+        afterRemove.map((item) => item.body),
+        ['Third', 'Second'],
+    );
+
+    // Cannot remove the last remaining item
+    const single = removeThreadItem([createThreadItem('Only')], 0);
+    assert.equal(single.length, 1);
+
+    // Capped at MAX_THREADS_CHAIN_ITEMS (20)
+    let full = [createThreadItem('0')];
+    for (let i = 1; i < 25; i++) full = addThreadItem(full);
+    assert.equal(full.length, MAX_THREADS_CHAIN_ITEMS);
+});
+
+test('evaluateChannels evaluates every Threads item and requiresThreadsReconnect guards legacy accounts', async () => {
+    const {
+        createThreadItem,
+        evaluateChannels,
+        evaluationInvalid,
+        canSaveComposer,
+        canSendComposer,
+        requiresThreadsReconnect,
+    } = await import('../../resources/js/modules/social/domain/composer.ts');
+
+    const caps = {
+        linkedin: { ...linkedin, maxMedia: 20, maxThreadItems: 1 },
+        threads: { ...threads, maxMedia: 20, maxThreadItems: 20 },
+    };
+    const shared = { body: 'Shared body', mediaIds: ['m0'] };
+    const threadItems = [createThreadItem('Root post', ['m1']), createThreadItem('a'.repeat(501), [])];
+
+    const evals = evaluateChannels(['linkedin', 'threads'], shared, { threads: { threadItems } }, caps);
+    const [liEval, thEval] = evals;
+    assert.equal(liEval.threadItems, undefined);
+    assert.equal(evaluationInvalid(liEval), false);
+    assert.equal(thEval.threadItems?.length, 2);
+    assert.equal(thEval.body, 'Root post');
+    assert.deepEqual(thEval.mediaIds, ['m1']);
+    assert.equal(evaluationInvalid(thEval), true);
+    // Over-limit Threads reply can still be saved as a draft, but blocks delivery.
+    assert.equal(canSaveComposer(evals, 0), true);
+    assert.equal(canSendComposer(evals, 0), false);
+
+    // Empty Threads reply blocks both saving and sending.
+    const emptyReply = evaluateChannels(
+        ['threads'],
+        shared,
+        { threads: { threadItems: [createThreadItem('Root', ['m1']), createThreadItem('   ', [])] } },
+        caps,
+    );
+    assert.equal(canSaveComposer(emptyReply, 0), false);
+    assert.equal(canSendComposer(emptyReply, 0), false);
+
+    // Fixing item 1 makes the thread valid
+    const validThread = evaluateChannels(
+        ['threads'],
+        shared,
+        { threads: { threadItems: [createThreadItem('Root', ['m1']), createThreadItem('Reply', ['m2'])] } },
+        caps,
+    );
+    assert.equal(evaluationInvalid(validThread[0]), false);
+    assert.equal(canSaveComposer(validThread, 0), true);
+    assert.equal(canSendComposer(validThread, 0), true);
+
+    // Reconnect check triggers only for multi-item Threads on connected accounts lacking supportsReplies
+    assert.equal(requiresThreadsReconnect(validThread, { threads: { connected: true, supportsReplies: false } }), true);
+    assert.equal(requiresThreadsReconnect(validThread, { threads: { connected: true, supportsReplies: true } }), false);
+    const singleThreads = evaluateChannels(['threads'], shared, {}, caps);
+    assert.equal(
+        requiresThreadsReconnect(singleThreads, { threads: { connected: true, supportsReplies: false } }),
+        false,
+    );
+});
+
 test('composer separates savable drafts from sendable deliveries across over-limit channels and active uploads', async () => {
     const { canSaveComposer, canSendComposer, evaluateChannels } =
         await import('../../resources/js/modules/social/domain/composer.ts');

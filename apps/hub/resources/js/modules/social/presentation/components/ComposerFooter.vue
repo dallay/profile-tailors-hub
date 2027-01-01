@@ -1,8 +1,9 @@
 <script lang="ts" setup>
-import { ArrowLeft, ArrowRight, CalendarClock, ExternalLink, Trash2 } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, CalendarClock, ExternalLink, RefreshCw, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import ComposerWhenPicker from '@/modules/social/presentation/components/ComposerWhenPicker.vue';
@@ -24,6 +25,7 @@ const {
     canSend,
     canDeliver,
     unsavable,
+    needsThreadsReconnect,
     disconnectedSelected,
     scheduleMode,
     local,
@@ -31,6 +33,7 @@ const {
     primaryDisabled,
     scheduleHelp,
     runPrimary,
+    connect,
     submit,
     step,
     multiChannel,
@@ -71,6 +74,16 @@ const showFooter = computed(() => Boolean(error.value) || hasActions.value);
                     })
                 }}
             </p>
+            <Alert v-else-if="needsThreadsReconnect" class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <AlertTitle>{{ t('social.composer.thread.reconnectTitle') }}</AlertTitle>
+                    <AlertDescription>{{ t('social.composer.thread.reconnectDescription') }}</AlertDescription>
+                </div>
+                <Button :disabled="busy" size="sm" type="button" variant="outline" @click="connect('threads')">
+                    <RefreshCw data-icon="inline-start" />
+                    {{ t('social.composer.thread.reconnectAction') }}
+                </Button>
+            </Alert>
         </template>
         <ActionAlert
             v-if="error"

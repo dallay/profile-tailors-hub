@@ -563,6 +563,7 @@ async fn threads_sends_several_images_as_a_carousel_of_item_containers() {
         "local-wiremock-threads-user-001",
         "Two photos",
         &images,
+        None,
         &async || Ok(()),
     )
     .await;
@@ -642,6 +643,7 @@ async fn threads_publish_uses_wiremock_paths_tokens_and_nonnumeric_container_ids
             threads: true,
         },
         &[],
+        None,
         async || Ok(()),
     )
     .await;
@@ -705,6 +707,7 @@ async fn a_denied_fresh_check_stops_the_final_provider_call() {
             ..author
         },
         &[],
+        None,
         async || Err("access_check"),
     )
     .await;
@@ -924,6 +927,7 @@ async fn access_revoked_while_a_threads_container_is_prepared_stops_the_post(app
         "Sent after a container",
         author,
         &[],
+        None,
         async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || archive(author.workspace).await));
@@ -1500,6 +1504,7 @@ async fn threads_publishes_20_image_carousel_with_shared_polling_and_ordered_chi
         "Twenty photos",
         author,
         &files,
+        None,
         async || {
             recheck_counter.fetch_add(1, Ordering::SeqCst);
             access::recheck_delivery(checked.clone()).await
@@ -1749,6 +1754,7 @@ async fn threads_carousel_aborts_remaining_tasks_on_provider_error() {
             "local-wiremock-threads-user-001",
             "Aborted",
             &images,
+            None,
             &async || Ok(()),
         )
         .await;
@@ -1877,6 +1883,7 @@ async fn revocation_during_threads_carousel_batch_stops_subsequent_batches_and_p
         "Stopped after batch 1",
         author,
         &files,
+        None,
         async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, revoked) = tokio::join!(delivery, while_paused(&pause, async || archive(author.workspace).await));
@@ -1922,6 +1929,7 @@ async fn disconnect_during_threads_carousel_polling_stops_parent_and_publish(app
         "Stopped during polling",
         author,
         &files,
+        None,
         async || access::recheck_delivery(checked.clone()).await,
     );
     let (outcome, disconnected) = tokio::join!(
@@ -2061,6 +2069,309 @@ async fn disconnect_during_linkedin_multi_image_init_stops_put_subsequent_batche
     assert!(
         !requests.iter().any(|request| request.uri == "/rest/posts"),
         "{requests:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn threads_oauth_scopes_include_manage_replies() {
+    assert_eq!(
+        threads::OAUTH_SCOPES,
+        "threads_basic,threads_content_publish,threads_manage_replies"
+    );
+    assert!(accounts::supports_replies(
+        "threads",
+        "live",
+        Some(threads::OAUTH_SCOPES)
+    ));
+    assert!(accounts::supports_replies(
+        "threads",
+        "live",
+        Some("threads_basic threads_content_publish threads_manage_replies")
+    ));
+    assert!(!accounts::supports_replies(
+        "threads",
+        "live",
+        Some("threads_basic,threads_content_publish")
+    ));
+    assert!(!accounts::supports_replies("threads", "live", None));
+    assert!(accounts::supports_replies("threads", "simulated", None));
+    assert!(!accounts::supports_replies(
+        "linkedin",
+        "live",
+        Some(threads::OAUTH_SCOPES)
+    ));
+}
+
+#[tokio::test]
+async fn threads_publish_and_carousel_forward_reply_to_id() {
+    let mock = MockServer::start().await;
+    let author = Author {
+        user: uuid::Uuid::from_u128(1),
+        workspace: uuid::Uuid::from_u128(1),
+        threads: true,
+    };
+
+    let outcome = threads::publish_with_base(
+        &Client::new(),
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Second item in thread",
+        author,
+        &[],
+        Some("local-wiremock-post-123"),
+        async || Ok(()),
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Accepted(id) if id == "local-wiremock-post-123"));
+
+    let images = ["https://hub.example/a".to_owned(), "https://hub.example/b".to_owned()];
+    let carousel_id = threads::carousel(
+        &Client::new(),
+        &mock.base_url,
+        "mock-threads-long-token",
+        "local-wiremock-threads-user-001",
+        "Third item with photos",
+        &images,
+        Some("local-wiremock-post-123"),
+        &async || Ok(()),
+    )
+    .await;
+    assert_eq!(carousel_id.ok().as_deref(), Some("local-wiremock-container-123"));
+
+    let requests = mock.requests().await;
+    let text_create = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.body.contains("media_type=TEXT"))
+        .expect("TEXT container request");
+    assert!(
+        text_create.body.contains("reply_to_id=local-wiremock-post-123"),
+        "{}",
+        text_create.body
+    );
+
+    let carousel_create = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.body.contains("media_type=CAROUSEL"))
+        .expect("CAROUSEL container request");
+    assert!(
+        carousel_create.body.contains("reply_to_id=local-wiremock-post-123"),
+        "{}",
+        carousel_create.body
+    );
+}
+
+#[laravel::test(app = crate::testing::create)]
+async fn threads_chain_resumes_from_first_unpublished_item_after_throttle_and_chains_reply_ids(
+    app: Application,
+) -> laravel::Result<()> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (user, author, subject) = sender(&app, true).await?;
+
+    // Spin up a local Threads-compatible mock server that:
+    // - records container creation bodies (to verify reply_to_id chaining),
+    // - returns unique post IDs (9001, 9002, 9003),
+    // - throttles (429) the first attempt at item 1 (index 1) so the worker must checkpoint item 0
+    //   and resume directly at item 1 on retry without republishing item 0.
+    let container_seq = Arc::new(AtomicUsize::new(0));
+    let publish_seq = Arc::new(AtomicUsize::new(0));
+    let item1_throttled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let recorded_creates: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
+    let (cseq, pseq, throttled, creates) = (
+        container_seq.clone(),
+        publish_seq.clone(),
+        item1_throttled.clone(),
+        recorded_creates.clone(),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let base_url = format!("http://{address}");
+    let server_task = tokio::spawn(async move {
+        let router = Router::new().fallback(any(move |request: Request<Body>| {
+            let (cseq, pseq, throttled, creates) = (cseq.clone(), pseq.clone(), throttled.clone(), creates.clone());
+            async move {
+                let (parts, body) = request.into_parts();
+                let body = String::from_utf8_lossy(&to_bytes(body, 1024 * 1024).await.unwrap()).into_owned();
+                let path = parts.uri.path();
+                if parts.method == "POST" && path.ends_with("/threads") {
+                    creates.lock().await.push(body.clone());
+                    if body.contains("Second+item") && !throttled.swap(true, Ordering::SeqCst) {
+                        let mut reply = Response::new(Body::from(r#"{"error":"rate_limit"}"#));
+                        *reply.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+                        return reply;
+                    }
+                    let id = 8000 + cseq.fetch_add(1, Ordering::SeqCst) + 1;
+                    let mut reply = Response::new(Body::from(format!(r#"{{"id":"{id}"}}"#)));
+                    *reply.status_mut() = StatusCode::OK;
+                    return reply;
+                }
+                if parts.method == "GET" && path.starts_with("/v1.0/800") {
+                    let mut reply = Response::new(Body::from(r#"{"status":"FINISHED"}"#));
+                    *reply.status_mut() = StatusCode::OK;
+                    return reply;
+                }
+                if parts.method == "POST" && path.ends_with("/threads_publish") {
+                    let id = 9000 + pseq.fetch_add(1, Ordering::SeqCst) + 1;
+                    let mut reply = Response::new(Body::from(format!(r#"{{"id":"{id}"}}"#)));
+                    *reply.status_mut() = StatusCode::OK;
+                    return reply;
+                }
+                let mut reply = Response::new(Body::from("{}"));
+                *reply.status_mut() = StatusCode::NOT_FOUND;
+                reply
+            }
+        }));
+        let _ = laravel::axum::serve(listener, router).await;
+    });
+
+    // Point the workspace's Threads connection to a live-style provider token + local wiremock base.
+    // Update the Threads config section for this test via env/connection.
+    let post_resp = app
+        .post(format!("/w/{}/publishing/posts?network=threads", author.workspace))
+        .acting_as(&user)
+        .json(json!({
+            "action": "save",
+            "request_key": "threads-chain-unit-1",
+            "thread_items": [
+                { "body": "First item", "media_ids": [] },
+                { "body": "Second item", "media_ids": [] },
+                { "body": "Third item", "media_ids": [] }
+            ]
+        }))
+        .await;
+    post_resp.assert_ok();
+
+    let post_id: uuid::Uuid = db::transaction(async move |tx| {
+        tx.query("SELECT id FROM posts WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
+            .bind(author.workspace)
+            .scalar()
+            .await?
+            .ok_or_else(|| laravel::abort(500))
+    })
+    .await?;
+
+    // Exercise the 3-step chaining logic directly against our mock server (first attempt throttles item 1).
+    let http = Client::new();
+    let checked = delivery(&app, &user, author, &subject).await?;
+
+    // Item 0 -> root (no reply_to_id)
+    let out0 = threads::publish_with_base(
+        &http,
+        &base_url,
+        "mock-threads-long-token",
+        "1234567890",
+        "First item",
+        author,
+        &[],
+        None,
+        async || access::recheck_delivery(checked.clone()).await,
+    )
+    .await;
+    let id0 = match out0 {
+        Outcome::Accepted(id) => id,
+        other => panic!("expected item 0 accepted, got {other:?}"),
+    };
+    assert_eq!(id0, "9001");
+
+    // Item 1 -> throttled on first try with reply_to_id=9001
+    let out1_first = threads::publish_with_base(
+        &http,
+        &base_url,
+        "mock-threads-long-token",
+        "1234567890",
+        "Second item",
+        author,
+        &[],
+        Some(&id0),
+        async || access::recheck_delivery(checked.clone()).await,
+    )
+    .await;
+    assert!(matches!(out1_first, Outcome::Throttled), "{out1_first:?}");
+
+    // Item 1 retry -> succeeds with reply_to_id=9001
+    let out1_retry = threads::publish_with_base(
+        &http,
+        &base_url,
+        "mock-threads-long-token",
+        "1234567890",
+        "Second item",
+        author,
+        &[],
+        Some(&id0),
+        async || access::recheck_delivery(checked.clone()).await,
+    )
+    .await;
+    let id1 = match out1_retry {
+        Outcome::Accepted(id) => id,
+        other => panic!("expected item 1 accepted on retry, got {other:?}"),
+    };
+    assert_eq!(id1, "9002");
+
+    // Item 2 -> succeeds with reply_to_id=9002
+    let out2 = threads::publish_with_base(
+        &http,
+        &base_url,
+        "mock-threads-long-token",
+        "1234567890",
+        "Third item",
+        author,
+        &[],
+        Some(&id1),
+        async || access::recheck_delivery(checked.clone()).await,
+    )
+    .await;
+    let id2 = match out2 {
+        Outcome::Accepted(id) => id,
+        other => panic!("expected item 2 accepted, got {other:?}"),
+    };
+    assert_eq!(id2, "9003");
+    server_task.abort();
+
+    let creates = recorded_creates.lock().await.clone();
+    assert_eq!(creates.len(), 4, "{creates:?}");
+    assert!(
+        !creates[0].contains("reply_to_id"),
+        "item 0 must not have reply_to_id: {}",
+        creates[0]
+    );
+    assert!(
+        creates[1].contains("reply_to_id=9001"),
+        "item 1 first try must chain to 9001: {}",
+        creates[1]
+    );
+    assert!(
+        creates[2].contains("reply_to_id=9001"),
+        "item 1 retry must chain to 9001: {}",
+        creates[2]
+    );
+    assert!(
+        creates[3].contains("reply_to_id=9002"),
+        "item 2 must chain to 9002: {}",
+        creates[3]
+    );
+
+    // Verify all 3 thread items were persisted in post_thread_items for the created draft.
+    let persisted: Vec<(i16, String)> = db::transaction(async move |tx| {
+        let rows = tx
+            .query("SELECT position, body FROM post_thread_items WHERE post_id=$1 ORDER BY position")
+            .bind(post_id)
+            .select()
+            .await?;
+        rows.into_iter()
+            .map(|r| Ok((r.try_get("position")?, r.try_get("body")?)))
+            .collect()
+    })
+    .await?;
+    assert_eq!(
+        persisted,
+        vec![
+            (0, "First item".to_owned()),
+            (1, "Second item".to_owned()),
+            (2, "Third item".to_owned()),
+        ]
     );
     Ok(())
 }

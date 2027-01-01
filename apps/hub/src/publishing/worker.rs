@@ -3,14 +3,23 @@ use super::{
     accounts,
     application::Author,
     domain::{Changed, Outcome, accepted_state},
-    infrastructure::{deliver, delivery_target, driver},
+    infrastructure::{deliver, deliver_thread_item, delivery_target, driver},
     now,
 };
 use crate::outbox;
 use laravel::{
-    db,
+    db::{self, FromRow, col, values},
     queue::{Queueable, job},
 };
+
+#[derive(FromRow)]
+struct ClaimedThreadItem {
+    position: i16,
+    body: String,
+    state: String,
+    external_id: Option<String>,
+    media_ids: Option<String>,
+}
 
 #[derive(Queueable)]
 pub struct Publish {
@@ -95,7 +104,7 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
         let Some(row) = tx
             .query(
                 "SELECT p.workspace_id,p.network,(SELECT string_agg(i.media_id::text,',' ORDER BY i.position) FROM post_media i WHERE i.post_id=p.id) AS media_ids,p.body,p.created_by,p.visibility,d.subject,d.driver,d.delivery_target,
-                    c.delivery_target AS connection_target,c.credential,c.id AS account_id
+                    c.delivery_target AS connection_target,c.credential,c.id AS account_id,c.scopes AS connection_scopes
             FROM publications d JOIN posts p ON p.id=d.post_id
             LEFT JOIN social_accounts c ON c.id=$3 AND c.workspace_id=p.workspace_id
                 AND c.provider=p.network AND c.driver=d.driver
@@ -122,6 +131,20 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
                 return refuse(tx, id, (publisher.user, account), "access_revoked").await;
             }
         }
+        let thread_items = if publisher.threads {
+            tx.query(
+                "SELECT i.position,i.body,i.state,i.external_id,
+                    (SELECT string_agg(m.media_id::text,',' ORDER BY m.position)
+                     FROM post_thread_item_media m
+                     WHERE m.post_id=i.post_id AND m.item_position=i.position) AS media_ids
+                 FROM post_thread_items i WHERE i.post_id=$1 ORDER BY i.position",
+            )
+            .bind(id)
+            .select_as::<ClaimedThreadItem>()
+            .await?
+        } else {
+            Vec::new()
+        };
         let attempt: i32 = tx
             .query(
                 "UPDATE publications SET state='publishing',attempts=attempts+1,claimed_at=$1
@@ -138,14 +161,15 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
             .bind(now())
             .statement()
             .await?;
-        Ok(Some((row, attempt, publisher)))
+        Ok(Some((row, attempt, publisher, thread_items)))
     })
     .await?;
-    let Some((row, attempt, publisher)) = claim else {
+    let Some((row, attempt, publisher, thread_items)) = claim else {
         return Ok(());
     };
     let target: String = row.try_get("delivery_target")?;
     let connection_target: Option<String> = row.try_get("connection_target")?;
+    let connection_scopes: Option<String> = row.try_get("connection_scopes")?;
     let account: Option<uuid::Uuid> = row.try_get("account_id")?;
     let subject: String = row.try_get::<Option<String>>("subject")?.unwrap_or_default();
     let delivery = account.map(|account| Delivery {
@@ -161,22 +185,163 @@ pub async fn process(id: uuid::Uuid) -> laravel::Result<()> {
     } else {
         match (row.try_get::<Option<String>>("credential")?, &delivery) {
             (Some(credential), Some(delivery)) if row.try_get::<String>("driver")? == driver(publisher.threads) => {
-                let outcome = deliver(
-                    &row.try_get::<String>("body")?,
-                    &credential,
-                    delivery.clone(),
-                    crate::media::ids(row.try_get("media_ids")?),
-                )
-                .await;
-                if matches!(outcome, Outcome::Failed("reconnect")) {
-                    accounts::needs_reconnect(delivery.account, credential).await?;
+                if publisher.threads && thread_items.len() > 1 {
+                    deliver_thread_chain(
+                        id,
+                        attempt,
+                        &target,
+                        &credential,
+                        connection_scopes.as_deref(),
+                        delivery.clone(),
+                        thread_items,
+                    )
+                    .await?
+                } else {
+                    let outcome = deliver(
+                        &row.try_get::<String>("body")?,
+                        &credential,
+                        delivery.clone(),
+                        crate::media::ids(row.try_get("media_ids")?),
+                    )
+                    .await;
+                    if matches!(outcome, Outcome::Failed("reconnect")) {
+                        accounts::needs_reconnect(delivery.account, credential).await?;
+                    }
+                    outcome
                 }
-                outcome
             }
             _ => Outcome::Failed("reconnect"),
         }
     };
     record(id, publisher, delivery, attempt, &target, outcome).await
+}
+
+async fn deliver_thread_chain(
+    post_id: uuid::Uuid,
+    attempt: i32,
+    target: &str,
+    credential: &str,
+    scopes: Option<&str>,
+    delivery: Delivery,
+    items: Vec<ClaimedThreadItem>,
+) -> laravel::Result<Outcome> {
+    if !accounts::supports_replies("threads", driver(true), scopes) {
+        accounts::needs_reconnect(delivery.account, credential.to_owned()).await?;
+        return Ok(Outcome::Failed("reconnect"));
+    }
+    let accepted = accepted_state(target);
+    let mut root_external_id: Option<String> = None;
+    let mut last_external_id: Option<String> = None;
+
+    for item in items {
+        if item.state == accepted
+            && let Some(ext_id) = item.external_id
+        {
+            if item.position == 0 {
+                root_external_id = Some(ext_id.clone());
+            }
+            last_external_id = Some(ext_id);
+            continue;
+        }
+        if let Err(code) = access::recheck_delivery(delivery.clone()).await {
+            checkpoint_item_failure(post_id, item.position, "failed", code).await?;
+            return Ok(Outcome::Failed(code));
+        }
+        let outcome = deliver_thread_item(
+            &item.body,
+            credential,
+            delivery.clone(),
+            crate::media::ids(item.media_ids),
+            last_external_id.as_deref(),
+            item.position,
+        )
+        .await;
+        match outcome {
+            Outcome::Accepted(ext_id) => {
+                checkpoint_item_accepted(post_id, attempt, item.position, accepted, &ext_id).await?;
+                if item.position == 0 {
+                    root_external_id = Some(ext_id.clone());
+                }
+                last_external_id = Some(ext_id);
+            }
+            Outcome::Throttled => {
+                checkpoint_item_error(post_id, item.position, "rate_limit").await?;
+                return Ok(Outcome::Throttled);
+            }
+            Outcome::Failed(code) => {
+                if code == "reconnect" {
+                    accounts::needs_reconnect(delivery.account, credential.to_owned()).await?;
+                }
+                checkpoint_item_failure(post_id, item.position, "failed", code).await?;
+                return Ok(Outcome::Failed(code));
+            }
+            Outcome::Uncertain => {
+                checkpoint_item_failure(post_id, item.position, "uncertain", "check_provider").await?;
+                return Ok(Outcome::Uncertain);
+            }
+        }
+    }
+
+    Ok(root_external_id
+        .or(last_external_id)
+        .map(Outcome::Accepted)
+        .unwrap_or(Outcome::Uncertain))
+}
+
+async fn checkpoint_item_accepted(
+    post_id: uuid::Uuid,
+    attempt: i32,
+    position: i16,
+    state: &'static str,
+    external_id: &str,
+) -> laravel::Result<()> {
+    let external_id = external_id.to_owned();
+    db::transaction(async move |_| {
+        db::table("post_thread_items")
+            .filter(col("post_id").eq(post_id) & col("position").eq(position))
+            .update(values! {
+                state: state,
+                external_id: external_id.as_str(),
+                error: None::<&str>,
+                published_at: now(),
+            })
+            .await?;
+        if position == 0 {
+            db::table("publications")
+                .filter(col("post_id").eq(post_id) & col("state").eq("publishing") & col("attempts").eq(attempt))
+                .update(values! { external_id: external_id.as_str() })
+                .await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+async fn checkpoint_item_error(post_id: uuid::Uuid, position: i16, error: &'static str) -> laravel::Result<()> {
+    db::transaction(async move |_| {
+        db::table("post_thread_items")
+            .filter(col("post_id").eq(post_id) & col("position").eq(position))
+            .update(values! { error: error })
+            .await?;
+        Ok(())
+    })
+    .await
+}
+
+async fn checkpoint_item_failure(
+    post_id: uuid::Uuid,
+    position: i16,
+    state: &'static str,
+    error: &'static str,
+) -> laravel::Result<()> {
+    db::transaction(async move |_| {
+        db::table("post_thread_items")
+            .filter(col("post_id").eq(post_id) & col("position").eq(position))
+            .update(values! { state: state, error: error })
+            .await?;
+        Ok(())
+    })
+    .await
 }
 
 /// Fails a due delivery whose publisher may no longer send it, without calling the provider. It
@@ -256,7 +421,7 @@ pub(super) async fn record(
         };
         let updated = tx
             .query(
-                "UPDATE publications SET state=$1,external_id=$2,error=$3,
+                "UPDATE publications SET state=$1,external_id=COALESCE($2,external_id),error=$3,
             due_at=CASE WHEN $1='scheduled' THEN $4 ELSE due_at END,
             account_id=CASE WHEN $1='scheduled' THEN COALESCE(account_id,$7) ELSE account_id END
             WHERE post_id=$5 AND state='publishing' AND attempts=$6 RETURNING post_id",

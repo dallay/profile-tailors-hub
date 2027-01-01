@@ -12,6 +12,30 @@ const { t } = useI18n();
 
 const name = computed(() => channelDisplayName(props.evaluation.network));
 const firstImage = computed(() => props.evaluation.mediaIds[0]);
+const threadCount = computed(() => props.evaluation.threadItems?.length ?? 1);
+const anyEmpty = computed(() =>
+    props.evaluation.threadItems?.length
+        ? props.evaluation.threadItems.some((item) => item.status.empty)
+        : props.evaluation.status.empty,
+);
+const anyOver = computed(() =>
+    props.evaluation.threadItems?.length
+        ? props.evaluation.threadItems.some((item) => item.status.over)
+        : props.evaluation.status.over,
+);
+const anyMediaOver = computed(() =>
+    props.evaluation.threadItems?.length
+        ? props.evaluation.threadItems.some((item) => item.media.over)
+        : props.evaluation.media.over,
+);
+const worstOverItem = computed(() => {
+    const overItem = props.evaluation.threadItems?.find((item) => item.status.over);
+    return overItem?.status ?? props.evaluation.status;
+});
+const worstMediaOverItem = computed(() => {
+    const overItem = props.evaluation.threadItems?.find((item) => item.media.over);
+    return overItem?.media ?? props.evaluation.media;
+});
 </script>
 
 <template>
@@ -28,18 +52,32 @@ const firstImage = computed(() => props.evaluation.mediaIds[0]);
             <span class="sr-only">{{ t('social.composer.editChannel', { network: name }) }}: </span>
             {{ evaluation.body || t('social.composer.emptyChannel') }}
         </span>
-        <span
-            v-if="evaluation.status.empty || evaluation.status.over || evaluation.media.over"
-            class="flex shrink-0 flex-wrap items-center justify-end gap-1"
-        >
+        <Badge v-if="threadCount > 1" variant="secondary">
+            {{ t('social.composer.thread.count', { count: threadCount }, threadCount) }}
+        </Badge>
+        <span v-if="anyEmpty || anyOver || anyMediaOver" class="flex shrink-0 flex-wrap items-center justify-end gap-1">
             <Badge v-if="evaluation.status.empty" variant="destructive">
                 {{ t('social.composer.emptyChannelBadge') }}
             </Badge>
             <Badge v-else-if="evaluation.status.over" class="tabular-nums" variant="destructive"
                 >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
             >
+            <Badge v-else-if="anyEmpty" variant="destructive">
+                {{ t('social.composer.emptyChannelBadge') }}
+            </Badge>
+            <Badge v-else-if="anyOver" class="tabular-nums" variant="destructive"
+                >{{ worstOverItem.count }}/{{ worstOverItem.max }}</Badge
+            >
             <Badge v-if="evaluation.media.over" class="tabular-nums" variant="destructive">
                 {{ t('social.composer.mediaOverBadge', { count: evaluation.media.count, max: evaluation.media.max }) }}
+            </Badge>
+            <Badge v-else-if="anyMediaOver" class="tabular-nums" variant="destructive">
+                {{
+                    t('social.composer.mediaOverBadge', {
+                        count: worstMediaOverItem.count,
+                        max: worstMediaOverItem.max,
+                    })
+                }}
             </Badge>
         </span>
         <img
