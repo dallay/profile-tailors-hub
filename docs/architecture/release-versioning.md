@@ -1,7 +1,8 @@
 # Release versioning and deployment units
 
-Status: accepted design, implementation checkpoint 1 (2026-12-31). No publication or deployment
-workflow is enabled by this checkpoint. The release readiness and restore proof are tracked in
+Status: accepted design; release PR planning enabled (checkpoint C4a). No tag creation,
+publication, or deployment is enabled by this checkpoint. The release readiness and restore
+proof are tracked in
 [DALLAY-868](https://linear.app/dallay/issue/DALLAY-868/choredeploy-establish-private-hub-release-and-restore-proof).
 
 ## Context and decision
@@ -71,7 +72,7 @@ shared-input release intent, not a replacement for Release Please's generated ch
 an existing path change already supplies the required attribution, no extra marker is necessary.
 Do not change release notes merely to trigger a release for documentation.
 
-Before enabling the release workflow, a required impact/intent check must enforce this mapping
+Before enabling release tag creation or publication, a required impact/intent check must enforce this mapping
 against the exact reviewed diff and merge-group diff. It must reject missing app attribution,
 unknown shared/build inputs, or nonreleasable commit types for changes that require new artifacts;
 classification uncertainty must never mean “skip.” Compare the proposed release component set
@@ -109,6 +110,25 @@ unchanged. Marketing retains `workspace:*`. Using `skip-github-release` for the 
 crates without equivalent tags proposed a phantom `0.1.1` core release on a docs-only follow-up;
 matching local bookkeeping tags removed that candidate. This is why the private components
 must retain release/tag metadata, without publishing any packages.
+
+## Protected release PR planning (C4a)
+
+The Release Please workflow only opens or updates the manifest release PR. It invokes the pinned
+official action with `skip-github-release: true`, so even a merged release PR cannot create tags
+or publish artifacts during this checkpoint. Do not merge the first generated release PR before
+C4b completes the release-intent gate and connects the verified artifact and promotion pipeline.
+
+Planning is triggered by successful protected-main CI, Compose, mutation and stress workflows.
+All four runs must be successful for the same current main SHA; stale runs do not request the
+GitHub App token. A manual run on main uses the same checks. The privileged job does not check out
+or execute repository code or download artifacts. It obtains a time-limited, repository-scoped
+GitHub App token from the main-only `release-control` environment, with only contents, issues and
+pull requests write permissions. Component tags have separate creation and immutability rules;
+creation is reserved to the release integration and updates/deletions cannot be bypassed.
+
+The action can see a later main commit if main advances after the last check: no tag is created
+at this stage, and the proposed PR must still pass review and its own CI. The publication
+checkpoint must independently verify the exact release commit and its artifact inputs.
 
 ## Next checkpoints and activation conditions
 
