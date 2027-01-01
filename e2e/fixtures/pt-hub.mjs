@@ -16,6 +16,7 @@ const REGISTER_THROTTLE_KEYS = ["127.0.0.1", "::1"].map(
 );
 
 function resetRegistrationThrottle() {
+  if (!process.env.PT_HUB_SMOKE_DOCKER || !process.env.PT_HUB_SMOKE_DB_CONTAINER) return;
   const clauses = REGISTER_THROTTLE_KEYS.map((key) => `key LIKE '%${key}'`).join(" OR ");
   sql(`DELETE FROM cache WHERE ${clauses}`);
 }
