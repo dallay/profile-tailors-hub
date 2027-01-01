@@ -1,11 +1,10 @@
 <script lang="ts" setup>
-import { ArrowLeft, ArrowRight, ExternalLink, RefreshCw, Trash2 } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, CalendarClock, ExternalLink, RefreshCw, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
 import { Spinner } from '@/components/ui/spinner';
 import ComposerWhenPicker from '@/modules/social/presentation/components/ComposerWhenPicker.vue';
 import { usePostComposerContext } from '@/modules/social/application/usePostComposer';
@@ -150,13 +149,14 @@ const showFooter = computed(() => Boolean(error.value) || hasActions.value);
                     <ArrowRight data-icon="inline-end" />
                 </Button>
                 <div v-if="showDelivery" class="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-                    <ButtonGroup class="max-sm:w-full">
+                    <div class="flex gap-2 max-sm:w-full" role="group">
                         <ComposerWhenPicker v-model:local="local" v-model:mode="scheduleMode" :zone="zone" />
                         <Button :disabled="primaryDisabled" class="min-w-32 max-sm:flex-1" @click="runPrimary">
                             <Spinner v-if="busy" data-icon="inline-start" />
+                            <CalendarClock v-else-if="scheduleMode === 'custom'" data-icon="inline-start" />
                             {{ primaryLabel }}
                         </Button>
-                    </ButtonGroup>
+                    </div>
                 </div>
             </template>
         </div>

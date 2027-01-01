@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
+import { LogIn } from '@lucide/vue';
 import { computed } from 'vue';
 import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -94,6 +95,7 @@ const providers = computed(() => (props.socialProviders ?? []).filter((name) => 
                             <Field>
                                 <Button type="submit" :disabled="processing">
                                     <Spinner v-if="processing" data-icon="inline-start" />
+                                    <LogIn v-else data-icon="inline-start" />
                                     {{ t('auth.signIn') }}
                                 </Button>
                             </Field>
