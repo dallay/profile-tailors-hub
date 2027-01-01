@@ -23,8 +23,10 @@ Run the checks relevant to your change. For Rust, use `cargo fmt --all -- --chec
 These commands and the pre-push hook use `scripts/test-rust.sh` to require an
 explicit PostgreSQL `TEST_DATABASE_URL`, rather than the application’s development
 connection. For a targeted run, pass a Cargo command to the same launcher, such as
-`sh scripts/test-rust.sh cargo test -p profile-tailors-hub --test newsletters`. For the frontend, use `pnpm test`
-and `pnpm run types:check`. Run `pnpm test:e2e` for user-facing flows affected by
+`sh scripts/test-rust.sh cargo test -p profile-tailors-hub --test newsletters`. For the frontend, use
+`pnpm run test:workspace` (or `just test-frontend` / `make test-frontend`, which runs `@profiletailors/hub`,
+`marketing`, and `@profiletailors/shared-web`; use `pnpm test` for `@profiletailors/hub` only) and
+`pnpm run types:check`. Run `pnpm test:e2e` for user-facing flows affected by
 the change.
 
 ## Disposable PostgreSQL image in CI
