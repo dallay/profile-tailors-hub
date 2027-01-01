@@ -104,13 +104,13 @@ types-check: ## Typecheck the frontend
 	$(PNPM) types:check
 
 test: ## Run Rust and frontend tests
-	sh scripts/test-rust.sh $(CARGO) test --workspace && $(PNPM) test
+	sh scripts/test-rust.sh $(CARGO) test --workspace && $(PNPM) run test:workspace
 
 test-rust: ## Run the Cargo workspace tests
 	sh scripts/test-rust.sh $(CARGO) test --workspace
 
-test-frontend: ## Run frontend unit tests
-	$(PNPM) test
+test-frontend: ## Run frontend unit tests across all workspace packages
+	$(PNPM) run test:workspace
 
 test-e2e: ## Run the end-to-end smoke tests
 	$(PNPM) test:e2e
