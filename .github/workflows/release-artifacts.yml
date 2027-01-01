@@ -357,6 +357,7 @@ jobs:
         name: Publish verified immutable core indexes to GHCR
         needs: [verify-release, assemble-core]
         if: >-
+            !cancelled() &&
             github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
             github.repository == 'dallay/profile-tailors-hub' &&
             vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' &&
@@ -483,6 +484,7 @@ jobs:
         name: Attach verified Marketing artifact to its release
         needs: [verify-release, marketing]
         if: >-
+            !cancelled() &&
             github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
             github.repository == 'dallay/profile-tailors-hub' &&
             vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' &&
@@ -543,6 +545,7 @@ jobs:
         name: Propose the verified core deployment pins
         needs: [verify-release, publish-core]
         if: >-
+            !cancelled() &&
             github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
             github.repository == 'dallay/profile-tailors-hub' &&
             vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' && needs.publish-core.result == 'success'

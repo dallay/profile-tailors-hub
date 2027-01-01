@@ -35,7 +35,46 @@ Take a protected, checksum-verified database backup after migration and before r
 
 The release workflow verifies native provenance and SPDX SBOM attestations, publishes only absent or byte-identical version references, then proposes a signed Compose-only promotion PR using the scoped release GitHub App. The two core pins must move together to a newer version; same-version digest replacement and automatic downgrade fail closed. No mutable `latest`, registry credential or environment override is committed. A promotion PR never deploys or merges itself.
 
-After human merge and successful CI on the exact promoted Compose, a scoped private deployment controller can request the existing Dokploy stack update. Use a local controller polling pattern: authenticate to this service only, never expose a public webhook, and pause on an ambiguous request rather than blindly retry. Before enabling automatic rollout, verify protected backup/restore, migration and rollback compatibility, trusted ingestion, health and exact runtime digests. A successful request alone is not evidence of deployment. Keep the existing private pilot on its current configuration until that proof and owner approval; high availability and public DNS cutover are separate checkpoints.
+If publication or promotion is interrupted, rerun only failed jobs in the original release run while
+its immutable artifacts are retained. The publication jobs refuse different existing digests or asset
+bytes. Do not rebuild a published version to repair promotion, and do not retry an uncertain deploy.
+
+After human merge and successful CI on the exact promoted Compose, `private-promotion.yml` can
+fast-forward `deploy/private-hub` to that reviewed promotion commit. Unlike following moving `main`,
+Dokploy then reads only the deployable, checked pin. Before enabling
+`PROFILE_TAILORS_PRIVATE_PROMOTION_ENABLED`, protect that ref so only the scoped release GitHub App
+can create or fast-forward it; prohibit force updates and deletion. This opt-in is separate from
+artifact publication. No public webhook or GitHub-hosted access to the private server is needed.
+
+The local private controller (`poll-private-release.py`) independently validates the exact merged bot
+promotion, CI, linked tags and version, takes a private checked PostgreSQL backup, and requests only
+the scoped Dokploy Compose webhook. It checks all four running application image digests, OCI
+revision/version, health and the unchanged database volume before recording success. A pending or
+ambiguous request cannot be retried automatically; after 15 minutes without verified health it
+blocks further requests for operator review. It does not roll back migrations or delete data.
+
+Install and activate only after owner review, a disposable restore/rollout rehearsal, and the first
+published promotion: copy the two reviewed Python files into a root-owned
+`/usr/local/lib/profile-tailors-release`, with immutable permissions for non-root users. Configure an
+owner-only `/etc/profile-tailors-release.env` (mode 0600) with these values, never in the repository:
+
+- `PROFILE_TAILORS_DEPLOYMENT_ENABLED=true` only when approved.
+- `PROFILE_TAILORS_COMPOSE_PROJECT`: exact existing private Compose project name.
+- `PROFILE_TAILORS_DOKPLOY_HOST` and `PROFILE_TAILORS_DOKPLOY_WEBHOOK`: exact private HTTPS host and
+  scoped service webhook; never a general API token or public endpoint.
+- `PROFILE_TAILORS_HUB_HOST` and `PROFILE_TAILORS_REDIRECT_HOST`: trusted private HTTPS hosts for health.
+
+Before the timer starts, point the existing Dokploy Compose at the public Git URL for this repo,
+branch `deploy/private-hub`, and the same Compose path. Restrict its webhook to the private network;
+turn on service auto-deploy for the local controller only (do not register a public GitHub webhook or
+leave this service linked to an independently triggering GitHub App). Do not use pull-latest for
+mutable tags. Verify the configured source ref and preserve the existing database volume and secrets.
+Use `--check` to validate the published ref without a request, backup or state changes; then install
+and enable the reviewed systemd service/timer. State and backup files remain owner-only in
+`/var/lib/profile-tailors-release`; monitor the timer status and storage. To recover from a blocked
+request, inspect the actual Dokploy rollout and runtime, preserve the backup and prior pin, and
+resolve it explicitly before clearing the pending state. No production deployment completion is
+inferred from HTTP 2xx. High availability and public DNS cutover remain separate checkpoints.
 
 ## Disposable rehearsal
 
