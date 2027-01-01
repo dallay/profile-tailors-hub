@@ -8,7 +8,7 @@ use super::{
 };
 use crate::outbox;
 use laravel::{
-    db::{self, FromRow},
+    db::{self, FromRow, col, values},
     queue::{Queueable, job},
 };
 
@@ -296,24 +296,20 @@ async fn checkpoint_item_accepted(
     external_id: &str,
 ) -> laravel::Result<()> {
     let external_id = external_id.to_owned();
-    db::transaction(async move |tx| {
-        tx.query(
-            "UPDATE post_thread_items SET state=$1,external_id=$2,error=NULL,published_at=$3
-             WHERE post_id=$4 AND position=$5",
-        )
-        .bind(state)
-        .bind(&external_id)
-        .bind(now())
-        .bind(post_id)
-        .bind(position)
-        .statement()
-        .await?;
+    db::transaction(async move |_| {
+        db::table("post_thread_items")
+            .filter(col("post_id").eq(post_id) & col("position").eq(position))
+            .update(values! {
+                state: state,
+                external_id: external_id.as_str(),
+                error: None::<&str>,
+                published_at: now(),
+            })
+            .await?;
         if position == 0 {
-            tx.query("UPDATE publications SET external_id=$1 WHERE post_id=$2 AND state='publishing' AND attempts=$3")
-                .bind(&external_id)
-                .bind(post_id)
-                .bind(attempt)
-                .statement()
+            db::table("publications")
+                .filter(col("post_id").eq(post_id) & col("state").eq("publishing") & col("attempts").eq(attempt))
+                .update(values! { external_id: external_id.as_str() })
                 .await?;
         }
         Ok(())
@@ -322,12 +318,10 @@ async fn checkpoint_item_accepted(
 }
 
 async fn checkpoint_item_error(post_id: uuid::Uuid, position: i16, error: &'static str) -> laravel::Result<()> {
-    db::transaction(async move |tx| {
-        tx.query("UPDATE post_thread_items SET error=$1 WHERE post_id=$2 AND position=$3")
-            .bind(error)
-            .bind(post_id)
-            .bind(position)
-            .statement()
+    db::transaction(async move |_| {
+        db::table("post_thread_items")
+            .filter(col("post_id").eq(post_id) & col("position").eq(position))
+            .update(values! { error: error })
             .await?;
         Ok(())
     })
@@ -340,13 +334,10 @@ async fn checkpoint_item_failure(
     state: &'static str,
     error: &'static str,
 ) -> laravel::Result<()> {
-    db::transaction(async move |tx| {
-        tx.query("UPDATE post_thread_items SET state=$1,error=$2 WHERE post_id=$3 AND position=$4")
-            .bind(state)
-            .bind(error)
-            .bind(post_id)
-            .bind(position)
-            .statement()
+    db::transaction(async move |_| {
+        db::table("post_thread_items")
+            .filter(col("post_id").eq(post_id) & col("position").eq(position))
+            .update(values! { state: state, error: error })
             .await?;
         Ok(())
     })

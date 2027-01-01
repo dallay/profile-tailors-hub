@@ -268,7 +268,7 @@ function overLimit(over: number) {
                             variant="ghost"
                             @click="reorderItem(index, index - 1)"
                         >
-                            <ArrowUp class="size-3.5" />
+                            <ArrowUp />
                         </Button>
                         <Button
                             :aria-label="t('social.composer.thread.moveDown', { index: index + 1 })"
@@ -279,7 +279,7 @@ function overLimit(over: number) {
                             variant="ghost"
                             @click="reorderItem(index, index + 1)"
                         >
-                            <ArrowDown class="size-3.5" />
+                            <ArrowDown />
                         </Button>
                         <Button
                             :aria-label="t('social.composer.thread.remove', { index: index + 1 })"
@@ -289,7 +289,7 @@ function overLimit(over: number) {
                             variant="ghost"
                             @click="deleteItem(index)"
                         >
-                            <Trash2 class="size-3.5" />
+                            <Trash2 />
                         </Button>
                     </div>
                 </div>
@@ -313,7 +313,7 @@ function overLimit(over: number) {
                             : t('social.composer.thread.replyPlaceholder')
                     "
                     :readonly="!editable"
-                    class="min-h-24 resize-none rounded-none border-0 bg-transparent px-3.5 py-3 shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+                    class="min-h-24 resize-none rounded-none border-0 bg-transparent px-3.5 py-3 shadow-none focus-visible:ring-0 aria-invalid:ring-0"
                     @paste="pasteImages(item.id, $event)"
                     @update:model-value="(val) => updateItemBody(index, String(val))"
                 />
@@ -375,7 +375,7 @@ function overLimit(over: number) {
                 variant="outline"
                 @click="appendItem"
             >
-                <Plus class="size-3.5" />
+                <Plus />
                 {{ t('social.composer.thread.add') }}
             </Button>
             <span v-if="evaluatedItems.length > 1" class="text-xs text-muted-foreground tabular-nums">

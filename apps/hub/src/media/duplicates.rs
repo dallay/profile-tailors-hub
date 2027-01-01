@@ -6,7 +6,7 @@ use crate::publishing::{
     access::{self, Action},
     application::Author,
 };
-use laravel::db::{self, FromRow};
+use laravel::db::{self, FromRow, col, values};
 use serde::Serialize;
 
 /// One file of a duplicate group, with what keeping or dropping it affects.
@@ -121,7 +121,7 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
         if sending == Some(true) {
             return Err(laravel::abort(409));
         }
-        let statements: [&'static str; 14] = [
+        let before_thread_repoint: [&'static str; 6] = [
             // Someone editing one of these posts holds the old ids; a new revision makes their
             // save a conflict to reload instead of a missing image.
             concat!("UPDATE posts SET revision=revision+1 WHERE workspace_id=$2 AND $3::uuid IS NOT NULL AND (media_id=ANY(", ids!(), ")
@@ -141,7 +141,20 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
             concat!("DELETE FROM post_thread_item_media m WHERE m.workspace_id=$2 AND m.media_id=ANY(", ids!(), ")
                     AND EXISTS(SELECT FROM post_thread_item_media e WHERE e.post_id=m.post_id AND e.item_position=m.item_position
                         AND e.media_id=ANY(", ids!(), ") AND e.position<m.position AND $3::uuid IS NOT NULL)"),
-            concat!("UPDATE post_thread_item_media SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
+        ];
+        for statement in before_thread_repoint {
+            tx.query(statement)
+                .bind(&others_list)
+                .bind(author.workspace)
+                .bind(keep)
+                .statement()
+                .await?;
+        }
+        db::table("post_thread_item_media")
+            .filter(col("workspace_id").eq(author.workspace) & col("media_id").is_in(&others))
+            .update(values! { media_id: keep })
+            .await?;
+        let after_thread_repoint: [&'static str; 7] = [
             concat!("UPDATE posts SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
             // Ideas keep their images the same way, so deleting a copy never empties one.
             concat!("UPDATE ideas SET revision=revision+1 WHERE workspace_id=$2 AND $3::uuid IS NOT NULL
@@ -160,7 +173,7 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
                  WHERE k.id=$3 AND k.provider IS NULL"),
             concat!("DELETE FROM media_files WHERE workspace_id=$2 AND id=ANY(", ids!(), ") AND $3::uuid IS NOT NULL"),
         ];
-        for statement in statements {
+        for statement in after_thread_repoint {
             tx.query(statement)
                 .bind(&others_list)
                 .bind(author.workspace)

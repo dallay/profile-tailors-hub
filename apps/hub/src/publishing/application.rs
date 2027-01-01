@@ -11,7 +11,7 @@ use super::{
 };
 use crate::outbox;
 use laravel::{
-    db::{self, FromRow, Transaction},
+    db::{self, FromRow, Transaction, values},
     validation::invalid,
 };
 use serde::Serialize;
@@ -729,36 +729,32 @@ impl Author {
                     }
                     None => ("pending", None, None),
                 };
-                tx.query(
-                    "INSERT INTO post_thread_items(post_id,workspace_id,position,body,state,external_id,published_at)
-                     VALUES($1,$2,$3,$4,$5,$6,$7)",
-                )
-                .bind(id)
-                .bind(self.workspace)
-                .bind(index as i16)
-                .bind(item_body)
-                .bind(item_state)
-                .bind(item_external)
-                .bind(item_published_at)
-                .statement()
-                .await?;
-                if !item_media.is_empty() {
-                    let media_list = item_media
-                        .iter()
-                        .map(uuid::Uuid::to_string)
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    tx.query(
-                        "INSERT INTO post_thread_item_media(post_id,item_position,workspace_id,media_id,position)
-                         SELECT $1,$2,$3,media::uuid,(position-1)::smallint
-                         FROM unnest(string_to_array($4,',')) WITH ORDINALITY AS i(media,position)",
-                    )
-                    .bind(id)
-                    .bind(index as i16)
-                    .bind(self.workspace)
-                    .bind(&media_list)
-                    .statement()
+                db::table("post_thread_items")
+                    .insert(values! {
+                        post_id: id,
+                        workspace_id: self.workspace,
+                        position: index as i16,
+                        body: item_body.as_str(),
+                        state: item_state,
+                        external_id: item_external,
+                        published_at: item_published_at,
+                    })
                     .await?;
+                if !item_media.is_empty() {
+                    let rows: Vec<_> = item_media
+                        .iter()
+                        .enumerate()
+                        .map(|(pos, media_id)| {
+                            values! {
+                                post_id: id,
+                                item_position: index as i16,
+                                workspace_id: self.workspace,
+                                media_id: *media_id,
+                                position: pos as i16,
+                            }
+                        })
+                        .collect();
+                    db::table("post_thread_item_media").insert(rows).await?;
                 }
             }
         }
@@ -1526,29 +1522,30 @@ pub(crate) async fn batch_create(
             }
             if item.author.threads && item.thread_items.len() > 1 {
                 for (index, (item_body, item_media)) in item.thread_items.iter().enumerate() {
-                    tx.query(
-                        "INSERT INTO post_thread_items(post_id,workspace_id,position,body,state)
-                         VALUES($1,$2,$3,$4,'pending')",
-                    )
-                    .bind(id)
-                    .bind(workspace)
-                    .bind(index as i16)
-                    .bind(item_body)
-                    .statement()
-                    .await?;
-                    if !item_media.is_empty() {
-                        let media_list = item_media.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
-                        tx.query(
-                            "INSERT INTO post_thread_item_media(post_id,item_position,workspace_id,media_id,position)
-                             SELECT $1,$2,$3,media::uuid,(position-1)::smallint
-                             FROM unnest(string_to_array($4,',')) WITH ORDINALITY AS i(media,position)",
-                        )
-                        .bind(id)
-                        .bind(index as i16)
-                        .bind(workspace)
-                        .bind(&media_list)
-                        .statement()
+                    db::table("post_thread_items")
+                        .insert(values! {
+                            post_id: id,
+                            workspace_id: workspace,
+                            position: index as i16,
+                            body: item_body.as_str(),
+                            state: "pending",
+                        })
                         .await?;
+                    if !item_media.is_empty() {
+                        let rows: Vec<_> = item_media
+                            .iter()
+                            .enumerate()
+                            .map(|(pos, media_id)| {
+                                values! {
+                                    post_id: id,
+                                    item_position: index as i16,
+                                    workspace_id: workspace,
+                                    media_id: *media_id,
+                                    position: pos as i16,
+                                }
+                            })
+                            .collect();
+                        db::table("post_thread_item_media").insert(rows).await?;
                     }
                 }
             }
