@@ -119,8 +119,10 @@ or publish artifacts during this checkpoint. Do not merge the first generated re
 C4b completes the release-intent gate and connects the verified artifact and promotion pipeline.
 
 Planning is triggered by successful protected-main CI, Compose, mutation and stress workflows.
-All four runs must be successful for the same current main SHA; stale runs do not request the
-GitHub App token. A manual run on main uses the same checks. The privileged job does not check out
+All four latest runs must be successful for the same current main SHA. Immediately before
+requesting a GitHub App token, the protected job fetches the four workflow results again and
+rechecks the main SHA; stale, incomplete or unsuccessful results do not request a token.
+A manual run on main uses the same checks. The privileged job does not check out
 or execute repository code or download artifacts. It obtains a time-limited, repository-scoped
 GitHub App token from the main-only `release-control` environment, with only contents, issues and
 pull requests write permissions. Component tags have separate creation and immutability rules;
