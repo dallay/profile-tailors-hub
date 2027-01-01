@@ -31,6 +31,10 @@ apps/hub/public/hot
 !apps/links-redirect/src/**
 !apps/marketing/
 !apps/marketing/package.json
+!apps/marketing/src/
+!apps/marketing/src/content/
+!apps/marketing/src/content/changelog/
+!apps/marketing/src/content/changelog/**/*.md
 !crates/
 !crates/**
 !shared/

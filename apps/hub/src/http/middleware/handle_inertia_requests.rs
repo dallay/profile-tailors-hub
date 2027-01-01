@@ -26,6 +26,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         };
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            appVersion => env!("CARGO_PKG_VERSION"),
             accountName => account_name,
             accountAvatarUrl => account_avatar_url,
             platformAdmin => platform_admin,

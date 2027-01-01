@@ -1,4 +1,9 @@
 {
+    "changelog": {
+        "title": "What’s new",
+        "all": "View all updates",
+        "version": "Hub version {version}"
+    },
     "language": "Language",
     "dateTimePicker": {
         "pickDate": "Pick a date",

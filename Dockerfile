@@ -8,6 +8,7 @@ COPY apps/marketing/package.json apps/marketing/package.json
 COPY shared/web/package.json shared/web/package.json
 RUN --mount=type=cache,target=/pnpm/store corepack enable \
     && CI=true pnpm --filter @profiletailors/hub... install --frozen-lockfile --store-dir=/pnpm/store
+COPY apps/marketing/src/content/changelog apps/marketing/src/content/changelog
 COPY apps/hub/resources apps/hub/resources
 COPY apps/hub/public apps/hub/public
 COPY apps/hub/vite.config.ts apps/hub/tsconfig*.json apps/hub/
