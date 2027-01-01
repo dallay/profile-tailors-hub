@@ -3,13 +3,16 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const { blockerText, itemCount, keptSummary, movedSummary, statusText } =
-    await import('../../resources/js/features/social/domain/transfers.ts');
+    await import('../../resources/js/modules/social/domain/transfers.ts');
 
 const catalogs = Object.fromEntries(
     ['en', 'es'].map((locale) => [
         locale,
         JSON.parse(
-            readFileSync(new URL(`../../resources/js/features/social/i18n/${locale}.json`, import.meta.url), 'utf8'),
+            readFileSync(
+                new URL(`../../resources/js/modules/social/presentation/i18n/${locale}.json`, import.meta.url),
+                'utf8',
+            ),
         ),
     ]),
 );

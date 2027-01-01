@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { postText } = await import('../../resources/js/features/social/domain/composer.ts');
+const { postText } = await import('../../resources/js/modules/social/domain/composer.ts');
 
 const threads = {
     network: 'threads',
@@ -27,7 +27,7 @@ test('composer ignores surrounding whitespace the server trims', () => {
 });
 
 test('publish now asks for confirmation only when it creates a public post', async () => {
-    const { confirmsBeforePublishing } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { confirmsBeforePublishing } = await import('../../resources/js/modules/social/domain/composer.ts');
     assert.equal(confirmsBeforePublishing('live'), true);
     for (const target of ['simulated', 'wiremock', null]) {
         assert.equal(confirmsBeforePublishing(target), false);
@@ -42,7 +42,7 @@ const linkedin = {
 
 test('each channel is measured on its own text and images, and a draft of its own overrides the shared post', async () => {
     const { effectiveChannelBody, evaluateChannels } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const caps = { linkedin: { ...linkedin, maxMedia: 20 }, threads: { ...threads, maxMedia: 2 } };
     const shared = { body: 'a'.repeat(600), mediaIds: ['m1', 'm2', 'm3'] };
 
@@ -77,7 +77,7 @@ test('each channel is measured on its own text and images, and a draft of its ow
 
 test('partial channel readiness identifies disconnected, unqueueable, and live-confirmation channels', async () => {
     const { anyChannelConfirmsPublish, disconnectedChannels, unqueueableChannels } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const channels = {
         linkedin: {
             connected: true,
@@ -102,7 +102,7 @@ test('partial channel readiness identifies disconnected, unqueueable, and live-c
 });
 
 test('formatBatchErrors formats per-channel and general batch validation errors', async () => {
-    const { formatBatchErrors } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { formatBatchErrors } = await import('../../resources/js/modules/social/domain/composer.ts');
     assert.equal(
         formatBatchErrors({
             errors: {
@@ -121,7 +121,7 @@ test('formatBatchErrors formats per-channel and general batch validation errors'
 
 test('networks come from the server map, and only set-up, unconnected ones are offered for connecting', async () => {
     const { channelNetworks, connectedNetworks, connectableNetworks, channelDisplayName } =
-        await import('../../resources/js/features/social/domain/composer.ts');
+        await import('../../resources/js/modules/social/domain/composer.ts');
     const channel = (connected, driver) => ({ connected, driver });
     const channels = {
         linkedin: channel(true, 'live'),
@@ -138,7 +138,7 @@ test('networks come from the server map, and only set-up, unconnected ones are o
 });
 
 test('a new post starts on every channel it can, unless it was started from one chosen channel', async () => {
-    const { defaultChannels } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { defaultChannels } = await import('../../resources/js/modules/social/domain/composer.ts');
     assert.deepEqual(defaultChannels(['linkedin', 'threads'], null), ['linkedin', 'threads']);
     assert.deepEqual(defaultChannels(['linkedin', 'threads'], 'all'), ['linkedin', 'threads']);
     assert.deepEqual(defaultChannels(['linkedin', 'threads'], 'threads'), ['threads']);
@@ -147,7 +147,7 @@ test('a new post starts on every channel it can, unless it was started from one 
 });
 
 test('connectionTarget resolves per-channel driver and deliveryTarget and rejects network-less calls in all-channels mode', async () => {
-    const { connectionTarget } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { connectionTarget } = await import('../../resources/js/modules/social/domain/composer.ts');
     const channels = {
         linkedin: { driver: 'simulated', deliveryTarget: 'simulated' },
         threads: { driver: 'live', deliveryTarget: 'live' },

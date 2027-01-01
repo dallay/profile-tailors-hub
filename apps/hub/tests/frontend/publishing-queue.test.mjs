@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { nextFreeSlot, queueDays } = await import('../../resources/js/features/social/domain/queue.ts');
+const { nextFreeSlot, queueDays } = await import('../../resources/js/modules/social/domain/queue.ts');
 
 const at = (value) => Date.parse(value) / 1000;
 
@@ -119,7 +119,7 @@ test('queueDays merges per-channel open slots with per-channel holds and determi
 });
 
 test('hasActiveSchedule checks all channels in all-channels mode and the selected channel otherwise', async () => {
-    const { hasActiveSchedule } = await import('../../resources/js/features/social/domain/composer.ts');
+    const { hasActiveSchedule } = await import('../../resources/js/modules/social/domain/composer.ts');
     const empty = { enabled: false, timeZone: 'UTC', slots: [] };
     const enabledNoSlots = { enabled: true, timeZone: 'UTC', slots: [] };
     const active = { enabled: true, timeZone: 'UTC', slots: [{ weekday: 1, localTime: '09:00' }] };

@@ -7,8 +7,10 @@ function readSource(relativePath) {
 }
 
 test('Preferences view provides a ChannelMap channel selector and syncs form state on channel change', () => {
-    const publishing = readSource('../../resources/js/features/social/pages/Publishing.vue');
-    const preferences = readSource('../../resources/js/features/social/components/PublishingPreferences.vue');
+    const publishing = readSource('../../resources/js/modules/social/presentation/pages/Publishing.vue');
+    const preferences = readSource(
+        '../../resources/js/modules/social/presentation/components/PublishingPreferences.vue',
+    );
 
     assert.match(publishing, /const availableChannels = computed\(\(\) => channelNetworks\(props\.channels\)\);/);
     assert.match(
@@ -29,9 +31,9 @@ test('Preferences view provides a ChannelMap channel selector and syncs form sta
 });
 
 test('All-channels Queue computes scheduleEnabled from ChannelMap, merges channel slots, and hides slots on paged pages', () => {
-    const publishing = readSource('../../resources/js/features/social/pages/Publishing.vue');
-    const queue = readSource('../../resources/js/features/social/components/PublishingQueue.vue');
-    const composer = readSource('../../resources/js/features/social/composables/usePostComposer.ts');
+    const publishing = readSource('../../resources/js/modules/social/presentation/pages/Publishing.vue');
+    const queue = readSource('../../resources/js/modules/social/presentation/components/PublishingQueue.vue');
+    const composer = readSource('../../resources/js/modules/social/application/usePostComposer.ts');
 
     assert.match(publishing, /hasActiveSchedule\(props\.channels, 'all'\)/);
     assert.match(publishing, /if \(props\.prevCursor\) return \[\];/);
@@ -48,10 +50,10 @@ test('All-channels Queue computes scheduleEnabled from ChannelMap, merges channe
 });
 
 test('All-channels Header and PostListPanel expose per-channel connect actions wired to connect(network)', () => {
-    const publishing = readSource('../../resources/js/features/social/pages/Publishing.vue');
-    const header = readSource('../../resources/js/features/social/components/PublishingHeader.vue');
-    const listPanel = readSource('../../resources/js/features/social/components/PostListPanel.vue');
-    const composer = readSource('../../resources/js/features/social/composables/usePostComposer.ts');
+    const publishing = readSource('../../resources/js/modules/social/presentation/pages/Publishing.vue');
+    const header = readSource('../../resources/js/modules/social/presentation/components/PublishingHeader.vue');
+    const listPanel = readSource('../../resources/js/modules/social/presentation/components/PostListPanel.vue');
+    const composer = readSource('../../resources/js/modules/social/application/usePostComposer.ts');
 
     assert.match(header, /connectableNetworks\(props\.channels\)/);
     assert.match(header, /t\('social\.channelSettings\.connected'/);

@@ -10,7 +10,7 @@ function source(path) {
 }
 
 const applicationNavigation = await import('../../resources/js/lib/application-navigation.ts').catch(() => ({}));
-const publishingDeliveryTarget = await import('../../resources/js/features/social/domain/delivery-target.ts');
+const publishingDeliveryTarget = await import('../../resources/js/modules/social/domain/delivery-target.ts');
 
 test('workspace settings use the product rail and platform controls stay account scoped', () => {
     const navigation = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
@@ -54,8 +54,8 @@ test('workspace shell separates the product rail from contextual navigation', ()
 });
 
 test('Social and Newsletters side navigation stays synced with supported URL state', () => {
-    const publishing = source('../../resources/js/features/social/pages/Publishing.vue');
-    const publishingView = source('../../resources/js/features/social/composables/usePublishingView.ts');
+    const publishing = source('../../resources/js/modules/social/presentation/pages/Publishing.vue');
+    const publishingView = source('../../resources/js/modules/social/application/usePublishingView.ts');
     const newsletters = source('../../resources/js/components/newsletters/workspace.ts');
     assert.match(publishing, /WorkspaceShell :title="pageTitle"/);
     assert.match(publishing, /usePublishingView\(/);
@@ -66,8 +66,8 @@ test('Social and Newsletters side navigation stays synced with supported URL sta
 });
 
 test('Publishing refreshes and submits the current delivery target', async () => {
-    const navigation = source('../../resources/js/features/social/composables/usePublishingNavigation.ts');
-    const composer = source('../../resources/js/features/social/composables/usePostComposer.ts');
+    const navigation = source('../../resources/js/modules/social/application/usePublishingNavigation.ts');
+    const composer = source('../../resources/js/modules/social/application/usePostComposer.ts');
     assert.match(navigation, /refreshPublishingData\(\(options\) => router\.reload\(options\)\)/);
     assert.match(
         composer,

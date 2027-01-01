@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { hostOf, timeAgo } = await import('../../resources/js/features/ideas/domain/feeds.ts');
+const { hostOf, timeAgo } = await import('../../resources/js/modules/ideas/domain/feeds.ts');
 
 test('article times read as how long ago they were, in the reader language', () => {
     const now = 1_900_000_000;

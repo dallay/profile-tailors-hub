@@ -39,10 +39,10 @@
         root.style.colorScheme = dark ? 'dark' : 'light'
     </script>
 
-    {#- Mirrors pagePath() in resources/js/shared/pages.ts: `<feature>/<Page>` lives in features/<feature>/pages/. #}
+    {#- Mirrors pagePath() in resources/js/shared/pages.ts: `<module>/<Page>` lives in modules/<module>/presentation/pages/. #}
     {%- set segments = page.component|split("/")|list %}
     {%- if segments|length > 1 and segments[0] is lower %}
-    {{ vite("resources/js/app.ts", "resources/js/features/" ~ segments[0] ~ "/pages/" ~ segments[1:]|join("/") ~ ".vue") }}
+    {{ vite("resources/js/app.ts", "resources/js/modules/" ~ segments[0] ~ "/presentation/pages/" ~ segments[1:]|join("/") ~ ".vue") }}
     {%- else %}
     {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
     {%- endif %}
