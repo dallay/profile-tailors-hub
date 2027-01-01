@@ -297,13 +297,23 @@ export function usePostComposer(
 
     function setThreadsItems(items: ThreadDraftItem[]) {
         const next = items.length ? items : [createThreadItem('', [])];
-        channelDrafts.value = {
-            ...channelDrafts.value,
-            threads: { ...channelDrafts.value.threads, threadItems: next },
-        };
         if (singleChannelThreads.value) {
+            channelDrafts.value = {
+                ...channelDrafts.value,
+                threads: { ...channelDrafts.value.threads, threadItems: next },
+            };
             body.value = next[0].body;
             mediaIds.value = [...next[0].mediaIds];
+        } else {
+            channelDrafts.value = {
+                ...channelDrafts.value,
+                threads: {
+                    ...channelDrafts.value.threads,
+                    body: next[0].body,
+                    mediaIds: [...next[0].mediaIds],
+                    threadItems: next,
+                },
+            };
         }
     }
 

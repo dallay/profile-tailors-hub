@@ -23,6 +23,8 @@ import MediaAttachments from '@/shared/components/MediaAttachments.vue';
 const props = defineProps<{
     evaluation: ChannelEvaluation;
     author: PreviewAuthor;
+    /** The id of the root item counter, unique in the dialog. */
+    countId: string;
     editable: boolean;
     csrf: string;
     mediaBase: string;
@@ -184,6 +186,10 @@ function pasteImages(itemId: string, event: ClipboardEvent) {
     void mediaRefs.value[itemId]?.upload(files);
 }
 
+function itemCountId(index: number, itemId: string) {
+    return index === 0 ? props.countId : `${props.countId}-${itemId}`;
+}
+
 function overLimit(over: number) {
     return t('social.composer.overLimit', { count: over, network: networkName }, over);
 }
@@ -290,7 +296,7 @@ function overLimit(over: number) {
 
                 <!-- Textarea -->
                 <Textarea
-                    :aria-describedby="`thread-item-count-${item.id}`"
+                    :aria-describedby="itemCountId(index, item.id)"
                     :aria-invalid="item.status.over || undefined"
                     :aria-label="
                         evaluatedItems.length > 1
@@ -329,7 +335,7 @@ function overLimit(over: number) {
                         @update:uploading="(count) => setItemUploading(item.id, count)"
                     />
                     <p
-                        :id="`thread-item-count-${item.id}`"
+                        :id="itemCountId(index, item.id)"
                         aria-live="polite"
                         class="ml-auto flex flex-col items-end gap-0.5 text-xs text-muted-foreground tabular-nums"
                     >
@@ -355,8 +361,8 @@ function overLimit(over: number) {
 
         <!-- Add to thread row -->
         <div v-if="editable" class="flex items-center gap-3">
-            <div class="flex w-9 shrink-0 justify-center">
-                <Avatar class="size-5 opacity-55">
+            <div aria-hidden="true" class="flex w-9 shrink-0 justify-center">
+                <Avatar class="size-5">
                     <AvatarImage v-if="author.avatarUrl" :src="author.avatarUrl" alt="" />
                     <AvatarFallback class="text-[0.5625rem] font-semibold">{{ initials(author.name) }}</AvatarFallback>
                 </Avatar>

@@ -191,6 +191,7 @@ const panels = computed(() => [
                             :invalidate="invalidateMedia"
                             :media-base="mediaBase"
                             :unsplash="unsplash"
+                            count-id="post-text-count"
                             @update:items="setThreadsItems"
                         />
                         <ComposerEditor

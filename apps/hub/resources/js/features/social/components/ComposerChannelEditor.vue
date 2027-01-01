@@ -57,6 +57,7 @@ const mediaIds = computed({ get: () => props.evaluation.mediaIds, set: (ids: str
         <ComposerThreadEditor
             v-if="evaluation.network === 'threads'"
             :author="author"
+            :count-id="`post-text-count-${evaluation.network}`"
             :csrf="csrf"
             :editable="editable"
             :evaluation="evaluation"
