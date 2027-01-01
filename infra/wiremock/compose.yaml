@@ -3,7 +3,7 @@ include:
 
 services:
     wiremock:
-        image: wiremock/wiremock:3.13.2
+        image: wiremock/wiremock:3.13.3@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3
         profiles: [social-mocks]
         command:
             - --port
