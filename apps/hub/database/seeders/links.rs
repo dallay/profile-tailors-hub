@@ -22,98 +22,109 @@ struct SeedLink {
 
 const COLLECTIONS: [&str; 3] = ["Spring launch", "Docs and guides", "Newsletter"];
 
+const fn link(
+    slug: &'static str,
+    destination: &'static str,
+    collection: Option<&'static str>,
+    days_ago: i64,
+    clicks: i64,
+) -> SeedLink {
+    SeedLink {
+        slug,
+        destination,
+        collection,
+        days_ago,
+        clicks,
+    }
+}
+
+/// Slug, destination, collection, days since it was created, clicks.
 const LINKS: [SeedLink; 13] = [
-    SeedLink {
-        slug: "rust-book",
-        destination: "https://doc.rust-lang.org/book/",
-        collection: Some("Docs and guides"),
-        days_ago: 29,
-        clicks: 184,
-    },
-    SeedLink {
-        slug: "vue-guide",
-        destination: "https://vuejs.org/guide/introduction.html",
-        collection: Some("Docs and guides"),
-        days_ago: 27,
-        clicks: 97,
-    },
-    SeedLink {
-        slug: "winter-sale",
-        destination: "https://example.com/sale?utm_source=newsletter&utm_medium=email&utm_campaign=winter-sale",
-        collection: Some("Newsletter"),
-        days_ago: 25,
-        clicks: 61,
-    },
-    SeedLink {
-        slug: "mdn-http",
-        destination: "https://developer.mozilla.org/en-US/docs/Web/HTTP",
-        collection: Some("Docs and guides"),
-        days_ago: 22,
-        clicks: 43,
-    },
-    SeedLink {
-        slug: "issue-12",
-        destination: "https://example.com/newsletter/issue-12?utm_source=linkedin&utm_medium=social&utm_campaign=issue-12",
-        collection: Some("Newsletter"),
-        days_ago: 20,
-        clicks: 128,
-    },
-    SeedLink {
-        slug: "old-webinar",
-        destination: "https://example.org/events/webinar-recording",
-        collection: None,
-        days_ago: 18,
-        clicks: 12,
-    },
-    SeedLink {
-        slug: "launch-waitlist",
-        destination: "https://example.com/launch/waitlist?utm_source=threads&utm_medium=social&utm_campaign=spring-launch",
-        collection: Some("Spring launch"),
-        days_ago: 14,
-        clicks: 236,
-    },
-    SeedLink {
-        slug: "launch-pricing",
-        destination: "https://example.com/pricing?utm_source=linkedin&utm_medium=social&utm_campaign=spring-launch",
-        collection: Some("Spring launch"),
-        days_ago: 12,
-        clicks: 154,
-    },
-    SeedLink {
-        slug: "issue-13",
-        destination: "https://example.com/newsletter/issue-13?utm_source=newsletter&utm_medium=email&utm_campaign=issue-13",
-        collection: Some("Newsletter"),
-        days_ago: 9,
-        clicks: 88,
-    },
-    SeedLink {
-        slug: "launch-demo",
-        destination: "https://example.com/launch/demo",
-        collection: Some("Spring launch"),
-        days_ago: 6,
-        clicks: 71,
-    },
-    SeedLink {
-        slug: "postgres-docs",
-        destination: "https://www.postgresql.org/docs/current/",
-        collection: Some("Docs and guides"),
-        days_ago: 4,
-        clicks: 19,
-    },
-    SeedLink {
-        slug: "team-handbook",
-        destination: "https://example.org/handbook/publishing",
-        collection: None,
-        days_ago: 2,
-        clicks: 5,
-    },
-    SeedLink {
-        slug: "launch-press-kit",
-        destination: "https://example.com/press/spring-launch",
-        collection: Some("Spring launch"),
-        days_ago: 0,
-        clicks: 0,
-    },
+    link(
+        "rust-book",
+        "https://doc.rust-lang.org/book/",
+        Some("Docs and guides"),
+        29,
+        184,
+    ),
+    link(
+        "vue-guide",
+        "https://vuejs.org/guide/introduction.html",
+        Some("Docs and guides"),
+        27,
+        97,
+    ),
+    link(
+        "winter-sale",
+        "https://example.com/sale?utm_source=newsletter&utm_medium=email&utm_campaign=winter-sale",
+        Some("Newsletter"),
+        25,
+        61,
+    ),
+    link(
+        "mdn-http",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+        Some("Docs and guides"),
+        22,
+        43,
+    ),
+    link(
+        "issue-12",
+        "https://example.com/newsletter/issue-12?utm_source=linkedin&utm_medium=social&utm_campaign=issue-12",
+        Some("Newsletter"),
+        20,
+        128,
+    ),
+    link(
+        "old-webinar",
+        "https://example.org/events/webinar-recording",
+        None,
+        18,
+        12,
+    ),
+    link(
+        "launch-waitlist",
+        "https://example.com/launch/waitlist?utm_source=threads&utm_medium=social&utm_campaign=spring-launch",
+        Some("Spring launch"),
+        14,
+        236,
+    ),
+    link(
+        "launch-pricing",
+        "https://example.com/pricing?utm_source=linkedin&utm_medium=social&utm_campaign=spring-launch",
+        Some("Spring launch"),
+        12,
+        154,
+    ),
+    link(
+        "issue-13",
+        "https://example.com/newsletter/issue-13?utm_source=newsletter&utm_medium=email&utm_campaign=issue-13",
+        Some("Newsletter"),
+        9,
+        88,
+    ),
+    link(
+        "launch-demo",
+        "https://example.com/launch/demo",
+        Some("Spring launch"),
+        6,
+        71,
+    ),
+    link(
+        "postgres-docs",
+        "https://www.postgresql.org/docs/current/",
+        Some("Docs and guides"),
+        4,
+        19,
+    ),
+    link("team-handbook", "https://example.org/handbook/publishing", None, 2, 5),
+    link(
+        "launch-press-kit",
+        "https://example.com/press/spring-launch",
+        Some("Spring launch"),
+        0,
+        0,
+    ),
 ];
 
 const EXPIRED: &str = "old-webinar";
