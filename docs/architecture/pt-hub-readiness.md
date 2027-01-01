@@ -76,7 +76,12 @@ The migration is additive, but neither failure is corrected by completing the ro
    workspace retention, and periodic Ideas feed refreshes (`ideas:refresh-feeds`,
    every five minutes without overlapping). Use a real authenticated mail transport
    instead of the log mailer; verify delivery on the deployed instance with approved
-   test addresses.
+   test addresses. For an account-only private pilot set `NEWSLETTER_DELIVERY_ENABLED=false`;
+   subscription and campaign queue requests are rejected and dispatch/reconciliation cannot
+   use the transactional transport. Use a fresh database for this pilot and keep newsletter
+   provider credentials unset. For an existing environment, stop writers and reconcile or isolate
+   already-enqueued mail jobs before switching this flag; it is not a generic mail-queue filter.
+   Review pending newsletter records before re-enabling delivery.
 4. Monitor health, failed queue jobs, old undispatched outbox events and dead letters (`outbox_events.failed_at`). Only
    replay a failed event after correcting the consumer;
    local projection writes are idempotent. Do not expose database, logs, or operational

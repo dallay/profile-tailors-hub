@@ -1,0 +1,213 @@
+# Production topology. Feed reviewed immutable artifacts and environment-specific secrets at deployment.
+# No published ports. The first private pilot leaves all outbound product providers disabled.
+name: profile-tailors
+x-hub: &hub
+    image: ${PT_DEPLOY_HUB_IMAGE:?Set the verified immutable Hub image}
+    pull_policy: never
+    environment: &runtime-env
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_KEY: ${PT_DEPLOY_APP_KEY:?Set an independently generated application key}
+        APP_URL: ${PT_DEPLOY_HUB_URL:?Set the canonical HTTPS Hub URL}
+        DATABASE_URL: postgres://pt_runtime:${PT_DEPLOY_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}@db:5432/profiletailors
+        DB_CONNECTION: postgres
+        SESSION_DRIVER: database
+        SESSION_ENCRYPT: 'true'
+        SESSION_SECURE_COOKIE: 'true'
+        SESSION_HTTP_ONLY: 'true'
+        SESSION_SAME_SITE: lax
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+        INERTIA_SSR: 'false'
+        REGISTRATION_OPEN: ${PT_DEPLOY_REGISTRATION_OPEN:-false}
+        MAIL_MAILER: resend
+        MAIL_FROM_ADDRESS: ${PT_DEPLOY_MAIL_FROM_ADDRESS:?Set a verified sender address}
+        MAIL_FROM_NAME: ${PT_DEPLOY_MAIL_FROM_NAME:-Profile Tailors}
+        NEWSLETTER_DELIVERY_ENABLED: ${PT_DEPLOY_NEWSLETTER_DELIVERY_ENABLED:-false}
+        PUBLISHING_DRIVER: ${PT_DEPLOY_PUBLISHING_DRIVER:-disabled}
+        THREADS_DRIVER: ${PT_DEPLOY_THREADS_DRIVER:-disabled}
+        LINKS_PUBLIC_URL: ${PT_DEPLOY_LINKS_URL:?Set the canonical HTTPS redirect URL}
+        OTEL_SDK_DISABLED: 'true'
+    volumes:
+        - hub_storage:/app/storage
+    networks:
+        - pilot
+    read_only: true
+    tmpfs:
+        - /tmp
+    cap_drop:
+        - ALL
+    security_opt:
+        - no-new-privileges:true
+    init: true
+    logging: &bounded-logs
+        driver: json-file
+        options: {max-size: 10m, max-file: "3"}
+
+x-web-health: &web-health
+    test:
+        - CMD-SHELL
+        - >-
+            bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8000;
+            printf "GET /up HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3;
+            read -r status <&3; [[ "$$status" == HTTP/1.*" 200 "* ]]'
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 20s
+
+services:
+    db:
+        image: public.ecr.aws/docker/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        pull_policy: never
+        environment:
+            POSTGRES_DB: profiletailors
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: ${PT_DEPLOY_DB_ADMIN_PASSWORD:?Set a generated hex bootstrap password}
+            PT_PILOT_MIGRATOR_DB_PASSWORD: ${PT_DEPLOY_MIGRATOR_DB_PASSWORD:?Set migration password}
+            PT_PILOT_RUNTIME_DB_PASSWORD: ${PT_DEPLOY_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}
+            PT_PILOT_REDIRECT_DB_PASSWORD: ${PT_DEPLOY_REDIRECT_DB_PASSWORD:?Set redirect password}
+        volumes:
+            - postgres_data:/var/lib/postgresql
+            - type: bind
+              source: ./bootstrap-roles.sql
+              target: /docker-entrypoint-initdb.d/10-bootstrap-roles.sql
+              read_only: true
+              bind:
+                  create_host_path: false
+        networks:
+            - pilot
+        healthcheck:
+            test:
+                - CMD-SHELL
+                - >-
+                    PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U postgres -d profiletailors -Atc
+                    "SELECT count(*) = 3 FROM pg_roles WHERE rolname IN ('pt_migrator','pt_runtime','pt_redirect')
+                    AND rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb
+                    AND NOT rolreplication AND NOT rolbypassrls" | grep -qx t
+            interval: 5s
+            timeout: 5s
+            retries: 20
+        restart: unless-stopped
+        logging: *bounded-logs
+
+    migrate:
+        <<: *hub
+        command: [migrate, --force]
+        environment:
+            <<: *runtime-env
+            DATABASE_URL: postgres://pt_migrator:${PT_DEPLOY_MIGRATOR_DB_PASSWORD:?Set migration password}@db:5432/profiletailors
+        depends_on:
+            db:
+                condition: service_healthy
+
+    grant-runtime:
+        image: public.ecr.aws/docker/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        pull_policy: never
+        user: '70:70'
+        entrypoint: [psql]
+        command: [-X, --set=ON_ERROR_STOP=1, --single-transaction, --file=/pilot-sql/grant-runtime.sql]
+        environment:
+            PGHOST: db
+            PGDATABASE: profiletailors
+            PGUSER: pt_migrator
+            PGPASSWORD: ${PT_DEPLOY_MIGRATOR_DB_PASSWORD:?Set migration password}
+        volumes:
+            - type: bind
+              source: ./grant-runtime.sql
+              target: /pilot-sql/grant-runtime.sql
+              read_only: true
+              bind:
+                  create_host_path: false
+        networks:
+            - pilot
+        read_only: true
+        tmpfs:
+            - /tmp
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        logging: *bounded-logs
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+
+    web:
+        <<: *hub
+        networks:
+            pilot: {}
+            ingress:
+                aliases: [profile-tailors-web]
+        depends_on:
+            grant-runtime:
+                condition: service_completed_successfully
+        healthcheck: *web-health
+        restart: unless-stopped
+
+    worker:
+        <<: *hub
+        command: [queue:work, --sleep=1]
+        environment:
+            <<: *runtime-env
+            RESEND_API_KEY: ${PT_DEPLOY_RESEND_API_KEY:?Set only the dedicated sending-only Resend credential}
+        networks:
+            - pilot
+            - mail-egress
+        depends_on:
+            grant-runtime:
+                condition: service_completed_successfully
+        restart: unless-stopped
+
+    scheduler:
+        <<: *hub
+        command: [schedule:work]
+        depends_on:
+            grant-runtime:
+                condition: service_completed_successfully
+        restart: unless-stopped
+
+    redirect:
+        image: ${PT_DEPLOY_LINKS_IMAGE:?Set the verified immutable redirect image}
+        pull_policy: never
+        environment:
+            <<: *runtime-env
+            APP_URL: ${PT_DEPLOY_LINKS_URL:?Set the canonical HTTPS redirect URL}
+            APP_KEY: ${PT_DEPLOY_REDIRECT_APP_KEY:?Set an independently generated redirect key}
+            DATABASE_URL: postgres://pt_redirect:${PT_DEPLOY_REDIRECT_DB_PASSWORD:?Set redirect password}@db:5432/profiletailors
+            SESSION_DRIVER: memory
+            DB_CACHE_TABLE: redirect_state.cache
+            DB_CACHE_LOCK_TABLE: redirect_state.cache_locks
+        networks:
+            pilot: {}
+            ingress:
+                aliases: [profile-tailors-redirect]
+        read_only: true
+        tmpfs:
+            - /tmp
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        init: true
+        logging: *bounded-logs
+        depends_on:
+            grant-runtime:
+                condition: service_completed_successfully
+        healthcheck: *web-health
+        restart: unless-stopped
+
+volumes:
+    postgres_data:
+    hub_storage:
+
+networks:
+    pilot:
+        internal: true
+    # Only web and redirect are on this private ingress. Attach the proxy explicitly.
+    ingress:
+        name: ${PT_DEPLOY_INGRESS_NETWORK:?Set a unique private ingress network name}
+        internal: true
+    # Only the account mail worker has outbound network connectivity. No ports.
+    mail-egress:
+        driver: bridge

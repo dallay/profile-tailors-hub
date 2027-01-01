@@ -78,6 +78,11 @@ fn classify_error(error: &laravel::Error) -> MailError {
 
 impl Mailer for LaravelMailer {
     async fn deliver(&self, outbound: OutboundMessage, mode: DeliveryMode) -> Result<MailReceipt, MailError> {
+        // Final transport boundary: the platform's transactional mailer is not enabled for
+        // newsletter delivery during an account-only deployment.
+        if !super::delivery_enabled() {
+            return Err(MailError::Rejected);
+        }
         let config = laravel::config();
         let OutboundMessage {
             workspace_id,
