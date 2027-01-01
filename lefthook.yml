@@ -31,9 +31,14 @@ pre-commit:
                 - ".yamllint"
                 - ".coderabbit.yaml"
                 - ".github/ISSUE_TEMPLATE/*.yml"
+                - ".github/actions/*/action.yml"
+                - ".github/ci-impact.yml"
                 - ".github/workflows/*.yml"
                 - "codecov.yml"
                 - "compose.yaml"
+                - "infra/*.{yml,yaml}"
+                - "infra/**/*.{yml,yaml}"
+                - "infra/monitoring/configs/prometheus/targets/hub.yml.example"
                 - "lefthook.yml"
                 - "pnpm-workspace.yaml"
         github-actions:
@@ -49,7 +54,7 @@ pre-push:
         backend-tests:
             run: sh scripts/test-rust.sh cargo test
         frontend-tests:
-            run: pnpm test
+            run: pnpm run test:workspace
         frontend-types:
             run: pnpm run types:check
 

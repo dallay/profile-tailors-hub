@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const { columns, dropIndex, moveIdea, placementBefore, stepBefore } =
-    await import('../../resources/js/features/ideas/domain/board.ts');
+    await import('../../resources/js/modules/ideas/domain/board.ts');
 
 const idea = (id, groupId, tagIds = []) => ({ id, groupId, tagIds });
 const ids = (list) => list.map((item) => item.id);

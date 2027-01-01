@@ -19,7 +19,7 @@ without the critical function allowlist. Locally, the equivalent is:
 
 ```sh
 cargo mutants --jobs 1 --no-config \
-  --file src/identity/domain.rs --file src/workspaces/domain.rs \
+  --file apps/hub/src/identity/domain.rs --file apps/hub/src/workspaces/domain.rs \
   --cargo-arg=--lib --cargo-arg=--locked
 ```
 

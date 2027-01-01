@@ -48,12 +48,14 @@ frontend that uses shadcn-vue components.
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — SQL migrations.
-- `resources/js/features/<domain>/` — Frontend code by business domain (`auth`, later `social`,
-  `newsletters`, `links`, …): `pages/` (Inertia pages, rendered as `<domain>/<Page>`),
-  `components/`, `composables/`, `domain/` (framework-free logic) and `i18n/<locale>.json`.
+- `resources/js/modules/<module>/` — Frontend code by business domain (`auth`, `social`, `ideas`,
+  …), in layers: `domain/` (plain TypeScript rules and types), `application/` (composables and use
+  cases), `infrastructure/` (adapters to the server, browser and libraries) and `presentation/`
+  (`pages/`, rendered as `<module>/<Page>`, `components/` and `i18n/<locale>.json`). See
+  `docs/architecture/frontend-modules.md`.
 - `resources/js/shared/` — Frontend code every domain uses: i18n setup, page resolution. UI
   primitives stay in `resources/js/components/ui/` (shadcn-vue).
-- `resources/js/pages/`, `components/`, `lib/` — Code not yet moved into a feature. Move a domain
+- `resources/js/pages/`, `components/`, `lib/` — Code not yet moved into a module. Move a domain
   whole when you rework it; don't add new domain code here.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
@@ -69,6 +71,8 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   `laravel migrate`) from `apps/hub`, or `pnpm hub <command>` from the workspace root
 - Lint Rust: `cargo clippy --all-targets`
 - Format Rust: `cargo fmt`
+- Run frontend tests across all workspace packages (hub, marketing, and shared-web):
+  `pnpm run test:workspace` (or `just test-frontend` / `make test-frontend`; hub-only: `pnpm test`)
 - Typecheck frontend (hub and marketing): `pnpm types:check` (targeted marketing check: `pnpm --filter marketing check`)
 - Lint/format frontend: `pnpm check` / `pnpm check:fix`
 - Build frontend assets: `pnpm build` (or `pnpm build:ssr` for SSR)
@@ -103,14 +107,18 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and
   shallow structure over layers of indirection (no speculative repositories or abstract wrappers).
   Use comments sparingly—only for a non-obvious _why_, never to narrate what the code does.
-- Put frontend code in its domain's `features/<domain>/` folder, using only `pages/`, `components/`,
-  `composables/`, `domain/` and `i18n/`. A feature never imports another feature; what two features
-  share moves to `shared/`. **Why**: The folder tree says what the product does, and a domain can
-  change without touching the others.
-  Enforced by: node --test · conventions::features_hold_only_known_folders
-  Enforced by: node --test · conventions::features_do_not_import_each_other
-- Write user-facing copy as vue-i18n keys (`t('auth.login.forgotPassword')`) in the feature's
-  `i18n/<locale>.json`, one file per locale with the same keys. Never add inline
+- Put frontend code in its domain's `modules/<module>/` folder, in the layers `domain/`,
+  `application/`, `infrastructure/` and `presentation/` (`pages/`, `components/`, `i18n/`).
+  Dependencies point inward: domain imports nothing from the app or any package, application uses
+  only domain, and presentation may use all three. A module never imports another module; what two
+  modules share moves to `shared/`. **Why**: The folder tree says what the product does, a domain
+  can change without touching the others, and its rules stay testable without Vue or a browser.
+  Enforced by: node --test · conventions::modules_hold_only_their_layers
+  Enforced by: node --test · conventions::modules_do_not_import_each_other
+  Enforced by: node --test · conventions::layers_depend_only_inward
+  Enforced by: node --test · conventions::domain_stays_plain_typescript
+- Write user-facing copy as vue-i18n keys (`t('auth.login.forgotPassword')`) in the module's
+  `presentation/i18n/<locale>.json`, one file per locale with the same keys. Never add inline
   `t('English', 'Español')` copy; the files that still have it may only lose it. Adding a language
   means a `<locale>.json` beside each message file, the code in `shared/i18n/locales.ts`, and the
   same list in `resources/views/app.html`. **Why**: Translators work in one file per language, and

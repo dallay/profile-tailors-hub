@@ -28,7 +28,7 @@ async fn publishing_is_private_and_scheduled_delivery_is_idempotent(app: Applica
         .await
         .assert_not_found();
     let page = app.get(&root).acting_as(&owner).await;
-    // The page lives in features/social, outside the pages directory the Inertia assertion knows.
+    // The page lives under modules/, outside the pages directory the Inertia assertion knows.
     assert!(page.text().contains(r#""component":"social\/Publishing""#));
     page.assert_inertia().has("posts");
     app.post(&posts)

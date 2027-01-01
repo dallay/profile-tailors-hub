@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { parse } from '@vue/compiler-sfc';
 
 function template(page) {
-    const source = readFileSync(new URL(`../../resources/js/features/auth/pages/${page}.vue`, import.meta.url), 'utf8');
+    const source = readFileSync(
+        new URL(`../../resources/js/modules/auth/presentation/pages/${page}.vue`, import.meta.url),
+        'utf8',
+    );
     const { descriptor, errors } = parse(source);
     assert.deepEqual(errors, []);
     return descriptor.template.content.replace(/\s+/g, ' ');

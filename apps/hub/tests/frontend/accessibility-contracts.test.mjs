@@ -48,7 +48,7 @@ test('calendar month and year selectors have localized accessible names', () => 
 });
 
 test('hidden media upload input is associated with its visible label', () => {
-    const mediaLibrary = source('../../resources/js/features/social/components/MediaLibrary.vue');
+    const mediaLibrary = source('../../resources/js/modules/social/presentation/components/MediaLibrary.vue');
 
     assert.match(mediaLibrary, /:id="uploadInputId"/);
     assert.match(mediaLibrary, /:for="uploadInputId"/);
@@ -109,13 +109,13 @@ test('newsletter controls expose explicit accessible names', () => {
         assert.ok(label?.[0].includes(`id="${labelId}"`), `${id} should reference its visible label`);
     }
 
-    const preferences = source('../../resources/js/features/social/components/PublishingPreferences.vue');
+    const preferences = source('../../resources/js/modules/social/presentation/components/PublishingPreferences.vue');
     assert.match(preferences, /<FieldLabel\s+id="posting-time-zone-label"\s+for="posting-time-zone"/);
     assert.match(preferences, /id="posting-time-zone"[\s\S]*?aria-labelledby="posting-time-zone-label"/);
 });
 
 test('posting schedule add buttons use unique IDs and focus the visible button on errors', () => {
-    const preferences = source('../../resources/js/features/social/components/PublishingPreferences.vue');
+    const preferences = source('../../resources/js/modules/social/presentation/components/PublishingPreferences.vue');
     const buttonIds = [...preferences.matchAll(/\bid="(add-posting-slot[^"]*)"/g)].map(([, id]) => id);
 
     assert.deepEqual(buttonIds, ['add-posting-slot-empty', 'add-posting-slot']);
@@ -408,7 +408,7 @@ test('marketing templates and styles bind CTAs and focus rings to brand-action a
 });
 
 test('month calendar cells use opaque surface backgrounds over the grid border container', () => {
-    const cell = source('../../resources/js/features/social/components/MonthDayCell.vue');
+    const cell = source('../../resources/js/modules/social/presentation/components/MonthDayCell.vue');
 
     assert.match(cell, /inCurrentMonth && 'bg-background'/);
     assert.match(cell, /!inCurrentMonth && 'bg-muted'/);
@@ -463,7 +463,7 @@ test('sidebar primitives expose expanded state and controls linkage without perm
 });
 
 test('weekly publishing calendar exposes ARIA grid roles and forced-colors-safe inset focus ring', () => {
-    const calendar = source('../../resources/js/features/social/components/PublishingWeekCalendar.vue');
+    const calendar = source('../../resources/js/modules/social/presentation/components/PublishingWeekCalendar.vue');
 
     assert.match(calendar, /<table\b[^>]*\brole="grid"/);
     assert.match(calendar, /<thead\b[^>]*\brole="rowgroup"/);
