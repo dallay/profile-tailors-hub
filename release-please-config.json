@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.13.1/schemas/config.json",
-  "bootstrap-sha": "c7a211724c9d949fef532181c6edcd8ca49224fb",
+  "bootstrap-sha": "91e60efb0f3840d95edfcc90dfdde317f12efac1",
   "include-component-in-tag": true,
   "include-v-in-tag": true,
   "separate-pull-requests": false,

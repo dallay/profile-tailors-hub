@@ -1,0 +1,153 @@
+name: Publish private deployment ref
+
+on:
+    workflow_run:
+        workflows: [CI, Verify Docker Compose, Domain mutation tests, Stress testing]
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: profile-tailors-private-promotion
+    cancel-in-progress: false
+
+jobs:
+    verify:
+        name: Verify reviewed promotion and main CI
+        if: >-
+            github.repository == 'dallay/profile-tailors-hub' && github.ref == 'refs/heads/main' &&
+            vars.PROFILE_TAILORS_PRIVATE_PROMOTION_ENABLED == 'true' &&
+            (github.event_name == 'workflow_dispatch' ||
+            (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+             github.event.workflow_run.head_branch == 'main' &&
+             github.event.workflow_run.head_repository.full_name == github.repository))
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            actions: read
+            contents: read
+            pull-requests: read
+        outputs:
+            candidate: ${{ steps.gate.outputs.candidate }}
+            main_sha: ${{ steps.gate.outputs.main_sha }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: refs/heads/main
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: Require exact reviewed immutable promotion
+              id: gate
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  EVENT_MAIN: ${{ github.event.workflow_run.head_sha || github.sha }}
+              run: |
+                  set -euo pipefail
+                  main_sha="$(git rev-parse HEAD)"
+                  [[ "$main_sha" == "$EVENT_MAIN" ]] || exit 0
+                  [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$main_sha" ]] || exit 0
+                  candidate="$(git log -1 --first-parent --format=%H -- infra/deploy/compose.yaml)"
+                  [[ "$candidate" =~ ^[0-9a-f]{40}$ ]] || exit 1
+                  base="$(git rev-parse "$candidate^1")"
+                  if [[ "$(python3 infra/deploy/promote-release.py --promotion-only "$base" "$candidate")" != true ]]; then
+                      echo 'Latest Compose change is not an immutable promotion.'
+                      exit 0
+                  fi
+                  gh api "repos/$GITHUB_REPOSITORY/commits/$candidate/pulls" |
+                      jq -e --arg sha "$candidate" --arg repo "$GITHUB_REPOSITORY" '
+                          any(.[]; .merge_commit_sha == $sha and .merged_at != null and .base.ref == "main" and
+                              .head.repo.full_name == $repo and (.head.ref | startswith("automation/promote-core-v")) and
+                              .user.login == "dallay-bot[bot]" and .user.id == 172063952 and .user.type == "Bot")
+                      ' >/dev/null
+                  verify_ci() {
+                      local sha="$1"
+                      gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+                          -f head_sha="$sha" -f event=push -f branch=main -f per_page=100 |
+                          jq -e --arg sha "$sha" '
+                              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] as $runs |
+                              [".github/workflows/ci.yml", ".github/workflows/verify-compose.yml",
+                               ".github/workflows/mutations.yml", ".github/workflows/stress.yml"] |
+                              all(.[]; . as $path | ($runs | map(select(.path == $path)) | max_by(.id)) |
+                                  .status == "completed" and .conclusion == "success")
+                          ' >/dev/null
+                  }
+                  if ! verify_ci "$main_sha" || ! verify_ci "$candidate"; then
+                      echo 'Waiting for all exact reviewed CI runs.'
+                      exit 0
+                  fi
+                  if git show-ref --verify --quiet refs/remotes/origin/deploy/private-hub; then
+                      old="$(git rev-parse refs/remotes/origin/deploy/private-hub)"
+                      [[ "$old" != "$candidate" ]] || exit 0
+                      git merge-base --is-ancestor "$old" "$candidate" || exit 1
+                  fi
+                  printf 'candidate=%s\nmain_sha=%s\n' "$candidate" "$main_sha" >> "$GITHUB_OUTPUT"
+
+    advance:
+        name: Advance protected private deployment ref
+        needs: verify
+        if: needs.verify.outputs.candidate != '' && vars.PROFILE_TAILORS_PRIVATE_PROMOTION_ENABLED == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        environment: release-control
+        permissions:
+            actions: read
+            contents: read
+        steps:
+            - name: Recheck main and candidate CI immediately before acquiring write permission
+              id: fresh
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  CANDIDATE: ${{ needs.verify.outputs.candidate }}
+                  MAIN_SHA: ${{ needs.verify.outputs.main_sha }}
+              run: |
+                  set -euo pipefail
+                  [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$MAIN_SHA" ]] || exit 0
+                  for sha in "$CANDIDATE" "$MAIN_SHA"; do
+                      gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+                          -f head_sha="$sha" -f event=push -f branch=main -f per_page=100 |
+                          jq -e --arg sha "$sha" '
+                              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] as $runs |
+                              [".github/workflows/ci.yml", ".github/workflows/verify-compose.yml",
+                               ".github/workflows/mutations.yml", ".github/workflows/stress.yml"] |
+                              all(.[]; . as $path | ($runs | map(select(.path == $path)) | max_by(.id)) |
+                                  .status == "completed" and .conclusion == "success")
+                          ' >/dev/null || exit 0
+                  done
+                  echo 'ready=true' >> "$GITHUB_OUTPUT"
+            - name: Generate scoped GitHub App token
+              if: steps.fresh.outputs.ready == 'true'
+              id: app-token
+              uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+              with:
+                  client-id: ${{ vars.APP_CLIENT_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  owner: ${{ github.repository_owner }}
+                  repositories: profile-tailors-hub
+                  permission-contents: write
+            - name: Fast-forward only the dedicated deployment ref
+              if: steps.fresh.outputs.ready == 'true'
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  CANDIDATE: ${{ needs.verify.outputs.candidate }}
+              run: |
+                  set -euo pipefail
+                  ref="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/deploy/private-hub" |
+                      jq -er 'map(select(.ref == "refs/heads/deploy/private-hub")) | if length == 1 then .[0].object.sha else "" end')"
+                  if [[ "$ref" == "$CANDIDATE" ]]; then exit 0; fi
+                  # No force update: GitHub itself rejects rewinds or a concurrent newer promotion.
+                  if [[ -z "$ref" ]]; then
+                      gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                          -f ref=refs/heads/deploy/private-hub -f sha="$CANDIDATE" >/dev/null
+                  else
+                      gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/deploy/private-hub" \
+                          -f sha="$CANDIDATE" -F force=false >/dev/null
+                  fi
+                  test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy/private-hub" --jq .object.sha)" = "$CANDIDATE"
+                  echo 'Verified deployment ref advanced. No deployment request was sent.'
