@@ -69,6 +69,7 @@ pub(crate) async fn index(author: Author, file: uuid::Uuid) -> laravel::Result<V
             .query(
                 "SELECT d.id,d.name,d.provider,d.credit_name,
                 (SELECT count(*) FROM post_media m WHERE m.media_id=d.id)
+                  + (SELECT count(*) FROM post_thread_item_media m WHERE m.media_id=d.id)
                   + (SELECT count(*) FROM idea_media m WHERE m.media_id=d.id) AS posts
              FROM media_files f JOIN media_files d
                 ON d.workspace_id=f.workspace_id AND d.digest=f.digest
@@ -109,6 +110,9 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
                 "SELECT EXISTS(SELECT FROM publications d JOIN posts p ON p.id=d.post_id
                  WHERE d.state='publishing' AND (p.media_id=ANY(string_to_array($1,',')::uuid[])
                     OR EXISTS(SELECT FROM post_media m WHERE m.post_id=p.id
+                        AND m.media_id=ANY(string_to_array($1,',')::uuid[]))
+                    OR EXISTS(SELECT FROM post_thread_item_media m
+                        WHERE m.post_id=p.id
                         AND m.media_id=ANY(string_to_array($1,',')::uuid[]))))",
             )
             .bind(&others_list)
@@ -117,11 +121,12 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
         if sending == Some(true) {
             return Err(laravel::abort(409));
         }
-        let statements: [&'static str; 11] = [
+        let statements: [&'static str; 14] = [
             // Someone editing one of these posts holds the old ids; a new revision makes their
             // save a conflict to reload instead of a missing image.
             concat!("UPDATE posts SET revision=revision+1 WHERE workspace_id=$2 AND $3::uuid IS NOT NULL AND (media_id=ANY(", ids!(), ")
-                    OR id IN (SELECT post_id FROM post_media WHERE media_id=ANY(", ids!(), ")))"),
+                    OR id IN (SELECT post_id FROM post_media WHERE media_id=ANY(", ids!(), "))
+                    OR id IN (SELECT post_id FROM post_thread_item_media WHERE media_id=ANY(", ids!(), ")))"),
             // A post that shows the kept file and a copy keeps only the kept one.
             concat!("DELETE FROM post_media m WHERE m.workspace_id=$2 AND m.media_id=ANY(", ids!(), ")
                     AND EXISTS(SELECT FROM post_media k WHERE k.post_id=m.post_id AND k.media_id=$3)"),
@@ -130,6 +135,13 @@ pub(crate) async fn merge(author: Author, keep: uuid::Uuid) -> laravel::Result<u
                     AND EXISTS(SELECT FROM post_media e WHERE e.post_id=m.post_id
                         AND e.media_id=ANY(", ids!(), ") AND e.position<m.position AND $3::uuid IS NOT NULL)"),
             concat!("UPDATE post_media SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
+            // Thread item images merge the same way as post_media.
+            concat!("DELETE FROM post_thread_item_media m WHERE m.workspace_id=$2 AND m.media_id=ANY(", ids!(), ")
+                    AND EXISTS(SELECT FROM post_thread_item_media k WHERE k.post_id=m.post_id AND k.item_position=m.item_position AND k.media_id=$3)"),
+            concat!("DELETE FROM post_thread_item_media m WHERE m.workspace_id=$2 AND m.media_id=ANY(", ids!(), ")
+                    AND EXISTS(SELECT FROM post_thread_item_media e WHERE e.post_id=m.post_id AND e.item_position=m.item_position
+                        AND e.media_id=ANY(", ids!(), ") AND e.position<m.position AND $3::uuid IS NOT NULL)"),
+            concat!("UPDATE post_thread_item_media SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
             concat!("UPDATE posts SET media_id=$3 WHERE workspace_id=$2 AND media_id=ANY(", ids!(), ")"),
             // Ideas keep their images the same way, so deleting a copy never empties one.
             concat!("UPDATE ideas SET revision=revision+1 WHERE workspace_id=$2 AND $3::uuid IS NOT NULL

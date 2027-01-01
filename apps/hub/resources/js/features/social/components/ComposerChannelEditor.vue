@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import ChannelAvatar from '@/features/social/components/ChannelAvatar.vue';
 import ComposerEditor from '@/features/social/components/ComposerEditor.vue';
-import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
+import ComposerThreadEditor from '@/features/social/components/ComposerThreadEditor.vue';
+import { channelDisplayName, type ChannelEvaluation, type ThreadDraftItem } from '@/features/social/domain/composer';
 import type { PreviewAuthor } from '@/features/social/domain/preview';
 
 const props = defineProps<{
@@ -20,7 +21,12 @@ const props = defineProps<{
     /** Images are still uploading into this post, so it cannot drop its own copy yet. */
     uploading?: boolean;
 }>();
-const emit = defineEmits<{ body: [value: string]; media: [ids: string[]]; reset: [] }>();
+const emit = defineEmits<{
+    body: [value: string];
+    media: [ids: string[]];
+    threadItems: [items: ThreadDraftItem[]];
+    reset: [];
+}>();
 const { t } = useI18n();
 
 const name = computed(() => channelDisplayName(props.evaluation.network));
@@ -48,7 +54,19 @@ const mediaIds = computed({ get: () => props.evaluation.mediaIds, set: (ids: str
                 {{ t('social.composer.resetChannel') }}
             </Button>
         </header>
+        <ComposerThreadEditor
+            v-if="evaluation.network === 'threads'"
+            :author="author"
+            :csrf="csrf"
+            :editable="editable"
+            :evaluation="evaluation"
+            :invalidate="invalidate"
+            :media-base="mediaBase"
+            :unsplash="unsplash"
+            @update:items="(items) => emit('threadItems', items)"
+        />
         <ComposerEditor
+            v-else
             v-model:media-ids="mediaIds"
             v-model:text="body"
             :count-id="`post-text-count-${evaluation.network}`"

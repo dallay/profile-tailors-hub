@@ -70,6 +70,21 @@
         "mediaOver": "{network} takes up to {max} image. Remove some here. | {network} takes up to {max} images. Remove some here.",
         "editChannel": "Edit the {network} post",
         "emptyChannel": "No text yet",
+        "thread": {
+            "add": "Add to thread",
+            "postLabel": "Thread post {index} of {total}",
+            "placeholder": "Start a thread…",
+            "replyPlaceholder": "Add another post to your thread…",
+            "moveUp": "Move post {index} up",
+            "moveDown": "Move post {index} down",
+            "remove": "Remove post {index}",
+            "drag": "Drag to reorder post {index}",
+            "count": "{count} post | {count} posts",
+            "limitReached": "Maximum of {max} posts per thread",
+            "reconnectTitle": "Reconnect Threads to publish multi-post threads",
+            "reconnectDescription": "Your current Threads connection doesn't include reply permissions. Reconnect to publish or schedule a multi-post thread, or save this as a draft.",
+            "reconnectAction": "Reconnect Threads"
+        },
         "errors": {
             "authorOnly": "Only its author can send this post, and only its author or an owner can cancel or delete it."
         }
@@ -106,7 +121,8 @@
             "seeLess": "see less",
             "createdByYou": "You created this",
             "createdBy": "Created by {author}",
-            "edit": "Edit"
+            "edit": "Edit",
+            "threadCount": "Thread · {count} posts"
         },
         "preview": {
             "yourProfile": "Your {network} profile",

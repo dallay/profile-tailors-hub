@@ -39,6 +39,12 @@ const { t } = useI18n();
                 :author="authorFor(evaluation)"
                 :evaluation="evaluation"
                 :images="evaluation.mediaIds.map((id) => `${mediaBase}/${id}`)"
+                :thread-items="
+                    evaluation.threadItems?.map((item) => ({
+                        body: item.body,
+                        images: item.mediaIds.map((id) => `${mediaBase}/${id}`),
+                    }))
+                "
                 :when="when"
             />
             <div

@@ -22,6 +22,9 @@ pub enum Outcome {
     Uncertain,
 }
 
+/// Maximum ordered items allowed in a single Threads chain.
+pub const MAX_THREAD_ITEMS: usize = 20;
+
 /// What a network accepts from the composer. The page receives the same values the server
 /// validates with, so the client never guesses a limit.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -32,6 +35,7 @@ pub struct Capability {
     /// Characters are Unicode scalar values (`[...text].length` in JavaScript), not UTF-16 units.
     pub character_count: &'static str,
     pub max_media: usize,
+    pub max_thread_items: usize,
     pub media_types: &'static [&'static str],
     pub max_media_bytes: u64,
     pub max_media_pixels: u32,
@@ -50,6 +54,7 @@ pub fn capability(threads: bool) -> Capability {
         character_count: "unicode_scalar_values",
         // LinkedIn multi-image posts and Threads carousels both hold up to 20 images.
         max_media: 20,
+        max_thread_items: if threads { MAX_THREAD_ITEMS } else { 1 },
         media_types: &crate::media::TYPES,
         max_media_bytes: crate::media::MAX_BYTES,
         max_media_pixels: crate::media::MAX_PIXELS,

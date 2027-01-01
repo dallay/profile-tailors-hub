@@ -30,6 +30,22 @@ pub(crate) struct Author {
 }
 
 #[laravel::input]
+pub(crate) struct ThreadItemInput {
+    pub body: String,
+    pub media_ids: Option<Vec<uuid::Uuid>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ListedThreadItem {
+    pub position: i16,
+    pub body: String,
+    pub media_ids: Vec<uuid::Uuid>,
+    pub state: String,
+    pub external_id: Option<String>,
+    pub error: Option<String>,
+}
+
+#[laravel::input]
 #[validate(authenticated)]
 pub(crate) struct Edit {
     pub action: String,
@@ -41,6 +57,8 @@ pub(crate) struct Edit {
     body: Option<String>,
     /// The post's images, in the order they are shown.
     media_ids: Option<Vec<uuid::Uuid>>,
+    /// Ordered thread items for Threads posts; item 0 stays synchronized with `body` and `media_ids`.
+    thread_items: Option<Vec<ThreadItemInput>>,
     due: Option<i64>,
     zone: Option<String>,
     /// The account to send through; the caller's own private account for the channel when absent.
@@ -63,6 +81,8 @@ pub(crate) struct Hold {
 pub(crate) struct ChannelSummary {
     pub network: &'static str,
     pub connected: bool,
+    /// Whether the resolved account has permission to publish chained replies on this channel.
+    pub supports_replies: bool,
     /// The account the reader's posts on this channel go out through unless they pick another.
     pub account: Option<uuid::Uuid>,
     /// Whether the reader may change that account's posting schedule.
@@ -185,6 +205,7 @@ pub(crate) struct Listed {
 pub(crate) struct Entry {
     #[serde(flatten)]
     post: Listed,
+    thread_items: Vec<ListedThreadItem>,
     mine: bool,
     can_delete: bool,
     can_publish: bool,
@@ -206,7 +227,13 @@ impl Listed {
 impl Entry {
     /// `shared` says whether the reader may publish through a shared account on this channel: the
     /// only way a teammate's post goes out.
-    pub(super) fn new(access: Access, actor: uuid::Uuid, post: Listed, shared: bool) -> Self {
+    pub(super) fn new(
+        access: Access,
+        actor: uuid::Uuid,
+        post: Listed,
+        thread_items: Vec<ListedThreadItem>,
+        shared: bool,
+    ) -> Self {
         let row = Row::stored(post.created_by, &post.visibility);
         let mine = post.created_by == actor;
         Self {
@@ -216,6 +243,7 @@ impl Entry {
             // Whoever scheduled a post may take it back off the account, as its author may.
             can_cancel: access.allows(Action::CancelPost, row) || post.scheduled_by == Some(actor),
             post,
+            thread_items,
         }
     }
 }
@@ -297,9 +325,11 @@ impl Author {
             (Schedule::default(), Vec::new(), Vec::new())
         };
         let schedule_editable = account.is_none_or(|account| access.allows(Action::EditSchedule, account.grant.row()));
+        let supports_replies = account.is_none_or(Account::supports_replies);
         Ok(ChannelSummary {
             network: self.network(),
             connected,
+            supports_replies,
             account: account.map(|account| account.id),
             schedule_editable,
             driver: driver(self.threads),
@@ -520,12 +550,43 @@ impl Author {
         access: Access,
         (id, post): (uuid::Uuid, Row),
         input: &Edit,
-        (state, account): (&str, Option<&Account>),
+        (previous, state, account): (&str, &str, Option<&Account>),
     ) -> laravel::Result<()> {
-        let body = input.body.as_deref().unwrap_or("").trim();
-        if !capability(self.threads).accepts_text(body) {
-            return Err(laravel::abort(422));
-        }
+        let cap = capability(self.threads);
+        let items: Vec<(String, Vec<uuid::Uuid>)> = match input.thread_items.as_deref() {
+            Some(raw_items) if !raw_items.is_empty() => {
+                if (!self.threads && raw_items.len() > 1) || raw_items.len() > cap.max_thread_items {
+                    return Err(laravel::abort(422));
+                }
+                let mut normalized = Vec::with_capacity(raw_items.len());
+                for item in raw_items {
+                    let trimmed = item.body.trim();
+                    if !cap.accepts_text(trimmed) {
+                        return Err(laravel::abort(422));
+                    }
+                    let media_ids = item.media_ids.as_deref().unwrap_or_default();
+                    let unique: std::collections::HashSet<_> = media_ids.iter().collect();
+                    if media_ids.len() > cap.max_media || unique.len() != media_ids.len() {
+                        return Err(laravel::abort(422));
+                    }
+                    normalized.push((trimmed.to_owned(), media_ids.to_vec()));
+                }
+                normalized
+            }
+            Some(_) => return Err(laravel::abort(422)),
+            None => {
+                let body = input.body.as_deref().unwrap_or("").trim();
+                if !cap.accepts_text(body) {
+                    return Err(laravel::abort(422));
+                }
+                let images = input.media_ids.as_deref().unwrap_or_default();
+                let unique: std::collections::HashSet<_> = images.iter().collect();
+                if images.len() > cap.max_media || unique.len() != images.len() {
+                    return Err(laravel::abort(422));
+                }
+                vec![(body.to_owned(), images.to_vec())]
+            }
+        };
         let due = match state {
             "scheduled" => Some(
                 input
@@ -544,6 +605,13 @@ impl Author {
         } else {
             None
         };
+        if self.threads
+            && due.is_some()
+            && items.len() > 1
+            && account.is_some_and(|account| !account.supports_replies())
+        {
+            invalid!(threads => "Reconnect Threads to grant reply permissions before publishing or scheduling a multi-post thread.");
+        }
         let account = target.and(account);
         let publisher = account.map(|_| self.user);
         let (account, subject) = account.map(|account| (account.id, account.subject.clone())).unzip();
@@ -556,20 +624,25 @@ impl Author {
         if valid.is_none() {
             return Err(laravel::abort(422));
         }
-        let images = input.media_ids.as_deref().unwrap_or_default();
-        let list = images.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
-        let unique: std::collections::HashSet<_> = images.iter().collect();
-        if images.len() > capability(self.threads).max_media || unique.len() != images.len() {
-            return Err(laravel::abort(422));
-        }
-        if !images.is_empty() {
+        let all_images: Vec<uuid::Uuid> = items
+            .iter()
+            .flat_map(|(_, media)| media.iter().copied())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !all_images.is_empty() {
+            let all_list = all_images
+                .iter()
+                .map(uuid::Uuid::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
             let found = tx
                 .query("SELECT created_by,visibility FROM media_files WHERE workspace_id=$1 AND id=ANY(string_to_array($2,',')::uuid[]) FOR SHARE")
                 .bind(self.workspace)
-                .bind(&list)
+                .bind(&all_list)
                 .select()
                 .await?;
-            if found.len() != images.len() {
+            if found.len() != all_images.len() {
                 return Err(laravel::abort(404));
             }
             for found in found {
@@ -582,11 +655,17 @@ impl Author {
                 }
             }
         }
+        let (root_body, root_images) = &items[0];
+        let root_list = root_images
+            .iter()
+            .map(uuid::Uuid::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
         // `media_id` keeps the cover image for a rollback to the single-image release.
         tx.query("UPDATE posts SET body=$1,revision=revision+1,media_id=$3,updated_by=$4 WHERE id=$2")
-            .bind(body)
+            .bind(root_body)
             .bind(id)
-            .bind(images.first().copied())
+            .bind(root_images.first().copied())
             .bind(self.user)
             .statement()
             .await?;
@@ -594,18 +673,84 @@ impl Author {
             .bind(id)
             .statement()
             .await?;
-        if !images.is_empty() {
+        if !root_images.is_empty() {
             tx.query(
                 "INSERT INTO post_media(post_id,workspace_id,media_id,position)
                  SELECT $1,$2,media::uuid,(position-1)::smallint FROM unnest(string_to_array($3,',')) WITH ORDINALITY AS i(media,position)",
             )
             .bind(id)
             .bind(self.workspace)
-            .bind(&list)
+            .bind(&root_list)
             .statement()
             .await?;
         }
-        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=NULL,delivery_target=COALESCE($6,delivery_target),account_id=$8,scheduled_by=$9 WHERE post_id=$7")
+        // Preserve already-published prefix checkpoints when retrying a failed multi-post thread.
+        let preserved = if self.threads && previous == "failed" && items.len() > 1 {
+            load_published_checkpoints(tx, id).await?
+        } else {
+            Vec::new()
+        };
+        tx.query("DELETE FROM post_thread_items WHERE post_id=$1")
+            .bind(id)
+            .statement()
+            .await?;
+        let mut preserved_root_external: Option<String> = None;
+        if self.threads && items.len() > 1 {
+            let mut prefix_intact = true;
+            for (index, (item_body, item_media)) in items.iter().enumerate() {
+                let checkpoint = if prefix_intact {
+                    preserved.get(index).filter(|saved| {
+                        saved.position == index as i16 && &saved.body == item_body && &saved.media_ids == item_media
+                    })
+                } else {
+                    None
+                };
+                if checkpoint.is_none() {
+                    prefix_intact = false;
+                }
+                let (item_state, item_external, item_published_at) = match checkpoint {
+                    Some(saved) => {
+                        if index == 0 {
+                            preserved_root_external = Some(saved.external_id.clone());
+                        }
+                        ("published", Some(saved.external_id.as_str()), saved.published_at)
+                    }
+                    None => ("pending", None, None),
+                };
+                tx.query(
+                    "INSERT INTO post_thread_items(post_id,workspace_id,position,body,state,external_id,published_at)
+                     VALUES($1,$2,$3,$4,$5,$6,$7)",
+                )
+                .bind(id)
+                .bind(self.workspace)
+                .bind(index as i16)
+                .bind(item_body)
+                .bind(item_state)
+                .bind(item_external)
+                .bind(item_published_at)
+                .statement()
+                .await?;
+                if !item_media.is_empty() {
+                    let media_list = item_media
+                        .iter()
+                        .map(uuid::Uuid::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    tx.query(
+                        "INSERT INTO post_thread_item_media(post_id,item_position,workspace_id,media_id,position)
+                         SELECT $1,$2,$3,media::uuid,(position-1)::smallint
+                         FROM unnest(string_to_array($4,',')) WITH ORDINALITY AS i(media,position)",
+                    )
+                    .bind(id)
+                    .bind(index as i16)
+                    .bind(self.workspace)
+                    .bind(&media_list)
+                    .statement()
+                    .await?;
+                }
+            }
+        }
+        tx.query("UPDATE publications SET state=$1,due_at=$2,zone=$3,subject=$4,driver=$5,error=NULL,external_id=$10,delivery_target=COALESCE($6,delivery_target),account_id=$8,scheduled_by=$9 WHERE post_id=$7")
             .bind(state)
             .bind(due)
             .bind(zone)
@@ -615,6 +760,7 @@ impl Author {
             .bind(id)
             .bind(account)
             .bind(publisher)
+            .bind(preserved_root_external)
             .statement()
             .await?;
         Ok(())
@@ -699,7 +845,7 @@ impl Author {
                         .await?;
                 }
                 _ => {
-                    self.write(tx, access, (id, post), &input, (state, account.as_ref()))
+                    self.write(tx, access, (id, post), &input, (&previous, state, account.as_ref()))
                         .await?
                 }
             }
@@ -849,6 +995,8 @@ pub(crate) struct BatchChannel {
     pub account: Option<uuid::Uuid>,
     /// Images for this channel alone; without it the channel uses the batch's shared images.
     pub media_ids: Option<Vec<uuid::Uuid>>,
+    /// Ordered thread items for Threads; ignored/rejected for non-thread channels.
+    pub thread_items: Option<Vec<ThreadItemInput>>,
 }
 
 #[laravel::input]
@@ -902,6 +1050,52 @@ struct PreparedChannel {
     target: Option<&'static str>,
     account: Option<Account>,
     images: Vec<uuid::Uuid>,
+    thread_items: Vec<(String, Vec<uuid::Uuid>)>,
+}
+
+struct PublishedCheckpoint {
+    position: i16,
+    body: String,
+    external_id: String,
+    published_at: Option<i64>,
+    media_ids: Vec<uuid::Uuid>,
+}
+
+async fn load_published_checkpoints(
+    tx: &mut Transaction<'_>,
+    post_id: uuid::Uuid,
+) -> laravel::Result<Vec<PublishedCheckpoint>> {
+    #[derive(FromRow)]
+    struct SavedRow {
+        position: i16,
+        body: String,
+        external_id: String,
+        published_at: Option<i64>,
+        media_ids: Option<String>,
+    }
+    let rows = tx
+        .query(
+            "SELECT i.position,i.body,i.external_id,i.published_at,
+                (SELECT string_agg(m.media_id::text,',' ORDER BY m.position)
+                 FROM post_thread_item_media m
+                 WHERE m.post_id=i.post_id AND m.item_position=i.position) AS media_ids
+             FROM post_thread_items i
+             WHERE i.post_id=$1 AND i.state='published' AND i.external_id IS NOT NULL
+             ORDER BY i.position",
+        )
+        .bind(post_id)
+        .select_as::<SavedRow>()
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| PublishedCheckpoint {
+            position: row.position,
+            body: row.body,
+            external_id: row.external_id,
+            published_at: row.published_at,
+            media_ids: crate::media::ids(row.media_ids),
+        })
+        .collect())
 }
 
 fn push_error(errors: &mut BTreeMap<String, Vec<String>>, key: &str, message: impl Into<String>) {
@@ -956,12 +1150,17 @@ pub(crate) async fn batch_create(
     let action = input.action;
     let shared_body = input.body;
     let shared_images = input.media_ids.unwrap_or_else(|| input.media_id.into_iter().collect());
-    // The images each channel actually attaches: its own list, or the shared one when it has none.
-    // Shared images every channel replaced are not attached anywhere, so they are not checked.
-    let attached: Vec<&Vec<uuid::Uuid>> = channels
-        .iter()
-        .map(|channel| channel.media_ids.as_ref().unwrap_or(&shared_images))
-        .collect();
+    // The images each channel actually attaches (including any Threads reply items).
+    let mut attached: Vec<&[uuid::Uuid]> = Vec::new();
+    for channel in &channels {
+        if let Some(items) = channel.thread_items.as_ref() {
+            for item in items {
+                attached.push(item.media_ids.as_deref().unwrap_or_default());
+            }
+        } else {
+            attached.push(channel.media_ids.as_deref().unwrap_or(&shared_images));
+        }
+    }
     // Every attached image, each once, so one lookup checks them all.
     let images: Vec<uuid::Uuid> = attached
         .iter()
@@ -1047,33 +1246,83 @@ pub(crate) async fn batch_create(
             };
             let net = ch_author.network();
             let cap = capability(threads);
-            let images = channel.media_ids.clone().unwrap_or_else(|| shared_images.clone());
-            if images.len() > cap.max_media {
-                has_validation = true;
-                push_error(
-                    &mut errors,
-                    net,
-                    format!("Attach at most {} images.", cap.max_media),
-                );
-            }
-            let body = channel
-                .body
-                .as_deref()
-                .or(shared_body.as_deref())
-                .unwrap_or("")
-                .trim()
-                .to_owned();
-            if body.is_empty() {
-                has_validation = true;
-                push_error(&mut errors, net, "Enter post text before continuing.");
-            } else if !cap.accepts_text(&body) {
-                has_validation = true;
-                push_error(
-                    &mut errors,
-                    net,
-                    format!("Text exceeds the {}-character limit.", cap.max_characters),
-                );
-            }
+            let (body, images, thread_items) = if let Some(raw_items) = channel.thread_items.as_ref() {
+                if !threads && raw_items.len() > 1 {
+                    has_validation = true;
+                    push_error(&mut errors, net, "Multi-post threads are only supported on Threads.");
+                }
+                if raw_items.is_empty() {
+                    has_validation = true;
+                    push_error(&mut errors, net, "Enter post text before continuing.");
+                } else if raw_items.len() > cap.max_thread_items {
+                    has_validation = true;
+                    push_error(
+                        &mut errors,
+                        net,
+                        format!("Threads supports at most {} posts per thread.", cap.max_thread_items),
+                    );
+                }
+                let mut normalized = Vec::with_capacity(raw_items.len());
+                for (idx, item) in raw_items.iter().enumerate() {
+                    let item_body = item.body.trim().to_owned();
+                    if item_body.is_empty() {
+                        has_validation = true;
+                        push_error(&mut errors, net, format!("Post {} cannot be empty.", idx + 1));
+                    } else if !cap.accepts_text(&item_body) {
+                        has_validation = true;
+                        push_error(
+                            &mut errors,
+                            net,
+                            format!(
+                                "Post {} exceeds the {}-character limit.",
+                                idx + 1,
+                                cap.max_characters
+                            ),
+                        );
+                    }
+                    let item_media = item.media_ids.as_deref().unwrap_or_default();
+                    if item_media.len() > cap.max_media {
+                        has_validation = true;
+                        push_error(
+                            &mut errors,
+                            net,
+                            format!("Post {} can attach at most {} images.", idx + 1, cap.max_media),
+                        );
+                    }
+                    normalized.push((item_body, item_media.to_vec()));
+                }
+                let (root_body, root_images) = normalized.first().cloned().unwrap_or_default();
+                (root_body, root_images, normalized)
+            } else {
+                let images = channel.media_ids.clone().unwrap_or_else(|| shared_images.clone());
+                if images.len() > cap.max_media {
+                    has_validation = true;
+                    push_error(
+                        &mut errors,
+                        net,
+                        format!("Attach at most {} images.", cap.max_media),
+                    );
+                }
+                let body = channel
+                    .body
+                    .as_deref()
+                    .or(shared_body.as_deref())
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned();
+                if body.is_empty() {
+                    has_validation = true;
+                    push_error(&mut errors, net, "Enter post text before continuing.");
+                } else if !cap.accepts_text(&body) {
+                    has_validation = true;
+                    push_error(
+                        &mut errors,
+                        net,
+                        format!("Text exceeds the {}-character limit.", cap.max_characters),
+                    );
+                }
+                (body, images, Vec::new())
+            };
 
             let mut due = match state {
                 "scheduled" if action == "schedule" => match requested_due.filter(|d| *d > current && *d < 253402300800) {
@@ -1131,6 +1380,14 @@ pub(crate) async fn batch_create(
                             has_conflict = true;
                             push_error(&mut errors, net, "You are not allowed to publish through this account.");
                             None
+                        } else if threads && thread_items.len() > 1 && !account.supports_replies() {
+                            has_conflict = true;
+                            push_error(
+                                &mut errors,
+                                net,
+                                "Reconnect Threads to grant reply permissions before publishing or scheduling a multi-post thread.",
+                            );
+                            None
                         } else {
                             Some(account)
                         }
@@ -1181,6 +1438,7 @@ pub(crate) async fn batch_create(
                 target,
                 account,
                 images,
+                thread_items,
             });
         }
 
@@ -1239,6 +1497,34 @@ pub(crate) async fn batch_create(
                 .bind(&post_images)
                 .statement()
                 .await?;
+            }
+            if item.author.threads && item.thread_items.len() > 1 {
+                for (index, (item_body, item_media)) in item.thread_items.iter().enumerate() {
+                    tx.query(
+                        "INSERT INTO post_thread_items(post_id,workspace_id,position,body,state)
+                         VALUES($1,$2,$3,$4,'pending')",
+                    )
+                    .bind(id)
+                    .bind(workspace)
+                    .bind(index as i16)
+                    .bind(item_body)
+                    .statement()
+                    .await?;
+                    if !item_media.is_empty() {
+                        let media_list = item_media.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>().join(",");
+                        tx.query(
+                            "INSERT INTO post_thread_item_media(post_id,item_position,workspace_id,media_id,position)
+                             SELECT $1,$2,$3,media::uuid,(position-1)::smallint
+                             FROM unnest(string_to_array($4,',')) WITH ORDINALITY AS i(media,position)",
+                        )
+                        .bind(id)
+                        .bind(index as i16)
+                        .bind(workspace)
+                        .bind(&media_list)
+                        .statement()
+                        .await?;
+                    }
+                }
             }
             let publisher = item.account.as_ref().map(|_| user);
             let (account_id, subject) = item

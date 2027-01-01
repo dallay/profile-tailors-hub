@@ -1,5 +1,6 @@
 type DeliveryTarget = 'live' | 'wiremock' | 'simulated' | null;
-type PublishingRequest = Record<string, string | number | string[] | null>;
+export type ThreadItemPayload = { body: string; media_ids: string[] };
+export type PublishingRequest = Record<string, string | number | string[] | ThreadItemPayload[] | null>;
 
 export function refreshPublishingData(reload: (options: { only: string[] }) => void) {
     reload({

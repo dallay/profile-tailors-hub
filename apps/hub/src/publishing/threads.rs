@@ -15,6 +15,8 @@ use url::Url;
 const MAX_CONCURRENCY: usize = 5;
 const POLL_ROUNDS: usize = 8;
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
+pub(super) const OAUTH_SCOPES: &str = "threads_basic,threads_content_publish,threads_manage_replies";
+pub(super) const MANAGE_REPLIES_SCOPE: &str = "threads_manage_replies";
 
 pub(super) fn authorize(state: &str, target: &str, client_id: &str, redirect: &str) -> laravel::Result<String> {
     let config = laravel::config();
@@ -34,7 +36,7 @@ pub(super) fn authorization_url(base: &str, client_id: &str, redirect: &str, sta
             ("client_id", client_id),
             ("redirect_uri", redirect),
             ("state", state),
-            ("scope", "threads_basic,threads_content_publish"),
+            ("scope", OAUTH_SCOPES),
         ],
     )
     .ok()
@@ -53,6 +55,7 @@ pub(super) async fn exchange(
     let base = infrastructure::threads_api_base(settings.api_base_url.as_deref())?;
     let (subject, token, expires_in) = exchange_with_base(&http, code, &base, client_id, secret, redirect).await?;
     let mut profile = Profile::bare(subject, token, now().checked_add(expires_in)?);
+    profile.scopes = Some(OAUTH_SCOPES.to_owned());
     if let Some((name, avatar)) = profile_details(&http, &base, &profile.token).await {
         profile.display_name = name;
         profile.avatar_url = avatar;
@@ -316,12 +319,18 @@ async fn container(
     fields: &[(&str, &str)],
 ) -> Result<String, Outcome> {
     let id = create_container(http, base, token, user_id, fields).await?;
-    wait_for_containers(http, base, token, std::slice::from_ref(&id), &async || Ok(())).await?;
-    Ok(id)
+    for _ in 0..POLL_ROUNDS {
+        tokio::time::sleep(POLL_INTERVAL).await;
+        if poll_container_status(http, base, token, &id).await? {
+            return Ok(id);
+        }
+    }
+    Err(Outcome::Failed("container"))
 }
 
 /// A carousel: one item container per image created and polled in bounded batches with access
 /// rechecks before each provider work batch, then the carousel that holds them and the text.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn carousel(
     http: &Client,
     base: &str,
@@ -329,6 +338,7 @@ pub(super) async fn carousel(
     user_id: &str,
     body: &str,
     images: &[String],
+    reply_to_id: Option<&str>,
     recheck: &impl AsyncFn() -> Result<(), &'static str>,
 ) -> Result<String, Outcome> {
     let mut children: Vec<String> = Vec::with_capacity(images.len());
@@ -372,18 +382,20 @@ pub(super) async fn carousel(
     wait_for_containers(http, base, token, &children, recheck).await?;
     recheck().await.map_err(Outcome::Failed)?;
     let children = children.join(",");
-    let parent = create_container(
-        http,
-        base,
-        token,
-        user_id,
-        &[("media_type", "CAROUSEL"), ("children", &children), ("text", body)],
-    )
-    .await?;
+    let mut fields = vec![
+        ("media_type", "CAROUSEL"),
+        ("children", children.as_str()),
+        ("text", body),
+    ];
+    if let Some(parent_id) = reply_to_id {
+        fields.push(("reply_to_id", parent_id));
+    }
+    let parent = create_container(http, base, token, user_id, &fields).await?;
     wait_for_containers(http, base, token, std::slice::from_ref(&parent), recheck).await?;
     Ok(parent)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn publish(
     http: &Client,
     token: &str,
@@ -391,6 +403,7 @@ pub(super) async fn publish(
     body: &str,
     author: Author,
     files: &[uuid::Uuid],
+    reply_to_id: Option<&str>,
     recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
     let config = laravel::config();
@@ -398,7 +411,7 @@ pub(super) async fn publish(
     let Some(base) = infrastructure::threads_api_base(settings.api_base_url.as_deref()) else {
         return Outcome::Failed("disabled");
     };
-    publish_with_base(http, &base, token, user_id, body, author, files, recheck).await
+    publish_with_base(http, &base, token, user_id, body, author, files, reply_to_id, recheck).await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -410,8 +423,14 @@ pub(super) async fn publish_with_base(
     body: &str,
     author: Author,
     files: &[uuid::Uuid],
+    reply_to_id: Option<&str>,
     recheck: impl AsyncFn() -> Result<(), &'static str>,
 ) -> Outcome {
+    if let Some(parent_id) = reply_to_id
+        && !is_path_id(parent_id, base)
+    {
+        return Outcome::Failed("container");
+    }
     let mut images = Vec::with_capacity(files.len());
     if !files.is_empty() {
         let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
@@ -426,18 +445,21 @@ pub(super) async fn publish_with_base(
         }
     }
     let created = match images.as_slice() {
-        [] => container(http, base, token, user_id, &[("media_type", "TEXT"), ("text", body)]).await,
-        [image] => {
-            container(
-                http,
-                base,
-                token,
-                user_id,
-                &[("media_type", "IMAGE"), ("text", body), ("image_url", image)],
-            )
-            .await
+        [] => {
+            let mut fields = vec![("media_type", "TEXT"), ("text", body)];
+            if let Some(parent_id) = reply_to_id {
+                fields.push(("reply_to_id", parent_id));
+            }
+            container(http, base, token, user_id, &fields).await
         }
-        images => carousel(http, base, token, user_id, body, images, &recheck).await,
+        [image] => {
+            let mut fields = vec![("media_type", "IMAGE"), ("text", body), ("image_url", image.as_str())];
+            if let Some(parent_id) = reply_to_id {
+                fields.push(("reply_to_id", parent_id));
+            }
+            container(http, base, token, user_id, &fields).await
+        }
+        images => carousel(http, base, token, user_id, body, images, reply_to_id, &recheck).await,
     };
     let id = match created {
         Ok(id) => id,

@@ -10,6 +10,7 @@ import ComposerEditor from '@/features/social/components/ComposerEditor.vue';
 import ComposerFooter from '@/features/social/components/ComposerFooter.vue';
 import ComposerNoChannels from '@/features/social/components/ComposerNoChannels.vue';
 import ComposerPreviewPane from '@/features/social/components/ComposerPreviewPane.vue';
+import ComposerThreadEditor from '@/features/social/components/ComposerThreadEditor.vue';
 import { usePostComposerContext } from '@/features/social/composables/usePostComposer';
 import { usePostLabels } from '@/features/social/composables/usePostLabels';
 import {
@@ -45,6 +46,7 @@ const {
     nothingToPostTo,
     step,
     multiChannel,
+    singleChannelThreads,
     sharedTextStatus,
     channelEvaluations,
     composerDescription,
@@ -59,6 +61,7 @@ const {
     toggleChannel,
     setChannelBody,
     setChannelMedia,
+    setThreadsItems,
     resetChannel,
     connect,
     uploads,
@@ -174,10 +177,22 @@ const panels = computed(() => [
                                     :unsplash="unsplash"
                                     @body="(value) => setChannelBody(evaluation.network, value)"
                                     @media="(ids) => setChannelMedia(evaluation.network, ids)"
+                                    @thread-items="setThreadsItems"
                                     @reset="resetChannel(evaluation.network)"
                                 />
                             </template>
                         </template>
+                        <ComposerThreadEditor
+                            v-else-if="singleChannelThreads && channelEvaluations[0]"
+                            :author="authorFor(channelEvaluations[0])"
+                            :csrf="csrf"
+                            :editable="editable"
+                            :evaluation="channelEvaluations[0]"
+                            :invalidate="invalidateMedia"
+                            :media-base="mediaBase"
+                            :unsplash="unsplash"
+                            @update:items="setThreadsItems"
+                        />
                         <ComposerEditor
                             v-else
                             v-model:media-ids="mediaIds"

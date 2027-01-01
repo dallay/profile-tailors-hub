@@ -1,8 +1,9 @@
 <script lang="ts" setup>
-import { ArrowLeft, ArrowRight, Trash2 } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, RefreshCw, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Spinner } from '@/components/ui/spinner';
@@ -24,6 +25,7 @@ const {
     canSend,
     canDeliver,
     unsendable,
+    needsThreadsReconnect,
     disconnectedSelected,
     scheduleMode,
     local,
@@ -31,6 +33,7 @@ const {
     primaryDisabled,
     scheduleHelp,
     runPrimary,
+    connect,
     submit,
     step,
     multiChannel,
@@ -61,6 +64,16 @@ const quietSave = computed(() => showDelivery.value || customizeNext.value);
                     })
                 }}
             </p>
+            <Alert v-else-if="needsThreadsReconnect" class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <AlertTitle>{{ t('social.composer.thread.reconnectTitle') }}</AlertTitle>
+                    <AlertDescription>{{ t('social.composer.thread.reconnectDescription') }}</AlertDescription>
+                </div>
+                <Button :disabled="busy" size="sm" type="button" variant="outline" @click="connect('threads')">
+                    <RefreshCw data-icon="inline-start" />
+                    {{ t('social.composer.thread.reconnectAction') }}
+                </Button>
+            </Alert>
         </template>
         <ActionAlert
             v-if="error"

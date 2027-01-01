@@ -1,8 +1,19 @@
 import type { PublishingChannelKey } from '@/features/social/domain/composer';
 
+/** One ordered post inside a Threads multi-post chain. */
+export type ThreadItem = {
+    position: number;
+    body: string;
+    media_ids: string[];
+    state: string;
+    external_id: string | null;
+    error: string | null;
+};
+
 /** A post as the publishing page receives it: a page of a list, or the calendar's visible days. */
 export type PublishingPost = {
     media_ids: string[];
+    thread_items?: ThreadItem[];
     id: string;
     network: PublishingChannelKey;
     revision: number;

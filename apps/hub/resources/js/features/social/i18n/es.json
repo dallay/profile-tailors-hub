@@ -70,6 +70,21 @@
         "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí.",
         "editChannel": "Editar la publicación de {network}",
         "emptyChannel": "Todavía sin texto",
+        "thread": {
+            "add": "Añadir al hilo",
+            "postLabel": "Publicación {index} de {total} del hilo",
+            "placeholder": "Empieza un hilo…",
+            "replyPlaceholder": "Añade otra publicación al hilo…",
+            "moveUp": "Subir publicación {index}",
+            "moveDown": "Bajar publicación {index}",
+            "remove": "Eliminar publicación {index}",
+            "drag": "Arrastra para reordenar la publicación {index}",
+            "count": "{count} publicación | {count} publicaciones",
+            "limitReached": "Máximo de {max} publicaciones por hilo",
+            "reconnectTitle": "Reconecta Threads para publicar hilos de varias publicaciones",
+            "reconnectDescription": "Tu conexión actual de Threads no incluye permisos de respuesta. Reconecta para publicar o programar un hilo, o guárdalo como borrador.",
+            "reconnectAction": "Reconectar Threads"
+        },
         "errors": {
             "authorOnly": "Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla."
         }
@@ -106,7 +121,8 @@
             "seeLess": "ver menos",
             "createdByYou": "Lo creaste tú",
             "createdBy": "Creado por {author}",
-            "edit": "Editar"
+            "edit": "Editar",
+            "threadCount": "Hilo · {count} publicaciones"
         },
         "preview": {
             "yourProfile": "Tu perfil de {network}",

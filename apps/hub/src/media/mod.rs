@@ -251,6 +251,7 @@ pub(crate) async fn list(
                     AND ($3::uuid IS NULL OR id<$3) ORDER BY id DESC LIMIT $4) f
             JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
             LEFT JOIN LATERAL (SELECT TRUE AS attached FROM post_media p WHERE p.media_id=f.id
+                UNION ALL SELECT TRUE FROM post_thread_item_media t WHERE t.media_id=f.id
                 UNION ALL SELECT TRUE FROM idea_media i WHERE i.media_id=f.id LIMIT 1) a ON TRUE
             LEFT JOIN LATERAL (SELECT count(*) AS copies FROM media_files d
                 WHERE d.workspace_id=f.workspace_id AND d.digest=f.digest
@@ -280,6 +281,7 @@ pub(crate) async fn list(
             f.provider,f.credit_name,f.credit_url,c.copies
             FROM media_files f JOIN media_blobs b USING(workspace_id,digest) JOIN users u ON u.id=f.created_by
             LEFT JOIN LATERAL (SELECT TRUE AS attached FROM post_media p WHERE p.media_id=f.id
+                UNION ALL SELECT TRUE FROM post_thread_item_media t WHERE t.media_id=f.id
                 UNION ALL SELECT TRUE FROM idea_media i WHERE i.media_id=f.id LIMIT 1) a ON TRUE
             LEFT JOIN LATERAL (SELECT count(*) AS copies FROM media_files d
                 WHERE d.workspace_id=f.workspace_id AND d.digest=f.digest
@@ -314,7 +316,7 @@ pub(crate) async fn remove(author: Author, id: uuid::Uuid) -> laravel::Result<()
         let (file, _) = row(tx, author.workspace, id).await?;
         access.row(Action::DeleteMedia, file)?;
         let linked = tx
-            .query("SELECT EXISTS(SELECT FROM post_media WHERE media_id=$1) OR EXISTS(SELECT FROM idea_media WHERE media_id=$1)")
+            .query("SELECT EXISTS(SELECT FROM post_media WHERE media_id=$1) OR EXISTS(SELECT FROM post_thread_item_media WHERE media_id=$1) OR EXISTS(SELECT FROM idea_media WHERE media_id=$1)")
             .bind(id)
             .scalar::<bool>()
             .await?;

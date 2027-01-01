@@ -18,6 +18,7 @@ export type PostCardEntry = {
     visibility?: 'private' | 'workspace';
     driver?: string;
     external_id?: string | null;
+    thread_items?: { position: number; body: string }[];
 };
 
 const props = defineProps<{
@@ -83,6 +84,9 @@ const badgeVariant = computed(() => {
                         >
                     </p>
                 </div>
+                <Badge v-if="entry.thread_items && entry.thread_items.length > 1" variant="outline">
+                    {{ t('social.post.card.threadCount', { count: entry.thread_items.length }) }}
+                </Badge>
                 <Badge v-if="entry.visibility === 'private'" variant="outline">
                     <Lock aria-hidden="true" />
                     {{ t('social.post.card.private') }}

@@ -21,6 +21,7 @@ async fn publishing_page_describes_what_the_selected_network_accepts(app: Applic
                 "maxCharacters":3000,
                 "characterCount":"unicode_scalar_values",
                 "maxMedia":20,
+                "maxThreadItems":1,
                 "mediaTypes":["image/jpeg","image/png"],
                 "maxMediaBytes":5_242_880,
                 "maxMediaPixels":4096
@@ -32,7 +33,8 @@ async fn publishing_page_describes_what_the_selected_network_accepts(app: Applic
         .assert_inertia()
         .equals("capabilities.network", "threads")
         .equals("capabilities.maxCharacters", 500)
-        .equals("capabilities.maxMedia", 20);
+        .equals("capabilities.maxMedia", 20)
+        .equals("capabilities.maxThreadItems", 20);
     Ok(())
 }
 

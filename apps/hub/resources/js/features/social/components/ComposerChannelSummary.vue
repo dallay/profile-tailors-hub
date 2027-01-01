@@ -12,6 +12,12 @@ const { t } = useI18n();
 
 const name = computed(() => channelDisplayName(props.evaluation.network));
 const firstImage = computed(() => props.evaluation.mediaIds[0]);
+const threadCount = computed(() => props.evaluation.threadItems?.length ?? 1);
+const anyOver = computed(() =>
+    props.evaluation.threadItems?.length
+        ? props.evaluation.threadItems.some((item) => item.status.over)
+        : props.evaluation.status.over,
+);
 </script>
 
 <template>
@@ -28,9 +34,10 @@ const firstImage = computed(() => props.evaluation.mediaIds[0]);
             <span class="sr-only">{{ t('social.composer.editChannel', { network: name }) }}: </span>
             {{ evaluation.body || t('social.composer.emptyChannel') }}
         </span>
-        <Badge v-if="evaluation.status.over" variant="destructive"
-            >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
-        >
+        <Badge v-if="threadCount > 1" variant="secondary">
+            {{ t('social.composer.thread.count', { count: threadCount }, threadCount) }}
+        </Badge>
+        <Badge v-if="anyOver" variant="destructive">{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge>
         <img
             v-if="firstImage"
             :src="`${mediaBase}/${firstImage}`"
