@@ -71,7 +71,7 @@ export function usePostComposer(
     props: ComposerSource,
     { zone, cursor, networkName, setView, refresh }: ComposerContext,
 ) {
-    const page = usePage<{ accountName?: string }>();
+    const page = usePage<{ accountName?: string; features?: { ideas?: boolean } | null }>();
     const { t } = useI18n();
     const base = computed(() => '/w/' + props.activeWorkspace.id + '/publishing/');
     const busy = ref(false),
@@ -612,6 +612,15 @@ export function usePostComposer(
         }
     }
 
+    /** An idea holds one text, so it is offered only while no channel has text of its own. */
+    const canSaveIdea = computed(
+        () =>
+            page.props.features?.ideas !== false &&
+            !selected.value &&
+            step.value === 'compose' &&
+            !Object.keys(channelDrafts.value).length,
+    );
+
     const composer = {
         open,
         busy,
@@ -642,6 +651,7 @@ export function usePostComposer(
         editable,
         canSend,
         canDeliver,
+        canSaveIdea,
         unsavable,
         unsendable,
         disconnectedSelected,

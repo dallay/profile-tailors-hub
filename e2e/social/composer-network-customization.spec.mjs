@@ -40,10 +40,13 @@ test("Social composer writes once, then customizes each network against its own 
   await expect(composer.getByText("Customized", { exact: true })).toHaveCount(1);
   await expect(threadsPreview).toContainText("A short take for Threads");
   await expect(threadsPreview).not.toContainText("over the Threads limit");
-  // Save draft turns enabled now; let its fade finish before checking contrast.
+  // Save draft and the delivery button turn enabled now; let every fade finish before checking contrast.
   const saveDraft = composer.getByRole("button", { name: "Save draft", exact: true });
   await expect(saveDraft).toBeEnabled();
   await expect(saveDraft).toHaveCSS("opacity", "1");
+  await composer.evaluate((dialog) =>
+    Promise.allSettled(dialog.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
 
   // Going back keeps each network's copy; resetting Threads makes it follow the shared post again.

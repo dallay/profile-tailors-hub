@@ -32,6 +32,7 @@ pilot_packaging:
     - infra/deploy/compose*.yaml
     - infra/deploy/*.sql
     - infra/deploy/smoke-images.sh
+    - infra/deploy/promote-release.py
     - infra/deploy/.env.example
     - .github/workflows/verify-compose.yml
     - .github/ci-impact.yml

@@ -59,7 +59,10 @@ export type ProductRailItem = {
     icon: ProductRailIcon;
 };
 
-export function productRailItems(workspaceId?: string): ProductRailItem[] {
+/** The products a workspace has on, as the server shares them. One it does not name is on. */
+export type EnabledFeatures = Partial<Record<ApplicationProduct, boolean>>;
+
+export function productRailItems(workspaceId?: string, features?: EnabledFeatures | null): ProductRailItem[] {
     const products: ProductRailItem[] = workspaceId
         ? [
               {
@@ -97,7 +100,7 @@ export function productRailItems(workspaceId?: string): ProductRailItem[] {
 
     return [
         { id: 'overview', label: 'common.navigation.items.overview', href: '/', icon: 'dashboard' },
-        ...products,
+        ...products.filter(({ id }) => features?.[id as ApplicationProduct] !== false),
         ...(workspaceId
             ? [
                   {
