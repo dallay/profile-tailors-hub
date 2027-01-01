@@ -22,3 +22,13 @@ marketing:
     - '!apps/hub/**'
     - '!apps/links-redirect/**'
     - '!crates/**'
+# Native image/Compose rehearsal for packaging changes; runtime source changes
+# are built separately by the component release pipeline.
+pilot_packaging:
+    - Dockerfile
+    - .dockerignore
+    - docker-bake.hcl
+    - infra/pilot/compose.yaml
+    - .github/workflows/verify-compose.yml
+    - .github/ci-impact.yml
+    - .github/actions/ci-impact/**

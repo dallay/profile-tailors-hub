@@ -183,7 +183,12 @@ pub(crate) async fn archive(
 > {
     laravel::db::transaction(async move |tx| {
         let publication = tx
-            .query("SELECT id,name,description,accent_color,public_enabled,language FROM newsletter_publications WHERE id=$1")
+            .query(
+                "SELECT p.id,p.name,p.description,p.accent_color,p.public_enabled,p.language
+                 FROM newsletter_publications p
+                 JOIN workspaces w ON w.id=p.workspace_id
+                 WHERE p.id=$1 AND w.archived_at IS NULL",
+            )
             .bind(publication)
             .select_as::<Publication>()
             .await?

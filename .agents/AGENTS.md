@@ -71,6 +71,8 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   `laravel migrate`) from `apps/hub`, or `pnpm hub <command>` from the workspace root
 - Lint Rust: `cargo clippy --all-targets`
 - Format Rust: `cargo fmt`
+- Run frontend tests across all workspace packages (hub, marketing, and shared-web):
+  `pnpm run test:workspace` (or `just test-frontend` / `make test-frontend`; hub-only: `pnpm test`)
 - Typecheck frontend (hub and marketing): `pnpm types:check` (targeted marketing check: `pnpm --filter marketing check`)
 - Lint/format frontend: `pnpm check` / `pnpm check:fix`
 - Build frontend assets: `pnpm build` (or `pnpm build:ssr` for SSR)

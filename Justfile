@@ -147,15 +147,15 @@ types-check:
 
 # Run Rust and frontend tests.
 test:
-    sh scripts/test-rust.sh cargo test --workspace && pnpm test
+    sh scripts/test-rust.sh cargo test --workspace && pnpm run test:workspace
 
 # Run the Cargo workspace tests.
 test-rust:
     sh scripts/test-rust.sh cargo test --workspace
 
-# Run frontend unit tests.
+# Run frontend unit tests across all workspace packages.
 test-frontend:
-    pnpm test
+    pnpm run test:workspace
 
 # Run the end-to-end smoke tests.
 test-e2e:
