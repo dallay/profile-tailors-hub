@@ -151,6 +151,26 @@ The action can see a later main commit if main advances after the last check: no
 at this stage, and the proposed PR must still pass review and its own CI. The publication
 checkpoint must independently verify the exact release commit and its artifact inputs.
 
+## Native release artifacts (C4b2)
+
+The artifact workflow validates existing published component prerelease tags and four latest
+main workflow results for their exact source commit. The coordinated core pair and internal
+Rust tags must agree on version and commit; Marketing may build independently. An explicit
+main-only dispatch supports bounded recovery; PR verification builds both native artifacts
+without publishing. The Release Please dispatcher and registry publication remain a separate
+activation checkpoint.
+
+Native Linux AMD64 and ARM64 build both core images once per architecture through Bake,
+export OCI archives with minimal provenance, load those exact archives, verify source,
+version, architecture and non-root identity, and run the same isolated production smoke
+used in Compose CI. The tested archives and SHA-256 files are uploaded to the run. A separate
+read-only job verifies each archive and blob, native platform, version, revision and
+attestation references, then assembles the two multi-architecture indexes without rebuilding
+or changing their native image manifests. Marketing uses its exact source and version to
+generate a verified static archive. No live credentials or provider sends are used.
+Only later, after the exports are verified and the registry promotion contract is active,
+may the workflow publish these immutable indexes.
+
 ## Next checkpoints and activation conditions
 
 1. Enforce affected component selection in CI, including merge queue and native path attribution;
