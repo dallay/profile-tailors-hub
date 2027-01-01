@@ -53,7 +53,7 @@ jobs:
               if: steps.impact.outputs.integration == 'true'
               with:
                   node-version-file: .node-version
-                  pnpm-version: "12.30.1"
+                  pnpm-version: "" # Read the exact version from package.json
                   cache: "true"
                   install-deps: "false"
             - run: pnpm install --frozen-lockfile
