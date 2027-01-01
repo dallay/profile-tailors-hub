@@ -1366,14 +1366,17 @@ test.describe("Social long channels", () => {
       insert("private-", 3, "private");
       insert("dense-", 60, "workspace");
       insert("dst-", 1, "workspace");
+      // Keep `day` inside the current UTC Sunday–Saturday week so the default Calendar link
+      // (which opens the current week with no explicit window) always includes the dense day.
       const day = new Date();
-      day.setUTCDate(day.getUTCDate() + 2);
+      day.setUTCDate(day.getUTCDate() + Math.min(2, 6 - day.getUTCDay()));
       day.setUTCHours(6, 0, 0, 0);
       const dense = day.getTime() / 1000;
       const dst = Date.UTC(2027, 2, 27, 23, 30) / 1000; // 00:30 on Sunday 28 March in Madrid
       sql(`INSERT INTO publications(post_id,state,due_at,zone)
            SELECT id,
-                  CASE WHEN request_key LIKE 'private-%' THEN 'failed' WHEN request_key = 'dense-60' THEN 'published'
+                  CASE WHEN request_key LIKE 'private-%' THEN 'failed'
+                       WHEN request_key = 'dense-60' OR (request_key LIKE 'dense-%' AND ${dense} <= EXTRACT(EPOCH FROM now())) THEN 'published'
                        WHEN request_key LIKE 'dense-%' OR request_key LIKE 'dst-%' THEN 'scheduled' ELSE 'draft' END,
                   CASE WHEN request_key LIKE 'dense-%' THEN ${dense} + (row_number() OVER (PARTITION BY request_key LIKE 'dense-%' ORDER BY id))::bigint * 600
                        WHEN request_key LIKE 'dst-%' THEN ${dst} END,
