@@ -65,6 +65,12 @@ export type PostActions = {
 
 const SENDABLE = new Set(['draft', 'cancelled', 'failed', 'scheduled']);
 
+/** Whether a post can still be opened and modified in the composer. */
+export function isEditable(post: Pick<PublishingPost, 'state'> & { can_cancel?: boolean }): boolean {
+    // Changing a waiting post takes it off the queue, which only who may cancel it can do.
+    return SENDABLE.has(post.state) && (post.state !== 'scheduled' || Boolean(post.can_cancel));
+}
+
 /**
  * The actions a post's state allows, as the server's transition table has them, narrowed by what the
  * reader may do. A published post, or one on its way out, allows none but duplicating it.
@@ -75,7 +81,7 @@ export function postActions(
     // Changing a waiting post takes it off the queue, which only who may cancel it can do.
     const waiting = ['scheduled', 'queued'].includes(post.state);
     const changeable = !waiting || post.can_cancel;
-    const sendable = SENDABLE.has(post.state) && changeable;
+    const sendable = isEditable(post);
     return {
         publish: sendable && post.can_publish,
         reschedule: sendable && post.can_publish,

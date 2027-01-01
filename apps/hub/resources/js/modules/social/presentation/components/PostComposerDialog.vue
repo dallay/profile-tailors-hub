@@ -96,6 +96,12 @@ const panels = computed(() => [
     { value: 'edit' as const, label: t('social.composer.edit') },
     { value: 'preview' as const, label: t('social.composer.preview') },
 ]);
+const dialogTitle = computed(() => {
+    if (!selected.value) return t('social.composer.createPost');
+    return editable.value
+        ? t('social.composer.editPost', { state: stateLabel(selected.value.state) })
+        : t('social.composer.viewPost', { state: stateLabel(selected.value.state) });
+});
 </script>
 
 <template>
@@ -104,13 +110,7 @@ const panels = computed(() => [
             class="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl lg:h-[min(92dvh,48rem)]"
         >
             <DialogHeader class="border-b px-5 py-4 pr-12">
-                <DialogTitle
-                    >{{
-                        selected
-                            ? t('social.composer.editPost', { state: stateLabel(selected.state) })
-                            : t('social.composer.createPost')
-                    }}
-                </DialogTitle>
+                <DialogTitle>{{ dialogTitle }}</DialogTitle>
                 <DialogDescription>{{ composerDescription }} · {{ zone }}</DialogDescription>
             </DialogHeader>
             <SegmentedControl
