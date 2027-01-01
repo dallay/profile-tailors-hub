@@ -90,7 +90,7 @@ export THREADS_DRIVER=disabled
 # The feeds spec serves its RSS on loopback, which the app otherwise refuses to read.
 export IDEA_FEEDS_TRUSTED_HOST=127.0.0.1
 # SAAS_SMOKE_SOCIAL=wiremock points LinkedIn and Threads at the local WireMock container instead, for
-# e2e/social-wiremock.spec.mjs: run it with SAAS_SMOKE_GREP="WireMock" after `just infra-up`.
+# e2e/social-wiremock.spec.mjs: run `pnpm test:e2e:social-wiremock` after `just infra-up`.
 if [[ "${SAAS_SMOKE_SOCIAL:-}" == "wiremock" ]]; then
   wiremock="${SAAS_SMOKE_WIREMOCK_URL:-http://localhost:8089}"
   curl --silent --fail --max-time 2 "$wiremock/__admin/health" >/dev/null || {

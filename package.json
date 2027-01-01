@@ -23,6 +23,7 @@
     "test:workspace": "pnpm --filter @profiletailors/hub run test && pnpm --filter marketing run test && pnpm --filter @profiletailors/shared-web run test:run",
     "hooks:install": "lefthook install",
     "test:e2e": "bash scripts/pt-hub-smoke.sh",
+    "test:e2e:social-wiremock": "SAAS_SMOKE_SOCIAL=wiremock bash scripts/pt-hub-smoke.sh",
     "dev:scheduler": "pnpm --filter @profiletailors/hub run dev:scheduler",
     "hub": "cd apps/hub && cargo run --"
   },

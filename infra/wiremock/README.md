@@ -129,5 +129,5 @@ all of them are local, the provider uses its `*_WIREMOCK_CLIENT_*` credentials. 
   (`MockServer::start()`), the same way `threads_profile_details_*` does. Those tests do not need the
   container.
 - **End to end**: extend `e2e/social-wiremock.spec.mjs`, which connects the account, publishes and
-  reads the WireMock request journal. Run it with
-  `SAAS_SMOKE_SOCIAL=wiremock SAAS_SMOKE_GREP=WireMock pnpm test:e2e` after `just infra-up`.
+  reads the WireMock request journal. Run it with `pnpm test:e2e:social-wiremock` after
+  `just infra-up`.
