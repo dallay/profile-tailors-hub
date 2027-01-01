@@ -41,8 +41,10 @@ WORKDIR /app
 RUN mkdir -p storage/app storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && chown -R 10001:10001 storage
 ARG BUILD_REVISION
+ARG BUILD_VERSION=0.0.0
 LABEL org.opencontainers.image.source="https://github.com/dallay/profile-tailors-hub" \
-      org.opencontainers.image.revision="${BUILD_REVISION}"
+      org.opencontainers.image.revision="${BUILD_REVISION}" \
+      org.opencontainers.image.version="${BUILD_VERSION}"
 ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr SERVER_HOST=0.0.0.0 SERVER_PORT=8000 INERTIA_SSR=false
 EXPOSE 8000
 USER 10001:10001

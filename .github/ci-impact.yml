@@ -31,6 +31,7 @@ pilot_packaging:
     - docker-bake.hcl
     - infra/deploy/compose*.yaml
     - infra/deploy/*.sql
+    - infra/deploy/smoke-images.sh
     - infra/deploy/.env.example
     - .github/workflows/verify-compose.yml
     - .github/ci-impact.yml

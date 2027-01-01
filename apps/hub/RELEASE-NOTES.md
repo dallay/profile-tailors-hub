@@ -5,4 +5,6 @@ reason here in the same conventional-commit PR unless the Release Please workspa
 attribute it to the core release. This is a release-intent record, not the generated
 `CHANGELOG.md`. See [Release versioning](../../docs/architecture/release-versioning.md).
 
-No shared-input release change recorded yet.
+- Native Hub and Redirect release images carry the exact component version and source revision;
+  the release artifact itself is smoke-tested before publication.
+- The newsletter domain deletion guard now uses a bounded existence query (merged with #199).

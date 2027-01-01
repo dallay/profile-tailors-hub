@@ -2,6 +2,10 @@ variable "BUILD_REVISION" {
   default = ""
 }
 
+variable "BUILD_VERSION" {
+  default = "0.0.0"
+}
+
 variable "PILOT_IMAGE_TAG" {
   default = "local"
 }
@@ -15,6 +19,7 @@ target "source" {
   dockerfile = "Dockerfile"
   args = {
     BUILD_REVISION = BUILD_REVISION
+    BUILD_VERSION = BUILD_VERSION
   }
 }
 

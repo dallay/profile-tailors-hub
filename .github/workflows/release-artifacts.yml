@@ -1,0 +1,324 @@
+name: Release artifacts
+
+on:
+    pull_request:
+        branches: [main]
+        paths:
+            - .github/workflows/release-artifacts.yml
+            - Dockerfile
+            - .dockerignore
+            - docker-bake.hcl
+            - infra/deploy/smoke-images.sh
+            - infra/deploy/assemble-release-oci.py
+            - infra/deploy/compose*.yaml
+            - infra/deploy/*.sql
+            - infra/deploy/.env.example
+    workflow_dispatch:
+        inputs:
+            core_tag:
+                description: Existing hub-vX.Y.Z release tag (optional)
+                type: string
+                required: false
+            marketing_tag:
+                description: Existing marketing-vX.Y.Z release tag (optional)
+                type: string
+                required: false
+
+permissions:
+    contents: read
+
+concurrency:
+    group: >-
+        release-artifacts-${{ github.repository }}-${{ github.event_name }}-${{ github.ref }}-
+        ${{ inputs.core_tag }}-${{ inputs.marketing_tag }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    verify-release:
+        name: Verify release tags and exact main CI
+        if: >-
+            github.event_name == 'workflow_dispatch' &&
+            github.ref == 'refs/heads/main' &&
+            github.repository == 'dallay/profile-tailors-hub'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            actions: read
+            contents: read
+        outputs:
+            core_sha: ${{ steps.verify.outputs.core_sha }}
+            core_version: ${{ steps.verify.outputs.core_version }}
+            marketing_sha: ${{ steps.verify.outputs.marketing_sha }}
+            marketing_version: ${{ steps.verify.outputs.marketing_version }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Require immutable component tags and successful exact CI
+              id: verify
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  CORE_TAG: ${{ inputs.core_tag }}
+                  MARKETING_TAG: ${{ inputs.marketing_tag }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+                  if [[ -z "$CORE_TAG" && -z "$MARKETING_TAG" ]]; then
+                      echo 'At least one component release tag is required.' >&2
+                      exit 1
+                  fi
+
+                  tag_sha() {
+                      local tag="$1"
+                      local published
+                      published="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+                          --json tagName,isDraft,isPrerelease \
+                          --jq 'select(.isDraft == false and .isPrerelease == true) | .tagName')" || return 1
+                      [[ "$published" == "$tag" ]] || return 1
+                      git rev-parse --verify "refs/tags/$tag^{commit}"
+                  }
+
+                  verify_ci() {
+                      local sha="$1"
+                      git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
+                      gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+                          -f head_sha="$sha" -f event=push -f branch=main -f per_page=100 |
+                          jq -e --arg sha "$sha" '
+                              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] as $runs |
+                              [".github/workflows/ci.yml", ".github/workflows/verify-compose.yml",
+                               ".github/workflows/mutations.yml", ".github/workflows/stress.yml"] |
+                              all(.[]; . as $path |
+                                  ($runs | map(select(.path == $path)) | max_by(.id)) |
+                                  .status == "completed" and .conclusion == "success")
+                          ' >/dev/null
+                  }
+
+                  version_pattern='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+                  if [[ -n "$CORE_TAG" ]]; then
+                      if [[ ! "$CORE_TAG" =~ ^hub-v$version_pattern$ || ${#CORE_TAG} -gt 50 ]]; then
+                          echo 'Invalid Hub release tag.' >&2
+                          exit 1
+                      fi
+                      version="${CORE_TAG#hub-v}"
+                      sha="$(tag_sha "$CORE_TAG")" || exit 1
+                      for component in links-redirect links-core media-dedup; do
+                          linked_sha="$(tag_sha "$component-v$version")" || exit 1
+                          [[ "$linked_sha" == "$sha" ]] || exit 1
+                      done
+                      git show "$sha:.release-please-manifest.json" |
+                          jq -e --arg v "$version" '
+                              .["apps/hub"] == $v and .["apps/links-redirect"] == $v and
+                              .["crates/links-core"] == $v and .["crates/media-dedup"] == $v
+                          ' >/dev/null
+                      verify_ci "$sha"
+                      printf 'core_sha=%s\ncore_version=%s\n' "$sha" "$version" >> "$GITHUB_OUTPUT"
+                  fi
+                  if [[ -n "$MARKETING_TAG" ]]; then
+                      if [[ ! "$MARKETING_TAG" =~ ^marketing-v$version_pattern$ || ${#MARKETING_TAG} -gt 50 ]]; then
+                          echo 'Invalid Marketing release tag.' >&2
+                          exit 1
+                      fi
+                      version="${MARKETING_TAG#marketing-v}"
+                      sha="$(tag_sha "$MARKETING_TAG")" || exit 1
+                      git show "$sha:.release-please-manifest.json" |
+                          jq -e --arg v "$version" '.["apps/marketing"] == $v' >/dev/null
+                      verify_ci "$sha"
+                      printf 'marketing_sha=%s\nmarketing_version=%s\n' "$sha" "$version" >> "$GITHUB_OUTPUT"
+                  fi
+
+    core-images:
+        name: Native Hub and Redirect OCI artifacts (${{ matrix.arch }})
+        needs: verify-release
+        if: >-
+            !cancelled() &&
+            (github.event_name == 'pull_request' ||
+            (needs.verify-release.result == 'success' && needs.verify-release.outputs.core_sha != ''))
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - arch: amd64
+                      runner: ubuntu-24.04
+                    - arch: arm64
+                      runner: ubuntu-24.04-arm
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 45
+        env:
+            BUILD_REVISION: ${{ needs.verify-release.outputs.core_sha || github.sha }}
+            BUILD_VERSION: ${{ needs.verify-release.outputs.core_version || '0.0.0' }}
+            ARCH: ${{ matrix.arch }}
+            PILOT_IMAGE_TAG: release-smoke
+            PT_DEPLOY_HUB_IMAGE: pt-hub-pilot:release-smoke
+            PT_DEPLOY_LINKS_IMAGE: pt-links-pilot:release-smoke
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ needs.verify-release.outputs.core_sha || github.sha }}
+                  persist-credentials: false
+
+            - name: Verify exact source and native architecture
+              run: |
+                  test "$(git rev-parse HEAD)" = "$BUILD_REVISION"
+                  case "$ARCH:$(uname -m)" in
+                      amd64:x86_64|arm64:aarch64) ;;
+                      *) exit 1 ;;
+                  esac
+
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+            - name: Install OCI image tooling
+              run: |
+                  sudo apt-get -o Acquire::Retries=3 update -qq
+                  sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends skopeo
+
+            - name: Export both native OCI artifacts
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$RUNNER_TEMP/release-oci"
+                  docker buildx bake -f docker-bake.hcl \
+                      --allow="fs.write=$RUNNER_TEMP/release-oci" \
+                      --set "*.platform=linux/$ARCH" \
+                      --set "hub.output=type=oci,dest=$RUNNER_TEMP/release-oci/hub.oci.tar" \
+                      --set "redirect.output=type=oci,dest=$RUNNER_TEMP/release-oci/redirect.oci.tar" \
+                      --provenance=mode=min
+
+            - name: Load and smoke-test the exact exports
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  for target in hub redirect; do
+                      if [[ "$target" == hub ]]; then image="$PT_DEPLOY_HUB_IMAGE"; else image="$PT_DEPLOY_LINKS_IMAGE"; fi
+                      skopeo --override-os linux --override-arch "$ARCH" copy \
+                          "oci-archive:$RUNNER_TEMP/release-oci/$target.oci.tar" \
+                          "docker-archive:$RUNNER_TEMP/$target-smoke.tar:$image"
+                      docker load -i "$RUNNER_TEMP/$target-smoke.tar"
+                      rm "$RUNNER_TEMP/$target-smoke.tar"
+                      version="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")"
+                      test "$version" = "$BUILD_VERSION"
+                  done
+                  bash infra/deploy/smoke-images.sh
+                  cd "$RUNNER_TEMP/release-oci"
+                  sha256sum hub.oci.tar redirect.oci.tar > SHA256SUMS
+
+            - name: Upload the tested native artifacts
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: core-release-${{ matrix.arch }}
+                  path: ${{ runner.temp }}/release-oci/
+                  compression-level: 0
+                  retention-days: 7
+                  if-no-files-found: error
+
+    assemble-core:
+        name: Verify and assemble multi-architecture core indexes
+        needs: [verify-release, core-images]
+        if: >-
+            !cancelled() && needs.core-images.result == 'success' &&
+            (github.event_name == 'pull_request' || needs.verify-release.result == 'success')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        outputs:
+            hub_digest: ${{ steps.assemble.outputs.hub_digest }}
+            redirect_digest: ${{ steps.assemble.outputs.redirect_digest }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  persist-credentials: false
+
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  pattern: core-release-*
+                  path: ${{ runner.temp }}/native-images
+
+            - name: Assemble verified OCI indexes
+              id: assemble
+              env:
+                  BUILD_REVISION: ${{ needs.verify-release.outputs.core_sha || github.sha }}
+                  BUILD_VERSION: ${{ needs.verify-release.outputs.core_version || '0.0.0' }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  python3 infra/deploy/assemble-release-oci.py \
+                      --source "$RUNNER_TEMP/native-images" --output "$RUNNER_TEMP/release-indexes" \
+                      --revision "$BUILD_REVISION" --version "$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+                  for target in hub redirect; do
+                      tar -cf "$RUNNER_TEMP/$target-release.oci.tar" -C "$RUNNER_TEMP/release-indexes/$target" .
+                  done
+                  cd "$RUNNER_TEMP"
+                  sha256sum hub-release.oci.tar redirect-release.oci.tar > core-indexes.SHA256SUMS
+
+            - name: Upload the verified multi-architecture indexes
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: core-release-indexes
+                  path: |
+                      ${{ runner.temp }}/hub-release.oci.tar
+                      ${{ runner.temp }}/redirect-release.oci.tar
+                      ${{ runner.temp }}/core-indexes.SHA256SUMS
+                  compression-level: 0
+                  retention-days: 7
+                  if-no-files-found: error
+
+    marketing:
+        name: Marketing static release artifact
+        needs: verify-release
+        if: >-
+            !cancelled() &&
+            (github.event_name == 'pull_request' ||
+            (needs.verify-release.result == 'success' && needs.verify-release.outputs.marketing_sha != ''))
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        env:
+            BUILD_REVISION: ${{ needs.verify-release.outputs.marketing_sha || github.sha }}
+            BUILD_VERSION: ${{ needs.verify-release.outputs.marketing_version }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ needs.verify-release.outputs.marketing_sha || github.sha }}
+                  persist-credentials: false
+
+            - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
+              with:
+                  node-version-file: .node-version
+                  pnpm-version: ""
+                  cache: "true"
+                  install-deps: "false"
+
+            - name: Build and verify the exact static site
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$BUILD_REVISION"
+                  version="$(node -p 'require("./apps/marketing/package.json").version')"
+                  if [[ -n "$BUILD_VERSION" ]]; then
+                      test "$version" = "$BUILD_VERSION"
+                  fi
+                  export GIT_SHA="$BUILD_REVISION"
+                  SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+                  export SOURCE_DATE_EPOCH
+                  pnpm install --frozen-lockfile
+                  pnpm --filter marketing build
+                  python3 apps/marketing/scripts/verify_seo.py
+                  jq -e --arg version "$version" --arg sha "${BUILD_REVISION:0:7}" \
+                      '.version == $version and .gitSha == $sha' apps/marketing/dist/version.json
+                  test -s apps/marketing/dist/index.html
+                  test -z "$(find apps/marketing/dist -name '*.map' -print -quit)"
+                  mkdir -p "$RUNNER_TEMP/marketing-release"
+                  tar -czf "$RUNNER_TEMP/marketing-release/marketing.tar.gz" -C apps/marketing/dist .
+                  cd "$RUNNER_TEMP/marketing-release"
+                  sha256sum marketing.tar.gz > SHA256SUMS
+
+            - name: Upload the verified static artifact
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: marketing-release
+                  path: ${{ runner.temp }}/marketing-release/
+                  compression-level: 0
+                  retention-days: 7
+                  if-no-files-found: error
