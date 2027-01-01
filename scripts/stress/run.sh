@@ -66,6 +66,8 @@ export REGISTRATION_OPEN=true MAIL_MAILER=log QUEUE_CONNECTION=sync
 export INERTIA_SSR=false OTEL_SDK_DISABLED=true LOG_LEVEL=info LOG_CHANNEL=stderr
 export PT_HUB_SMOKE_URL="$APP_URL" SAAS_SMOKE_LOG="$scratch/web.log"
 export PT_HUB_SMOKE_BIN="$PWD/target/debug/profile-tailors-hub"
+# Browser fixtures run SQL inside the database container, so no host psql client is needed.
+export PT_HUB_SMOKE_DB_CONTAINER="$db_id" PT_HUB_SMOKE_DOCKER="$(command -v docker)"
 
 pnpm build
 cargo build --locked --target-dir target --bin profile-tailors-hub

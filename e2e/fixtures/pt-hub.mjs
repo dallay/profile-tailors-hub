@@ -1,15 +1,29 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 
 const base = new URL(process.env.PT_HUB_SMOKE_URL);
 export const password = "smoke-test-only-password";
-let lastRegistrationAt = 0;
 
-async function waitForRegistrationCapacity(page) {
-  const remaining = 16_000 - (Date.now() - lastRegistrationAt);
-  if (lastRegistrationAt && remaining > 0) await page.waitForTimeout(remaining);
-  lastRegistrationAt = Date.now();
+// Matches laravel-rust's Throttle::per_minute(4).bucket("register") cache key for loopback clients.
+const REGISTER_THROTTLE_KEYS = ["127.0.0.1", "::1"].map(
+  (ip) =>
+    `rate_limit:${createHash("sha256")
+      .update(`throttle|bucket:"register"|ip:${ip}|per:60000`)
+      .digest("hex")
+      .slice(0, 32)}`,
+);
+
+function resetRegistrationThrottle() {
+  if (!process.env.PT_HUB_SMOKE_DOCKER || !process.env.PT_HUB_SMOKE_DB_CONTAINER) return;
+  const clauses = REGISTER_THROTTLE_KEYS.map((key) => `key LIKE '%${key}'`).join(" OR ");
+  sql(`DELETE FROM cache WHERE ${clauses}`);
+}
+
+export async function signOut(page) {
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
 
 function logFiles() {
@@ -34,7 +48,7 @@ export async function enroll(page, { name, email, invite, showTour = false }) {
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
-  await waitForRegistrationCapacity(page);
+  resetRegistrationThrottle();
   await page.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(page).toHaveURL(/\/verify-email$/);
   const blocked = await page.request.get("/workspaces", { maxRedirects: 0 });
