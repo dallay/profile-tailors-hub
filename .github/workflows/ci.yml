@@ -329,6 +329,9 @@ jobs:
             - name: Check dependency cooldown alignment
               run: python .github/scripts/check-dependency-cooldowns.py
 
+            - name: Check docs and Makefile parity
+              run: python .github/scripts/check-docs-makefile-parity.py
+
             - name: Lint Markdown
               run: pnpm lint:markdown
 
