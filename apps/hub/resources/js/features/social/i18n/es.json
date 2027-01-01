@@ -68,8 +68,10 @@
         "customized": "Personalizado",
         "resetChannel": "Usar la publicación común",
         "mediaOver": "{network} admite hasta {max} imagen. Quita alguna aquí. | {network} admite hasta {max} imágenes. Quita alguna aquí.",
+        "mediaOverBadge": "{count}/{max} imágenes",
         "editChannel": "Editar la publicación de {network}",
         "emptyChannel": "Todavía sin texto",
+        "emptyChannelBadge": "Sin texto",
         "errors": {
             "authorOnly": "Solo su autor puede enviar esta publicación, y solo su autor o un propietario pueden cancelarla o eliminarla."
         }

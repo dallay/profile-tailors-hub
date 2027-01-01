@@ -184,6 +184,7 @@ const panels = computed(() => [
                             v-model:text="body"
                             :csrf="csrf"
                             :editable="editable"
+                            :evaluations="multiChannel ? channelEvaluations : undefined"
                             :invalidate="invalidateMedia"
                             :label="t('social.composer.postText')"
                             :max-media="maxMedia"

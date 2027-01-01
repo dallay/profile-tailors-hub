@@ -145,3 +145,82 @@ test('a new post starts on every channel it can, unless it was started from one 
     // A channel that cannot take the post yet does not narrow the choice to nothing.
     assert.deepEqual(defaultChannels(['linkedin'], 'threads'), ['linkedin']);
 });
+
+test('composer separates savable drafts from sendable deliveries across over-limit channels and active uploads', async () => {
+    const { canSaveComposer, canSendComposer, evaluateChannels } =
+        await import('../../resources/js/features/social/domain/composer.ts');
+    const caps = { linkedin: { ...linkedin, maxMedia: 20 }, threads: { ...threads, maxMedia: 2 } };
+
+    // Over-limit text and media on Threads still allow saving as a draft/idea, but block delivery.
+    const overLimit = evaluateChannels(
+        ['linkedin', 'threads'],
+        { body: 'a'.repeat(600), mediaIds: ['m1', 'm2', 'm3'] },
+        {},
+        caps,
+    );
+    assert.equal(canSaveComposer(overLimit, 0), true);
+    assert.equal(canSendComposer(overLimit, 0), false);
+
+    // Active uploads block both saving and sending.
+    assert.equal(canSaveComposer(overLimit, 1), false);
+    assert.equal(canSendComposer(overLimit, 1), false);
+
+    // Empty text on any channel or no selected channels blocks both saving and sending.
+    const emptyChannel = evaluateChannels(
+        ['linkedin', 'threads'],
+        { body: 'Shared body', mediaIds: [] },
+        { threads: { body: '   ' } },
+        caps,
+    );
+    assert.equal(canSaveComposer(emptyChannel, 0), false);
+    assert.equal(canSendComposer(emptyChannel, 0), false);
+    assert.equal(canSaveComposer([], 0), false);
+    assert.equal(canSendComposer([], 0), false);
+
+    // Compliant channels allow both saving and sending.
+    const compliant = evaluateChannels(
+        ['linkedin', 'threads'],
+        { body: 'Short shared update', mediaIds: ['m1'] },
+        {},
+        caps,
+    );
+    assert.equal(canSaveComposer(compliant, 0), true);
+    assert.equal(canSendComposer(compliant, 0), true);
+});
+
+test('composer UI templates surface Step 1 inline limits, Step 2 folded-row badges, separate save state, and preview counts', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { parse } = await import('@vue/compiler-sfc');
+    const readVue = (relativePath) => {
+        const content = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+        assert.deepEqual(parse(content).errors, []);
+        return content;
+    };
+
+    const dialog = readVue('../../resources/js/features/social/components/PostComposerDialog.vue');
+    assert.match(dialog, /:evaluations="multiChannel \? channelEvaluations : undefined"/);
+
+    const editor = readVue('../../resources/js/features/social/components/ComposerEditor.vue');
+    assert.match(editor, /evaluations\?: ChannelEvaluation\[\];/);
+    assert.match(
+        editor,
+        /hasError && 'border-destructive focus-within:border-destructive focus-within:ring-destructive\/20'/,
+    );
+    assert.match(editor, /:aria-describedby="hasCounter \? countId : undefined"/);
+    assert.match(editor, /:aria-invalid="hasError \|\| undefined"/);
+    assert.match(editor, /v-for="item in evaluations"/);
+    assert.match(editor, /v-for="item in mediaOverEvaluations"/);
+
+    const footer = readVue('../../resources/js/features/social/components/ComposerFooter.vue');
+    assert.match(footer, /:disabled="busy \|\| unsavable"[\s\S]*?@click="submit\('idea'\)"/);
+    assert.match(footer, /:disabled="busy \|\| unsavable"[\s\S]*?@click="submit\('save'\)"/);
+    assert.match(footer, /:disabled="primaryDisabled"[\s\S]*?@click="runPrimary"/);
+
+    const summary = readVue('../../resources/js/features/social/components/ComposerChannelSummary.vue');
+    assert.match(summary, /v-if="evaluation\.status\.empty" variant="destructive"/);
+    assert.match(summary, /v-else-if="evaluation\.status\.over"[^>]*variant="destructive"/);
+    assert.match(summary, /v-if="evaluation\.media\.over"[^>]*variant="destructive"/);
+
+    const preview = readVue('../../resources/js/features/social/components/PostPreview.vue');
+    assert.match(preview, /\{\{ evaluation\.status\.count \}\} \/ \{\{ evaluation\.status\.max \}\}/);
+});

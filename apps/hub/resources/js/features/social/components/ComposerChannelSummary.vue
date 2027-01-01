@@ -28,9 +28,20 @@ const firstImage = computed(() => props.evaluation.mediaIds[0]);
             <span class="sr-only">{{ t('social.composer.editChannel', { network: name }) }}: </span>
             {{ evaluation.body || t('social.composer.emptyChannel') }}
         </span>
-        <Badge v-if="evaluation.status.over" variant="destructive"
-            >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
+        <span
+            v-if="evaluation.status.empty || evaluation.status.over || evaluation.media.over"
+            class="flex shrink-0 flex-wrap items-center justify-end gap-1"
         >
+            <Badge v-if="evaluation.status.empty" variant="destructive">
+                {{ t('social.composer.emptyChannelBadge') }}
+            </Badge>
+            <Badge v-else-if="evaluation.status.over" class="tabular-nums" variant="destructive"
+                >{{ evaluation.status.count }}/{{ evaluation.status.max }}</Badge
+            >
+            <Badge v-if="evaluation.media.over" class="tabular-nums" variant="destructive">
+                {{ t('social.composer.mediaOverBadge', { count: evaluation.media.count, max: evaluation.media.max }) }}
+            </Badge>
+        </span>
         <img
             v-if="firstImage"
             :src="`${mediaBase}/${firstImage}`"

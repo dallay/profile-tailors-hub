@@ -1,10 +1,16 @@
 <script lang="ts" setup>
 import { ImagePlus } from '@lucide/vue';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { useComposerUploads } from '@/features/social/composables/usePostComposer';
-import { channelDisplayName, type MediaStatus, type PostTextStatus } from '@/features/social/domain/composer';
+import {
+    channelDisplayName,
+    type ChannelEvaluation,
+    type MediaStatus,
+    type PostTextStatus,
+} from '@/features/social/domain/composer';
 import { cn } from '@/lib/utils';
 import MediaAttachments from '@/shared/components/MediaAttachments.vue';
 
@@ -15,6 +21,8 @@ const props = defineProps<{
     /** The text measured against the channel's limit; none when several channels each measure it. */
     status: PostTextStatus | null;
     media?: MediaStatus;
+    /** Per-channel evaluations when editing a shared post for multiple channels in Step 1. */
+    evaluations?: ChannelEvaluation[];
     /** The id of the counter, unique in the dialog. */
     countId: string;
     editable: boolean;
@@ -73,9 +81,23 @@ function pasteImages(event: ClipboardEvent) {
 
 const networkName = () => (props.network ? channelDisplayName(props.network) : '');
 
-function overLimit(over: number) {
-    return t('social.composer.overLimit', { count: over, network: networkName() }, over);
+function overLimit(over: number, network?: string) {
+    return t(
+        'social.composer.overLimit',
+        { count: over, network: network ? channelDisplayName(network) : networkName() },
+        over,
+    );
 }
+
+const mediaOverEvaluations = computed(() => props.evaluations?.filter((item) => item.media.over) ?? []);
+const hasCounter = computed(() => Boolean(props.status || props.media?.over || props.evaluations?.length));
+const hasError = computed(() =>
+    Boolean(
+        props.status?.over ||
+        props.media?.over ||
+        props.evaluations?.some((item) => item.status.over || item.media.over),
+    ),
+);
 </script>
 
 <template>
@@ -83,7 +105,7 @@ function overLimit(over: number) {
         :class="
             cn(
                 'relative flex min-h-72 flex-1 flex-col rounded-xl border bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-                status?.over && 'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
+                hasError && 'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
                 droppingFiles && 'border-ring ring-3 ring-ring/50',
             )
         "
@@ -103,8 +125,8 @@ function overLimit(over: number) {
         </div>
         <Textarea
             v-model="text"
-            :aria-describedby="status || media?.over ? countId : undefined"
-            :aria-invalid="status?.over || undefined"
+            :aria-describedby="hasCounter ? countId : undefined"
+            :aria-invalid="hasError || undefined"
             :aria-label="label"
             :placeholder="t('social.composer.placeholder')"
             :readonly="!editable"
@@ -124,20 +146,56 @@ function overLimit(over: number) {
                 class="flex-1"
                 :invalidate="invalidate"
             />
-            <p
-                v-if="status || media?.over"
+            <div
+                v-if="hasCounter"
                 :id="countId"
                 aria-live="polite"
-                class="ml-auto flex flex-col items-end gap-0.5 text-xs text-muted-foreground tabular-nums"
+                class="ml-auto flex flex-col items-end gap-1 text-xs text-muted-foreground tabular-nums"
             >
-                <span v-if="status" :class="cn(status.over && 'font-medium text-destructive')"
-                    >{{ status.count }} / {{ status.max }}
-                    <template v-if="status.over"> · {{ overLimit(status.count - status.max) }}</template>
-                </span>
-                <span v-if="media?.over" class="font-medium text-destructive">
-                    {{ t('social.composer.mediaOver', { network: networkName(), max: media.max }, media.max) }}
-                </span>
-            </p>
+                <template v-if="evaluations?.length">
+                    <ul class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        <li
+                            v-for="item in evaluations"
+                            :key="item.network"
+                            :class="
+                                cn(
+                                    'inline-flex flex-wrap items-center justify-end gap-x-1',
+                                    item.status.over && 'font-medium text-destructive',
+                                )
+                            "
+                        >
+                            <SocialProviderIcon :provider="item.network" class="size-3 shrink-0" />
+                            <span>{{ channelDisplayName(item.network) }}</span>
+                            <span>{{ item.status.count }} / {{ item.status.max }}</span>
+                            <span v-if="item.status.over">
+                                · {{ overLimit(item.status.count - item.status.max, item.network) }}
+                            </span>
+                        </li>
+                    </ul>
+                    <span
+                        v-for="item in mediaOverEvaluations"
+                        :key="`${item.network}-media`"
+                        class="font-medium text-destructive"
+                    >
+                        {{
+                            t(
+                                'social.composer.mediaOver',
+                                { network: channelDisplayName(item.network), max: item.media.max },
+                                item.media.max,
+                            )
+                        }}
+                    </span>
+                </template>
+                <template v-else>
+                    <span v-if="status" :class="cn(status.over && 'font-medium text-destructive')"
+                        >{{ status.count }} / {{ status.max }}
+                        <template v-if="status.over"> · {{ overLimit(status.count - status.max) }}</template>
+                    </span>
+                    <span v-if="media?.over" class="font-medium text-destructive">
+                        {{ t('social.composer.mediaOver', { network: networkName(), max: media.max }, media.max) }}
+                    </span>
+                </template>
+            </div>
         </div>
     </div>
 </template>

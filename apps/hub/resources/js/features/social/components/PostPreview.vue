@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import GenericPostPreview from '@/features/social/components/GenericPostPreview.vue';
 import { channelDisplayName, type ChannelEvaluation } from '@/features/social/domain/composer';
 import { previewNetwork, type PreviewAuthor } from '@/features/social/domain/preview';
+import { cn } from '@/lib/utils';
 
 // Each network's preview is a file of its own; a new network's file is picked up without changes here.
 const previews: Record<string, Component> = Object.fromEntries(
@@ -28,10 +29,22 @@ const textOver = computed(() => props.evaluation.status.count - props.evaluation
 
 <template>
     <section :aria-label="t('social.post.preview.region', { network: name })" class="flex flex-col gap-2">
-        <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <SocialProviderIcon :provider="evaluation.network" class="size-3.5" />
-            {{ name }}
-        </p>
+        <div class="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+            <p class="flex items-center gap-1.5">
+                <SocialProviderIcon :provider="evaluation.network" class="size-3.5" />
+                {{ name }}
+            </p>
+            <span
+                :class="
+                    cn(
+                        'text-xs text-muted-foreground tabular-nums',
+                        evaluation.status.over && 'font-medium text-destructive',
+                    )
+                "
+            >
+                {{ evaluation.status.count }} / {{ evaluation.status.max }}
+            </span>
+        </div>
         <ul
             v-if="evaluation.status.over || evaluation.media.over"
             class="flex flex-col gap-0.5 text-xs font-medium text-destructive"
