@@ -185,7 +185,8 @@ jobs:
                       --set "*.platform=linux/$ARCH" \
                       --set "hub.output=type=oci,dest=$RUNNER_TEMP/release-oci/hub.oci.tar" \
                       --set "redirect.output=type=oci,dest=$RUNNER_TEMP/release-oci/redirect.oci.tar" \
-                      --provenance=mode=min
+                      --provenance=mode=min \
+                      --sbom=generator=docker.io/docker/buildkit-syft-scanner:stable-1@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
 
             - name: Load and smoke-test the exact exports
               shell: bash

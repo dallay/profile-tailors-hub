@@ -8,6 +8,8 @@ import tarfile
 
 INDEX = "application/vnd.oci.image.index.v1+json"
 MANIFEST = "application/vnd.oci.image.manifest.v1+json"
+PROVENANCE_TYPES = {"https://slsa.dev/provenance/v0.2", "https://slsa.dev/provenance/v1"}
+SBOM_TYPE = "https://spdx.dev/Document"
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ARCHES = ("amd64", "arm64")
 TARGETS = ("hub", "redirect")
@@ -64,7 +66,7 @@ def import_archive(source, blobs, architecture, revision, version):
         else:
             descriptors.append(outer)
 
-    images, attestations = [], []
+    images, attestations, predicate_types = [], [], set()
     for descriptor in descriptors:
         if descriptor["mediaType"] != MANIFEST:
             raise ValueError(f"{architecture}: expected OCI image manifests")
@@ -75,6 +77,15 @@ def import_archive(source, blobs, architecture, revision, version):
         platform = descriptor.get("platform", config)
         annotation = descriptor.get("annotations", {})
         if annotation.get("vnd.docker.reference.type") == "attestation-manifest":
+            target = annotation.get("vnd.docker.reference.digest", "")
+            for layer in manifest["layers"]:
+                statement = json.loads(blob(layer).read_bytes())
+                predicate_type = statement.get("predicateType")
+                if (predicate_type != layer.get("annotations", {}).get("in-toto.io/predicate-type")
+                        or not any(f"sha256:{subject.get('digest', {}).get('sha256')}" == target
+                                   for subject in statement.get("subject", []))):
+                    raise ValueError(f"{architecture}: attestation does not describe the referenced image")
+                predicate_types.add(predicate_type)
             attestations.append(descriptor)
             continue
         if (
@@ -98,6 +109,8 @@ def import_archive(source, blobs, architecture, revision, version):
         for item in attestations
     ):
         raise ValueError(f"{architecture}: expected one image and its provenance attestations")
+    if SBOM_TYPE not in predicate_types or not PROVENANCE_TYPES.intersection(predicate_types):
+        raise ValueError(f"{architecture}: both SBOM and provenance are required")
     return images + attestations
 
 
