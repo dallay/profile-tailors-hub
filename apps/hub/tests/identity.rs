@@ -164,3 +164,116 @@ async fn bootstrap_skips_when_an_account_already_exists(app: Application) -> lar
 
     Ok(())
 }
+
+fn private_https_proxy() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("APP_NAME", "Laravel"),
+            ("APP_URL", "https://hub.example.test"),
+            ("HUB_TRUSTED_PROXY_IPS", "192.0.2.10"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = private_https_proxy)]
+async fn transactional_verification_is_branded_and_works_behind_the_exact_proxy(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = create!(User {
+        name: "Example owner",
+        email: "owner@example.test",
+        password: "test-passphrase-good"
+    })
+    .await?;
+    let mail = laravel::mail::fake();
+    app.post("http://hub.example.test/email/verification-notification")
+        .acting_as(&user)
+        .with_ip([192, 0, 2, 10])
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "hub.example.test")
+        .await
+        .assert_redirect_to("/verify-email");
+    let queued = mail.queued::<laravel::auth::VerificationEmail>();
+    assert_eq!(queued.len(), 1);
+    let text = queued[0].text().expect("plain text email");
+    let html = queued[0].html().expect("HTML email");
+    assert!(text.contains("Profile Tailors") && !text.contains("Laravel"));
+    assert!(html.contains("Profile Tailors") && !html.contains("Laravel"));
+    assert!(html.contains("#B91C1C") && html.contains("Verify email address"));
+    assert!(!text.contains("http://hub.example.test/verify-email/"));
+    let link = text
+        .split_whitespace()
+        .find(|word| word.starts_with("https://hub.example.test/verify-email/"))
+        .expect("HTTPS signed link");
+    let path = link.strip_prefix("https://hub.example.test").unwrap();
+    app.get(format!("http://hub.example.test{path}"))
+        .acting_as(&user)
+        .with_ip([192, 0, 2, 10])
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "hub.example.test")
+        .await
+        .assert_redirect();
+    let verified = User::first_where(User::email.eq("owner@example.test")).await?.unwrap();
+    assert!(verified.email_verified_at.is_some());
+    Ok(())
+}
+
+#[laravel::test(app = private_https_proxy)]
+async fn untrusted_proxy_headers_cannot_queue_account_links(app: Application) -> laravel::Result<()> {
+    let user = create!(User {
+        name: "Example owner",
+        email: "owner@example.test",
+        password: "test-passphrase-good"
+    })
+    .await?;
+    let mail = laravel::mail::fake();
+    app.post("http://hub.example.test/email/verification-notification")
+        .acting_as(&user)
+        .with_ip([192, 0, 2, 11])
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "hub.example.test")
+        .await
+        .assert_status(503);
+    app.post("http://hub.example.test/forgot-password")
+        .with_ip([192, 0, 2, 11])
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "hub.example.test")
+        .json(json!({"email": "owner@example.test"}))
+        .await
+        .assert_status(503);
+    mail.assert_queued_times::<laravel::auth::VerificationEmail>(0);
+    mail.assert_queued_times::<laravel::auth::ResetPasswordEmail>(0);
+    Ok(())
+}
+
+#[laravel::test(app = private_https_proxy)]
+async fn password_reset_uses_the_same_branded_https_template(app: Application) -> laravel::Result<()> {
+    create!(User {
+        name: "Example owner",
+        email: "owner@example.test",
+        password: "test-passphrase-good"
+    })
+    .await?;
+    let mail = laravel::mail::fake();
+    app.post("http://hub.example.test/forgot-password")
+        .with_ip([192, 0, 2, 10])
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "hub.example.test")
+        .json(json!({"email": "owner@example.test"}))
+        .await
+        .assert_redirect_to("/forgot-password");
+    let queued = mail.queued::<laravel::auth::ResetPasswordEmail>();
+    assert_eq!(queued.len(), 1);
+    let text = queued[0].text().expect("plain text reset email");
+    let html = queued[0].html().expect("HTML reset email");
+    assert!(text.contains("Profile Tailors") && !text.contains("Laravel"));
+    assert!(
+        html.contains("Profile Tailors")
+            && !html.contains("Laravel")
+            && html.contains("#B91C1C")
+            && html.contains("Reset password")
+    );
+    assert!(text.contains("https://hub.example.test/reset-password/"));
+    assert!(!text.contains("http://hub.example.test/reset-password/"));
+    Ok(())
+}

@@ -1,5 +1,7 @@
-use laravel::config::app::Environment;
+use std::net::IpAddr;
+
 use laravel::config::mail::MailerConfig;
+use laravel::config::{Section, app::Environment};
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
@@ -11,11 +13,39 @@ use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
+#[derive(Clone, Section)]
+struct TrustedProxyConfig {
+    #[env("HUB_TRUSTED_PROXY_IPS")]
+    ips: Option<String>,
+}
+
+/// A deployment supplies exact proxy addresses, never wildcard or subnet trust.
+fn trusted_proxy_ips(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .map(|value| {
+            let ip = value
+                .parse::<IpAddr>()
+                .expect("HUB_TRUSTED_PROXY_IPS requires exact IP addresses");
+            assert!(
+                !ip.is_unspecified() && !ip.is_multicast(),
+                "Invalid trusted proxy address"
+            );
+            ip.to_string()
+        })
+        .collect()
+}
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_config(|config, _| {
+            // Correct the framework fallback without changing existing session/cache namespaces.
+            if config.app.name == "Laravel" {
+                config.app.name = "Profile Tailors".to_owned();
+            }
             config
                 .mail
                 .add_mailer("workspace_resend", MailerConfig::custom("workspace_resend"));
@@ -43,9 +73,16 @@ pub fn configure() -> ApplicationBuilder {
             errors.dont_flash(["invite_token", "token"]);
         })
         .with_middleware(|middleware, config| {
-            // Local HTTPS goes through portless on this machine (infra/README.md). Production keeps
-            // the framework default, which on Laravel Cloud already trusts the platform proxy.
-            if config.app.env == Environment::Local {
+            // The self-hosted ingress must supply its exact addresses. Never trust arbitrary
+            // forwarded headers. Preserve local portless and Laravel Cloud defaults otherwise.
+            if let Some(ips) = config
+                .section::<TrustedProxyConfig>()
+                .ips
+                .as_deref()
+                .filter(|v| !v.trim().is_empty())
+            {
+                middleware.trust_proxies(trusted_proxy_ips(ips));
+            } else if config.app.env == Environment::Local {
                 middleware.trust_proxies(["127.0.0.1", "::1"]);
             }
             middleware.web(|web| {
