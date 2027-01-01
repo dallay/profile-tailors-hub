@@ -30,9 +30,13 @@ jobs:
         permissions:
             actions: read
             contents: read
+            pull-requests: read
         outputs:
             ready: ${{ steps.gate.outputs.ready }}
             sha: ${{ steps.gate.outputs.sha }}
+            plan_ready: ${{ steps.candidate.outputs.plan_ready }}
+            release_ready: ${{ steps.candidate.outputs.release_ready }}
+            candidate: ${{ steps.candidate.outputs.candidate }}
         steps:
             - name: Require all main workflows for the exact commit
               id: gate
@@ -65,16 +69,89 @@ jobs:
                       echo 'Release planning waits for all four successful main workflows.'
                   fi
 
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              if: steps.gate.outputs.ready == 'true'
+              with:
+                  ref: ${{ steps.gate.outputs.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Identify reviewed release candidate and existing immutable tags
+              if: steps.gate.outputs.ready == 'true'
+              id: candidate
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  EXPECTED_SHA: ${{ steps.gate.outputs.sha }}
+                  PUBLICATION_ENABLED: ${{ vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED }}
+              run: |
+                  set -euo pipefail
+                  candidate="$(python3 .github/scripts/check-release-intent.py --describe-candidate)"
+                  if [[ "$candidate" == null ]]; then
+                      echo 'plan_ready=true' >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  sha="$(jq -er .sha <<< "$candidate")"
+                  present=0 missing=0
+                  while IFS= read -r tag; do
+                      if git show-ref --verify --quiet "refs/tags/$tag"; then
+                          [[ "$(git rev-parse "refs/tags/$tag^{commit}")" == "$sha" ]] || exit 1
+                          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease |
+                              jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft | not) and .isPrerelease' >/dev/null || exit 1
+                          present=$((present+1))
+                      else
+                          missing=$((missing+1))
+                      fi
+                  done < <(jq -er '.tags[]' <<< "$candidate")
+                  if (( present > 0 && missing > 0 )); then
+                      echo 'Partial release: stop rather than create or replace tags.' >&2
+                      exit 1
+                  fi
+                  if (( present > 0 )); then
+                      echo 'plan_ready=true' >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if [[ "$PUBLICATION_ENABLED" != true ]]; then
+                      echo 'Candidate publication is not enabled; preserve the reviewed manifest.'
+                      exit 0
+                  fi
+                  gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" |
+                      jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+                          any(.[]; .merge_commit_sha == $sha and .merged_at != null and .base.ref == "main" and
+                              .head.repo.full_name == $repo and (.head.ref | startswith("release-please--branches--main")) and
+                              .user.login == "dallay-bot[bot]" and .user.id == 172063952 and .user.type == "Bot")
+                      ' >/dev/null || exit 1
+                  runs="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+                      -f head_sha="$sha" -f event=push -f branch=main -f per_page=100)"
+                  if jq -e --arg sha "$sha" '
+                      [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] as $runs |
+                      [".github/workflows/ci.yml", ".github/workflows/verify-compose.yml",
+                       ".github/workflows/mutations.yml", ".github/workflows/stress.yml"] |
+                      all(.[]; . as $path |
+                          ($runs | map(select(.path == $path)) | max_by(.id)) |
+                          .status == "completed" and .conclusion == "success")
+                  ' <<< "$runs" > /dev/null; then
+                      printf 'release_ready=true\ncandidate=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
+                  else
+                      echo 'Release candidate waits for its own exact main CI.'
+                  fi
+
     plan-release:
-        name: Open or update component release PR
+        name: Plan or tag verified component release
         needs: verify-main
-        if: needs.verify-main.outputs.ready == 'true'
+        if: >-
+            needs.verify-main.outputs.ready == 'true' &&
+            (needs.verify-main.outputs.plan_ready == 'true' || needs.verify-main.outputs.release_ready == 'true')
         runs-on: ubuntu-latest
         timeout-minutes: 10
         environment: release-control
         permissions:
             actions: read
             contents: read
+        outputs:
+            publication_ready: ${{ steps.confirm.outputs.ready }}
+            core_tag: ${{ steps.confirm.outputs.core_tag }}
+            marketing_tag: ${{ steps.confirm.outputs.marketing_tag }}
         steps:
             - name: Recheck protected main CI before requesting a write token
               id: head
@@ -82,6 +159,9 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
                   EXPECTED_SHA: ${{ needs.verify-main.outputs.sha }}
+                  RELEASE_READY: ${{ needs.verify-main.outputs.release_ready }}
+                  CANDIDATE: ${{ needs.verify-main.outputs.candidate }}
+                  PUBLICATION_ENABLED: ${{ vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED }}
               run: |
                   set -euo pipefail
                   [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -102,6 +182,31 @@ jobs:
                           .status == "completed" and .conclusion == "success")
                   ' <<< "$runs" > /dev/null &&
                       [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$actual" ]]; then
+                      if [[ "$RELEASE_READY" == true ]]; then
+                          [[ "$PUBLICATION_ENABLED" == true ]] || exit 1
+                          sha="$(jq -er .sha <<< "$CANDIDATE")"
+                          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+                          runs="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+                              -f head_sha="$sha" -f event=push -f branch=main -f per_page=100)"
+                          jq -e --arg sha "$sha" '
+                              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] as $runs |
+                              [".github/workflows/ci.yml", ".github/workflows/verify-compose.yml",
+                               ".github/workflows/mutations.yml", ".github/workflows/stress.yml"] |
+                              all(.[]; . as $path |
+                                  ($runs | map(select(.path == $path)) | max_by(.id)) |
+                                  .status == "completed" and .conclusion == "success")
+                          ' <<< "$runs" >/dev/null || exit 1
+                          while IFS= read -r tag; do
+                              if result="$(gh api --include "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1)"; then
+                                  echo 'Release tag appeared after validation; stop.' >&2
+                                  exit 1
+                              elif ! grep -Eq '^HTTP/[^ ]+ 404([[:space:]]|$)' <<< "$result"; then
+                                  echo 'Could not prove tag absence; stop.' >&2
+                                  exit 1
+                              fi
+                          done < <(jq -er '.tags[]' <<< "$CANDIDATE")
+                          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$actual" ]] || exit 1
+                      fi
                       echo 'ready=true' >> "$GITHUB_OUTPUT"
                   else
                       echo 'ready=false' >> "$GITHUB_OUTPUT"
@@ -121,7 +226,8 @@ jobs:
                   permission-issues: write
                   permission-pull-requests: write
 
-            - name: Plan component release PR
+            - name: Plan or create component prerelease
+              id: release
               if: steps.head.outputs.ready == 'true'
               uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
               with:
@@ -130,5 +236,57 @@ jobs:
                   manifest-file: .release-please-manifest.json
                   target-branch: main
                   fork: false
-                  # Planning only until component attribution and artifact promotion are verified.
-                  skip-github-release: true
+                  skip-github-release: ${{ needs.verify-main.outputs.release_ready != 'true' }}
+                  skip-github-pull-request: ${{ needs.verify-main.outputs.release_ready == 'true' }}
+
+            - name: Verify the exact created tags before dispatch
+              if: steps.head.outputs.ready == 'true' && needs.verify-main.outputs.release_ready == 'true'
+              id: confirm
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  CANDIDATE: ${{ needs.verify-main.outputs.candidate }}
+                  RELEASES_CREATED: ${{ steps.release.outputs.releases_created }}
+                  PATHS_RELEASED: ${{ steps.release.outputs.paths_released }}
+              run: |
+                  set -euo pipefail
+                  [[ "$RELEASES_CREATED" == true ]]
+                  jq -e --argjson actual "$PATHS_RELEASED" '.paths == ($actual | sort)' <<< "$CANDIDATE" >/dev/null
+                  sha="$(jq -er .sha <<< "$CANDIDATE")"
+                  while IFS= read -r tag; do
+                      ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag")"
+                      type="$(jq -er .object.type <<< "$ref")"
+                      object="$(jq -er .object.sha <<< "$ref")"
+                      if [[ "$type" == tag ]]; then
+                          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object")"
+                          type="$(jq -er .object.type <<< "$ref")"
+                          object="$(jq -er .object.sha <<< "$ref")"
+                      fi
+                      [[ "$type" == commit && "$object" == "$sha" ]] || exit 1
+                      gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease |
+                          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft | not) and .isPrerelease' >/dev/null || exit 1
+                  done < <(jq -er '.tags[]' <<< "$CANDIDATE")
+                  printf 'ready=true\ncore_tag=%s\nmarketing_tag=%s\n' \
+                      "$(jq -er .core_tag <<< "$CANDIDATE")" "$(jq -er .marketing_tag <<< "$CANDIDATE")" >> "$GITHUB_OUTPUT"
+
+    dispatch-artifacts:
+        name: Dispatch verified artifact build
+        needs: plan-release
+        if: needs.plan-release.outputs.publication_ready == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: write
+            contents: read
+        steps:
+            - name: Start exact component artifact build
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  CORE_TAG: ${{ needs.plan-release.outputs.core_tag }}
+                  MARKETING_TAG: ${{ needs.plan-release.outputs.marketing_tag }}
+              run: |
+                  set -euo pipefail
+                  [[ -n "$CORE_TAG" || -n "$MARKETING_TAG" ]]
+                  gh workflow run release-artifacts.yml --repo "$GITHUB_REPOSITORY" --ref main \
+                      --raw-field "core_tag=$CORE_TAG" --raw-field "marketing_tag=$MARKETING_TAG"
