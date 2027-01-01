@@ -170,11 +170,45 @@ function imports(file, source = readFileSync(file, 'utf8')) {
         else if (specifier.startsWith('.')) target = resolve(dirname(file), specifier);
         else return { specifier, package: true };
         const inside = relative(modulesDir, target);
-        if (inside.startsWith('..')) return { specifier, package: false };
+        if (inside.startsWith('..')) return { specifier, package: false, path: appPath(target) };
         const [module, layer] = inside.split(sep);
-        return { specifier, package: false, module, layer };
+        return { specifier, package: false, module, layer, path: appPath(target) };
     });
 }
+
+/** The file an import resolves to, relative to resources/js with `/` separators. */
+function appPath(target) {
+    const file =
+        [target, `${target}.ts`, `${target}.vue`, join(target, 'index.ts')].find(
+            (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
+        ) ?? target;
+    return relative(root, file).split(sep).join('/');
+}
+
+/** Code outside any module that is not the shadcn-vue primitives: the legacy pages/, components/ and lib/. */
+function isLegacy(path) {
+    return /^(?:pages|components|lib)\//.test(path) && !path.startsWith('components/ui/');
+}
+
+/**
+ * The differences between the violations found and a baseline that only shrinks: a path missing
+ * from the baseline, above its count or below its count fails.
+ */
+function ratchetProblems(found, baseline, advice) {
+    const problems = [];
+    for (const [path, count] of found) {
+        const allowed = baseline[path] ?? 0;
+        if (count > allowed) problems.push(`${path}: ${count} where the baseline allows ${allowed}. ${advice}`);
+    }
+    for (const [path, allowed] of Object.entries(baseline)) {
+        const count = found.get(path) ?? 0;
+        if (count < allowed)
+            problems.push(`${path}: ${count} left but the baseline says ${allowed}; lower the entry (remove it at 0).`);
+    }
+    return problems;
+}
+
+const MODULES_DOC = 'docs/architecture/frontend-modules.md';
 
 function moduleFiles() {
     if (!existsSync(modulesDir)) return [];
@@ -198,13 +232,50 @@ test('conventions::modules_do_not_import_each_other', () => {
     assert.deepEqual(crossings, [], 'A module reaches another only through shared/; move what both need there.');
 });
 
+/**
+ * Application files that still reach legacy code outside any module, counted by import. Phase 2
+ * of docs/architecture/frontend-modules.md moves that code behind infrastructure adapters. This
+ * list only shrinks.
+ */
+const APPLICATION_LEGACY_IMPORT_BASELINE = {
+    'modules/ideas/application/useFeeds.ts': 1,
+    'modules/ideas/application/useIdeaBoard.ts': 1,
+    'modules/ideas/application/useRequestErrors.ts': 1,
+    'modules/ideas/application/useTemplates.ts': 1,
+    'modules/social/application/useCalendarPeriod.ts': 1,
+    'modules/social/application/useChannelConnection.ts': 2,
+    'modules/social/application/usePostComposer.ts': 3,
+    'modules/social/application/useProfileRefresh.ts': 1,
+    'modules/social/application/usePublishingNavigation.ts': 1,
+    'modules/social/application/usePublishingView.ts': 1,
+};
+
+function legacyImportCount(file, source) {
+    return imports(file, source).filter((target) => !target.package && !target.module && isLegacy(target.path)).length;
+}
+
+/** Presentation code outside any module: the shadcn-vue primitives and shared components. */
+function isSharedPresentation(path) {
+    return /^(?:components\/ui|shared\/components)\//.test(path);
+}
+
 test('conventions::layers_depend_only_inward', () => {
     const wrong = [];
+    const legacy = new Map();
     for (const { file, module, layer } of moduleFiles()) {
         for (const target of imports(file)) {
             if (target.module === module && LAYERS.indexOf(target.layer) > LAYERS.indexOf(layer)) {
                 wrong.push(`${relative(root, file)} (${layer}) imports its module's ${target.layer}`);
             }
+        }
+        if (layer === 'application') {
+            for (const target of imports(file)) {
+                if (!target.package && !target.module && isSharedPresentation(target.path)) {
+                    wrong.push(`${relative(root, file)} (application) imports the presentation code ${target.path}`);
+                }
+            }
+            const count = legacyImportCount(file, readFileSync(file, 'utf8'));
+            if (count > 0) legacy.set(relative(root, file).split(sep).join('/'), count);
         }
     }
     assert.deepEqual(
@@ -212,6 +283,90 @@ test('conventions::layers_depend_only_inward', () => {
         [],
         'Domain knows no other layer; application knows only domain; presentation may use all three.',
     );
+    const problems = ratchetProblems(
+        legacy,
+        APPLICATION_LEGACY_IMPORT_BASELINE,
+        "An application file uses only its domain: declare a port in the domain and implement it in the module's infrastructure instead of importing @/lib, @/components or @/pages.",
+    );
+    assert.deepEqual(problems, [], `${problems.join('\n')}\nConvention: ${MODULES_DOC}`);
+});
+
+test('detector::application_legacy_imports', () => {
+    const file = join(modulesDir, 'ideas/application/useIdeas.ts');
+    assert.equal(legacyImportCount(file, "import { post } from '@/lib/workspace-requests';"), 1);
+    assert.equal(legacyImportCount(file, "import X from '../../../components/ActionAlert.vue';"), 1);
+    assert.equal(legacyImportCount(file, "import { Button } from '@/components/ui/button';"), 0);
+    assert.equal(legacyImportCount(file, "import { board } from '../domain/board';"), 0);
+    assert.equal(legacyImportCount(file, "import { ref } from 'vue';"), 0);
+});
+
+/**
+ * Legacy files that several modules import, with the number of modules. They move to shared/ as
+ * those modules are reworked. This list only shrinks.
+ */
+const SHARED_LEGACY_BASELINE = {
+    'components/ActionAlert.vue': 2,
+    'components/ActionEmptyState.vue': 2,
+    'components/ConfirmActionDialog.vue': 2,
+    'components/auth/SocialProviderIcon.vue': 2,
+    'lib/utils.ts': 3,
+    'lib/workspace-requests.ts': 3,
+    'pages/Workspaces/WorkspaceShell.vue': 2,
+};
+
+/** For every legacy file, the modules that import it directly. */
+function legacyImporters(
+    files = moduleFiles().map(({ file, module }) => ({ file, module, source: readFileSync(file, 'utf8') })),
+) {
+    const importers = new Map();
+    for (const { file, module, source } of files) {
+        for (const target of imports(file, source)) {
+            if (target.package || target.module || !isLegacy(target.path)) continue;
+            importers.set(target.path, new Set([...(importers.get(target.path) ?? []), module]));
+        }
+    }
+    return new Map(
+        [...importers].filter(([, modules]) => modules.size >= 2).map(([path, modules]) => [path, modules.size]),
+    );
+}
+
+test('conventions::code_shared_by_two_modules_lives_in_shared', () => {
+    const problems = ratchetProblems(
+        legacyImporters(),
+        SHARED_LEGACY_BASELINE,
+        'Code that two modules import moves to resources/js/shared/ (in the matching layer); a module never depends on legacy pages/, components/ or lib/ code that another module also uses.',
+    );
+    assert.deepEqual(problems, [], `${problems.join('\n')}\nConvention: .agents/AGENTS.md`);
+});
+
+test('detector::legacy_importers', () => {
+    const at = (path) => join(modulesDir, path);
+    const files = [
+        {
+            file: at('auth/presentation/pages/Login.vue'),
+            module: 'auth',
+            source: "import X from '@/components/ActionAlert.vue';",
+        },
+        {
+            file: at('social/presentation/pages/Publishing.vue'),
+            module: 'social',
+            source: "import X from '@/components/ActionAlert.vue';",
+        },
+        { file: at('social/application/useX.ts'), module: 'social', source: "import { cn } from '@/lib/utils';" },
+        {
+            file: at('ideas/application/useY.ts'),
+            module: 'ideas',
+            source: "import { Button } from '@/components/ui/button';",
+        },
+    ];
+    assert.deepEqual(Object.fromEntries(legacyImporters(files)), { 'components/ActionAlert.vue': 2 });
+});
+
+test('detector::shared_presentation', () => {
+    assert.equal(isSharedPresentation('components/ui/button/Button.vue'), true);
+    assert.equal(isSharedPresentation('shared/components/MediaPickerDialog.vue'), true);
+    assert.equal(isSharedPresentation('shared/media.ts'), false);
+    assert.equal(isSharedPresentation('components/ActionAlert.vue'), false);
 });
 
 test('conventions::domain_stays_plain_typescript', () => {

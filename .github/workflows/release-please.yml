@@ -1,0 +1,116 @@
+name: Release Please
+
+on:
+    workflow_run:
+        workflows: [CI, Verify Docker Compose, Domain mutation tests, Stress testing]
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release-please-${{ github.repository }}
+    cancel-in-progress: false
+
+jobs:
+    verify-main:
+        name: Verify reviewed main CI
+        if: >-
+            github.repository == 'dallay/profile-tailors-hub' &&
+            ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+            (github.event_name == 'workflow_run' &&
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'push' &&
+            github.event.workflow_run.head_branch == 'main' &&
+            github.event.workflow_run.head_repository.full_name == github.repository))
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: read
+            contents: read
+        outputs:
+            ready: ${{ steps.gate.outputs.ready }}
+            sha: ${{ steps.gate.outputs.sha }}
+        steps:
+            - name: Require all main workflows for the exact commit
+              id: gate
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+              run: |
+                  set -euo pipefail
+                  [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  head_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+                  if [[ "$head_sha" != "$CANDIDATE_SHA" ]]; then
+                      echo 'ready=false' >> "$GITHUB_OUTPUT"
+                      echo 'A newer main commit exists; wait for its own CI.'
+                      exit 0
+                  fi
+                  runs="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+                      -f head_sha="$CANDIDATE_SHA" -f event=push -f branch=main -f per_page=100)"
+                  if jq -e --arg sha "$CANDIDATE_SHA" '
+                      [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] as $runs |
+                      [".github/workflows/ci.yml", ".github/workflows/verify-compose.yml",
+                       ".github/workflows/mutations.yml", ".github/workflows/stress.yml"] |
+                      all(.[]; . as $path |
+                          ($runs | map(select(.path == $path)) | max_by(.id)) |
+                          .status == "completed" and .conclusion == "success")
+                  ' <<< "$runs" > /dev/null; then
+                      printf 'ready=true\nsha=%s\n' "$CANDIDATE_SHA" >> "$GITHUB_OUTPUT"
+                  else
+                      echo 'ready=false' >> "$GITHUB_OUTPUT"
+                      echo 'Release planning waits for all four successful main workflows.'
+                  fi
+
+    plan-release:
+        name: Open or update component release PR
+        needs: verify-main
+        if: needs.verify-main.outputs.ready == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        environment: release-control
+        steps:
+            - name: Recheck protected main before requesting a write token
+              id: head
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  EXPECTED_SHA: ${{ needs.verify-main.outputs.sha }}
+              run: |
+                  set -euo pipefail
+                  [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+                  if [[ "$actual" == "$EXPECTED_SHA" ]]; then
+                      echo 'current=true' >> "$GITHUB_OUTPUT"
+                  else
+                      echo 'current=false' >> "$GITHUB_OUTPUT"
+                      echo 'Main advanced; its own successful CI will trigger planning.'
+                  fi
+
+            - name: Generate repository-scoped GitHub App token
+              if: steps.head.outputs.current == 'true'
+              id: app-token
+              uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+              with:
+                  client-id: ${{ vars.APP_CLIENT_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  owner: ${{ github.repository_owner }}
+                  repositories: profile-tailors-hub
+                  permission-contents: write
+                  permission-issues: write
+                  permission-pull-requests: write
+
+            - name: Plan component release PR
+              if: steps.head.outputs.current == 'true'
+              uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+              with:
+                  token: ${{ steps.app-token.outputs.token }}
+                  config-file: release-please-config.json
+                  manifest-file: .release-please-manifest.json
+                  target-branch: main
+                  fork: false
+                  # Planning only until component attribution and artifact promotion are verified.
+                  skip-github-release: true

@@ -62,6 +62,7 @@ shared types in `resources/js/types/`. Keep types used by only one page in the p
 - Use shadcn-vue components from `resources/js/components/ui/` before building equivalent controls
   by hand. Follow the project alias in `components.json` and the shadcn-vue component composition
   rules.
+  Enforced by: node --test · conventions::use_ui_components_instead_of_raw_controls
 - Always handle the initial `undefined` state with a loading or skeleton state when rendering
   deferred props.
 - Configure Tailwind CSS v4 theme tokens in `resources/css/app.css`; prefer `gap-*` over margins

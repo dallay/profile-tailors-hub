@@ -25,6 +25,7 @@ Consult the installed framework docs (locate via
   middleware—don't hand-roll session checks inside handlers.
 - Register one session guard for one `User` type. Represent roles (like admin) on `User` and check
   them in policies rather than adding extra guards.
+  Enforced by: cargo test · conventions::one_session_guard
 - Apply rate limiting to login, password reset, and verification endpoints. **Why**: These endpoints answer to
   credential guessing, so an unthrottled attempt is cheap to
   automate.
@@ -40,6 +41,7 @@ Consult the installed framework docs (locate via
   and re-exported from `src/models/mod.rs`).
 - Every function inside a `#[policy]` block is treated as an ability—put private helper functions in
   a separate `impl PostPolicy` block without `#[policy]`.
+  Enforced by: cargo test · conventions::policy_helpers_live_outside_policy_impls
 - Return `bool` for standard checks or `Access` (`Access::allow()` / `Access::deny("...")`) when you
   need a custom denial message.
 - Check abilities with `user.authorize(PostPolicy::update, &post).await?` (passing the policy method

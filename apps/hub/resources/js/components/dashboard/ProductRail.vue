@@ -46,6 +46,7 @@ function isActive(item: ProductRailItem) {
 
 <template>
     <aside
+        data-slot="product-rail"
         class="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center justify-between overflow-x-auto border-b bg-sidebar px-2 text-sidebar-foreground md:h-svh md:w-16 md:flex-col md:justify-start md:overflow-visible md:border-b-0 md:border-r md:px-2 md:py-3"
     >
         <Link

@@ -15,6 +15,7 @@ of any subsystem guide (`queues.md`, `mail.md`, `events.md`, `notifications.md`,
 - Test your application, never the framework. Assume routing, built-in validation rules, middleware
   plumbing, queue workers, and `schedule:run` work—do not write tests that manually invoke
   `schedule:run` or verify framework internals.
+  Enforced by: cargo test · conventions::tests_never_run_the_scheduler
 - Lead with straightforward HTTP feature tests. Send real requests through `app.get`, `app.post`,
   `app.put`, `app.patch`, and `app.delete`, fake side-effect subsystems, and assert the response,
   database state, and dispatched work.
@@ -90,6 +91,9 @@ async fn users_can_create_a_post(app: Application) -> laravel::Result<()> {
 - Auth: `.acting_as(&user)` for session auth; `.token("...")` for bearer tokens.
 - Inertia assertions: `.assert_inertia().component("Posts/Index").has("posts")` (see
   `docs/inertia.md#testing-pages`).
+- Status assertions: assert 404 and 403 with `.assert_not_found()` and `.assert_forbidden()`, not
+  `.assert_status(404)` / `.assert_status(403)`.
+  Enforced by: cargo test · conventions::tests_use_named_status_assertions
 - Database assertions: `app.assert_database_has`, `assert_database_missing`,
   `assert_database_count`, `assert_model_exists`, `assert_model_missing`, or query the model
   directly and use `assert_eq!`.
@@ -114,6 +118,7 @@ async fn users_can_create_a_post(app: Application) -> laravel::Result<()> {
 
 Always bind the fake handle to a named variable—never `let _ = mail::fake();`, which drops the guard
 immediately and disables the fake.
+Enforced by: cargo test · conventions::test_fakes_keep_their_handle
 
 | Subsystem     | Fake                                                                 |
 |---------------|----------------------------------------------------------------------|
@@ -173,6 +178,7 @@ Never invoke `schedule:run` in tests. Instead, have your schedule dispatch a job
 async function/service, and invoke that job (`app.job(...)`) or function directly inside a
 `#[laravel::test]` with `_app: Application` (or `app: Application` if you also use `app.travel(...)`
 or `app.resolve::<T>()`).
+Enforced by: cargo test · conventions::tests_never_run_the_scheduler
 
 ### Time-Dependent Behavior
 

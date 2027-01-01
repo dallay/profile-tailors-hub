@@ -55,8 +55,10 @@ frontend that uses shadcn-vue components.
   `docs/architecture/frontend-modules.md`.
 - `resources/js/shared/` — Frontend code every domain uses: i18n setup, page resolution. UI
   primitives stay in `resources/js/components/ui/` (shadcn-vue).
+  Enforced by: node --test · conventions::ui_primitives_stay_in_components_ui
 - `resources/js/pages/`, `components/`, `lib/` — Code not yet moved into a module. Move a domain
   whole when you rework it; don't add new domain code here.
+  Enforced by: node --test · conventions::new_code_stays_out_of_legacy_folders
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 The Laravel paths above are relative to `apps/hub/`. The standalone redirect and marketing
@@ -117,16 +119,20 @@ projects are under `apps/links-redirect/` and `apps/marketing/`; reusable code s
   Enforced by: node --test · conventions::modules_do_not_import_each_other
   Enforced by: node --test · conventions::layers_depend_only_inward
   Enforced by: node --test · conventions::domain_stays_plain_typescript
+  Enforced by: node --test · conventions::code_shared_by_two_modules_lives_in_shared
 - Write user-facing copy as vue-i18n keys (`t('auth.login.forgotPassword')`) in the module's
   `presentation/i18n/<locale>.json`, one file per locale with the same keys. Never add inline
   `t('English', 'Español')` copy; the files that still have it may only lose it. Adding a language
   means a `<locale>.json` beside each message file, the code in `shared/i18n/locales.ts`, and the
   same list in `resources/views/app.html`. **Why**: Translators work in one file per language, and
-  a missing translation fails the build instead of reaching a reader.
+  a missing translation fails the build instead of reaching a reader. Show request errors through
+  the translated helpers (`lib/request-errors.ts`), never the English `message()` of
+  `lib/workspace-requests`.
   Enforced by: node --test · conventions::every_locale_has_the_same_message_keys
   Enforced by: node --test · conventions::message_keys_used_in_code_exist
-  Enforced by: node --test · conventions::inline_translations_only_shrink
+  Enforced by: node --test · conventions::no_legacy_inline_translations
   Enforced by: node --test · conventions::root_view_ships_the_same_locales
+  Enforced by: node --test · conventions::request_errors_are_translated
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`,
   `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs,
   listeners, and scheduled logic directly in their own test files. Verify changes with real tests
