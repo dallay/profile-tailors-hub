@@ -5,6 +5,7 @@ import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmpt
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import PublishingTimeline from '@/modules/social/presentation/components/PublishingTimeline.vue';
 import { usePostLabels } from '@/modules/social/application/usePostLabels';
+import { channelDisplayName, type PublishingChannelKey } from '@/modules/social/domain/composer';
 import type { PublishingPost } from '@/modules/social/domain/posts';
 import type { PublishingView } from '@/lib/application-navigation';
 
@@ -14,11 +15,11 @@ const props = defineProps<{
     mediaBase: string;
     zone: string;
     connected: boolean;
-    driver: string;
+    connectable: PublishingChannelKey[];
     busy: boolean;
 }>();
 
-const emit = defineEmits<{ edit: [id: string]; create: []; connect: [] }>();
+const emit = defineEmits<{ edit: [id: string]; create: []; connect: [network: PublishingChannelKey] }>();
 const { t } = useI18n();
 const { stateLabel, errorText } = usePostLabels();
 const emptyState = computed(() => {
@@ -40,15 +41,14 @@ const emptyListActions = computed<EmptyStateAction[]>(() => {
     const primaryLabel =
         props.view === 'drafts' ? t('social.page.emptyActions.draft') : t('social.page.emptyActions.post');
     const actions: EmptyStateAction[] = [{ label: primaryLabel, onClick: () => emit('create') }];
-    if (!props.connected && props.driver !== 'disabled') {
-        actions.push({
-            label:
-                props.driver === 'simulated'
-                    ? t('social.page.emptyActions.simulator')
-                    : t('social.page.emptyActions.connect'),
-            onClick: () => emit('connect'),
-            disabled: props.busy,
-        });
+    if (!props.connected) {
+        for (const network of props.connectable) {
+            actions.push({
+                label: t('social.channels.connectNetwork', { network: channelDisplayName(network) }),
+                onClick: () => emit('connect', network),
+                disabled: props.busy,
+            });
+        }
     }
     return actions;
 });

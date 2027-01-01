@@ -145,3 +145,28 @@ test('a new post starts on every channel it can, unless it was started from one 
     // A channel that cannot take the post yet does not narrow the choice to nothing.
     assert.deepEqual(defaultChannels(['linkedin'], 'threads'), ['linkedin']);
 });
+
+test('connectionTarget resolves per-channel driver and deliveryTarget and rejects network-less calls in all-channels mode', async () => {
+    const { connectionTarget } = await import('../../resources/js/modules/social/domain/composer.ts');
+    const channels = {
+        linkedin: { driver: 'simulated', deliveryTarget: 'simulated' },
+        threads: { driver: 'live', deliveryTarget: 'live' },
+    };
+
+    assert.deepEqual(connectionTarget('all', channels, 'threads'), {
+        network: 'threads',
+        driver: 'live',
+        deliveryTarget: 'live',
+    });
+    assert.deepEqual(connectionTarget('all', channels, 'linkedin'), {
+        network: 'linkedin',
+        driver: 'simulated',
+        deliveryTarget: 'simulated',
+    });
+    assert.deepEqual(connectionTarget('threads', channels), {
+        network: 'threads',
+        driver: 'live',
+        deliveryTarget: 'live',
+    });
+    assert.throws(() => connectionTarget('all', channels), /explicit channel/i);
+});
