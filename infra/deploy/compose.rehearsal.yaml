@@ -1,5 +1,16 @@
 # No outbound product or email calls in a disposable deployment rehearsal.
 # Use only isolated synthetic credentials and a unique Compose project/network.
+x-test-hub: &test-hub
+    image: ${PT_DEPLOY_HUB_IMAGE:?Set loaded synthetic Hub image}
+    pull_policy: never
+services:
+    migrate: *test-hub
+    web: *test-hub
+    worker: *test-hub
+    scheduler: *test-hub
+    redirect:
+        image: ${PT_DEPLOY_LINKS_IMAGE:?Set loaded synthetic redirect image}
+        pull_policy: never
 networks:
     mail-egress:
         internal: true

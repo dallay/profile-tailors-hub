@@ -10,6 +10,7 @@ on:
             - docker-bake.hcl
             - infra/deploy/smoke-images.sh
             - infra/deploy/assemble-release-oci.py
+            - infra/deploy/promote-release.py
             - infra/deploy/compose*.yaml
             - infra/deploy/*.sql
             - infra/deploy/.env.example
@@ -130,11 +131,38 @@ jobs:
                       printf 'marketing_sha=%s\nmarketing_version=%s\n' "$sha" "$version" >> "$GITHUB_OUTPUT"
                   fi
 
+    classify-promotion:
+        name: Identify immutable image-only promotion
+        if: >-
+            github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login == 'dallay-bot[bot]' && github.event.pull_request.user.id == 172063952 &&
+            startsWith(github.event.pull_request.head.ref, 'automation/promote-core-v')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            promotion_only: ${{ steps.pins.outputs.promotion_only }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: Require only the two reviewed image pins
+              id: pins
+              env:
+                  BASE: ${{ github.event.pull_request.base.sha }}
+              run: |
+                  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+                  test "$(python3 infra/deploy/promote-release.py --promotion-only "$BASE" "$GITHUB_SHA")" = true
+                  echo 'promotion_only=true' >> "$GITHUB_OUTPUT"
+                  echo 'Image-only promotion: Verify Docker Compose smoke-tests the published digest, without rebuilding source.'
+
     core-images:
         name: Native Hub and Redirect OCI artifacts (${{ matrix.arch }})
-        needs: verify-release
+        needs: [verify-release, classify-promotion]
         if: >-
-            !cancelled() &&
+            !cancelled() && needs.classify-promotion.result != 'failure' &&
+            needs.classify-promotion.outputs.promotion_only != 'true' &&
             (github.event_name == 'pull_request' ||
             (needs.verify-release.result == 'success' && needs.verify-release.outputs.core_sha != ''))
         strategy:
@@ -268,9 +296,10 @@ jobs:
 
     marketing:
         name: Marketing static release artifact
-        needs: verify-release
+        needs: [verify-release, classify-promotion]
         if: >-
-            !cancelled() &&
+            !cancelled() && needs.classify-promotion.result != 'failure' &&
+            needs.classify-promotion.outputs.promotion_only != 'true' &&
             (github.event_name == 'pull_request' ||
             (needs.verify-release.result == 'success' && needs.verify-release.outputs.marketing_sha != ''))
         runs-on: ubuntu-24.04
@@ -509,3 +538,48 @@ jobs:
                       cmp "$file" "$RUNNER_TEMP/marketing-verify/$file"
                   done
                   echo "Marketing release assets match the verified build; no existing asset replaced."
+
+    propose-core-promotion:
+        name: Propose the verified core deployment pins
+        needs: [verify-release, publish-core]
+        if: >-
+            github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+            github.repository == 'dallay/profile-tailors-hub' &&
+            vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' && needs.publish-core.result == 'success'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        environment: release-control
+        permissions:
+            contents: read
+        concurrency:
+            group: profile-tailors-core-promotion
+            cancel-in-progress: false
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: refs/heads/main
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: Verify the promotion base is current protected main
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            - name: Generate scoped GitHub App token for signed promotion PR
+              id: promotion-token
+              uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+              with:
+                  client-id: ${{ vars.APP_CLIENT_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  owner: ${{ github.repository_owner }}
+                  repositories: profile-tailors-hub
+                  permission-contents: write
+                  permission-pull-requests: write
+            - name: Open immutable promotion proposal, never merge or deploy
+              env:
+                  GH_TOKEN: ${{ steps.promotion-token.outputs.token }}
+                  VERSION: ${{ needs.verify-release.outputs.core_version }}
+                  SOURCE_SHA: ${{ needs.verify-release.outputs.core_sha }}
+                  HUB_DIGEST: ${{ needs.publish-core.outputs.hub_digest }}
+                  REDIRECT_DIGEST: ${{ needs.publish-core.outputs.redirect_digest }}
+              run: python3 infra/deploy/promote-release.py
