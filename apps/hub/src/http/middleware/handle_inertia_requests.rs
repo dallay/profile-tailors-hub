@@ -31,6 +31,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let session = request.session().ok().cloned();
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            appVersion => env!("CARGO_PKG_VERSION"),
             accountName => account_name,
             accountAvatarUrl => account_avatar_url,
             // Read when the page renders: the handler may have just changed the open workspace.

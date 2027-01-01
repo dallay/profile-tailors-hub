@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import { recentUpdates } from './resources/changelog';
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
@@ -6,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
+    define: { __HUB_UPDATES__: JSON.stringify({ en: recentUpdates('en', fs), es: recentUpdates('es', fs) }) },
     lint: {
         ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
