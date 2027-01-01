@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { Form } from '@inertiajs/vue3';
-import { nextTick, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Plus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import SettingsSection from '@/features/social/components/SettingsSection.vue';
+import { channelDisplayName, type PublishingChannelKey } from '@/features/social/domain/composer';
 
 type Schedule = {
     enabled: boolean;
@@ -27,7 +28,7 @@ const props = withDefaults(
     defineProps<{
         schedule: Schedule;
         workspaceId: string;
-        network: 'linkedin' | 'threads';
+        network: PublishingChannelKey;
         /** The account whose schedule this is: the one the channel posts through. */
         account?: string | null;
         /** A shared account's schedule is an owner's to change; others read it. */
@@ -36,6 +37,7 @@ const props = withDefaults(
     { account: null, editable: true },
 );
 const { t } = useI18n();
+const networkName = computed(() => channelDisplayName(props.network));
 const timeZoneListId = useId();
 const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 const weekdays = ['1', '2', '3', '4', '5', '6', '7'];
@@ -46,6 +48,21 @@ const slots = ref(
         weekday: String(slot.weekday),
         local_time: slot.localTime,
     })),
+);
+
+function syncFromSchedule(schedule: Schedule) {
+    enabled.value = schedule.enabled;
+    timeZone.value = schedule.timeZone;
+    slots.value = schedule.slots.map((slot) => ({
+        weekday: String(slot.weekday),
+        local_time: slot.localTime,
+    }));
+}
+
+watch(
+    () => [props.network, props.schedule] as const,
+    ([, nextSchedule]) => syncFromSchedule(nextSchedule),
+    { deep: true },
 );
 
 function addSlot() {
@@ -75,8 +92,8 @@ function errorFieldId(first: string | undefined, slot: RegExpExecArray | null, f
 
 <template>
     <SettingsSection
-        :description="t('social.preferences.intro')"
-        :title="t('social.preferences.title')"
+        :description="t('social.preferences.intro', { network: networkName })"
+        :title="t('social.preferences.title', { network: networkName })"
         title-id="posting-schedule-title"
     >
         <Form
@@ -101,7 +118,9 @@ function errorFieldId(first: string | undefined, slot: RegExpExecArray | null, f
                     <FieldContent>
                         <FieldLabel for="posting-schedule-enabled" :text="t('social.preferences.enable')" />
                         <FieldDescription id="posting-schedule-enabled-help">{{
-                            slots.length ? t('social.preferences.enableHelp') : t('social.preferences.emptyDescription')
+                            slots.length
+                                ? t('social.preferences.enableHelp', { network: networkName })
+                                : t('social.preferences.emptyDescription')
                         }}</FieldDescription>
                         <FieldError
                             v-if="errors.enabled"

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { CalendarDate } from '@internationalized/date';
 import { Plus } from '@lucide/vue';
-import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ActionAlert from '@/components/ActionAlert.vue';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
@@ -41,19 +41,23 @@ import type { ChannelAccount, ShareRequest } from '@/features/social/domain/acco
 import { TIMELINE_HOURS } from '@/features/social/domain/calendar';
 import { openSlotMinute } from '@/features/social/domain/time';
 import {
+    channelDisplayName,
     channelNetworks,
     connectableNetworks,
     connectedNetworks,
+    hasActiveSchedule,
     type ChannelMap,
     type DeliveryTarget,
     type PublishingCapability,
+    type PublishingChannelKey,
     type PublishingNetworkFilter,
 } from '@/features/social/domain/composer';
 import { postList, type PostCounts } from '@/features/social/domain/lists';
 import type { PublishingPost } from '@/features/social/domain/posts';
-import type { Hold } from '@/features/social/domain/queue';
+import type { ChannelSlots, Hold } from '@/features/social/domain/queue';
 import type { TransferOverview } from '@/features/social/domain/transfers';
 import WorkspaceShell from '@/pages/Workspaces/WorkspaceShell.vue';
+import SegmentedControl from '@/shared/components/SegmentedControl.vue';
 
 const props = defineProps<{
     activeWorkspace: { id: string; name: string; role: string };
@@ -137,16 +141,61 @@ const pendingConfirmDialog = computed(() => {
 });
 
 const entries = computed(() => postList(props.posts, listView.value));
-const preferencesNetwork = computed(() => (props.network === 'threads' ? 'threads' : 'linkedin'));
+const availableChannels = computed(() => channelNetworks(props.channels));
+const preferencesNetwork = ref<PublishingChannelKey>(
+    props.network !== 'all' && availableChannels.value.includes(props.network)
+        ? props.network
+        : (availableChannels.value[0] ?? 'linkedin'),
+);
+watch(
+    () => props.network,
+    (next) => {
+        if (next !== 'all' && availableChannels.value.includes(next)) {
+            preferencesNetwork.value = next;
+        }
+    },
+);
+const preferencesChannelOptions = computed(() =>
+    availableChannels.value.map((network) => ({
+        value: network,
+        label: channelDisplayName(network),
+    })),
+);
 const owner = computed(() => props.activeWorkspace.role === 'owner');
 const connectedChannels = computed(() => connectedNetworks(props.channels));
 /** With no channel to post to the calendar has nowhere to plan a post; drafts-only channels take drafts. */
 const calendarLocked = computed(
     () =>
         connectedChannels.value.length === 0 &&
-        !channelNetworks(props.channels).some((network) => props.channels[network].driver === 'disabled'),
+        !availableChannels.value.some((network) => props.channels[network].driver === 'disabled'),
 );
 const unconnectedChannels = computed(() => connectableNetworks(props.channels));
+const listConnectable = computed<PublishingChannelKey[]>(() => {
+    if (props.network === 'all') return unconnectedChannels.value;
+    const channel = props.channels[props.network];
+    return channel && !channel.connected && channel.driver !== 'disabled' ? [props.network] : [];
+});
+const queueScheduleEnabled = computed(() =>
+    props.network === 'all'
+        ? hasActiveSchedule(props.channels, 'all')
+        : props.schedule.enabled && props.schedule.slots.length > 0,
+);
+const queueSlots = computed<number[] | ChannelSlots<PublishingChannelKey>[]>(() => {
+    if (props.prevCursor) return [];
+    if (props.network === 'all') {
+        return availableChannels.value.map((network) => ({
+            network,
+            slots: props.channels[network].upcomingSlots,
+            held: props.channels[network].heldSlots,
+        }));
+    }
+    return props.upcomingSlots;
+});
+const queuePreferencesHref = computed(() =>
+    props.network === 'all'
+        ? `/w/${props.activeWorkspace.id}/publishing?view=preferences`
+        : `/w/${props.activeWorkspace.id}/publishing?view=preferences&network=${props.network}`,
+);
 
 function isClosedDay(day: CalendarDate) {
     return calendarLocked.value || isPastDay(day);
@@ -240,7 +289,7 @@ onUnmounted(() => clearInterval(timer));
             :network-name="networkName"
             :title="pageTitle"
             :workspace-name="activeWorkspace.name"
-            @connect="submit('connect')"
+            @connect="connect"
             @disconnect="submit('disconnect')"
         />
         <ActionAlert
@@ -288,6 +337,15 @@ onUnmounted(() => clearInterval(timer));
             :workspace-id="activeWorkspace.id"
         />
         <div v-else-if="view === 'preferences'" class="max-w-5xl">
+            <div v-if="preferencesChannelOptions.length" class="mb-6">
+                <SegmentedControl
+                    :label="t('social.preferences.channel')"
+                    :model-value="preferencesNetwork"
+                    :options="preferencesChannelOptions"
+                    class="inline-flex rounded-lg border bg-background p-0.5"
+                    @update:model-value="preferencesNetwork = $event"
+                />
+            </div>
             <PublishingPreferences
                 :key="JSON.stringify([activeWorkspace.id, preferencesNetwork, channels[preferencesNetwork].account])"
                 :account="channels[preferencesNetwork].account"
@@ -357,9 +415,9 @@ onUnmounted(() => clearInterval(timer));
             :error-label="errorText"
             :held="network === 'all' ? [] : heldSlots"
             :media-base="mediaBase"
-            :preferences-href="`/w/${activeWorkspace.id}/publishing?view=preferences&network=${preferencesNetwork}`"
-            :schedule-enabled="network === 'all' ? true : schedule.enabled && schedule.slots.length > 0"
-            :slots="prevCursor || network === 'all' ? [] : upcomingSlots"
+            :preferences-href="queuePreferencesHref"
+            :schedule-enabled="queueScheduleEnabled"
+            :slots="queueSlots"
             :state-label="stateLabel"
             :zone="zone"
             @create="createAtLocalTime"
@@ -368,13 +426,13 @@ onUnmounted(() => clearInterval(timer));
         <PostListPanel
             v-else
             :busy="busy"
+            :connectable="listConnectable"
             :connected="connected"
-            :driver="driver"
             :entries="entries"
             :media-base="mediaBase"
             :view="view"
             :zone="zone"
-            @connect="submit('connect')"
+            @connect="connect"
             @create="editor()"
             @edit="editEntry"
         />

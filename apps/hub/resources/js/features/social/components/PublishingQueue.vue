@@ -5,14 +5,15 @@ import { computed } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 import ActionEmptyState, { type EmptyStateAction } from '@/components/ActionEmptyState.vue';
 import PublishingPostCard, { type PostCardEntry } from '@/features/social/components/PublishingPostCard.vue';
-import { type Hold, queueDays } from '@/features/social/domain/queue';
+import { channelDisplayName, type PublishingChannelKey } from '@/features/social/domain/composer';
+import { type ChannelSlots, type Hold, queueDays } from '@/features/social/domain/queue';
 import { wallTime } from '@/features/social/domain/time';
 import { cn } from '@/lib/utils';
 
-type QueueEntry = PostCardEntry & { network: 'linkedin' | 'threads'; due_at: number | null; media_ids: string[] };
+type QueueEntry = PostCardEntry & { network: PublishingChannelKey; due_at: number | null; media_ids: string[] };
 const props = defineProps<{
     entries: QueueEntry[];
-    slots: number[];
+    slots: number[] | ChannelSlots<PublishingChannelKey>[];
     /** Slots the server reports as taken, also by posts on other pages. */
     held?: Hold[];
     zone: string;
@@ -22,7 +23,7 @@ const props = defineProps<{
     stateLabel: (state: string) => string;
     errorLabel: (error: string) => string;
 }>();
-const emit = defineEmits<{ create: [local: string]; edit: [entryId: string] }>();
+const emit = defineEmits<{ create: [local: string, network?: PublishingChannelKey]; edit: [entryId: string] }>();
 const { t, locale } = useI18n();
 
 const days = computed(() => queueDays(props.entries, props.slots, props.zone, props.held));
@@ -79,7 +80,7 @@ const emptyActions = computed<EmptyStateAction[]>(() =>
             <ol class="flex min-w-0 flex-col gap-3">
                 <li
                     v-for="item in group.items"
-                    :key="item.post?.id ?? `slot-${item.at}`"
+                    :key="item.post?.id ?? `slot-${item.network ?? 'default'}-${item.at}`"
                     class="grid min-w-0 gap-2 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-4"
                 >
                     <span
@@ -98,13 +99,25 @@ const emptyActions = computed<EmptyStateAction[]>(() =>
                     />
                     <button
                         v-else
-                        :aria-label="t('social.queue.newPostFor', { day: dayLabel(item.at), time: time(item.at) })"
+                        :aria-label="
+                            item.network
+                                ? t('social.queue.newChannelPostFor', {
+                                      network: channelDisplayName(item.network),
+                                      day: dayLabel(item.at),
+                                      time: time(item.at),
+                                  })
+                                : t('social.queue.newPostFor', { day: dayLabel(item.at), time: time(item.at) })
+                        "
                         class="flex min-h-12 w-full items-center gap-2 rounded-xl border bg-card px-4 text-left text-sm font-medium text-muted-foreground shadow-xs transition-colors hover:border-ring/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         type="button"
-                        @click="emit('create', wallTime(item.at, zone))"
+                        @click="emit('create', wallTime(item.at, zone), item.network)"
                     >
                         <Plus aria-hidden="true" class="size-4" />
-                        {{ t('social.queue.new') }}
+                        {{
+                            item.network
+                                ? t('social.queue.newForChannel', { network: channelDisplayName(item.network) })
+                                : t('social.queue.new')
+                        }}
                     </button>
                 </li>
             </ol>

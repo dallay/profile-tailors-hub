@@ -67,3 +67,71 @@ test('a slot two posts hold stays taken, and an edited post frees only a slot it
     // However many posts share a slot, it is one row and still taken.
     assert.equal(nextFreeSlot([first, second], [{ at: first, count: 500, post: null }], 'a'), second);
 });
+
+test('queueDays merges per-channel open slots with per-channel holds and deterministic channel order', () => {
+    const nine = at('2027-01-04T09:00:00Z');
+    const ten = at('2027-01-04T10:00:00Z');
+    const eleven = at('2027-01-04T11:00:00Z');
+
+    const posts = [
+        // Reader's LinkedIn post at 09:00 takes LinkedIn's slot, leaving Threads' 09:00 slot open.
+        { id: 'li-post', network: 'linkedin', due_at: nine, mine: true },
+        // Teammate's Threads post at 10:00 does not take the reader's Threads slot.
+        { id: 'th-shared', network: 'threads', due_at: ten, mine: false },
+    ];
+
+    const days = queueDays(
+        posts,
+        [
+            {
+                network: 'linkedin',
+                slots: [nine, ten, eleven],
+                held: [{ at: eleven, count: 1, post: null }],
+            },
+            {
+                network: 'threads',
+                slots: [nine, ten, eleven],
+                held: [],
+            },
+        ],
+        'UTC',
+    );
+
+    assert.deepEqual(
+        days.map(({ day, items }) => [
+            day,
+            items.map((item) => (item.post ? item.post.id : `open:${item.network}:${item.at}`)),
+        ]),
+        [
+            [
+                '2027-01-04',
+                [
+                    'li-post',
+                    `open:threads:${nine}`,
+                    'th-shared',
+                    `open:linkedin:${ten}`,
+                    `open:threads:${ten}`,
+                    `open:threads:${eleven}`,
+                ],
+            ],
+        ],
+    );
+});
+
+test('hasActiveSchedule checks all channels in all-channels mode and the selected channel otherwise', async () => {
+    const { hasActiveSchedule } = await import('../../resources/js/features/social/domain/composer.ts');
+    const empty = { enabled: false, timeZone: 'UTC', slots: [] };
+    const enabledNoSlots = { enabled: true, timeZone: 'UTC', slots: [] };
+    const active = { enabled: true, timeZone: 'UTC', slots: [{ weekday: 1, localTime: '09:00' }] };
+
+    assert.equal(
+        hasActiveSchedule({ linkedin: { schedule: empty }, threads: { schedule: enabledNoSlots } }, 'all'),
+        false,
+    );
+    assert.equal(hasActiveSchedule({ linkedin: { schedule: empty }, threads: { schedule: active } }, 'all'), true);
+    assert.equal(
+        hasActiveSchedule({ linkedin: { schedule: empty }, threads: { schedule: active } }, 'linkedin'),
+        false,
+    );
+    assert.equal(hasActiveSchedule({ linkedin: { schedule: empty }, threads: { schedule: active } }, 'threads'), true);
+});
