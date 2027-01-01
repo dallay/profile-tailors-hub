@@ -104,9 +104,9 @@ async function showMonthOf(page, day, english) {
 async function pickSchedule(page, value, english = false) {
   const picker = schedulePicker(page, english);
   if (!(await picker.isVisible())) await chooseScheduleMode(page, "custom", english);
-  const calendar = page.locator('[data-slot="calendar-cell-trigger"]').first();
-  await expect(picker.getByRole("button").first()).toBeVisible();
-  if (!(await calendar.isVisible())) await picker.getByRole("button").first().click();
+  const trigger = picker.getByRole("button").first();
+  await expect(trigger).toBeVisible();
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
   const cells = page.locator('[data-slot="calendar-cell-trigger"]:not([data-outside-view])');
   await expect(cells.first()).toBeVisible();
   const day = cells.and(page.locator(`[data-value="${value.slice(0, 10)}"]`));
@@ -115,6 +115,7 @@ async function pickSchedule(page, value, english = false) {
   await page.getByLabel(english ? "Time" : "Hora", { exact: true }).fill(value.slice(11, 16));
   await expect(picker).toHaveAttribute("data-value", value);
   await page.getByRole("button", { name: english ? "Done" : "Listo", exact: true }).click();
+  await expect(cells.first()).toBeHidden();
 }
 
 function schedulePicker(page, english = false) {
