@@ -13,7 +13,16 @@ use laravel::{
 
 use super::{delivery, public};
 
+pub(crate) fn delivery_enabled() -> bool {
+    laravel::config()
+        .section::<crate::config::services::NewsletterDelivery>()
+        .enabled
+}
+
 pub async fn dispatch() -> Result<()> {
+    if !delivery_enabled() {
+        return Ok(());
+    }
     let mailer = laravel_mail::LaravelMailer::new();
     // The fallback outbox must not depend on unrelated campaign progress. Preserve
     // both lane errors for monitoring, including the second if both fail.
@@ -34,6 +43,9 @@ pub async fn dispatch() -> Result<()> {
 }
 
 pub async fn dispatch_monitored() -> Result<()> {
+    if !delivery_enabled() {
+        return Ok(());
+    }
     super::operations::monitor_dispatch(&operations::PostgresOperations, dispatch(), || {
         laravel::now().timestamp().as_second()
     })
@@ -41,6 +53,9 @@ pub async fn dispatch_monitored() -> Result<()> {
 }
 
 pub async fn deliver_one() -> Result<bool> {
+    if !delivery_enabled() {
+        return Ok(false);
+    }
     delivery::deliver_one_with(&laravel_mail::LaravelMailer::new()).await
 }
 
@@ -52,6 +67,9 @@ pub struct DispatchConfirmation {
 #[job]
 impl DispatchConfirmation {
     pub async fn handle(self) -> Result<()> {
+        if !delivery_enabled() {
+            return Ok(());
+        }
         public::dispatch_confirmation_with(&self.reference, &laravel_mail::LaravelMailer::new()).await
     }
 }
@@ -62,6 +80,9 @@ pub(crate) async fn request_subscription(
     referral_code: Option<String>,
     input: public::Request,
 ) -> Result<()> {
+    if !delivery_enabled() {
+        return Err(laravel::abort(503));
+    }
     if let Some(reference) = public::request(workspace, publication_id, referral_code, input).await?
         && (DispatchConfirmation { reference }).dispatch().await.is_err()
     {
@@ -73,6 +94,9 @@ pub(crate) async fn request_subscription(
 
 /// Reconciliation is only valid for messages sent through the configured Resend account.
 pub async fn reconcile() -> Result<()> {
+    if !delivery_enabled() {
+        return Ok(());
+    }
     let settings = laravel::config();
     let config = settings.section::<crate::config::services::ResendReconciliation>();
     if config.mailer.as_deref() == Some("resend")

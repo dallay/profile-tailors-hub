@@ -92,6 +92,13 @@ pub struct Metrics {
     pub token: Option<String>,
 }
 
+/// Disable newsletter provider traffic independently of account verification and recovery mail.
+#[derive(Clone, Section)]
+pub struct NewsletterDelivery {
+    #[env("NEWSLETTER_DELIVERY_ENABLED", default = true)]
+    pub enabled: bool,
+}
+
 /// Stop advertising new RFC 8058 links without disabling the endpoint or old links.
 #[derive(Clone, Section)]
 pub struct NewsletterOneClick {
