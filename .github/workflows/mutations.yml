@@ -62,7 +62,7 @@ jobs:
               id: impact
               uses: ./.github/actions/ci-impact
 
-            - uses: dallay/common-actions/actions/setup-rust@86e865951b0d2f10b547318035f14da57f794703 # v2.9.5
+            - uses: dallay/common-actions/actions/setup-rust@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
               if: steps.impact.outputs.rust == 'true'
               with:
                   rust-version: "1.99.0"
