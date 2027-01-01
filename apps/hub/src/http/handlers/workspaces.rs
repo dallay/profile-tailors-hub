@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::models::User;
 use crate::workspaces::laravel_adapter::{self as adapter, Action};
 
-pub(super) const SELECTED: &str = "active_workspace_id";
+pub(super) use crate::workspaces::laravel_adapter::{SELECTED, active_workspace};
 
 #[derive(Deserialize)]
 pub(crate) struct WorkspaceParams {
@@ -48,17 +48,6 @@ fn require_verified(user: &User) -> laravel::Result<()> {
         .is_some()
         .then_some(())
         .ok_or_else(|| laravel::abort(403))
-}
-
-pub(super) fn active_workspace<'a>(
-    spaces: &'a [adapter::WorkspaceSummary],
-    session: &Session,
-) -> Option<&'a adapter::WorkspaceSummary> {
-    let selected = session.get::<uuid::Uuid>(SELECTED);
-    spaces
-        .iter()
-        .find(|space| Some(space.id) == selected)
-        .or_else(|| spaces.first())
 }
 
 pub(crate) async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Response> {

@@ -38,6 +38,21 @@ test('global product rail points to the existing workspace routes', () => {
     );
 });
 
+test('the product rail leaves out products that are off and keeps the rest', () => {
+    const ids = (features) => navigation.productRailItems(42, features).map(({ id }) => id);
+    const all = ['overview', 'ideas', 'social', 'newsletters', 'feedback', 'links', 'settings', 'workspaces'];
+
+    for (const product of ['ideas', 'social', 'newsletters', 'feedback', 'links']) {
+        assert.deepEqual(
+            ids({ [product]: false }),
+            all.filter((id) => id !== product),
+        );
+    }
+    // Error pages may carry no features; the server still decides what answers.
+    assert.deepEqual(ids(null), all);
+    assert.deepEqual(ids({ social: true }), all);
+});
+
 test('context navigation contains only supported product views', () => {
     assert.equal(typeof navigation.contextNavigation, 'function');
     if (typeof navigation.contextNavigation !== 'function') return;
