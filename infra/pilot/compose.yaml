@@ -8,7 +8,7 @@ x-hub: &hub
         APP_DEBUG: 'false'
         APP_KEY: ${PT_PILOT_APP_KEY:?Set an independently generated application key}
         APP_URL: ${PT_PILOT_APP_URL:?Set the private Hub origin}
-        DATABASE_URL: postgres://profiletailors:${PT_PILOT_DB_PASSWORD:?Set a generated hex password}@db:5432/profiletailors
+        DATABASE_URL: postgres://pt_runtime:${PT_PILOT_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}@db:5432/profiletailors
         DB_CONNECTION: postgres
         SESSION_DRIVER: database
         SESSION_ENCRYPT: 'true'
@@ -51,14 +51,29 @@ services:
         image: public.ecr.aws/docker/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
         environment:
             POSTGRES_DB: profiletailors
-            POSTGRES_USER: profiletailors
-            POSTGRES_PASSWORD: ${PT_PILOT_DB_PASSWORD:?Set a generated hex password}
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: ${PT_PILOT_DB_ADMIN_PASSWORD:?Set a generated hex bootstrap password}
+            PT_PILOT_MIGRATOR_DB_PASSWORD: ${PT_PILOT_MIGRATOR_DB_PASSWORD:?Set migration password}
+            PT_PILOT_RUNTIME_DB_PASSWORD: ${PT_PILOT_RUNTIME_DB_PASSWORD:?Set a generated hex runtime password}
+            PT_PILOT_REDIRECT_DB_PASSWORD: ${PT_PILOT_REDIRECT_DB_PASSWORD:?Set redirect password}
         volumes:
             - postgres_data:/var/lib/postgresql
+            - type: bind
+              source: ./bootstrap-roles.sql
+              target: /docker-entrypoint-initdb.d/10-bootstrap-roles.sql
+              read_only: true
+              bind:
+                  create_host_path: false
         networks:
             - pilot
         healthcheck:
-            test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U profiletailors -d profiletailors]
+            test:
+                - CMD-SHELL
+                - >-
+                    PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U postgres -d profiletailors -Atc
+                    "SELECT count(*) = 3 FROM pg_roles WHERE rolname IN ('pt_migrator','pt_runtime','pt_redirect')
+                    AND rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb
+                    AND NOT rolreplication AND NOT rolbypassrls" | grep -qx t
             interval: 5s
             timeout: 5s
             retries: 20
@@ -67,9 +82,43 @@ services:
     migrate:
         <<: *hub
         command: [migrate, --force]
+        environment:
+            <<: *runtime-env
+            DATABASE_URL: postgres://pt_migrator:${PT_PILOT_MIGRATOR_DB_PASSWORD:?Set migration password}@db:5432/profiletailors
         depends_on:
             db:
                 condition: service_healthy
+
+    grant-runtime:
+        image: public.ecr.aws/docker/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        pull_policy: never
+        user: '70:70'
+        entrypoint: [psql]
+        command: [-X, --set=ON_ERROR_STOP=1, --single-transaction, --file=/pilot-sql/grant-runtime.sql]
+        environment:
+            PGHOST: db
+            PGDATABASE: profiletailors
+            PGUSER: pt_migrator
+            PGPASSWORD: ${PT_PILOT_MIGRATOR_DB_PASSWORD:?Set migration password}
+        volumes:
+            - type: bind
+              source: ./grant-runtime.sql
+              target: /pilot-sql/grant-runtime.sql
+              read_only: true
+              bind:
+                  create_host_path: false
+        networks:
+            - pilot
+        read_only: true
+        tmpfs:
+            - /tmp
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
 
     web:
         <<: *hub
@@ -79,7 +128,7 @@ services:
         ports:
             - 127.0.0.1:${PT_PILOT_HUB_PORT:?Set a free loopback port}:8000
         depends_on:
-            migrate:
+            grant-runtime:
                 condition: service_completed_successfully
         healthcheck: *web-health
         restart: unless-stopped
@@ -88,7 +137,7 @@ services:
         <<: *hub
         command: [queue:work, --sleep=1]
         depends_on:
-            migrate:
+            grant-runtime:
                 condition: service_completed_successfully
         restart: unless-stopped
 
@@ -96,7 +145,7 @@ services:
         <<: *hub
         command: [schedule:work]
         depends_on:
-            migrate:
+            grant-runtime:
                 condition: service_completed_successfully
         restart: unless-stopped
 
@@ -106,6 +155,11 @@ services:
         environment:
             <<: *runtime-env
             APP_URL: ${PT_PILOT_LINKS_URL:?Set the private redirect origin}
+            APP_KEY: ${PT_PILOT_REDIRECT_APP_KEY:?Set an independently generated redirect key}
+            DATABASE_URL: postgres://pt_redirect:${PT_PILOT_REDIRECT_DB_PASSWORD:?Set redirect password}@db:5432/profiletailors
+            SESSION_DRIVER: memory
+            DB_CACHE_TABLE: redirect_state.cache
+            DB_CACHE_LOCK_TABLE: redirect_state.cache_locks
         ports:
             - 127.0.0.1:${PT_PILOT_LINKS_PORT:?Set a free loopback port}:8000
         networks:
@@ -120,7 +174,7 @@ services:
             - no-new-privileges:true
         init: true
         depends_on:
-            migrate:
+            grant-runtime:
                 condition: service_completed_successfully
         healthcheck: *web-health
         restart: unless-stopped
