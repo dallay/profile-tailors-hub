@@ -2,10 +2,14 @@ use std::collections::BTreeMap;
 
 use laravel::db::{self, Builder, FromRow, Transaction, col, values};
 use laravel::http::StatusCode;
+use laravel::session::Session;
 use serde::Serialize;
 
 use super::domain::{ARCHIVE_RETENTION_SECONDS, Role, Workspace, WorkspaceError, WorkspaceEvent};
 use crate::outbox::{self, DomainEvent};
+
+/// The session key of the workspace the reader has open.
+pub(crate) const SELECTED: &str = "active_workspace_id";
 
 #[derive(FromRow, Serialize)]
 pub(crate) struct WorkspaceSummary {
@@ -136,6 +140,15 @@ async fn load(id: uuid::Uuid, locked: bool) -> laravel::Result<(Workspace, bool,
     }
     let domain = Workspace::restore(row.id, row.name, row.archived_at, row.archived_by, roles).map_err(denial)?;
     Ok((domain, row.personal_user_id.is_some(), people))
+}
+
+/// The workspace open in this session, or the first one when none is or it is gone.
+pub(crate) fn active_workspace<'a>(spaces: &'a [WorkspaceSummary], session: &Session) -> Option<&'a WorkspaceSummary> {
+    let selected = session.get::<uuid::Uuid>(SELECTED);
+    spaces
+        .iter()
+        .find(|space| Some(space.id) == selected)
+        .or_else(|| spaces.first())
 }
 
 pub(crate) async fn list(user: uuid::Uuid) -> laravel::Result<Vec<WorkspaceSummary>> {

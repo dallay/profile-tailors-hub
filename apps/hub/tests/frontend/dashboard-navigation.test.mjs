@@ -16,7 +16,7 @@ test('workspace settings use the product rail and platform controls stay account
     const navigation = source('../../resources/js/components/dashboard/DashboardSidebar.vue');
     const rail = source('../../resources/js/components/dashboard/ProductRail.vue');
     const switcher = source('../../resources/js/components/dashboard/WorkspaceSwitcher.vue');
-    assert.match(rail, /productRailItems\(page\.props\.activeWorkspace\?\.id\)/);
+    assert.match(rail, /productRailItems\(page\.props\.activeWorkspace\?\.id, page\.props\.features\)/);
     assert.equal(
         applicationNavigation.productRailItems(42).find(({ id }) => id === 'settings')?.href,
         '/workspaces/42',

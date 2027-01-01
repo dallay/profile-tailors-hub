@@ -60,7 +60,7 @@ fn is_handler_sql(sql: &str) -> bool {
         return false;
     }
     // Exclude middleware lookups executed outside publishing::index.
-    if sql.contains("from \"platform_administrators\"") {
+    if sql.contains("from \"platform_administrators\"") || sql.contains("from \"feature_switches\"") {
         return false;
     }
     true
@@ -102,7 +102,10 @@ async fn every_view_runs_a_fixed_number_of_statements(app: Application) -> larav
                 .get(format!("/w/{workspace}/publishing?network=linkedin&{view}"))
                 .acting_as(&owner)
                 .await;
-            let queries = take_queries(&log);
+            let (switches, queries): (Vec<String>, Vec<String>) = take_queries(&log)
+                .into_iter()
+                .partition(|sql| sql.contains("\"feature_switches\""));
+            assert_eq!(switches.len(), 2, "{view}: the route guard and the menu each read once");
             let total = queries.len();
             let auth_locks = queries.iter().filter(|sql| sql.contains("FOR SHARE OF w,m")).count();
             assert_eq!(

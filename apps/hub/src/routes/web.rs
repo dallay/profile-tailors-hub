@@ -2,6 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
+use crate::features::Feature;
 use crate::http::handlers::{
     auth, feedback, idea_feed_item_images, idea_feed_refreshes, idea_feeds, idea_groups, idea_placements, idea_tags,
     idea_templates, ideas, link_collections, link_domain_verifications, link_domains, link_preferences, links, media,
@@ -10,11 +11,11 @@ use crate::http::handlers::{
     newsletter_publications, newsletter_recommendations, newsletter_resend_accounts, newsletter_segments,
     newsletter_senders, newsletter_sequence_statuses, newsletter_sequences, newsletter_subscriber_import_errors,
     newsletter_subscriber_import_previews, newsletter_subscriber_imports, newsletter_templates, newsletters, platform,
-    publishing, publishing_account_profiles, publishing_account_share_requests, publishing_account_shares,
-    publishing_accounts, publishing_schedule, publishing_transfer_undos, publishing_transfers, social_logins,
-    unsplash_photos, welcome, workspaces,
+    platform_features, platform_workspace_features, publishing, publishing_account_profiles,
+    publishing_account_share_requests, publishing_account_shares, publishing_accounts, publishing_schedule,
+    publishing_transfer_undos, publishing_transfers, social_logins, unsplash_photos, welcome, workspaces,
 };
-use crate::http::middleware::{account_link_origin, throttle_unsubscribe};
+use crate::http::middleware::{account_link_origin, require_feature, throttle_unsubscribe};
 
 pub mod urls {
     use crate::http::handlers::{newsletter_campaigns, newsletters, platform, workspaces};
@@ -146,207 +147,223 @@ pub fn routes(route: &mut Router) {
             route.get("/", welcome::show);
             route.get("/platform", platform::index);
             route.post("/platform/waitlist/{id}", platform::update);
-            route.get("/w/{workspace}/links", links::index);
-            route
-                .post("/w/{workspace}/links", links::store)
-                .middleware(Throttle::per_minute(30).bucket("links"));
-            route.post("/w/{workspace}/links/collections", link_collections::store);
+            route.post("/platform/features/{feature}", platform_features::update);
             route.post(
-                "/w/{workspace}/links/collections/{collection}/delete",
-                link_collections::destroy,
+                "/platform/workspaces/{workspace}/features/{feature}",
+                platform_workspace_features::update,
             );
-            route
-                .post("/w/{workspace}/links/domains", link_domains::store)
-                .middleware(Throttle::per_minute(10).bucket("link-domains"));
-            route.post(
-                "/w/{workspace}/links/domains/{domain}/verify",
-                link_domain_verifications::store,
-            );
-            route.post("/w/{workspace}/links/domains/{domain}/delete", link_domains::destroy);
-            route.post("/w/{workspace}/links/preferences", link_preferences::store);
-            route
-                .post("/w/{workspace}/links/{link}", links::update)
-                .middleware(Throttle::per_minute(30).bucket("links"));
-            route.get("/w/{workspace}/ideas", ideas::index);
-            route.post("/w/{workspace}/ideas", ideas::store);
-            route.post("/w/{workspace}/ideas/groups", idea_groups::store);
-            route.post("/w/{workspace}/ideas/groups/{group}", idea_groups::update);
-            route.post("/w/{workspace}/ideas/groups/{group}/delete", idea_groups::destroy);
-            route.post("/w/{workspace}/ideas/tags", idea_tags::store);
-            route.post("/w/{workspace}/ideas/tags/{tag}/delete", idea_tags::destroy);
-            route.get("/w/{workspace}/ideas/feeds", idea_feeds::index);
-            route.post("/w/{workspace}/ideas/feeds", idea_feeds::store);
-            route.post("/w/{workspace}/ideas/feeds/refreshes", idea_feed_refreshes::store);
-            route.post(
-                "/w/{workspace}/ideas/feeds/items/{item}/image",
-                idea_feed_item_images::store,
-            );
-            route.post("/w/{workspace}/ideas/feeds/{feed}/delete", idea_feeds::destroy);
-            route.get("/w/{workspace}/ideas/templates", idea_templates::index);
-            route.post("/w/{workspace}/ideas/templates", idea_templates::store);
-            route.post("/w/{workspace}/ideas/templates/{template}", idea_templates::update);
-            route.post(
-                "/w/{workspace}/ideas/templates/{template}/delete",
-                idea_templates::destroy,
-            );
-            route.get("/w/{workspace}/ideas/{idea}", ideas::show);
-            route.post("/w/{workspace}/ideas/{idea}", ideas::update);
-            route.post("/w/{workspace}/ideas/{idea}/delete", ideas::destroy);
-            route.post("/w/{workspace}/ideas/{idea}/placement", idea_placements::store);
-            route.get("/w/{workspace}/feedback", feedback::index);
-            route.get("/w/{workspace}/newsletters", newsletters::index);
-            route.post(
-                "/w/{workspace}/newsletters/publications",
-                newsletter_publications::store,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/publications/{id}/appearance",
-                newsletter_publication_appearance::store,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/providers/resend",
-                newsletter_resend_accounts::store,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/providers/resend/delete",
-                newsletter_resend_accounts::destroy,
-            );
-            route.post("/w/{workspace}/newsletters/domains", newsletter_domains::store);
-            route.post(
-                "/w/{workspace}/newsletters/domains/{id}/verify",
-                newsletter_domain_verifications::store,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/domains/{id}/refresh",
-                newsletter_domain_verifications::update,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/domains/{id}/delete",
-                newsletter_domains::destroy,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/publications/{id}/sender",
-                newsletter_senders::store,
-            );
-            route.post("/w/{workspace}/newsletters/templates", newsletter_templates::store);
-            route.get("/w/{workspace}/newsletters/templates/{id}", newsletter_templates::show);
-            route.post(
-                "/w/{workspace}/newsletters/templates/{id}/delete",
-                newsletter_templates::destroy,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/recommendations",
-                newsletter_recommendations::store,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/recommendations/{id}/delete",
-                newsletter_recommendations::destroy,
-            );
-            route.post("/w/{workspace}/newsletters/segments", newsletter_segments::store);
-            route.post(
-                "/w/{workspace}/newsletters/segments/{id}/delete",
-                newsletter_segments::destroy,
-            );
-            route.post("/w/{workspace}/newsletters/sequences", newsletter_sequences::store);
-            route.post(
-                "/w/{workspace}/newsletters/sequences/{id}/status",
-                newsletter_sequence_statuses::update,
-            );
-            route
-                .post("/w/{workspace}/newsletters/subscribers", newsletters::subscribe)
-                .middleware(Throttle::per_minute(30).bucket("newsletter-subscribers"));
-            route
-                .post(
-                    "/w/{workspace}/newsletters/subscriber-imports/preview",
-                    newsletter_subscriber_import_previews::store,
-                )
-                .middleware(Throttle::per_minute(10).bucket("newsletter-subscriber-import-preview"));
-            route.get(
-                "/w/{workspace}/newsletters/subscriber-imports",
-                newsletter_subscriber_imports::index,
-            );
-            route
-                .post(
+            route.middleware(require_feature(Feature::Links)).group(|route| {
+                route.get("/w/{workspace}/links", links::index);
+                route
+                    .post("/w/{workspace}/links", links::store)
+                    .middleware(Throttle::per_minute(30).bucket("links"));
+                route.post("/w/{workspace}/links/collections", link_collections::store);
+                route.post(
+                    "/w/{workspace}/links/collections/{collection}/delete",
+                    link_collections::destroy,
+                );
+                route
+                    .post("/w/{workspace}/links/domains", link_domains::store)
+                    .middleware(Throttle::per_minute(10).bucket("link-domains"));
+                route.post(
+                    "/w/{workspace}/links/domains/{domain}/verify",
+                    link_domain_verifications::store,
+                );
+                route.post("/w/{workspace}/links/domains/{domain}/delete", link_domains::destroy);
+                route.post("/w/{workspace}/links/preferences", link_preferences::store);
+                route
+                    .post("/w/{workspace}/links/{link}", links::update)
+                    .middleware(Throttle::per_minute(30).bucket("links"));
+            });
+            route.middleware(require_feature(Feature::Ideas)).group(|route| {
+                route.get("/w/{workspace}/ideas", ideas::index);
+                route.post("/w/{workspace}/ideas", ideas::store);
+                route.post("/w/{workspace}/ideas/groups", idea_groups::store);
+                route.post("/w/{workspace}/ideas/groups/{group}", idea_groups::update);
+                route.post("/w/{workspace}/ideas/groups/{group}/delete", idea_groups::destroy);
+                route.post("/w/{workspace}/ideas/tags", idea_tags::store);
+                route.post("/w/{workspace}/ideas/tags/{tag}/delete", idea_tags::destroy);
+                route.get("/w/{workspace}/ideas/feeds", idea_feeds::index);
+                route.post("/w/{workspace}/ideas/feeds", idea_feeds::store);
+                route.post("/w/{workspace}/ideas/feeds/refreshes", idea_feed_refreshes::store);
+                route.post(
+                    "/w/{workspace}/ideas/feeds/items/{item}/image",
+                    idea_feed_item_images::store,
+                );
+                route.post("/w/{workspace}/ideas/feeds/{feed}/delete", idea_feeds::destroy);
+                route.get("/w/{workspace}/ideas/templates", idea_templates::index);
+                route.post("/w/{workspace}/ideas/templates", idea_templates::store);
+                route.post("/w/{workspace}/ideas/templates/{template}", idea_templates::update);
+                route.post(
+                    "/w/{workspace}/ideas/templates/{template}/delete",
+                    idea_templates::destroy,
+                );
+                route.get("/w/{workspace}/ideas/{idea}", ideas::show);
+                route.post("/w/{workspace}/ideas/{idea}", ideas::update);
+                route.post("/w/{workspace}/ideas/{idea}/delete", ideas::destroy);
+                route.post("/w/{workspace}/ideas/{idea}/placement", idea_placements::store);
+            });
+            route.middleware(require_feature(Feature::Feedback)).group(|route| {
+                route.get("/w/{workspace}/feedback", feedback::index);
+            });
+            route.middleware(require_feature(Feature::Newsletters)).group(|route| {
+                route.get("/w/{workspace}/newsletters", newsletters::index);
+                route.post(
+                    "/w/{workspace}/newsletters/publications",
+                    newsletter_publications::store,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/publications/{id}/appearance",
+                    newsletter_publication_appearance::store,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/providers/resend",
+                    newsletter_resend_accounts::store,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/providers/resend/delete",
+                    newsletter_resend_accounts::destroy,
+                );
+                route.post("/w/{workspace}/newsletters/domains", newsletter_domains::store);
+                route.post(
+                    "/w/{workspace}/newsletters/domains/{id}/verify",
+                    newsletter_domain_verifications::store,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/domains/{id}/refresh",
+                    newsletter_domain_verifications::update,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/domains/{id}/delete",
+                    newsletter_domains::destroy,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/publications/{id}/sender",
+                    newsletter_senders::store,
+                );
+                route.post("/w/{workspace}/newsletters/templates", newsletter_templates::store);
+                route.get("/w/{workspace}/newsletters/templates/{id}", newsletter_templates::show);
+                route.post(
+                    "/w/{workspace}/newsletters/templates/{id}/delete",
+                    newsletter_templates::destroy,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/recommendations",
+                    newsletter_recommendations::store,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/recommendations/{id}/delete",
+                    newsletter_recommendations::destroy,
+                );
+                route.post("/w/{workspace}/newsletters/segments", newsletter_segments::store);
+                route.post(
+                    "/w/{workspace}/newsletters/segments/{id}/delete",
+                    newsletter_segments::destroy,
+                );
+                route.post("/w/{workspace}/newsletters/sequences", newsletter_sequences::store);
+                route.post(
+                    "/w/{workspace}/newsletters/sequences/{id}/status",
+                    newsletter_sequence_statuses::update,
+                );
+                route
+                    .post("/w/{workspace}/newsletters/subscribers", newsletters::subscribe)
+                    .middleware(Throttle::per_minute(30).bucket("newsletter-subscribers"));
+                route
+                    .post(
+                        "/w/{workspace}/newsletters/subscriber-imports/preview",
+                        newsletter_subscriber_import_previews::store,
+                    )
+                    .middleware(Throttle::per_minute(10).bucket("newsletter-subscriber-import-preview"));
+                route.get(
                     "/w/{workspace}/newsletters/subscriber-imports",
-                    newsletter_subscriber_imports::store,
-                )
-                .middleware(Throttle::per_minute(5).bucket("newsletter-subscriber-import-commit"));
-            route.get(
-                "/w/{workspace}/newsletters/subscriber-imports/{id}",
-                newsletter_subscriber_imports::show,
-            );
-            route.get(
-                "/w/{workspace}/newsletters/subscriber-imports/{id}/errors",
-                newsletter_subscriber_import_errors::show,
-            );
-            route.post(
-                "/w/{workspace}/newsletters/subscribers/{id}/unsubscribe",
-                newsletters::suppress,
-            );
-            route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
-            route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
-            route.get(
-                "/w/{workspace}/newsletters/campaigns/{id}/content",
-                newsletter_campaign_content::show,
-            );
-            route.get(
-                "/w/{workspace}/newsletters/campaigns/{id}/review",
-                newsletter_campaign_reviews::show,
-            );
-            route.post("/w/{workspace}/newsletters/campaigns/{id}", newsletters::update);
-            route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
-            route.get("/w/{workspace}/publishing", publishing::index);
-            route.post("/w/{workspace}/publishing/posts", publishing::edit);
-            route
-                .post("/w/{workspace}/publishing/posts/batch", publishing::store)
-                .middleware(Throttle::per_minute(20).bucket("social-post-batch"));
-            route.post("/w/{workspace}/publishing/schedule", publishing_schedule::store);
-            route.post("/w/{workspace}/publishing/connect", publishing::connect);
-            route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);
-            route.post(
-                "/w/{workspace}/publishing/accounts/{account}",
-                publishing_accounts::update,
-            );
-            route.post(
-                "/w/{workspace}/publishing/accounts/{account}/delete",
-                publishing_accounts::destroy,
-            );
-            route.post(
-                "/w/{workspace}/publishing/accounts/{account}/shares",
-                publishing_account_shares::store,
-            );
-            route.post(
-                "/w/{workspace}/publishing/accounts/{account}/shares/delete",
-                publishing_account_shares::destroy,
-            );
-            route
-                .post(
-                    "/w/{workspace}/publishing/accounts/{account}/profile",
-                    publishing_account_profiles::store,
-                )
-                .middleware(Throttle::per_minute(30).bucket("social-account-profile"));
-            route.get(
-                "/w/{workspace}/publishing/account-shares",
-                publishing_account_share_requests::index,
-            );
-            route.post(
-                "/w/{workspace}/publishing/account-shares/{request}",
-                publishing_account_share_requests::update,
-            );
-            route.post(
-                "/w/{workspace}/publishing/account-shares/{request}/delete",
-                publishing_account_share_requests::destroy,
-            );
-            route.get("/w/{workspace}/publishing/transfers", publishing_transfers::index);
-            route.post("/w/{workspace}/publishing/transfers", publishing_transfers::store);
-            route.post(
-                "/w/{workspace}/publishing/transfers/{transfer}",
-                publishing_transfers::update,
-            );
-            route.post(
-                "/w/{workspace}/publishing/transfers/{transfer}/undo",
-                publishing_transfer_undos::store,
-            );
+                    newsletter_subscriber_imports::index,
+                );
+                route
+                    .post(
+                        "/w/{workspace}/newsletters/subscriber-imports",
+                        newsletter_subscriber_imports::store,
+                    )
+                    .middleware(Throttle::per_minute(5).bucket("newsletter-subscriber-import-commit"));
+                route.get(
+                    "/w/{workspace}/newsletters/subscriber-imports/{id}",
+                    newsletter_subscriber_imports::show,
+                );
+                route.get(
+                    "/w/{workspace}/newsletters/subscriber-imports/{id}/errors",
+                    newsletter_subscriber_import_errors::show,
+                );
+                route.post(
+                    "/w/{workspace}/newsletters/subscribers/{id}/unsubscribe",
+                    newsletters::suppress,
+                );
+                route.post("/w/{workspace}/newsletters/campaigns", newsletters::create);
+                route.get("/w/{workspace}/newsletters/campaigns/{id}", newsletter_campaigns::show);
+                route.get(
+                    "/w/{workspace}/newsletters/campaigns/{id}/content",
+                    newsletter_campaign_content::show,
+                );
+                route.get(
+                    "/w/{workspace}/newsletters/campaigns/{id}/review",
+                    newsletter_campaign_reviews::show,
+                );
+                route.post("/w/{workspace}/newsletters/campaigns/{id}", newsletters::update);
+                route.post("/w/{workspace}/newsletters/campaigns/{id}/send", newsletters::send);
+            });
+            route.middleware(require_feature(Feature::Social)).group(|route| {
+                route.get("/w/{workspace}/publishing", publishing::index);
+                route.post("/w/{workspace}/publishing/posts", publishing::edit);
+                route
+                    .post("/w/{workspace}/publishing/posts/batch", publishing::store)
+                    .middleware(Throttle::per_minute(20).bucket("social-post-batch"));
+                route.post("/w/{workspace}/publishing/schedule", publishing_schedule::store);
+                route.post("/w/{workspace}/publishing/connect", publishing::connect);
+                route.post("/w/{workspace}/publishing/disconnect", publishing::disconnect);
+                route.post(
+                    "/w/{workspace}/publishing/accounts/{account}",
+                    publishing_accounts::update,
+                );
+                route.post(
+                    "/w/{workspace}/publishing/accounts/{account}/delete",
+                    publishing_accounts::destroy,
+                );
+                route.post(
+                    "/w/{workspace}/publishing/accounts/{account}/shares",
+                    publishing_account_shares::store,
+                );
+                route.post(
+                    "/w/{workspace}/publishing/accounts/{account}/shares/delete",
+                    publishing_account_shares::destroy,
+                );
+                route
+                    .post(
+                        "/w/{workspace}/publishing/accounts/{account}/profile",
+                        publishing_account_profiles::store,
+                    )
+                    .middleware(Throttle::per_minute(30).bucket("social-account-profile"));
+                route.get(
+                    "/w/{workspace}/publishing/account-shares",
+                    publishing_account_share_requests::index,
+                );
+                route.post(
+                    "/w/{workspace}/publishing/account-shares/{request}",
+                    publishing_account_share_requests::update,
+                );
+                route.post(
+                    "/w/{workspace}/publishing/account-shares/{request}/delete",
+                    publishing_account_share_requests::destroy,
+                );
+                route.get("/w/{workspace}/publishing/transfers", publishing_transfers::index);
+                route.post("/w/{workspace}/publishing/transfers", publishing_transfers::store);
+                route.post(
+                    "/w/{workspace}/publishing/transfers/{transfer}",
+                    publishing_transfers::update,
+                );
+                route.post(
+                    "/w/{workspace}/publishing/transfers/{transfer}/undo",
+                    publishing_transfer_undos::store,
+                );
+            });
+            // Ideas and Social both attach media, so these stay on with either one off.
             route.get("/w/{workspace}/media", media::index);
             route.post("/w/{workspace}/media", media::upload);
             route.get("/w/{workspace}/media/{file}", media::show);
