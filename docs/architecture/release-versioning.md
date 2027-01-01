@@ -169,7 +169,14 @@ attestation references, then assembles the two multi-architecture indexes withou
 or changing their native image manifests. Marketing uses its exact source and version to
 generate a verified static archive. No live credentials or provider sends are used.
 Only later, after the exports are verified and the registry promotion contract is active,
-may the workflow publish these immutable indexes.
+may the workflow publish these immutable indexes. Publication is explicitly gated by the
+repository opt-in and a protected main release dispatch. The registry job preflights both
+GHCR version tags, refuses unknown registry state or any different existing digest, publishes
+only missing indexes with preserved digests, and verifies both before promotion. It does not
+write a mutable latest tag. Marketing uploads only missing release assets and downloads them
+again to compare exact bytes; no existing asset is replaced. Partial publication can be
+recovered only by rerunning the failed job with the same retained tested artifacts, not by
+silently replacing an existing version with a new build.
 
 ## Next checkpoints and activation conditions
 

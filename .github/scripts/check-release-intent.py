@@ -1,4 +1,5 @@
 """Validate release attribution for the exact reviewed Git diff."""
+import contextlib
 import json
 import os
 import re
@@ -216,6 +217,35 @@ def verify_change(base, head, title, config, merged_history=False):
         verify_attribution(required, attributed)
 
 
+def describe_candidate():
+    """Describe the last reviewed version-only change, without creating tags."""
+    head = require_sha(os.environ["EXPECTED_SHA"])
+    if git("rev-parse", "HEAD").decode().strip() != head:
+        raise ValueError("checkout does not match expected main SHA")
+    manifest = ".release-please-manifest.json"
+    current = read_object(head, manifest)
+    if set(current) != {prefix.rstrip("/") for prefix in COMPONENTS}:
+        raise ValueError("invalid component manifest keys")
+    for value in current.values():
+        version_tuple(value)
+    if all(version == "0.0.0" for version in current.values()):
+        print("null")
+        return
+    candidate = require_sha(git("log", "--first-parent", "-1", "--format=%H", head, "--", manifest).decode().strip())
+    base = require_sha(git("rev-parse", f"{candidate}^1").decode().strip())
+    config = read_object(candidate, "release-please-config.json")
+    old = read_object(base, manifest)
+    if read_object(candidate, manifest) != current:
+        raise ValueError("current manifest does not match last candidate")
+    with contextlib.redirect_stdout(sys.stderr):
+        verify_candidate(base, candidate, changed_paths(base, candidate), config)
+    tags = {path: f"{package['component']}-v{current[path]}"
+            for path, package in config["packages"].items() if old[path] != current[path]}
+    print(json.dumps({"sha": candidate, "paths": sorted(tags), "tags": tags,
+                      "core_tag": tags.get("apps/hub", ""),
+                      "marketing_tag": tags.get("apps/marketing", "")}, separators=(",", ":"), sort_keys=True))
+
+
 def main():
     event = os.environ["GITHUB_EVENT_NAME"]
     head = require_sha(os.environ["GITHUB_SHA"])
@@ -250,7 +280,12 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if sys.argv[1:] == ["--describe-candidate"]:
+            describe_candidate()
+        elif not sys.argv[1:]:
+            main()
+        else:
+            raise ValueError("unsupported release-intent command")
     except (ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f"Release intent rejected: {error}", file=sys.stderr)
         sys.exit(1)
