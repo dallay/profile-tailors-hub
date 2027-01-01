@@ -26,7 +26,16 @@ test("Workspaces archived and logout: archive, restore a workspace, sign out, an
   await expect(page.getByRole("heading", { name: "Archived workspaces", exact: true })).toBeVisible();
   const archivedRow = page.getByRole("row").filter({ hasText: "Archive Me" });
   await expect(archivedRow).toBeVisible();
-  await archivedRow.getByRole("button", { name: "Restore", exact: true }).click();
+  const [restoreResponse] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`${workspacePath}/actions`) && response.request().method() === "POST",
+    ),
+    archivedRow.getByRole("button", { name: "Restore", exact: true }).click(),
+  ]);
+  expect(restoreResponse.ok()).toBe(true);
+  await expect(page).toHaveURL(new RegExp(`${workspacePath}$`));
+  await expect(page.getByRole("heading", { name: "Archive Me", exact: true })).toBeVisible();
 
   // Confirm the workspace is active again on /workspaces and no longer listed as archived.
   await page.goto("/workspaces");

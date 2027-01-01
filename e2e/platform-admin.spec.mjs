@@ -27,9 +27,11 @@ test("Platform admin: deny non-admin access, switch tabs, invite and delete wait
   // Load /platform as an administrator and verify the seeded waitlist entry.
   await page.goto("/platform");
   await expect(page.getByRole("heading", { name: "Platform administration", exact: true })).toBeVisible();
-  const entryRow = page.locator("div").filter({ hasText: "waitlist-review@example.test" }).filter({
-    has: page.getByRole("button", { name: "Delete", exact: true }),
-  }).first();
+  const entryRow = page
+    .locator("main div")
+    .filter({ has: page.getByText("waitlist-review@example.test", { exact: true }) })
+    .filter({ has: page.getByRole("button", { name: "Delete", exact: true }) })
+    .last();
   await expect(entryRow).toBeVisible();
   await expect(entryRow).toContainText("Waiting");
 
