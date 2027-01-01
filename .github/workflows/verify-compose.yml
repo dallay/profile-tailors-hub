@@ -18,6 +18,9 @@ jobs:
     test-compose:
         runs-on: ubuntu-24.04
         timeout-minutes: 30
+        permissions:
+            contents: read
+            packages: read
         env:
             POSTGRES_PASSWORD: postgres
             GRAFANA_ADMIN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-compose-check
@@ -34,21 +37,58 @@ jobs:
               id: impact
               uses: ./.github/actions/ci-impact
 
+            - name: Identify exact immutable promotion
+              id: promotion
+              shell: bash
+              env:
+                  BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+                  PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+                  PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+                  PR_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+                  PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+                  promotion=false
+                  if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+                      if [[ "$PR_REPO" == "$GITHUB_REPOSITORY" && "$PR_AUTHOR" == 'dallay-bot[bot]' &&
+                            "$PR_AUTHOR_ID" == 172063952 && "$PR_BRANCH" == automation/promote-core-v* ]]; then
+                          promotion="$(python3 infra/deploy/promote-release.py --promotion-only "$BASE" "$GITHUB_SHA")"
+                          test "$promotion" = true
+                      fi
+                  else
+                      promotion="$(python3 infra/deploy/promote-release.py --promotion-only "$BASE" "$GITHUB_SHA")"
+                  fi
+                  [[ "$promotion" == true || "$promotion" == false ]]
+                  printf 'promotion_only=%s\n' "$promotion" >> "$GITHUB_OUTPUT"
+
             - name: Validate Docker Compose syntax
               run: docker compose config --quiet
 
             - name: Validate production Compose and build targets
+              shell: bash
               env:
                   BUILD_REVISION: ${{ github.sha }}
               run: |
+                  set -euo pipefail
+                  pins="$(python3 infra/deploy/promote-release.py --describe-pins)"
                   docker compose --env-file infra/deploy/.env.example -f infra/deploy/compose.yaml config --format json |
-                    jq -e 'all(.services[]; ((.ports // []) | length) == 0 and .pull_policy == "never")
+                    jq -e --argjson pins "$pins" 'all(.services[]; ((.ports // []) | length) == 0)
+                      and .services.db.pull_policy == "never" and .services["grant-runtime"].pull_policy == "never"
+                      and ([.services.web, .services.worker, .services.scheduler, .services.migrate] | map(.image) | unique | length) == 1
+                      and ([.services.web, .services.worker, .services.scheduler, .services.migrate] |
+                        if $pins == null then all(.pull_policy == "never")
+                        else all(.pull_policy == "missing" and .image == $pins.hub) end)
+                      and (if $pins == null then .services.redirect.pull_policy == "never"
+                        else .services.redirect.pull_policy == "missing" and .services.redirect.image == $pins.redirect end)
                       and .networks.pilot.internal and .networks.ingress.internal
                       and ([.services | to_entries[] | select(.value.networks | has("mail-egress")) | .key] == ["worker"])
                       and ([.services | to_entries[] | select(.value.networks | has("ingress")) | .key] | sort) == ["redirect", "web"]
                       and ([.services | to_entries[] | select(.value.environment.RESEND_API_KEY != null) | .key] == ["worker"])'
                   docker compose --env-file infra/deploy/.env.example -f infra/deploy/compose.yaml \
-                    -f infra/deploy/compose.rehearsal.yaml config --quiet
+                    -f infra/deploy/compose.rehearsal.yaml config --format json |
+                    jq -e 'all(.services[]; ((.ports // []) | length) == 0 and .pull_policy == "never")
+                      and all(.networks[]; .internal == true)'
                   docker buildx bake -f docker-bake.hcl --print >/dev/null
 
             - name: Verify PostgreSQL network isolation
@@ -78,7 +118,7 @@ jobs:
               run: docker compose down -v
 
             - name: Rehearse native Linux AMD64 production packaging
-              if: steps.impact.outputs.pilot_packaging == 'true'
+              if: steps.impact.outputs.pilot_packaging == 'true' && steps.promotion.outputs.promotion_only != 'true'
               shell: bash
               env:
                   BUILD_REVISION: ${{ github.sha }}
@@ -89,3 +129,42 @@ jobs:
                   test "$(uname -m)" = x86_64
                   docker buildx bake -f docker-bake.hcl --set '*.platform=linux/amd64' --load
                   ARCH=amd64 bash infra/deploy/smoke-images.sh
+
+            - name: Authenticate to GHCR for read-only released images
+              if: steps.promotion.outputs.promotion_only == 'true'
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.repository_owner }}
+                  password: ${{ github.token }}
+
+            - name: Smoke-test the exact promoted digest without rebuilding
+              if: steps.promotion.outputs.promotion_only == 'true'
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  ARCH: amd64
+              run: |
+                  set -euo pipefail
+                  pins="$(python3 infra/deploy/promote-release.py --describe-pins)"
+                  version="$(jq -er .version <<< "$pins")"
+                  BUILD_REVISION="$(git rev-parse --verify "refs/tags/hub-v$version^{commit}")"
+                  git merge-base --is-ancestor "$BUILD_REVISION" "$GITHUB_SHA"
+                  for component in hub links-redirect links-core media-dedup; do
+                      tag="$component-v$version"
+                      test "$(git rev-parse --verify "refs/tags/$tag^{commit}")" = "$BUILD_REVISION"
+                      gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease |
+                          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft | not) and .isPrerelease' >/dev/null
+                  done
+                  PT_DEPLOY_HUB_IMAGE="$(jq -er .hub <<< "$pins")"
+                  PT_DEPLOY_LINKS_IMAGE="$(jq -er .redirect <<< "$pins")"
+                  for image in "$PT_DEPLOY_HUB_IMAGE" "$PT_DEPLOY_LINKS_IMAGE"; do
+                      published_digest="$(docker buildx imagetools inspect "${image%@*}" --format '{{.Manifest.Digest}}')"
+                      test "$published_digest" = "${image#*@}"
+                      docker pull --platform linux/amd64 "$image"
+                      image_version="$(docker image inspect \
+                          --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")"
+                      test "$image_version" = "$version"
+                  done
+                  export BUILD_REVISION PT_DEPLOY_HUB_IMAGE PT_DEPLOY_LINKS_IMAGE
+                  bash infra/deploy/smoke-images.sh

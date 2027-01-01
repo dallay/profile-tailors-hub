@@ -100,6 +100,16 @@ local Cargo.lock version entries and the manifest may change. The gate does not 
 access or activate tags, publishing or deployment. The protected release workflow must still
 verify the exact merged candidate and artifact promotion contract before activation.
 
+## First real candidate correction
+
+The first hosted Release Please candidate excluded `shared-web` because the initially selected
+bootstrap boundary was later than the last genuine shared-web runtime changes. The bootstrap now
+starts immediately before the historical `feat(ui): redesign publishing with multi-image posts,
+social login and brand v3.3` integration (#115, merge `4d5ccc66dd4aca5973e913d44062c9952f56a25c`).
+That reviewed change includes existing shared-web APIs, utilities and validation, so it is legitimate
+release history rather than a synthetic release-note or product change. No existing tags or published
+versions are rewritten. The initial candidate remains blocked unless all six version floors agree.
+
 ## Local no-write evidence
 
 The official engine 17.13.1 was run via its native `Manifest.fromManifest`/`buildPullRequests`

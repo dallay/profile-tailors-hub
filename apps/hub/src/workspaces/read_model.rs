@@ -3,6 +3,8 @@
 use laravel::db::{self, FromRow, Transaction};
 use serde::Serialize;
 
+use crate::features::{self, Feature};
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Overview {
@@ -135,6 +137,7 @@ async fn suite_overview(
     actor: uuid::Uuid,
     now: i64,
 ) -> laravel::Result<SuiteOverview> {
+    let enabled = features::enabled(Some(workspace)).await?;
     let social = crate::publishing::application::overview(tx, workspace, actor, now).await?;
     let newsletters = crate::newsletters::overview(tx, workspace, actor).await?;
     let links = crate::links::infrastructure::overview(tx, workspace, actor).await?;
@@ -265,6 +268,14 @@ async fn suite_overview(
             period: "all_time",
         });
     }
+
+    // A product that is off answers 404, so nothing here may link to it.
+    let is_on = |product: &str| Feature::parse(product).is_some_and(|feature| enabled.has(feature));
+    suite.attention.retain(|item| is_on(item.product));
+    suite.upcoming.retain(|item| is_on(item.product));
+    suite.drafts.retain(|item| is_on(item.product));
+    suite.performance.retain(|metric| is_on(metric.product));
+    suite.quick_actions.retain(|action| is_on(action.product));
     Ok(suite)
 }
 

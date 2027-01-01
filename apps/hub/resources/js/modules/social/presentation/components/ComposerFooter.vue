@@ -15,7 +15,6 @@ import { cn } from '@/lib/utils';
 const { t } = useI18n();
 const {
     selected,
-    channelDrafts,
     busy,
     error,
     errorActionLabel,
@@ -24,6 +23,7 @@ const {
     nothingToPostTo,
     canSend,
     canDeliver,
+    canSaveIdea,
     unsavable,
     needsThreadsReconnect,
     disconnectedSelected,
@@ -123,9 +123,8 @@ const showFooter = computed(() => Boolean(error.value) || hasActions.value);
                     <ArrowLeft data-icon="inline-start" />
                     {{ t('social.composer.back') }}
                 </Button>
-                <!-- An idea holds one text: it is offered only while no channel has text of its own. -->
                 <Button
-                    v-if="!selected && step === 'compose' && !Object.keys(channelDrafts).length"
+                    v-if="canSaveIdea"
                     :disabled="busy || unsavable"
                     class="text-muted-foreground"
                     variant="ghost"

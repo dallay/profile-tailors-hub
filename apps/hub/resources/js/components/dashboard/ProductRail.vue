@@ -17,12 +17,17 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/components/ui/sidebar';
 import { cn } from 'cn';
-import { productForUrl, productRailItems, type ProductRailItem } from '@/lib/application-navigation';
+import {
+    type EnabledFeatures,
+    productForUrl,
+    productRailItems,
+    type ProductRailItem,
+} from '@/lib/application-navigation';
 
 const { t } = useI18n();
-const page = usePage<{ activeWorkspace?: { id: string } | null }>();
+const page = usePage<{ activeWorkspace?: { id: string } | null; features?: EnabledFeatures | null }>();
 const { isMobile } = useSidebar();
-const items = computed(() => productRailItems(page.props.activeWorkspace?.id));
+const items = computed(() => productRailItems(page.props.activeWorkspace?.id, page.props.features));
 const products = computed(() => items.value.filter((item) => item.id !== 'settings' && item.id !== 'workspaces'));
 const utilityItems = computed(() => items.value.filter((item) => item.id === 'settings' || item.id === 'workspaces'));
 const icons: Record<ProductRailItem['icon'], Component> = {

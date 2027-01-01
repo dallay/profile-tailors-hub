@@ -7,7 +7,8 @@
         "accounts": "Accounts",
         "audit": "Audit",
         "waitlist": "Waitlist",
-        "deliveries": "Newsletter delivery"
+        "deliveries": "Newsletter delivery",
+        "features": "Features"
     },
     "status": {
         "invited": "Invited",
@@ -46,5 +47,26 @@
         "lastError": "Last dispatch error",
         "warning": "A completed dispatch does not mean every message was delivered. Never automatically resend an uncertain delivery.",
         "unavailable": "Newsletter delivery health is temporarily unavailable."
+    },
+    "features": {
+        "everyone": "For everyone",
+        "everyoneHelp": "A product that is off disappears from the menu and its pages answer as not found. Nothing is deleted, and work already scheduled still goes out.",
+        "exceptionCounts": "Exceptions: on in {on}, off in {off} workspaces.",
+        "workspace": "For one workspace",
+        "workspaceHelp": "A workspace’s own value wins over the one for everyone.",
+        "searchLabel": "Workspace name or ID",
+        "search": "Search",
+        "results": "Workspaces found: {count}. Up to 20 are shown.",
+        "noResults": "No workspace matches “{search}”.",
+        "exceptions": "Workspaces with exceptions",
+        "noExceptions": "Every workspace follows the values for everyone.",
+        "limitNotice": "Showing {shown} of {total}. Search to find the rest.",
+        "inheritOn": "Follow everyone (on)",
+        "inheritOff": "Follow everyone (off)",
+        "on": "On",
+        "off": "Off",
+        "confirmOffTitle": "Turn off {product} for everyone?",
+        "confirmOffDescription": "People can no longer open it, or see or cancel what they scheduled, which will still go out. Workspaces that keep it on by exception: {count}.",
+        "confirmOff": "Turn off"
     }
 }

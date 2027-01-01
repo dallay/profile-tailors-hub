@@ -1,0 +1,20 @@
+[Unit]
+Description=Profile Tailors private release controller
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+EnvironmentFile=/etc/profile-tailors-release.env
+StateDirectory=profile-tailors-release
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/local/lib/profile-tailors-release/poll-private-release.py
+TimeoutStartSec=10min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictSUIDSGID=true

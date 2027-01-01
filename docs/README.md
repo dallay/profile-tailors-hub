@@ -41,6 +41,8 @@ the main data, HTTP, and event contracts.
 - [Newsletter one-click unsubscribe](architecture/newsletter-one-click-unsubscribe.md) — RFC 8058
   headers, the session-free POST, refusals, repeats, the per-reader rate limit and what remains
   unverified (DKIM coverage).
+- [Feature switches](architecture/feature-switches.md) — turning products on and off for everyone or
+  one workspace, what keeps running, and how to add or retire a switch.
 - [Short-link slug namespace](architecture/short-link-slug-namespace.md) — the decision brief for
   the shared short-link name space, with the cost of each option.
 

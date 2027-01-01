@@ -1,3 +1,4 @@
+mod feature_gate;
 mod handle_inertia_requests;
 mod response_headers;
 mod unsubscribe_throttle;
@@ -5,6 +6,7 @@ mod unsubscribe_throttle;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
+pub use feature_gate::require_feature;
 pub use handle_inertia_requests::HandleInertiaRequests;
 pub use response_headers::security_headers;
 pub use unsubscribe_throttle::throttle_unsubscribe;

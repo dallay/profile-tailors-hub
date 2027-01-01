@@ -4,7 +4,7 @@ The product owns its deployment topology here. Dokploy or an equivalent Compose 
 
 ## Production configuration
 
-Supply the reviewed immutable images (`PT_DEPLOY_HUB_IMAGE`, `PT_DEPLOY_LINKS_IMAGE`) for the target native Linux architecture. Preload and independently verify the manifest digest or a verified local image configuration ID and OCI source revision before deployment. `pull_policy: never` forbids implicit pulls or mutable image replacement; preload the pinned PostgreSQL image too. The deployment-config revision and application-artifact revision are separate: a configuration-only change does not require rebuilding unchanged application inputs. Never publish or substitute an unverified local tag.
+For the initial private pilot, supply the reviewed immutable images (`PT_DEPLOY_HUB_IMAGE`, `PT_DEPLOY_LINKS_IMAGE`) and preload the exact verified native images. After a successful release, the signed promotion PR replaces those two image references with coordinated version-qualified GHCR index digests. The application images may then use `pull_policy: missing` by verified digest; PostgreSQL remains pinned and preloaded with `pull_policy: never`. The disposable rehearsal explicitly overrides application images with the exact loaded synthetic images and never pulls a production application image. The deployment-config revision and application-artifact revision are separate: an image-only promotion smoke-tests the published digest without rebuilding unchanged application inputs. Never publish or substitute an unverified local tag.
 
 Use a fresh dedicated database volume on initial deployment. The versioned `bootstrap-roles.sql` runs once and creates independent roles; the one-shot migrator and `grant-runtime` must finish successfully before any serving process starts. The application cannot access the database administrator or migration role; the redirect uses a separate restricted role, isolated cache schema and application key. Never reuse a legacy database or volume without a verified migration/restore plan.
 
@@ -30,6 +30,51 @@ No service publishes a host port, uses a shared proxy network, or carries proxy 
 Start the first release with automatic promotion off until the release workflow is verified. For invite-only registration, the owner invokes `identity:bootstrap` interactively, choosing the intended name, email and password, signs in and requests/opens the genuine email verification link. Do not seed example users, bypass verification or write verification URLs into logs.
 
 Take a protected, checksum-verified database backup after migration and before real data. Retain the matching application keys separately in the protected secret store and the immutable artifacts. Rehearse restore to a separate database/volume, recreate roles and object ownership, reapply grants, and verify login/redirect in synthetic data before operating persistent data. Never overwrite live data with an older backup without verified recovery and explicit authorization. Roll back by disabling only the new ingress and reverting exact image references if necessary; preserve volumes and credentials. Do not run `down -v` on the real deployment. See DALLAY-868 and the readiness criteria in `docs/architecture/pt-hub-readiness.md`.
+
+## Version promotion and private rollout
+
+The release workflow verifies native provenance and SPDX SBOM attestations, publishes only absent or byte-identical version references, then proposes a signed Compose-only promotion PR using the scoped release GitHub App. The two core pins must move together to a newer version; same-version digest replacement and automatic downgrade fail closed. No mutable `latest`, registry credential or environment override is committed. A promotion PR never deploys or merges itself.
+
+If publication or promotion is interrupted, rerun only failed jobs in the original release run while
+its immutable artifacts are retained. The publication jobs refuse different existing digests or asset
+bytes. Do not rebuild a published version to repair promotion, and do not retry an uncertain deploy.
+
+After human merge and successful CI on the exact promoted Compose, `private-promotion.yml` can
+fast-forward `deploy/private-hub` to that reviewed promotion commit. Unlike following moving `main`,
+Dokploy then reads only the deployable, checked pin. Before enabling
+`PROFILE_TAILORS_PRIVATE_PROMOTION_ENABLED`, protect that ref so only the scoped release GitHub App
+can create or fast-forward it; prohibit force updates and deletion. This opt-in is separate from
+artifact publication. No public webhook or GitHub-hosted access to the private server is needed.
+
+The local private controller (`poll-private-release.py`) independently validates the exact merged bot
+promotion, CI, linked tags and version, takes a private checked PostgreSQL backup, and requests only
+the scoped Dokploy Compose webhook. It checks all four running application image digests, OCI
+revision/version, health and the unchanged database volume before recording success. A pending or
+ambiguous request cannot be retried automatically; after 15 minutes without verified health it
+blocks further requests for operator review. It does not roll back migrations or delete data.
+
+Install and activate only after owner review, a disposable restore/rollout rehearsal, and the first
+published promotion: copy the two reviewed Python files into a root-owned
+`/usr/local/lib/profile-tailors-release`, with immutable permissions for non-root users. Configure an
+owner-only `/etc/profile-tailors-release.env` (mode 0600) with these values, never in the repository:
+
+- `PROFILE_TAILORS_DEPLOYMENT_ENABLED=true` only when approved.
+- `PROFILE_TAILORS_COMPOSE_PROJECT`: exact existing private Compose project name.
+- `PROFILE_TAILORS_DOKPLOY_HOST` and `PROFILE_TAILORS_DOKPLOY_WEBHOOK`: exact private HTTPS host and
+  scoped service webhook; never a general API token or public endpoint.
+- `PROFILE_TAILORS_HUB_HOST` and `PROFILE_TAILORS_REDIRECT_HOST`: trusted private HTTPS hosts for health.
+
+Before the timer starts, point the existing Dokploy Compose at the public Git URL for this repo,
+branch `deploy/private-hub`, and the same Compose path. Restrict its webhook to the private network;
+turn on service auto-deploy for the local controller only (do not register a public GitHub webhook or
+leave this service linked to an independently triggering GitHub App). Do not use pull-latest for
+mutable tags. Verify the configured source ref and preserve the existing database volume and secrets.
+Use `--check` to validate the published ref without a request, backup or state changes; then install
+and enable the reviewed systemd service/timer. State and backup files remain owner-only in
+`/var/lib/profile-tailors-release`; monitor the timer status and storage. To recover from a blocked
+request, inspect the actual Dokploy rollout and runtime, preserve the backup and prior pin, and
+resolve it explicitly before clearing the pending state. No production deployment completion is
+inferred from HTTP 2xx. High availability and public DNS cutover remain separate checkpoints.
 
 ## Disposable rehearsal
 
