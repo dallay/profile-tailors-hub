@@ -1,10 +1,11 @@
+import * as fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recentUpdates } from '../../resources/changelog.ts';
 
 await test('the sidebar ships matching localized articles, newest first', () => {
-    const english = recentUpdates('en');
-    const spanish = recentUpdates('es');
+    const english = recentUpdates('en', fs);
+    const spanish = recentUpdates('es', fs);
     const keys = (entries) => entries.map(({ date, slug }) => [date, slug]);
     assert.deepEqual(keys(english), keys(spanish));
     assert.ok(english.length > 0 && english.length <= 5);
