@@ -5,6 +5,7 @@ import { hourForLocalTime, TIMELINE_HOURS } from '@/modules/social/domain/calend
 import { openSlotMinute, wallTime } from '@/modules/social/domain/time';
 import { useI18n } from 'vue-i18n';
 import { Plus } from '@lucide/vue';
+import { refAutoReset } from '@vueuse/core';
 import SocialProviderIcon from '@/components/auth/SocialProviderIcon.vue';
 import { Button } from '@/components/ui/button';
 import { channelDisplayName } from '@/modules/social/domain/composer';
@@ -34,6 +35,7 @@ const emit = defineEmits<{
 }>();
 
 const viewport = ref<HTMLElement>();
+const scrolling = refAutoReset(false, 800);
 const now = ref(Date.now());
 const focusedSlot = ref<string>();
 const { t, locale } = useI18n();
@@ -216,20 +218,21 @@ onMounted(() => {
     clockTimer = setInterval(() => {
         now.value = Date.now();
     }, 60_000);
-    nextTick(revealToday);
+    void nextTick(revealToday);
 });
 onUnmounted(() => clearInterval(clockTimer));
 </script>
 
 <template>
-    <div
+    <section
         ref="viewport"
         :aria-label="t('social.calendar.weekly')"
-        class="min-h-96 max-h-[70vh] overflow-auto rounded-xl border bg-background"
-        role="region"
+        :data-scrolling="scrolling || undefined"
+        class="week-scroll min-h-96 max-h-[70vh] overflow-auto rounded-xl border bg-background"
+        @scroll.passive="scrolling = true"
     >
         <table :aria-label="t('social.calendar.weekly')" class="block min-w-[888px]" role="grid">
-            <thead class="sticky top-0 z-30 block bg-background" role="rowgroup">
+            <thead class="sticky top-0 z-30 block bg-background">
                 <tr
                     :style="{ gridTemplateColumns: `48px repeat(${dates.length}, minmax(120px, 1fr))` }"
                     class="grid border-b"
@@ -258,7 +261,7 @@ onUnmounted(() => clearInterval(clockTimer));
                     </th>
                 </tr>
             </thead>
-            <tbody class="block" role="rowgroup">
+            <tbody class="block">
                 <tr
                     v-for="hour in TIMELINE_HOURS"
                     :key="hour"
@@ -362,10 +365,23 @@ onUnmounted(() => clearInterval(clockTimer));
                 </tr>
             </tbody>
         </table>
-    </div>
+    </section>
 </template>
 
 <style scoped>
+.week-scroll {
+    --scroll-thumb: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+}
+
+/* scrollbar-color is inherited: an expanded hour keeps its own bar, or its extra posts look cut off. */
+.week-scroll[data-scrolling],
+.week-scroll td {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+}
+
 /* A time that has gone by cannot take a post: it reads as hatched, like a closed slot. */
 .past-slot {
     background-color: color-mix(in oklab, var(--muted) 45%, transparent);

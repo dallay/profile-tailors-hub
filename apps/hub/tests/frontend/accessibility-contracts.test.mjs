@@ -69,7 +69,7 @@ test('public newsletter pages define document titles and native status output', 
 test('newsletter archive defines a document title element', () => {
     const archive = source('../../resources/js/pages/NewsletterArchive.vue');
 
-    assert.match(archive, /<Head>\s*<title>\{\{ publication\.name \}\}<\/title>\s*<\/Head>/);
+    assert.match(archive, /<Head>\s*<title>\{\{ publication\.name }}<\/title>\s*<\/Head>/);
 });
 
 test('newsletter controls expose explicit accessible names', () => {
@@ -141,7 +141,7 @@ test('newsletter pagination restores the active list tab from its URL', async ()
     assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=subscribers'), 'subscribers');
     assert.equal(newsletterTabFromUrl('/w/42/newsletters'), 'overview');
     assert.equal(newsletterTabFromUrl('/w/42/newsletters?tab=campaigns'), 'issues');
-    assert.match(backend, /&tab=\{tab\}/);
+    assert.match(backend, /&tab=\{tab}/);
 });
 
 test('newsletter pagination preserves component state', () => {
@@ -169,7 +169,7 @@ test('newsletter draft editor uses UTF-8 bytes and shows a body-specific limit e
 
 test('newsletter actions clear errors from every form after success', () => {
     const newsletters = newsletterSources();
-    const clearErrors = newsletters.match(/function clearErrors\(\) \{([^}]*)\}/);
+    const clearErrors = newsletters.match(/function clearErrors\(\) \{([^}]*)}/);
 
     assert.ok(clearErrors);
     for (const form of ['campaignForm', 'subscriberForm', 'sendForm', 'actionForm']) {
@@ -369,15 +369,15 @@ test('decorative borders stay visible hairlines in light and dark modes', () => 
 
 test('the shell header separator is vertically centred', () => {
     const shell = source('../../resources/js/pages/Workspaces/WorkspaceShell.vue');
-    assert.match(shell, /<Separator\s+class="[^"]*data-\[orientation=vertical\]:self-center/);
+    assert.match(shell, /<Separator\s+class="[^"]*data-\[orientation=vertical]:self-center/);
 });
 
 test('unavailable calendar dates use accessible destructive text with strikethrough', () => {
     const trigger = source('../../resources/js/components/ui/calendar/CalendarCellTrigger.vue');
 
-    assert.match(trigger, /data-\[unavailable\]:text-brand-destructive-text/);
-    assert.match(trigger, /data-\[unavailable\]:line-through/);
-    assert.doesNotMatch(trigger, /data-\[unavailable\]:text-destructive-foreground/);
+    assert.match(trigger, /data-\[unavailable]:text-brand-destructive-text/);
+    assert.match(trigger, /data-\[unavailable]:line-through/);
+    assert.doesNotMatch(trigger, /data-\[unavailable]:text-destructive-foreground/);
 });
 
 test('marketing templates and styles bind CTAs and focus rings to brand-action and brand-focus', () => {
@@ -444,7 +444,7 @@ test('workspace shell exposes a localized skip link and keeps header outside mai
 
     assert.doesNotMatch(inset, /<main\b/, 'SidebarInset must not render a <main> landmark');
     assert.match(inset, /<div\b[\s\S]*data-slot="sidebar-inset"/);
-    assert.match(inset, /peer-data-\[variant=inset\]/);
+    assert.match(inset, /peer-data-\[variant=inset]/);
 
     const skipLinkIndex = shell.indexOf('href="#main-content"');
     const productRailIndex = shell.indexOf('<ProductRail');
@@ -455,7 +455,7 @@ test('workspace shell exposes a localized skip link and keeps header outside mai
     assert.ok(skipLinkIndex < productRailIndex, 'Skip link must precede ProductRail');
     assert.match(
         shell,
-        /<a\b[^>]*class="skip-link"[^>]*href="#main-content"[^>]*>\{\{\s*t\('common\.navigation\.skipToMain'\)\s*\}\}<\/a>/,
+        /<a\b[^>]*class="skip-link"[^>]*href="#main-content"[^>]*>\{\{\s*t\('common\.navigation\.skipToMain'\)\s*}}<\/a>/,
     );
     assert.equal(shell.match(/<main\b/g)?.length, 1, 'WorkspaceShell must render exactly one <main> landmark');
     assert.match(shell, /<main\b[^>]*\bid="main-content"[^>]*\btabindex="-1"/);
@@ -475,7 +475,7 @@ test('sidebar primitives expose expanded state and controls linkage without perm
 
     assert.match(utils, /\bsidebarId: string;/);
     assert.match(provider, /\bconst sidebarId = useId\(\);/);
-    assert.match(provider, /provideSidebarContext\(\{[\s\S]*?\bsidebarId\b[\s\S]*?\}\)/);
+    assert.match(provider, /provideSidebarContext\(\{[\s\S]*?\bsidebarId\b[\s\S]*?}\)/);
     assert.equal(sidebar.match(/:id="sidebarId"/g)?.length, 3);
     assert.match(trigger, /:aria-controls="sidebarId"/);
     assert.match(trigger, /:aria-expanded="isMobile \? openMobile : open"/);
@@ -486,8 +486,8 @@ test('weekly publishing calendar exposes ARIA grid roles and forced-colors-safe 
     const calendar = source('../../resources/js/modules/social/presentation/components/PublishingWeekCalendar.vue');
 
     assert.match(calendar, /<table\b[^>]*\brole="grid"/);
-    assert.match(calendar, /<thead\b[^>]*\brole="rowgroup"/);
-    assert.match(calendar, /<tbody\b[^>]*\brole="rowgroup"/);
+    assert.match(calendar, /<thead\b/);
+    assert.match(calendar, /<tbody\b/);
     assert.match(calendar, /<tr\b[\s\S]*?\brole="row"/);
     assert.match(calendar, /<th\b[^>]*\brole="columnheader"/);
     assert.match(calendar, /<th\b[\s\S]*?\brole="rowheader"/);
@@ -513,8 +513,8 @@ test('error page sets an escaped localized title and app.html defines a fallback
     const errorPage = source('../../resources/js/pages/Error.vue');
     const rootHtml = source('../../resources/views/app.html');
 
-    assert.match(errorPage, /import \{ Head, Link, usePage \} from '@inertiajs\/vue3';/);
-    assert.match(errorPage, /import \{ escapeHeadText \} from '@\/lib\/head-text';/);
-    assert.match(errorPage, /<Head><title>\{\{ escapeHeadText\(pageTitle\) \}\}<\/title><\/Head>/);
+    assert.match(errorPage, /import \{ Head, Link, usePage } from '@inertiajs\/vue3';/);
+    assert.match(errorPage, /import \{ escapeHeadText } from '@\/lib\/head-text';/);
+    assert.match(errorPage, /<Head><title>\{\{ escapeHeadText\(pageTitle\) }}<\/title><\/Head>/);
     assert.match(rootHtml, /<title inertia>Profile Tailors Hub<\/title>/);
 });
