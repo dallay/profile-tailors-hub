@@ -41,7 +41,7 @@ jobs:
             github.event_name == 'workflow_dispatch' &&
             github.ref == 'refs/heads/main' &&
             github.repository == 'dallay/profile-tailors-hub'
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 5
         permissions:
             actions: read
@@ -137,7 +137,7 @@ jobs:
             github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
             github.event.pull_request.user.login == 'dallay-bot[bot]' && github.event.pull_request.user.id == 172063952 &&
             startsWith(github.event.pull_request.head.ref, 'automation/promote-core-v')
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 5
         outputs:
             promotion_only: ${{ steps.pins.outputs.promotion_only }}
@@ -249,7 +249,7 @@ jobs:
         if: >-
             !cancelled() && needs.core-images.result == 'success' &&
             (github.event_name == 'pull_request' || needs.verify-release.result == 'success')
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 10
         outputs:
             hub_digest: ${{ steps.assemble.outputs.hub_digest }}
@@ -302,7 +302,7 @@ jobs:
             needs.classify-promotion.outputs.promotion_only != 'true' &&
             (github.event_name == 'pull_request' ||
             (needs.verify-release.result == 'success' && needs.verify-release.outputs.marketing_sha != ''))
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 20
         env:
             BUILD_REVISION: ${{ needs.verify-release.outputs.marketing_sha || github.sha }}
@@ -362,7 +362,7 @@ jobs:
             github.repository == 'dallay/profile-tailors-hub' &&
             vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' &&
             needs.verify-release.result == 'success' && needs.assemble-core.result == 'success'
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 20
         permissions:
             contents: read
@@ -489,7 +489,7 @@ jobs:
             github.repository == 'dallay/profile-tailors-hub' &&
             vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' &&
             needs.verify-release.result == 'success' && needs.marketing.result == 'success'
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 10
         permissions:
             contents: write
@@ -549,7 +549,7 @@ jobs:
             github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
             github.repository == 'dallay/profile-tailors-hub' &&
             vars.PROFILE_TAILORS_RELEASE_PUBLICATION_ENABLED == 'true' && needs.publish-core.result == 'success'
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 10
         environment: release-control
         permissions:
