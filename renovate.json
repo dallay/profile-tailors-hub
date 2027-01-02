@@ -76,6 +76,23 @@
       "automerge": false
     },
     {
+      "description": "Keep CI Node and the Docker frontend builder in sync",
+      "matchDepNames": [
+        "node"
+      ],
+      "matchDatasources": [
+        "docker",
+        "node-version"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Node.js",
+      "groupSlug": "nodejs",
+      "automerge": false
+    },
+    {
       "description": "Batch GitHub Actions updates regardless of datasource",
       "matchManagers": [
         "github-actions"
@@ -122,6 +139,103 @@
       "dependencyDashboardApproval": true,
       "automerge": false,
       "prPriority": -5
+    },
+    {
+      "description": "Coordinate Vitest major upgrades",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchPackageNames": [
+        "vitest",
+        "@vitest/**"
+      ],
+      "groupName": "Vitest major",
+      "groupSlug": "vitest-major",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Coordinate Tailwind CSS major upgrades",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchPackageNames": [
+        "tailwindcss",
+        "@tailwindcss/vite"
+      ],
+      "groupName": "Tailwind CSS major",
+      "groupSlug": "tailwindcss-major",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Coordinate Vue compiler and runtime major upgrades",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchPackageNames": [
+        "vue",
+        "@vue/compiler-sfc"
+      ],
+      "groupName": "Vue compiler and runtime major",
+      "groupSlug": "vue-major",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Coordinate Inertia major upgrades",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchPackageNames": [
+        "@inertiajs/vite",
+        "@inertiajs/vue3"
+      ],
+      "groupName": "Inertia major",
+      "groupSlug": "inertia-major",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Coordinate Node.js major migration across CI and image",
+      "matchDepNames": [
+        "node"
+      ],
+      "matchDatasources": [
+        "docker",
+        "node-version"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "Node.js major",
+      "groupSlug": "nodejs-major",
+      "dependencyDashboardApproval": true,
+      "automerge": false
     }
   ],
   "timezone": "Europe/Madrid",
