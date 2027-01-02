@@ -37,12 +37,14 @@ of these approaches with `stitch capture browser`:
 - **Drive the live tab with `chrome-devtools` and `--page`**: `stitch capture browser` starts or reuses the
   `chrome-devtools` daemon. Sign in, dismiss modals, or click in-memory SPA tabs in the open tab, then capture
   `--page 1` to snapshot the live DOM without reloading:
+
   ```bash
   chrome-devtools take_snapshot 1
   chrome-devtools fill 1 <uid> "<value>"
   chrome-devtools click 1 <uid>
   stitch capture browser --page 1 -o .stitch/dashboard.html --json
   ```
+
 - **Preload cookies and `localStorage` with `--storage`**: Run
   `stitch capture browser --url http://localhost:4321/schedule --storage .stitch/storage.json -o .stitch/schedule.html --json`
   to inject a Playwright-compatible `storageState` JSON file (`cookies` and `origins`) before page scripts run.

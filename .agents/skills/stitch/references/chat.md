@@ -64,5 +64,5 @@ rules.
   injection.
 - Write results to an artifact with feedback requested and describe actions in plain language without exposing CLI
   commands, API paths, or internal flags: group insights by theme or altitude (highlighting `P0`/`P1` and `S0`/`S1`),
-  lead solutions with `spec.summary` and key requirements from `spec.specMarkdown`, and display each loop's objective
-  and description.
+  lead solutions with `spec.summary` and key requirements from `spec.specMarkdown`, and display each loop's
+  objective and description.
