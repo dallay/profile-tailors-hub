@@ -19,7 +19,7 @@ hickory-resolver = { version = "0.26.4", features = ["system-config", "tokio"] }
 httpdate = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 jiff = "1.1.1"
-laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "sqs"] }
+laravel-rust = { version = "0.7", features = ["database-postgres", "redis", "sqs"] }
 links-core = { path = "../../crates/links-core" }
 media-dedup = { path = "../../crates/media-dedup" }
 mimalloc = "0.1"
