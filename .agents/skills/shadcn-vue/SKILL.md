@@ -33,7 +33,8 @@ the documentation URL for any component.
 3. **Use built-in variants before custom styles.** `variant="outline"`, `size="sm"`, etc.
 4. **Use semantic colors.** `bg-primary`, `text-muted-foreground` — never raw values like
    `bg-blue-500`.
-   Enforced by: node --test · conventions::semantic_colors_only (only Tailwind palette colours; `black`/`white` stay allowed for scrims)
+   Enforced by: node --test · conventions::semantic_colors_only (only Tailwind palette colours; `black`/`white` stay
+   allowed for scrims)
 
 ## Critical Rules
 

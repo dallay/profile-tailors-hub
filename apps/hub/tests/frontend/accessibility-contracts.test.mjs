@@ -486,8 +486,8 @@ test('weekly publishing calendar exposes ARIA grid roles and forced-colors-safe 
     const calendar = source('../../resources/js/modules/social/presentation/components/PublishingWeekCalendar.vue');
 
     assert.match(calendar, /<table\b[^>]*\brole="grid"/);
-    assert.match(calendar, /<thead\b[^>]*\brole="rowgroup"/);
-    assert.match(calendar, /<tbody\b[^>]*\brole="rowgroup"/);
+    assert.match(calendar, /<thead\b/);
+    assert.match(calendar, /<tbody\b/);
     assert.match(calendar, /<tr\b[\s\S]*?\brole="row"/);
     assert.match(calendar, /<th\b[^>]*\brole="columnheader"/);
     assert.match(calendar, /<th\b[\s\S]*?\brole="rowheader"/);

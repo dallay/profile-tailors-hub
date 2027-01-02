@@ -21,6 +21,14 @@ test("product rail and contextual navigation switch products without changing wo
     "href",
     /\/workspaces\/[0-9a-f-]{36}$/,
   );
+  await page
+    .locator('[data-slot="product-rail"]')
+    .getByRole("button", { name: "What’s new", exact: true })
+    .click();
+  const changelog = page.getByRole("dialog", { name: "What’s new" });
+  await expect(changelog.getByRole("listitem").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(changelog).toBeHidden();
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const settingsLink = workspaceRail.getByRole("link", { name: "Settings", exact: true });

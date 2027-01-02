@@ -26,7 +26,8 @@ Consult the installed framework docs (locate via
   names and types are checked at compile time.
 - Write records with `create!` and `update!`, using `#[laravel::input(fills = Post)]` fill structs
   for request data so untrusted fields can never be mass-assigned.
-  Enforced by: cargo test · conventions::records_are_written_with_model_macros (only raw `INSERT INTO` / `UPDATE … SET` strings)
+  Enforced by: cargo test · conventions::records_are_written_with_model_macros (only raw `INSERT INTO` / `UPDATE … SET`
+  strings)
 - Relationships (`#[belongs_to]`, `#[has_many]`, `#[has_one]`, `#[belongs_to_many]`) are never
   lazy-loaded in Laravel for Rust. Eager load what you need with `.with(...)` (e.g.,
   `.with((Post::user, Post::comments))`), or query them explicitly via `post.comments()`.
