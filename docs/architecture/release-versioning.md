@@ -72,33 +72,25 @@ shared-input release intent, not a replacement for Release Please's generated ch
 an existing path change already supplies the required attribution, no extra marker is necessary.
 Do not change release notes merely to trigger a release for documentation.
 
-Before enabling release tag creation or publication, a required impact/intent check must enforce this mapping
-against the exact reviewed diff and merge-group diff. It must reject missing app attribution,
-unknown shared/build inputs, or nonreleasable commit types for changes that require new artifacts;
-classification uncertainty must never mean “skip.” Compare the proposed release component set
-against the affected deployable components and fail closed before creating tags or promoting
-images. App-specific docs may be validated without packaging; product docs or content shipped in
-an application are not source-only documentation. No release workflow may rely on title scope
-alone, `extra-files`, or manually editing the manifest to compensate for missing releases.
+Ordinary PRs use the existing CI tests and Conventional Commit title check. Release Please is the
+source of truth for native component selection; CI no longer rejects unrelated root configuration,
+lockfile-only maintenance, development dependency updates, or titles based on a second inferred
+component set. Documentation and tooling-only changes do not need release notes. The native
+planner ignores commits whose files do not match a configured component path. A root-only change
+therefore joins the next applicable release unless a real explanatory note in the affected
+component is included with a releasable commit when immediate publication is intended. Review
+root runtime and security updates for that intent; do not create markers for unaffected apps.
 
-The existing required Documentation and configuration job now checks the exact reviewed
-PR merge, main push and merge-group ranges. It uses native component paths plus explicit
-attribution for shared inputs, and rejects unknown inputs or unrelated component attribution.
-Lockfile/build inputs remain conservative: even a tooling update can change runtime peer
-resolution. A pure documentation or test change does not require a release. For runtime code,
-`feat`, `fix`, `perf`, `revert`, `refactor` and `build` are explicitly visible in the
-Release Please changelog configuration; in particular refactors/build changes must not vanish
-because the upstream defaults hide them. A real Git merge uses newly reachable conventional
-commits, not its synthetic merge title. Native merge-queue compatibility still requires a real
-group-head CI run and external required-check verification.
-
-A manifest-changing release PR is checked separately: the first release must include all six
-reviewed initial version floors; later candidates derive affected components from each actual
-previous immutable tag to the reviewed source base. The component set must agree, the core
-versions must stay coordinated, and only corresponding changelogs, package version fields,
-local Cargo.lock version entries and the manifest may change. The gate does not grant token
-access or activate tags, publishing or deployment. The protected release workflow must still
-verify the exact merged candidate and artifact promotion contract before activation.
+The existing required Documentation and configuration job validates the exact reviewed PR merge,
+main push and merge-group ranges. Its release-candidate check runs only on manifest changes:
+the first release must include all six reviewed initial version floors; later candidates must
+have valid previous immutable tags, coordinated core versions, nondecreasing versions, and
+change only corresponding changelogs, package version fields, local Cargo.lock versions and the
+manifest. Release Please plans the component set, rather than a duplicate path classifier in CI.
+The protected publication job still verifies bot provenance, exact merged SHA, successful CI,
+protected tags, and the artifact promotion contract. This change does not permit direct release
+writes or bypass any source, security, test, or artifact checks. Native merge-queue compatibility
+still requires actual group-head CI and external required-check verification.
 
 ## First real candidate correction
 
@@ -128,7 +120,7 @@ started from that fixture release:
 | Marketing fix | Marketing `0.2.29` only |
 | Hub, links-core or media-dedup fix (each independently) | Four Rust entries at `0.1.1` |
 | Shared web fix | Shared web `0.1.1`; Marketing `0.2.29` |
-| Shared assets or root Cargo.lock only, without release intent | None (unsafe to activate without gate) |
+| Shared assets or root Cargo.lock only, without a component note | None (included when the affected component next releases) |
 | Shared assets plus both release notes | Core `0.1.1` and Marketing `0.2.29` |
 | Cargo.lock plus Hub release note | Core `0.1.1` only |
 | pnpm lock plus both release notes | Core `0.1.1` and Marketing `0.2.29` |
@@ -190,9 +182,9 @@ silently replacing an existing version with a new build.
 
 ## Next checkpoints and activation conditions
 
-1. Enforce affected component selection in CI, including merge queue and native path attribution;
-   verify a no-write candidate with the exact release action/engine before enabling it. Maintain
-   current required checks until the replacement verifies equivalent coverage.
+1. Use native component selection and verify version-only candidates, including merge queue;
+   use explicit notes for shared runtime inputs requiring an immediate release. Maintain the
+   existing CI, source, tag, and artifact validation before publication.
 2. Build production artifacts on Linux for affected components; preserve digest and source SHA,
    generate evidence, and smoke-test the exact artifacts. A core release publishes both OCI images;
    no artifact publishing for bookkeeping tags. Marketing ships a distinct static artifact.
