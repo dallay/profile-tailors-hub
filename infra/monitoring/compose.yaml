@@ -33,7 +33,7 @@ services:
         restart: unless-stopped
 
     grafana:
-        image: grafana/grafana:13.2.4
+        image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
         profiles: [monitoring]
         ports:
             - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
@@ -61,7 +61,7 @@ services:
         restart: unless-stopped
 
     loki:
-        image: grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+        image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
         profiles: [monitoring]
         command: -config.file=/etc/loki/loki.yml
         volumes:
@@ -80,7 +80,7 @@ services:
         restart: unless-stopped
 
     alloy:
-        image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
+        image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
         profiles: [monitoring]
         user: "473:473"
         command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
