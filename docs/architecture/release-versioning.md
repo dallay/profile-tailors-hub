@@ -64,7 +64,8 @@ Use this explicit release-intent routing (separate from CI impact detection):
 | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, Node/build inputs shared by apps | Hub and Marketing |
 | Repository documentation only | None; do not run packaging or deployment |
 
-For a release-relevant change in a non-component path, include a real explanatory change in
+For a release-relevant change in a non-component path that requires immediate publication,
+include a real explanatory change in
 [`apps/hub/RELEASE-NOTES.md`](../../apps/hub/RELEASE-NOTES.md) and/or
 [`apps/marketing/RELEASE-NOTES.md`](../../apps/marketing/RELEASE-NOTES.md) in the same PR, using a
 releasable Conventional Commit type (e.g. `fix` for a runtime dependency update). The note is the
@@ -147,7 +148,14 @@ A manual run on main uses the same checks. The privileged job does not check out
 or execute repository code or download artifacts. It obtains a time-limited, repository-scoped
 GitHub App token from the main-only `release-control` environment, with only contents, issues and
 pull requests write permissions. Component tags have separate creation and immutability rules;
-creation is reserved to the release integration and updates/deletions cannot be bypassed.
+creation is reserved to the private Profile Tailors Publisher App, installed only on this
+repository, and updates/deletions cannot be bypassed. Planning and deployment-ref promotion
+continue to use Dallay Bot. Publication alone requests the separate publisher token from the
+protected `release-control` environment (`RELEASE_PUBLISHER_CLIENT_ID` and
+`RELEASE_PUBLISHER_PRIVATE_KEY`), with contents, workflows and issues write and pull requests
+read. Workflows write is required for tags targeting a reviewed release commit whose workflow
+files differ from current main. Neither token is requested before the exact CI and candidate
+checks; publication cannot fall back to the planning token.
 
 The action can see a later main commit if main advances after the last check: no tag is created
 at this stage, and the proposed PR must still pass review and its own CI. The publication
