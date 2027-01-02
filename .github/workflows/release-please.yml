@@ -218,8 +218,8 @@ jobs:
                       echo 'Main or its latest workflow results changed; wait for successful CI.'
                   fi
 
-            - name: Generate repository-scoped GitHub App token
-              if: steps.head.outputs.ready == 'true'
+            - name: Generate repository-scoped planning token
+              if: steps.head.outputs.ready == 'true' && needs.verify-main.outputs.release_ready != 'true'
               id: app-token
               uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
               with:
@@ -231,12 +231,31 @@ jobs:
                   permission-issues: write
                   permission-pull-requests: write
 
+            - name: Generate repository-scoped publisher token
+              if: steps.head.outputs.ready == 'true' && needs.verify-main.outputs.release_ready == 'true'
+              id: publisher-token
+              uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+              with:
+                  client-id: ${{ vars.RELEASE_PUBLISHER_CLIENT_ID }}
+                  private-key: ${{ secrets.RELEASE_PUBLISHER_PRIVATE_KEY }}
+                  owner: ${{ github.repository_owner }}
+                  repositories: profile-tailors-hub
+                  permission-contents: write
+                  permission-workflows: write
+                  permission-issues: write
+                  permission-pull-requests: read
+
             - name: Plan or create component prerelease
               id: release
-              if: steps.head.outputs.ready == 'true'
+              if: >-
+                  steps.head.outputs.ready == 'true' &&
+                  ((needs.verify-main.outputs.release_ready == 'true' &&
+                  steps.publisher-token.outcome == 'success' && steps.publisher-token.outputs.token != '') ||
+                  (needs.verify-main.outputs.release_ready != 'true' &&
+                  steps.app-token.outcome == 'success' && steps.app-token.outputs.token != ''))
               uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
               with:
-                  token: ${{ steps.app-token.outputs.token }}
+                  token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
                   config-file: release-please-config.json
                   manifest-file: .release-please-manifest.json
                   target-branch: main
@@ -249,7 +268,7 @@ jobs:
               id: confirm
               shell: bash
               env:
-                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  GH_TOKEN: ${{ steps.publisher-token.outputs.token }}
                   CANDIDATE: ${{ needs.verify-main.outputs.candidate }}
                   RELEASES_CREATED: ${{ steps.release.outputs.releases_created }}
                   PATHS_RELEASED: ${{ steps.release.outputs.paths_released }}
