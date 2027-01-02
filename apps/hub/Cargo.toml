@@ -22,7 +22,7 @@ jiff = "1.1.1"
 laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "sqs"] }
 links-core = { path = "../../crates/links-core" }
 media-dedup = { path = "../../crates/media-dedup" }
-mimalloc = "0.1"
+mimalloc = "3.0"
 reqwest = { version = "0.13", default-features = false, features = [
     "form",
     "json",
