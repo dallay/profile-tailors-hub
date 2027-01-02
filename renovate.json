@@ -11,85 +11,149 @@
   "internalChecksFilter": "strict",
   "packageRules": [
     {
-      "description": "Group stable npm patch and minor updates",
-      "matchManagers": [
-        "npm"
+      "description": "Batch routine tooling updates",
+      "matchPackageNames": [
+        "*"
       ],
       "matchUpdateTypes": [
         "minor",
         "patch"
       ],
-      "matchCurrentVersion": "!/^0/",
-      "groupName": "npm stable non-major dependencies"
+      "groupName": "toolchain and tooling updates",
+      "groupSlug": "toolchain",
+      "automerge": false
     },
     {
-      "description": "Group npm 0.x non-major updates for manual review",
-      "matchManagers": [
-        "npm"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "matchCurrentVersion": "/^0/",
-      "groupName": "npm 0.x dependencies"
-    },
-    {
-      "description": "Group npm major updates for manual review",
-      "matchManagers": [
-        "npm"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "groupName": "npm major dependencies"
-    },
-    {
-      "description": "Group stable Cargo patch and minor updates",
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "matchCurrentVersion": "!/^0/",
-      "groupName": "Cargo stable non-major dependencies"
-    },
-    {
-      "description": "Group Cargo 0.x non-major updates for manual review",
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "matchCurrentVersion": "/^0/",
-      "groupName": "Cargo 0.x dependencies"
-    },
-    {
-      "description": "Group Cargo major updates for manual review",
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "groupName": "Cargo major dependencies"
-    },
-    {
-      "description": "Automerge stable non-major updates after checks",
+      "description": "Batch stable application dependency updates",
       "matchManagers": [
         "npm",
         "cargo"
       ],
+      "matchDatasources": [
+        "npm",
+        "crate"
+      ],
       "matchUpdateTypes": [
         "minor",
         "patch"
       ],
-      "matchCurrentVersion": "!/^0/",
-      "automerge": true
+      "matchCurrentVersion": ">=1.0.0",
+      "groupName": "stable application dependencies",
+      "groupSlug": "application-stable",
+      "prPriority": 5,
+      "automerge": false
+    },
+    {
+      "description": "Batch pre-1.0 application dependencies separately",
+      "matchManagers": [
+        "npm",
+        "cargo"
+      ],
+      "matchDatasources": [
+        "npm",
+        "crate"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "matchCurrentVersion": "<1.0.0",
+      "groupName": "pre-1.0 application dependencies",
+      "groupSlug": "application-unstable",
+      "automerge": false
+    },
+    {
+      "description": "Batch non-major Docker infrastructure updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "infrastructure dependencies",
+      "groupSlug": "infrastructure",
+      "automerge": false
+    },
+    {
+      "description": "Batch GitHub Actions updates regardless of datasource",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "infrastructure dependencies",
+      "groupSlug": "infrastructure",
+      "automerge": false
+    },
+    {
+      "description": "Batch immutable pins and digest-only refreshes separately from version upgrades",
+      "matchUpdateTypes": [
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "groupName": "dependency pins and digests",
+      "groupSlug": "dependency-pins",
+      "automerge": false
+    },
+    {
+      "description": "Review changes to the deployment stack independently",
+      "matchFileNames": [
+        "infra/deploy/**"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "groupName": null,
+      "groupSlug": null,
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Approve individual major upgrades in the Dependency Dashboard",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": null,
+      "groupSlug": null,
+      "dependencyDashboardApproval": true,
+      "automerge": false,
+      "prPriority": -5
     }
-  ]
+  ],
+  "timezone": "Europe/Madrid",
+  "schedule": [
+    "* 0-7 * * 1"
+  ],
+  "updateNotScheduled": false,
+  "reviewers": [
+    "yacosta738"
+  ],
+  "assignAutomerge": true,
+  "prConcurrentLimit": 4,
+  "branchConcurrentLimit": 4,
+  "prHourlyLimit": 2,
+  "rebaseWhen": "auto",
+  "separateMinorPatch": false,
+  "separateMajorMinor": true,
+  "automerge": false,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "* 0-7 1 * *"
+    ],
+    "automerge": false
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "dependencyDashboardApproval": false,
+    "automerge": false,
+    "groupName": null,
+    "updateNotScheduled": true
+  }
 }
