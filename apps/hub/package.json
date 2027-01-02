@@ -19,7 +19,7 @@
         "@inertiajs/vite": "^3.11.0",
         "@inertiajs/vue3": "^3.11.0",
         "@internationalized/date": "^3.12.4",
-        "@lucide/vue": "1.96.0",
+        "@lucide/vue": "1.97.0",
         "@tailwindcss/vite": "^4.3.5",
         "@vueuse/core": "15.1.0",
         "class-variance-authority": "^0.7.1",
