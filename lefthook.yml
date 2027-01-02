@@ -60,7 +60,7 @@ pre-push:
         clippy:
             run: cargo clippy --all-targets -- -D warnings
         backend-tests:
-            run: sh scripts/test-rust.sh cargo test
+            run: bash scripts/test-rust-disposable.sh cargo test
         frontend-tests:
             run: pnpm run test:workspace
         frontend-types:

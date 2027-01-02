@@ -21,9 +21,12 @@ if (!docker) {
         "Install Docker in a standard system or Homebrew location.");
 }
 const dockerOptions = {env: {...process.env, PATH: "/usr/bin:/bin"}};
-const [container] = process.argv.slice(2);
+const [container, spareCount = "0"] = process.argv.slice(2);
 if (!/^[a-f0-9]{64}$/.test(container ?? "")) {
     throw new Error("Expected the disposable container ID.");
+}
+if (!/^\d{1,2}$/.test(spareCount)) {
+    throw new Error("Expected at most two digits for the number of spare connections.");
 }
 const label = execFileSync(
     docker,
@@ -35,14 +38,44 @@ if (label !== "true") {
     throw new Error("Only the smoke database can be used.");
 }
 
-const sockets = new Set();
-const server = createServer((socket) => {
-    sockets.add(socket);
+// Starting `docker exec` sometimes stalls for about five seconds, as long as a Rust test waits for its
+// connection. Spare processes start ahead of time and reach Postgres only once a client takes them.
+const spares = new Set();
+
+function startProxy() {
     const proxy = spawn(docker,
-        ["exec", "-i", container, "nc", "127.0.0.1", "5432"], {
+        ["exec", "-i", container, "sh", "-c",
+            "read -r _ && exec nc 127.0.0.1 5432"], {
             ...dockerOptions,
             stdio: ["pipe", "pipe", "ignore"],
         });
+    proxy.on("error", () => spares.delete(proxy));
+    proxy.on("exit", () => spares.delete(proxy));
+    proxy.stdin.on("error", () => spares.delete(proxy));
+    return proxy;
+}
+
+function takeProxy() {
+    const [spare] = spares;
+    const proxy = spare ?? startProxy();
+    spares.delete(proxy);
+    fillSpares();
+    proxy.stdin.write("\n");
+    return proxy;
+}
+
+function fillSpares() {
+    while (spares.size < Number(spareCount)) {
+        spares.add(startProxy());
+    }
+}
+
+fillSpares();
+
+const sockets = new Set();
+const server = createServer((socket) => {
+    sockets.add(socket);
+    const proxy = takeProxy();
     socket.pipe(proxy.stdin);
     proxy.stdout.pipe(socket);
     socket.on("error", () => socket.destroy());
@@ -59,6 +92,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     process.on(signal, () => {
         for (const socket of sockets) {
             socket.destroy();
+        }
+        for (const spare of spares) {
+            spare.kill();
         }
         server.close();
     });
