@@ -37,6 +37,13 @@ test("Social week calendar takes drafts for a drafts-only channel, closes past h
     await expect(slot("2027-01-06-20")).toHaveAccessibleName(/ at 8:15 PM: New$/);
 
     await slot("2027-01-06-20").hover();
+    // The scrollbar shows only while the calendar scrolls.
+    const calendar = page.getByRole("region", { name: "Weekly publishing calendar" });
+    const hidden = "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)";
+    await expect(calendar).toHaveCSS("scrollbar-color", hidden);
+    await page.mouse.wheel(0, 40);
+    await expect(calendar).not.toHaveCSS("scrollbar-color", hidden);
+    await expect(calendar).toHaveCSS("scrollbar-color", hidden);
     await expect(slot("2027-01-06-20").getByText("New", { exact: true })).toBeVisible();
     await slot("2027-01-06-20").click();
     const composer = page.getByRole("dialog");

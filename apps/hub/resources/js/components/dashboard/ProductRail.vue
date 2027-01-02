@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/components/ui/sidebar';
+import SidebarChangelog from '@/shared/components/SidebarChangelog.vue';
 import { cn } from 'cn';
 import {
     type EnabledFeatures,
@@ -25,7 +26,11 @@ import {
 } from '@/lib/application-navigation';
 
 const { t } = useI18n();
-const page = usePage<{ activeWorkspace?: { id: string } | null; features?: EnabledFeatures | null }>();
+const page = usePage<{
+    activeWorkspace?: { id: string } | null;
+    appVersion: string;
+    features?: EnabledFeatures | null;
+}>();
 const { isMobile } = useSidebar();
 const items = computed(() => productRailItems(page.props.activeWorkspace?.id, page.props.features));
 const products = computed(() => items.value.filter((item) => item.id !== 'settings' && item.id !== 'workspaces'));
@@ -90,35 +95,38 @@ function isActive(item: ProductRailItem) {
                 </Tooltip>
             </div>
         </nav>
-        <nav
-            :aria-label="t('common.navigation.workspaceSettingsAndWorkspaces')"
-            class="flex shrink-0 items-center gap-1 md:mt-auto md:flex-col"
-        >
-            <div v-for="item in utilityItems" :key="item.id" class="shrink-0">
-                <Tooltip>
-                    <TooltipTrigger as-child>
-                        <Button
-                            as-child
-                            variant="ghost"
-                            size="icon"
-                            :class="cn(isActive(item) && 'bg-sidebar-accent text-sidebar-accent-foreground')"
-                        >
-                            <Link
-                                :href="item.href"
-                                :aria-label="t(item.label)"
-                                :aria-current="isActive(item) ? 'page' : undefined"
-                                :data-workspace-tour="item.id === 'settings' ? 'settings' : undefined"
-                                :title="t(item.label)"
+        <div class="flex shrink-0 items-center gap-1 md:mt-auto md:flex-col">
+            <SidebarChangelog :version="page.props.appVersion" />
+            <nav
+                :aria-label="t('common.navigation.workspaceSettingsAndWorkspaces')"
+                class="flex shrink-0 items-center gap-1 md:flex-col"
+            >
+                <div v-for="item in utilityItems" :key="item.id" class="shrink-0">
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <Button
+                                as-child
+                                variant="ghost"
+                                size="icon"
+                                :class="cn(isActive(item) && 'bg-sidebar-accent text-sidebar-accent-foreground')"
                             >
-                                <component :is="icons[item.icon]" aria-hidden="true" />
-                            </Link>
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent :side="isMobile ? 'bottom' : 'right'">
-                        {{ t(item.label) }}
-                    </TooltipContent>
-                </Tooltip>
-            </div>
-        </nav>
+                                <Link
+                                    :href="item.href"
+                                    :aria-label="t(item.label)"
+                                    :aria-current="isActive(item) ? 'page' : undefined"
+                                    :data-workspace-tour="item.id === 'settings' ? 'settings' : undefined"
+                                    :title="t(item.label)"
+                                >
+                                    <component :is="icons[item.icon]" aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent :side="isMobile ? 'bottom' : 'right'">
+                            {{ t(item.label) }}
+                        </TooltipContent>
+                    </Tooltip>
+                </div>
+            </nav>
+        </div>
     </aside>
 </template>
