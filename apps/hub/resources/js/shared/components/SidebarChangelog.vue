@@ -3,6 +3,7 @@ import { ArrowUpRight, History } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Update } from '../../../changelog';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
@@ -11,11 +12,13 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
-import { SidebarMenuButton } from '@/components/ui/sidebar';
+import { useSidebar } from '@/components/ui/sidebar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 declare const __HUB_UPDATES__: Record<'en' | 'es', Update[]>;
 const props = defineProps<{ version: string }>();
 const { locale, t } = useI18n();
+const { isMobile } = useSidebar();
 const language = computed(() => (locale.value === 'es' ? 'es' : 'en'));
 const updates = computed(() => __HUB_UPDATES__[language.value]);
 const archive = computed(() => `https://profiletailors.com${language.value === 'es' ? '/es' : ''}/changelog/`);
@@ -26,13 +29,16 @@ const dates = computed(() => new Intl.DateTimeFormat(language.value, { dateStyle
 
 <template>
     <Dialog>
-        <DialogTrigger as-child>
-            <SidebarMenuButton :tooltip="label">
-                <History aria-hidden="true" />
-                <span>{{ t('common.changelog.title') }}</span>
-                <span class="ml-auto font-mono text-xs text-muted-foreground">v{{ version }}</span>
-            </SidebarMenuButton>
-        </DialogTrigger>
+        <Tooltip>
+            <TooltipTrigger as-child>
+                <DialogTrigger as-child>
+                    <Button variant="ghost" size="icon" :aria-label="t('common.changelog.title')">
+                        <History aria-hidden="true" />
+                    </Button>
+                </DialogTrigger>
+            </TooltipTrigger>
+            <TooltipContent :side="isMobile ? 'bottom' : 'right'">{{ label }}</TooltipContent>
+        </Tooltip>
         <DialogContent class="max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0 sm:max-w-xl">
             <DialogHeader class="border-b px-6 py-5">
                 <DialogTitle>{{ t('common.changelog.title') }}</DialogTitle>

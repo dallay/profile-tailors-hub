@@ -22,7 +22,6 @@ import {
 import { type Component, computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SidebarChannels from '@/modules/social/presentation/components/SidebarChannels.vue';
-import SidebarChangelog from '@/shared/components/SidebarChangelog.vue';
 import WorkspaceSwitcher from '@/components/dashboard/WorkspaceSwitcher.vue';
 import type { ChannelAccount } from '@/modules/social/domain/account-shares';
 import { channelNetworks, type ChannelMap } from '@/modules/social/domain/composer';
@@ -65,7 +64,6 @@ const page = usePage<{
     activeWorkspace?: Workspace | null;
     activePublication?: Publication | null;
     workspaces?: Workspace[];
-    appVersion: string;
     accountName?: string;
     accountAvatarUrl?: string | null;
     platformAdmin?: boolean;
@@ -189,9 +187,6 @@ async function selectWorkspace(id: string) {
         </SidebarContent>
         <SidebarFooter>
             <SidebarMenu>
-                <SidebarMenuItem>
-                    <SidebarChangelog :version="page.props.appVersion" />
-                </SidebarMenuItem>
                 <SidebarMenuItem>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
