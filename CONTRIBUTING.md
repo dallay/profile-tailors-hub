@@ -9,8 +9,9 @@ enter triage; report vulnerabilities privately as described in the
 
 Follow the [setup guide](README.md#get-started). Install the project's
 Git hooks with `pnpm hooks:install` after installing dependencies. For Rust
-integration tests and the pre-push hook, set `TEST_DATABASE_URL` to a disposable
-PostgreSQL database, never to development or production data.
+integration tests, set `TEST_DATABASE_URL` to a disposable PostgreSQL database, never to
+development or production data. The pre-push hook uses it too; without it, the hook starts
+its own PostgreSQL container with Docker and removes it afterwards.
 
 For documentation and workflow changes, install `yamllint==1.37.1`,
 `actionlint@1.7.12` (`go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`),
@@ -20,10 +21,12 @@ as applicable.
 
 Run the checks relevant to your change. For Rust, use `cargo fmt --all -- --check`,
 `cargo clippy --all-targets -- -D warnings`, and `just test-rust` (or `make test-rust`).
-These commands and the pre-push hook use `scripts/test-rust.sh` to require an
+These commands use `scripts/test-rust.sh` to require an
 explicit PostgreSQL `TEST_DATABASE_URL`, rather than the application’s development
 connection. For a targeted run, pass a Cargo command to the same launcher, such as
-`sh scripts/test-rust.sh cargo test -p profile-tailors-hub --test newsletters`. For the frontend, use
+`sh scripts/test-rust.sh cargo test -p profile-tailors-hub --test newsletters`. Use
+`bash scripts/test-rust-disposable.sh` in its place to get a container for that run, as the pre-push
+hook does. For the frontend, use
 `pnpm run test:workspace` (or `just test-frontend` / `make test-frontend`, which runs `@profiletailors/hub`,
 `marketing`, and `@profiletailors/shared-web`; use `pnpm test` for `@profiletailors/hub` only) and
 `pnpm run types:check`. Run `pnpm test:e2e` for user-facing flows affected by
