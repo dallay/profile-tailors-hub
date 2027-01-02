@@ -297,13 +297,12 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            - name: Verify reviewed release intent
+            - name: Verify version-only release candidate
               if: github.event_name != 'push' || github.ref == 'refs/heads/main'
               env:
                   RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
                   RELEASE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
                   RELEASE_GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
-                  RELEASE_TITLE: ${{ github.event.pull_request.title }}
               run: python3 -B .github/scripts/check-release-intent.py
 
             - uses: dallay/common-actions/actions/setup-node@fa3f470e88a8971a1fccc54795efa6cc95767c65 # v2.9.7
