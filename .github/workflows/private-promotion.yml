@@ -24,7 +24,7 @@ jobs:
             (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
              github.event.workflow_run.head_branch == 'main' &&
              github.event.workflow_run.head_repository.full_name == github.repository))
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 5
         permissions:
             actions: read
@@ -90,7 +90,7 @@ jobs:
         name: Advance protected private deployment ref
         needs: verify
         if: needs.verify.outputs.candidate != '' && vars.PROFILE_TAILORS_PRIVATE_PROMOTION_ENABLED == 'true'
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 5
         environment: release-control
         permissions:
